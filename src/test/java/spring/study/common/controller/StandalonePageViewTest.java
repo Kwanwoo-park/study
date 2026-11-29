@@ -2,6 +2,8 @@ package spring.study.common.controller;
 
 import org.hibernate.collection.spi.PersistentBag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -23,6 +25,7 @@ import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.entity.Board;
+import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkFacade;
 import spring.study.board.facade.BoardViewFacade;
 import spring.study.board.service.BoardBookmarkService;
@@ -108,11 +111,16 @@ class StandalonePageViewTest {
         }
     }
 
-    @Test
-    void boardViewRendersCountsAfterThePersistenceSessionCloses() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void savedBoardOriginalRendersAfterThePersistenceSessionCloses(int imageCount) throws Exception {
         Member owner = Member.builder().id(8L).email("owner@example.test").name("작성자")
                 .profile("/img/viewer.png").role(Role.USER).build();
         Board board = Board.builder().id(43L).member(owner).content("게시글 본문").build();
+        List<BoardImg> images = List.of(
+                BoardImg.builder().id(1L).imgSrc("/img/first-photo.webp").build(),
+                BoardImg.builder().id(2L).imgSrc("/img/second-photo.webp").build());
+        board.setImg(new PersistentBag<>(null, images.subList(0, imageCount)));
         board.setFavorites(new PersistentBag<>());
         board.setComment(new PersistentBag<>());
         when(jwtManager.getLoginMember(any())).thenReturn(owner);
@@ -122,11 +130,22 @@ class StandalonePageViewTest {
         when(visibility.canViewBoard(board, owner, true)).thenReturn(true);
         when(favorites.countFavorites(board)).thenReturn(3L);
         when(comments.countComments(board)).thenReturn(7L);
+        when(bookmarks.contains(owner, 43L)).thenReturn(true);
 
-        MockMvcBuilders.webAppContextSetup(context).build().perform(get("/board/view").param("id", "43"))
+        String html = MockMvcBuilders.webAppContextSetup(context).build().perform(get("/board/view").param("id", "43"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"like_cnt43\">3</label>")))
-                .andExpect(content().string(containsString("id=\"comment_cnt43\">7</label>")));
+                .andExpect(content().string(containsString("id=\"comment_cnt43\">7</label>")))
+                .andReturn().getResponse().getContentAsString();
+        String mainImagePath = imageCount == 0 ? "/img/IMG_0111.jpeg" : "/img/first-photo.webp";
+        assertThat(html).contains("src=\"" + mainImagePath + "\"", "data-saved=\"true\"");
+        if (imageCount == 2) {
+            assertThat(html).contains("id=\"left43\" onclick=\"fnLeft(43, boardImages)\"",
+                    "id=\"right43\" onclick=\"fnRight(43, boardImages)\"",
+                    "id=\"imageCounter43\">1 / 2", "const boardImages =", "second-photo.webp");
+        } else {
+            assertThat(html).doesNotContain("id=\"imageCounter43\"", "const boardImages =");
+        }
     }
 
     @Test
@@ -147,8 +166,10 @@ class StandalonePageViewTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(bookmarksHtml)
-                .contains("저장한 글", "사진이 없는 글", "src=\"/img/first-photo.webp\"")
-                .containsOnlyOnce("class=\"board-bookmark-thumbnail\"");
+                .contains("저장한 글", "사진이 없는 글")
+                .containsPattern("<a class=\"board-bookmark-thumbnail-link\"\\s+href=\"/board/view\\?id=42\">"
+                        + "\\s*<img[^>]*src=\"/img/first-photo\\.webp\"[^>]*>\\s*</a>")
+                .containsOnlyOnce("class=\"board-bookmark-thumbnail-link\"");
         mvc.perform(get("/todo/week")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().string(containsString("이번 주 완료")));

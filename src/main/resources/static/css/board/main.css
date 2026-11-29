@@ -161,6 +161,13 @@ html {
     font-family: inherit;
 }
 
+.info > a.name {
+    align-self: flex-start;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
 .icon-box {
     display: flex;
     font-size: 20px;

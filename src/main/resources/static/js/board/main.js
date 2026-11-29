@@ -106,11 +106,13 @@ function createPostInfo(board, data, content) {
     const info = postElement('div', 'info');
     const date = new Date(board.registerTime);
     const registration = `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`;
+    const author = postElement('a', 'name', board.member.name);
+    author.href = `/member/search/detail?email=${encodeURIComponent(board.member.email)}`;
 
     info.append(
         createPostActions(board, data.email, data.like[id], data.bookmarkedIds?.includes(id) === true),
         createPostCount('like', '좋아요', 'like_cnt' + id, data.like_count[id], '개', () => fnHref(id)),
-        postElement('span', 'name', board.member.name),
+        author,
         content,
         createPostCount('comment', '댓글', 'comment_cnt' + id, data.comment_count[id], '개 모두 보기', () => fnComment(id)),
         postElement('label', 'date', registration)

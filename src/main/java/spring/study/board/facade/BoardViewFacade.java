@@ -19,6 +19,8 @@ import spring.study.board.service.BoardBookmarkService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
@@ -87,6 +89,7 @@ public class BoardViewFacade {
             long[] ids = boardService.getBoardIdList(boardRequestDto.getId(), board.getMember(), includePrivate);
 
             model.addAttribute("board", board);
+            model.addAttribute("boardImages", List.copyOf(board.getImg()));
             model.addAttribute("like", favoriteService.existFavorite(member, board));
             model.addAttribute("favoriteCount", favoriteService.countFavorites(board));
             model.addAttribute("commentCount", commentService.countComments(board));
