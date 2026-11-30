@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
-import spring.study.common.component.TransactionRunner;
 import spring.study.mail.entity.EmailVerificationAttempt;
 import spring.study.mail.repository.EmailVerificationAttemptRepository;
 
@@ -15,20 +14,16 @@ import java.util.List;
 @RequiredArgsConstructor
 public class EmailVerificationGuard {
     private final EmailVerificationAttemptRepository attempts;
-    private final TransactionRunner transactions;
 
-    public void recordRequest(String emailDigest, String emailAddress) {
-        boolean allowed = transactions.write(() ->
-                counterForUpdate(emailDigest).allowRequest(Instant.now(), emailAddress));
-
-        if (!allowed) throw blockedEmail();
+    public void requireAllowedForSend(String emailDigest, String emailAddress) {
+        var attempt = attempts.findById(emailDigest).orElse(null);
+        if (attempt == null || attempt.getBlockedAt() == null) return;
+        if (attempt.getBlockedEmail() == null) block(emailDigest, emailAddress);
+        throw blockedEmail();
     }
 
     public void block(String emailDigest, String emailAddress) {
-        transactions.write(() -> {
-            counterForUpdate(emailDigest).block(Instant.now(), emailAddress);
-            return null;
-        });
+        attempts.block(emailDigest, Instant.now(), emailAddress);
     }
 
     public List<EmailVerificationAttempt> listBlocked() {
@@ -41,11 +36,6 @@ public class EmailVerificationGuard {
 
     public void requireAllowed(String emailDigest) {
         if (isBlocked(emailDigest)) throw blockedEmail();
-    }
-
-    private EmailVerificationAttempt counterForUpdate(String emailDigest) {
-        attempts.ensureCounter(emailDigest);
-        return attempts.findCounterForUpdate(emailDigest).orElseThrow();
     }
 
     private ResponseStatusException blockedEmail() {

@@ -1,6 +1,7 @@
 package spring.study.appeal.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -33,19 +34,21 @@ public class AppealApiController {
     }
 
     @PostMapping("/verification/send")
-    public ResponseEntity<?> sendVerificationCode(@Valid @RequestBody AppealVerificationSendRequest verificationRequest, BindingResult bindingResult) {
+    public ResponseEntity<?> sendVerificationCode(@Valid @RequestBody AppealVerificationSendRequest verificationRequest,
+                                                  BindingResult bindingResult, HttpSession session) {
         if (bindingResult.hasErrors())
             return commonFacade.validationFailure(bindingResult, "이메일을 확인해주세요");
 
-        return appealFacade.sendVerificationCode(verificationRequest.email());
+        return appealFacade.sendVerificationCode(verificationRequest.email(), session.getId());
     }
 
     @PostMapping("/verification/verify")
-    public ResponseEntity<?> verifyEmail(@Valid @RequestBody AppealVerificationConfirmRequest verificationRequest, BindingResult bindingResult) {
+    public ResponseEntity<?> verifyEmail(@Valid @RequestBody AppealVerificationConfirmRequest verificationRequest,
+                                         BindingResult bindingResult, HttpSession session) {
         if (bindingResult.hasErrors())
             return commonFacade.validationFailure(bindingResult, "인증번호를 확인해주세요");
 
-        return appealFacade.verifyEmail(verificationRequest);
+        return appealFacade.verifyEmail(verificationRequest, session.getId());
     }
 
     @PostMapping

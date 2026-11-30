@@ -1,28 +1,28 @@
 package spring.study.mail.repository;
 
-import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.mail.entity.EmailVerificationAttempt;
 
+import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 public interface EmailVerificationAttemptRepository extends JpaRepository<EmailVerificationAttempt, String> {
     @Modifying
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Query(value = """
-            INSERT INTO email_verification_attempt (email_digest)
-            VALUES (:emailDigest)
-            ON DUPLICATE KEY UPDATE email_digest = :emailDigest
+            INSERT INTO email_verification_attempt (email_digest, blocked_at, blocked_email)
+            VALUES (:emailDigest, :blockedAt, :emailAddress)
+            ON DUPLICATE KEY UPDATE
+                blocked_at = COALESCE(blocked_at, :blockedAt),
+                blocked_email = COALESCE(blocked_email, :emailAddress)
             """, nativeQuery = true)
-    void ensureCounter(@Param("emailDigest") String emailDigest);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select attempt from EmailVerificationAttempt attempt where attempt.emailDigest = :emailDigest")
-    Optional<EmailVerificationAttempt> findCounterForUpdate(@Param("emailDigest") String emailDigest);
+    void block(@Param("emailDigest") String emailDigest, @Param("blockedAt") Instant blockedAt,
+               @Param("emailAddress") String emailAddress);
 
     boolean existsByEmailDigestAndBlockedAtIsNotNull(String emailDigest);
 

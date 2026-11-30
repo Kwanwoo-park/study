@@ -378,7 +378,7 @@ public class MemberFacade {
     }
 
     public ResponseEntity<?> sendPasswordVerification(Member member) {
-        emailVerificationService.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail());
+        emailVerificationService.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), null);
 
         return ResponseEntity.ok(Map.of(
                 "result", member.getId(),

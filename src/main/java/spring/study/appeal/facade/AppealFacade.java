@@ -45,11 +45,11 @@ public class AppealFacade {
         ));
     }
 
-    public ResponseEntity<?> sendVerificationCode(String email) {
+    public ResponseEntity<?> sendVerificationCode(String email, String browserSessionId) {
         try {
             Member member = findAppealMemberOrNull(email);
             if (member != null) {
-                verificationService.send(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail());
+                verificationService.send(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), browserSessionId);
             }
 
             return ResponseEntity.ok(Map.of(
@@ -62,11 +62,11 @@ public class AppealFacade {
         }
     }
 
-    public ResponseEntity<?> verifyEmail(AppealVerificationConfirmRequest request) {
+    public ResponseEntity<?> verifyEmail(AppealVerificationConfirmRequest request, String browserSessionId) {
         try {
             Member member = findAppealMember(request.email());
             String verificationToken = verificationService.verify(
-                    EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), request.code());
+                    EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), request.code(), browserSessionId);
 
             return ResponseEntity.ok(Map.of(
                     "result", 1L,

@@ -18,7 +18,8 @@
             <input type="email" class="form-control" id="email" name="email" placeholder="name@example.com" required>
             <div class="form-group last mb-4 check_input is-hidden" id="check">
                 <label for="memailconfirm" id="memailconfirmTxt">인증번호를 입력해주세요</label>
-                <input type="text" class="form-control" id="memailconfirm">
+                <input type="text" class="form-control" id="memailconfirm" aria-describedby="email-verification-help">
+                <small id="email-verification-help">인증번호를 5회 틀리면 이 주소의 이메일 인증이 영구 차단됩니다.</small>
             </div>
         </div>
         <button type="button" class="btn btn-success" onclick="history.back(-1)">Previous</button>

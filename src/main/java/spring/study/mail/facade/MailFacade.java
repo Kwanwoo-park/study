@@ -13,8 +13,8 @@ import java.util.Map;
 public class MailFacade {
     private final EmailVerificationService verificationService;
 
-    public ResponseEntity<Map<String, Object>> confirm(String email) {
-        verificationService.send(EmailVerificationPurpose.EMAIL, email, email);
+    public ResponseEntity<Map<String, Object>> confirm(String email, String browserSessionId) {
+        verificationService.send(EmailVerificationPurpose.EMAIL, email, email, browserSessionId);
 
         return ResponseEntity.ok(Map.of(
                 "status", "ok",
@@ -23,8 +23,8 @@ public class MailFacade {
         ));
     }
 
-    public ResponseEntity<Map<String, Object>> verify(String email, String code) {
-        String token = verificationService.verify(EmailVerificationPurpose.EMAIL, email, email, code);
+    public ResponseEntity<Map<String, Object>> verify(String email, String code, String browserSessionId) {
+        String token = verificationService.verify(EmailVerificationPurpose.EMAIL, email, email, code, browserSessionId);
 
         return ResponseEntity.ok(Map.of(
                 "verificationToken", token,

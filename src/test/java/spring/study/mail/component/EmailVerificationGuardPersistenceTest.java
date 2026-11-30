@@ -43,37 +43,34 @@ class EmailVerificationGuardPersistenceTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void usesARollingDayAndKeepsTheCommittedBlock() {
-        String emailDigest = "a".repeat(64);
-        Instant now = Instant.now();
-        transactions.write(() -> {
-            attempts.ensureCounter(emailDigest);
-            var attempt = attempts.findCounterForUpdate(emailDigest).orElseThrow();
-            assertThat(attempt.allowRequest(now.minus(Duration.ofHours(25)), EMAIL)).isTrue();
-            assertThat(attempt.allowRequest(now.minus(Duration.ofHours(23)), EMAIL)).isTrue();
-            return null;
-        });
+    void repeatedSendsDoNotBlockAnAddressOrCreateAnAttemptRecord() {
+        String previousDigest = "a".repeat(64);
+        String newDigest = "b".repeat(64);
+        jdbc.update("INSERT INTO email_verification_attempt (email_digest) VALUES (?)", previousDigest);
 
-        guard.recordRequest(emailDigest, EMAIL);
-        assertThat(guard.isBlocked(emailDigest)).isFalse();
-        assertThat(attempts.findById(emailDigest).orElseThrow().getBlockedEmail()).isNull();
+        for (int request = 0; request < 5; request++) {
+            guard.requireAllowedForSend(previousDigest, EMAIL);
+            guard.requireAllowedForSend(newDigest, "new@example.test");
+        }
+        assertThat(guard.isBlocked(previousDigest)).isFalse();
+        assertThat(attempts.findById(newDigest)).isEmpty();
+    }
 
-        assertThatThrownBy(() -> guard.recordRequest(emailDigest, EMAIL))
+    @Test
+    void blockSurvivesTheRollbackOfAFailedVerification() {
+        String emailDigest = "1".repeat(64);
+        assertThatThrownBy(() -> transactions.write(() -> {
+            guard.block(emailDigest, EMAIL);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        var originalBlock = attempts.findById(emailDigest).orElseThrow();
-        assertThat(originalBlock.getBlockedAt()).isNotNull();
-        assertThat(originalBlock.getBlockedEmail()).isEqualTo(EMAIL);
-
-        var newGuard = new EmailVerificationGuard(attempts, transactions);
-        assertThatThrownBy(() -> newGuard.requireAllowed(emailDigest))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> newGuard.recordRequest(emailDigest, "Blocked@example.test"))
-                .isInstanceOf(ResponseStatusException.class);
         var savedBlock = attempts.findById(emailDigest).orElseThrow();
-        assertThat(savedBlock.getBlockedAt()).isEqualTo(originalBlock.getBlockedAt());
         assertThat(savedBlock.getBlockedEmail()).isEqualTo(EMAIL);
+
+        var newGuard = new EmailVerificationGuard(attempts);
+        assertThat(newGuard.isBlocked(emailDigest)).isTrue();
+        assertThatThrownBy(() -> newGuard.requireAllowed(emailDigest)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -87,14 +84,12 @@ class EmailVerificationGuardPersistenceTest {
         var legacyBlock = attempts.findById(legacyDigest).orElseThrow();
         assertThat(legacyBlock.getBlockedEmail()).isNull();
 
-        guard.recordRequest(pendingDigest, "pending@example.test");
-        guard.recordRequest(currentDigest, EMAIL);
-        guard.recordRequest(currentDigest, EMAIL);
-        assertThatThrownBy(() -> guard.recordRequest(currentDigest, EMAIL)).isInstanceOf(ResponseStatusException.class);
+        jdbc.update("INSERT INTO email_verification_attempt (email_digest) VALUES (?)", pendingDigest);
+        guard.block(currentDigest, EMAIL);
         assertThat(guard.listBlocked()).extracting(EmailVerificationAttempt::getEmailDigest)
                 .containsSubsequence(currentDigest, legacyDigest).doesNotContain(pendingDigest);
 
-        assertThatThrownBy(() -> guard.recordRequest(legacyDigest, "legacy@example.test"))
+        assertThatThrownBy(() -> guard.requireAllowedForSend(legacyDigest, "legacy@example.test"))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         var updatedBlock = attempts.findById(legacyDigest).orElseThrow();
@@ -110,11 +105,10 @@ class EmailVerificationGuardPersistenceTest {
         var original = attempts.findById(emailDigest).orElseThrow();
         assertThat(original.getBlockedEmail()).isEqualTo(EMAIL);
         assertThat(original.getBlockedAt()).isNotNull();
-        assertThat(original.getLastRequestAt()).isNull();
         assertThat(guard.isBlocked(emailDigest)).isTrue();
 
         guard.block(emailDigest, "Blocked@example.test");
-        assertThatThrownBy(() -> guard.recordRequest(emailDigest, EMAIL))
+        assertThatThrownBy(() -> guard.requireAllowedForSend(emailDigest, EMAIL))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         var saved = attempts.findById(emailDigest).orElseThrow();
@@ -123,30 +117,27 @@ class EmailVerificationGuardPersistenceTest {
     }
 
     @Test
-    void simultaneousRequestsPermitAtMostTwoForTheSameAddress() throws Exception {
-        String emailDigest = "b".repeat(64);
+    void simultaneousFailuresLeaveOnePermanentBlock() throws Exception {
+        String emailDigest = "2".repeat(64);
         var workers = Executors.newFixedThreadPool(6);
         var start = new CountDownLatch(1);
-        List<Future<HttpStatus>> requests = new ArrayList<>();
+        List<Future<?>> requests = new ArrayList<>();
         try {
             for (int index = 0; index < 6; index++) {
                 requests.add(workers.submit(() -> {
                     start.await();
-                    try {
-                        guard.recordRequest(emailDigest, EMAIL);
-                        return HttpStatus.OK;
-                    } catch (ResponseStatusException rejection) {
-                        return HttpStatus.valueOf(rejection.getStatusCode().value());
-                    }
+                    guard.block(emailDigest, EMAIL);
+                    return null;
                 }));
             }
             start.countDown();
 
-            List<HttpStatus> statuses = new ArrayList<>();
-            for (var request : requests) statuses.add(request.get(10, TimeUnit.SECONDS));
-            assertThat(statuses).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.OK,
-                    HttpStatus.FORBIDDEN, HttpStatus.FORBIDDEN, HttpStatus.FORBIDDEN, HttpStatus.FORBIDDEN);
-            assertThat(guard.isBlocked(emailDigest)).isTrue();
+            for (var request : requests) request.get(10, TimeUnit.SECONDS);
+            assertThat(guard.listBlocked().stream().filter(block -> block.getEmailDigest().equals(emailDigest)))
+                    .singleElement().satisfies(block -> {
+                        assertThat(block.getBlockedEmail()).isEqualTo(EMAIL);
+                        assertThat(block.getBlockedAt()).isNotNull();
+                    });
         } finally {
             workers.shutdownNow();
         }
