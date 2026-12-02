@@ -36,7 +36,6 @@ public class KafkaConsumerConfig {
     private final String groupId;
     private final ObjectMapper mapper;
     private final int chatBatchMaxRecords;
-    private final int chatBatchFetchMinBytes;
     private final int chatBatchFetchMaxWaitMs;
     private final KafkaOperationsProperties operations;
 
@@ -44,14 +43,12 @@ public class KafkaConsumerConfig {
                                @Value("${group-id}") String groupId,
                                ObjectMapper mapper,
                                @Value("${chat.kafka.batch.max-records}") int chatBatchMaxRecords,
-                               @Value("${chat.kafka.batch.fetch-min-bytes}") int chatBatchFetchMinBytes,
                                @Value("${chat.kafka.batch.fetch-max-wait-ms}") int chatBatchFetchMaxWaitMs,
                                KafkaOperationsProperties operations) {
         this.server = server;
         this.groupId = groupId;
         this.mapper = mapper;
         this.chatBatchMaxRecords = chatBatchMaxRecords;
-        this.chatBatchFetchMinBytes = chatBatchFetchMinBytes;
         this.chatBatchFetchMaxWaitMs = chatBatchFetchMaxWaitMs;
         this.operations = operations;
     }
@@ -66,7 +63,7 @@ public class KafkaConsumerConfig {
         Map<String, Object> config = baseConsumerConfig();
 
         config.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, chatBatchMaxRecords);
-        config.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, chatBatchFetchMinBytes);
+        config.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, 1);
         config.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, chatBatchFetchMaxWaitMs);
 
         return createConsumerFactory(config);

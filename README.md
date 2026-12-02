@@ -78,7 +78,7 @@ STOMP /api/chat/message/send
 ```
 
 - 브라우저는 텍스트와 이미지를 같은 UUID로 다시 보내고 `GET /api/chat/message/{id}/receipt`로 MySQL 저장 여부를 확인할 수 있습니다. 재접속 시 `GET /api/chat/missed`가 마지막 메시지 이후 기록을 시각·ID 순서로 반환합니다.
-- Producer는 `acks=all`과 멱등 발행을 사용합니다. 소비 배치 크기는 `chat.kafka.batch.max-records`로 지정합니다.
+- Producer는 `acks=all`과 멱등 발행을 사용합니다. 채팅 소비자는 새 메시지 한 건부터 즉시 가져오며, 준비된 메시지가 여러 건이면 `chat.kafka.batch.max-records` 범위에서 배치로 처리합니다.
 - Consumer는 저장된 텍스트·이미지 메시지를 재사용하고, DB에 없는 입퇴장 이벤트와 이전 버전의 메시지는 배치로 저장합니다. 같은 배치의 중복 ID와 수정·삭제된 메시지의 오래된 생성 이벤트는 걸러냅니다.
 - Consumer 실패는 재시도 후 Kafka DLT에 보관하며 관리자 `/admin/kafka`에서 지연 확인·실패 재발행을 지원합니다.
 - 채팅 ID와 알림 이벤트 ID로 실시간 중복 전달을 줄입니다. 알림 소비자는 DB에서 최신 상태를 확인한 뒤 전달합니다.
@@ -313,7 +313,6 @@ spring.data.redis.port=<redis-port>
 spring.kafka.bootstrap-servers=<kafka-bootstrap-servers>
 group-id=<kafka-consumer-group>
 chat.kafka.batch.max-records=100
-chat.kafka.batch.fetch-min-bytes=32768
 chat.kafka.batch.fetch-max-wait-ms=1000
 
 # authentication
