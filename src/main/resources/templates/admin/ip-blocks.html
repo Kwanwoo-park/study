@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/admin/admin.css?v=block-list-cards">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <h1 class="simple-page-title mb-0">IP·이메일 영구 차단</h1>

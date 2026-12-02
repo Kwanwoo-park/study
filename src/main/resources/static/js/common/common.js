@@ -1,10 +1,3 @@
-(function() {
-    const savedTheme = fnGetStoredTheme();
-    if (savedTheme === 'dark' && document.body) {
-        document.body.classList.add('dark-mode');
-    }
-})();
-
 let activeIncomingAudioCall = null;
 let incomingAudioCallTimeout = null;
 let incomingAudioRingtoneContext = null;
@@ -83,7 +76,6 @@ function fnHandleNotificationReadEvent(read) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    fnInitThemeSelector();
     fnInitNavigationSettings();
     fnLoadAudioCallNotificationPreference().catch(() => {});
     fnUpdateUnreadNotificationDot();
@@ -540,44 +532,6 @@ function fnCloseNavigationSettings() {
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-label', '개인 설정 열기');
     menu.setAttribute('aria-hidden', 'true');
-}
-
-function fnInitThemeSelector() {
-    fnApplyTheme(fnGetStoredTheme());
-
-    document.querySelectorAll('.themeChoice[data-theme]').forEach(function(themeChoice) {
-        themeChoice.addEventListener('click', function() {
-            fnApplyTheme(themeChoice.dataset.theme);
-        });
-    });
-}
-
-function fnGetStoredTheme() {
-    try {
-        return localStorage.getItem('theme');
-    } catch (error) {
-        return null;
-    }
-}
-
-function fnSetStoredTheme(theme) {
-    try {
-        localStorage.setItem('theme', theme);
-    } catch (error) {
-        console.error('테마 저장 오류:', error);
-    }
-}
-
-function fnApplyTheme(theme) {
-    const selectedTheme = theme === 'dark' ? 'dark' : 'light';
-    document.body.classList.toggle('dark-mode', selectedTheme === 'dark');
-    fnSetStoredTheme(selectedTheme);
-
-    document.querySelectorAll('.themeChoice[data-theme]').forEach(function(themeChoice) {
-        const isSelected = themeChoice.dataset.theme === selectedTheme;
-        themeChoice.classList.toggle('active', isSelected);
-        themeChoice.setAttribute('aria-pressed', String(isSelected));
-    });
 }
 
 function fnSetUnreadNotificationDot(unreadCount) {

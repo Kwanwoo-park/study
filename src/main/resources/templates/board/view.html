@@ -13,7 +13,6 @@
     <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
 <body class="standalone-page board-view-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <button type="button" th:unless="${previous == 0}" id="left" class="left" th:onclick="fnPrevious([[${previous}]])">←</button>
 <button type="button" th:unless="${next == 0}" id="right" class="right" th:onclick="fnNext([[${next}]])">→</button>
@@ -105,7 +104,7 @@
 			<script src="/js/board/content.js?v=20261011"></script>
 			<script src="/js/board/bookmarks.js"></script>
 			<script src="/js/board/view.js?v=20261116-navigation"></script>
-			<script src="/js/common/common.js?v=20261116-navigation"></script>
+			<script th:replace="~{fragments/common :: commonScript}"></script>
 			<script th:if="${boardImages.size() > 1}" th:inline="javascript">
 				const boardImages = /*[[${boardImages}]]*/ [];
 				enableBoardImageSwipe(/*[[${board.id}]]*/ 0, boardImages);

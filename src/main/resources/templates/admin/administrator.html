@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/css/admin/admin.css?v=resource-trend-colors">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-  <script src="/js/common/theme.js"></script>
+  <script th:replace="~{fragments/common :: themeScript}"></script>
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <div class="container">
     <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
@@ -207,6 +207,6 @@
 <script src="/js/admin/system-details.js?v=disk-roots"></script>
 <script src="/js/admin/system-status.js?v=system-monitoring"></script>
 <script src="/js/admin/main.js?v=deployment-info"></script>
-<script src="/js/common/common.js?v=20261116-navigation"></script>
+<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/appeal/form.css?v=20260830">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <main id="appealPage"
       class="appeal-page"
       th:attr="data-authenticated=${authenticated},data-member-name=${name}">

@@ -105,8 +105,9 @@ class StandalonePageViewTest {
                     .andReturn();
             String html = result.getResponse().getContentAsString();
             int navigationStart = html.indexOf("<nav class=\"navi\">");
+            assertThat(html).containsOnlyOnce("/js/common/theme.js");
             assertThat(html.substring(navigationStart, html.indexOf("</nav>", navigationStart)))
-                    .contains(viewer.getProfile(), "profile-icon").doesNotContain(author.getProfile());
+                    .contains(viewer.getProfile(), "profile-icon", "data-theme=\"system\"").doesNotContain(author.getProfile());
             Files.writeString(output.resolve(route.getKey() + ".html"), html);
         }
     }
@@ -167,6 +168,7 @@ class StandalonePageViewTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(bookmarksHtml)
                 .contains("저장한 글", "사진이 없는 글")
+                .containsOnlyOnce("/js/common/theme.js")
                 .containsPattern("<a class=\"board-bookmark-thumbnail-link\"\\s+href=\"/board/view\\?id=42\">"
                         + "\\s*<img[^>]*src=\"/img/first-photo\\.webp\"[^>]*>\\s*</a>")
                 .containsOnlyOnce("class=\"board-bookmark-thumbnail-link\"");

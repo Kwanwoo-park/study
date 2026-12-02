@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/admin/github.css?v=20260912">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container github-history-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <header class="github-history-header">

@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <th:block th:fragment="memberNavi(email, profile)">
+  <script th:replace="~{fragments/common :: themeScript}"></script>
   <nav class="navi">
     <div onclick="fnMain()"><img th:src="@{/img/} + 'ic_home.png'" class="nav-icon"></div>
     <div onclick="fnSearch()"><img th:src="@{/img/} + 'ic_search.png'" class="nav-icon"></div>
@@ -54,7 +55,8 @@
         </div>
         <div class="nav-settings-section">
           <span class="nav-settings-label">화면 테마</span>
-          <div class="nav-settings-choices">
+          <div class="nav-settings-choices nav-theme-choices">
+            <button type="button" class="themeChoice" data-theme="system" aria-pressed="false">시스템</button>
             <button type="button" class="themeChoice" data-theme="light" aria-pressed="false">라이트</button>
             <button type="button" class="themeChoice" data-theme="dark" aria-pressed="false">다크</button>
           </div>
@@ -68,6 +70,9 @@
     <div th:onclick="fnDetail([[${email}]])"><img th:src="${profile}" class="profile-icon"></div>
   </nav>
 </th:block>
+
+<script th:fragment="themeScript" src="/js/common/theme.js?v=20261202-system"></script>
+<script th:fragment="commonScript" src="/js/common/common.js?v=20261202-theme"></script>
 
 <th:block th:fragment="pageBack(fallback)">
   <link rel="stylesheet" href="/css/common/page-back.css?v=20260916">

@@ -9,7 +9,6 @@
     <link rel="stylesheet" href="/css/follow/list.css">
 </head>
 <body class="standalone-page standalone-list-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <main class="container" th:attr="data-target-email=${targetEmail},data-member-email=${email},data-mode='following'">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
@@ -23,7 +22,7 @@
 <script src="/js/lib/bootstrap.min.js"></script>
 <script src="/js/follow/actions.js?v=20261116"></script>
 <script src="/js/follow/follow.js?v=20261118-standalone"></script>
-<script src="/js/common/common.js?v=20261116-navigation"></script>
+<script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

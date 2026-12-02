@@ -9,6 +9,7 @@
 </head>
 <!-- layout Content -->
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <th:block layout:fragment="content">
   <div class="container">
     <th:block th:replace="~{fragments/common :: pageBack('/')}"></th:block>

@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/css/memo/memos.css?v=20261118-todo-link">
 </head>
 <body class="memo-page">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <svg class="memo-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="memo-icon-note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></symbol>
     <symbol id="memo-icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -30,7 +30,7 @@
             <div><strong>메모장<span class="memo-private-badge">PRIVATE</span></strong><small>나만의 작은 작업실</small></div>
         </div>
         <div class="memo-top-actions">
-            <button type="button" class="memo-icon-button" id="memo-theme" aria-label="다크 모드 전환" aria-pressed="false"><svg aria-hidden="true"><use href="#memo-icon-moon"/></svg></button>
+            <button type="button" class="memo-icon-button" id="memo-theme" data-theme-toggle aria-label="다크 모드 전환" aria-pressed="false"><svg aria-hidden="true"><use href="#memo-icon-moon"/></svg></button>
             <a class="memo-button memo-button-soft" href="/board/main" data-memo-navigation>게시글 메인</a>
             <a id="memo-todo" class="memo-button memo-button-soft" href="/todo" data-memo-navigation>To-do list</a>
             <button type="button" class="memo-button memo-button-primary" id="memo-new"><svg aria-hidden="true"><use href="#memo-icon-plus"/></svg>새 메모</button>
@@ -98,6 +98,6 @@
     </div>
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
-<script src="/js/memo/memos.js?v=20261118-save-flow" defer></script>
+<script src="/js/memo/memos.js?v=20261202-theme" defer></script>
 </body>
 </html>

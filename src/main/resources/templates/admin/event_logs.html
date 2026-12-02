@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container event-log-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <header class="event-log-heading">

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/css/common/common.css">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <div class="container">
   <h1>Member Detail</h1>
   <form action="/logout/action" method="get">

@@ -51,6 +51,6 @@
         <p th:if="${diaries.hasNext()}" class="todo-empty">최근 작성한 100개를 표시합니다.</p>
     </section>
 </main>
-<script src="/js/common/common.js?v=20261116-navigation"></script>
+<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

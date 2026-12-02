@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="/css/comment/list.css?v=20261118-thread">
 </head>
 <body class="standalone-page standalone-list-page comment-list-page" th:classappend="${isMobile} ? ' mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <main class="container" th:attr="data-board-id=${boardId},data-member-email=${member}">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
@@ -31,7 +30,7 @@
 <script src="/js/lib/bootstrap.min.js"></script>
 <script src="/js/comment/panel.js?v=20261118-thread"></script>
 <script src="/js/comment/list.js?v=20261118-thread"></script>
-<script src="/js/common/common.js?v=20261116-navigation"></script>
+<script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

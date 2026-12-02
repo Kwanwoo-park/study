@@ -165,6 +165,10 @@ body {
     gap: 6px;
 }
 
+.nav-theme-choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .nav-settings-choices button {
     padding: 7px 6px;
     border: 1px solid var(--border-color);

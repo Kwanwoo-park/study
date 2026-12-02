@@ -10,7 +10,7 @@
     <title>Chatting Room</title>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-    <script src="/js/common/theme.js"></script>
+    <script th:replace="~{fragments/common :: themeScript}"></script>
     <input type="hidden" id="room" th:value="${room}">
     <input type="hidden" id="email" th:value="${member}">
     <input type="hidden" id="isAdmin" th:value="${isAdmin}">

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/admin/kafka-operations.css?v=20261027">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container event-log-page kafka-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <header class="event-log-heading">

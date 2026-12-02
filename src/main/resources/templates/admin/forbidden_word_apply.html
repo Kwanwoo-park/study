@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/admin/admin.css">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <div class="container admin-forbidden-apply-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <header class="admin-forbidden-apply-header">

@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/css/common/common.css">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script src="/js/common/theme.js"></script>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <div class="container">
   <h1>Member Role Change</h1>
   <button type="button" class="btn btn-success" onclick="history.back(-1)">Previous</button>

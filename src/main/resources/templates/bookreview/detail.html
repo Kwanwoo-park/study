@@ -60,7 +60,7 @@
   <div id="bookReviewMessage" class="book-review-message" role="status" aria-live="polite"></div>
 </main>
 <script src="/js/bookreview/detail.js?v=20261116-navigation"></script>
-<script src="/js/common/common.js?v=20261116-navigation"></script>
+<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </html>

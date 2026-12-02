@@ -512,12 +512,6 @@
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => loadList(0), 250);
     });
-    byId('theme').setAttribute('aria-pressed', String(document.body.classList.contains('dark-mode')));
-    byId('theme').addEventListener('click', () => {
-        const dark = document.body.classList.toggle('dark-mode');
-        byId('theme').setAttribute('aria-pressed', String(dark));
-        try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (error) { /* Theme still works without storage. */ }
-    });
     document.addEventListener('keydown', event => {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
             event.preventDefault();

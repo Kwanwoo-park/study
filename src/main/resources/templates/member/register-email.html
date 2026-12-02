@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/css/common/common.css">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container">
     <h1>가입 이메일 인증</h1>
     <p class="alert alert-danger" role="alert" th:if="${verificationError}" th:text="${verificationError}"></p>
