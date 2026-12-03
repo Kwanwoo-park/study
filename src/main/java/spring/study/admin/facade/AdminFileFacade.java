@@ -1,7 +1,7 @@
 package spring.study.admin.facade;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.web.servlet.MultipartProperties;
+import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
 import org.springframework.http.*;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.stereotype.Service;

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.web.servlet.MultipartProperties;
+import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -23,7 +23,7 @@ import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.util.unit.DataSize;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -108,7 +108,7 @@ class AdminFileSecurityTest {
         return Member.builder().id(7L).email("admin@example.test").pwd("unused").role(role).build();
     }
 
-    private MockHttpServletRequestBuilder withActualCsrf(MockHttpServletRequestBuilder request) throws Exception {
+    private MockMultipartHttpServletRequestBuilder withActualCsrf(MockMultipartHttpServletRequestBuilder request) throws Exception {
         MockHttpServletResponse response = mvc.perform(get("/api/admin/files/csrf").with(user(member(Role.ADMIN)))).andExpect(status().isOk()).andReturn().getResponse();
         JsonNode token = new ObjectMapper().readTree(response.getContentAsString());
         return request.cookie(response.getCookie("ADMIN-FILES-CSRF")).header(token.get("headerName").asText(), token.get("token").asText());

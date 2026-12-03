@@ -144,7 +144,7 @@ public class GitHubHistoryService {
 
     private UriComponentsBuilder baseUri(String resource) {
         // The browser can choose a page, never a host, repository or arbitrary URL.
-        return UriComponentsBuilder.fromHttpUrl("https://api.github.com")
+        return UriComponentsBuilder.fromUriString("https://api.github.com")
                 .pathSegment("repos", owner, repository, resource).queryParam("per_page", PAGE_SIZE);
     }
 
@@ -198,7 +198,7 @@ public class GitHubHistoryService {
                 return empty;
             }
 
-            if (status == 429 || (status == 403 && error.getResponseHeaders() != null && ("0".equals(error.getResponseHeaders().getFirst("X-RateLimit-Remaining")) || error.getResponseHeaders().containsKey("Retry-After")))) {
+            if (status == 429 || (status == 403 && error.getResponseHeaders() != null && ("0".equals(error.getResponseHeaders().getFirst("X-RateLimit-Remaining")) || error.getResponseHeaders().containsHeader("Retry-After")))) {
                 throw unavailable("GitHub API 조회 한도에 도달했습니다. 잠시 후 다시 시도해 주세요", retrySeconds(error.getResponseHeaders()));
             }
 

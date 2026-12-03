@@ -8,17 +8,16 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.serializer.JsonSerializer;
-import org.springframework.kafka.test.EmbeddedKafkaBroker;
+import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
-import org.springframework.test.util.TestSocketUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.service.IntegrationEventLogService;
@@ -50,9 +49,9 @@ class KafkaOutboxIntegrationTest {
     @Autowired private KafkaOutboxEventRepository repository;
     @Autowired private KafkaOutboxEventService outbox;
     @Autowired private KafkaOutboxDispatcher dispatcher;
-    @Autowired private EmbeddedKafkaBroker broker;
-    @MockBean private NotificationService notifications;
-    @MockBean private IntegrationEventLogService logs;
+    @Autowired private EmbeddedKafkaKraftBroker broker;
+    @MockitoBean private NotificationService notifications;
+    @MockitoBean private IntegrationEventLogService logs;
 
     @Test
     void stoppedBrokerLeavesRecoverableFailureAndReplayUsesOriginalEventId() throws Exception {
@@ -64,7 +63,7 @@ class KafkaOutboxIntegrationTest {
         for (int attempt = 0; attempt < 9; attempt++) event.recordFailure("previous attempt", LocalDateTime.now().minusSeconds(1));
         Long id = repository.save(event).getId();
 
-        var kafka = broker.getKafkaServer(0);
+        var kafka = broker.getCluster().brokers().values().iterator().next();
         kafka.shutdown();
         kafka.awaitShutdown();
 
@@ -72,12 +71,12 @@ class KafkaOutboxIntegrationTest {
         assertThat(outbox.failures(null).entries()).extracting(KafkaOutboxFailure::id).containsExactly(id);
         assertThat(repository.findById(id)).get().satisfies(failed -> assertThat(failed.getAttemptCount()).isEqualTo(10));
 
-        broker.restart(0);
+        kafka.startup();
         outbox.requeueFailed(id);
         assertThat(dispatcher.publishPendingEvents().processedCount()).isEqualTo(1);
         assertThat(repository.findById(id)).isEmpty();
 
-        var properties = KafkaTestUtils.consumerProps("infrastructure-test", "false", broker);
+        var properties = KafkaTestUtils.consumerProps(broker, "infrastructure-test", false);
         try (var consumer = new KafkaConsumer<>(properties, new StringDeserializer(), new StringDeserializer())) {
             broker.consumeFromAnEmbeddedTopic(consumer, KafkaTopics.CHAT);
             var record = KafkaTestUtils.getSingleRecord(consumer, KafkaTopics.CHAT, Duration.ofSeconds(10));
@@ -91,9 +90,8 @@ class KafkaOutboxIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class BrokerConfig {
         @Bean
-        EmbeddedKafkaBroker broker() {
-            return new EmbeddedKafkaBroker(1, false, KafkaTopics.CHAT)
-                    .kafkaPorts(TestSocketUtils.findAvailableTcpPort());
+        EmbeddedKafkaKraftBroker broker() {
+            return new EmbeddedKafkaKraftBroker(1, 1, KafkaTopics.CHAT);
         }
 
         @Bean
@@ -102,7 +100,7 @@ class KafkaOutboxIntegrationTest {
         }
 
         @Bean
-        DefaultKafkaProducerFactory<String, Object> producer(EmbeddedKafkaBroker broker, ObjectMapper objectMapper) {
+        DefaultKafkaProducerFactory<String, Object> producer(EmbeddedKafkaKraftBroker broker, ObjectMapper objectMapper) {
             return new DefaultKafkaProducerFactory<>(Map.of(
                     ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, broker.getBrokersAsString(),
                     ProducerConfig.MAX_BLOCK_MS_CONFIG, 3000,

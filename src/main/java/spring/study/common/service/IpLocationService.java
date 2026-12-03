@@ -76,7 +76,7 @@ public class IpLocationService {
     }
 
     private URI buildUri(String ipAddress) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseUrl).pathSegment(ipAddress);
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl).pathSegment(ipAddress);
 
         if (apiToken != null && !apiToken.isBlank()) {
             builder.queryParam("token", apiToken.trim());

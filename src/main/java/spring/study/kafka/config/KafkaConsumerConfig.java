@@ -18,9 +18,13 @@ import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.kafka.support.SimpleKafkaHeaderMapper;
+import org.springframework.kafka.support.converter.BatchMessagingMessageConverter;
+import org.springframework.kafka.support.converter.MessagingMessageConverter;
 import org.springframework.util.backoff.FixedBackOff;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.kafka.component.KafkaEventLogRetryListener;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
@@ -54,19 +58,14 @@ public class KafkaConsumerConfig {
     }
 
     @Bean
-    public ConsumerFactory<String, Object> consumerFactory() {
-        return createConsumerFactory(baseConsumerConfig());
-    }
-
-    @Bean
-    public ConsumerFactory<String, Object> chatBatchConsumerFactory() {
+    public ConsumerFactory<String, ChatMessageRequestDto> chatBatchConsumerFactory() {
         Map<String, Object> config = baseConsumerConfig();
 
         config.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, chatBatchMaxRecords);
         config.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, 1);
         config.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, chatBatchFetchMaxWaitMs);
 
-        return createConsumerFactory(config);
+        return createJsonConsumerFactory(config, ChatMessageRequestDto.class);
     }
 
     private Map<String, Object> baseConsumerConfig() {
@@ -80,16 +79,9 @@ public class KafkaConsumerConfig {
         return config;
     }
 
-    private ConsumerFactory<String, Object> createConsumerFactory(Map<String, Object> config) {
-        // JsonDeserializer
-        JsonDeserializer<Object> jsonDeserializer = new JsonDeserializer<>(Object.class, mapper);
-
-        jsonDeserializer.addTrustedPackages("*");
-
-        // ErrorHandlingDeserializer
-        ErrorHandlingDeserializer<Object> errorDeserializer = new ErrorHandlingDeserializer<>(jsonDeserializer);
-
-        return new DefaultKafkaConsumerFactory<>(config, new StringDeserializer(), errorDeserializer);
+    private <T> ConsumerFactory<String, T> createJsonConsumerFactory(Map<String, Object> config, Class<T> payloadType) {
+        return new DefaultKafkaConsumerFactory<>(config, StringDeserializer::new,
+                () -> new ErrorHandlingDeserializer<>(new JsonDeserializer<>(payloadType, mapper, false)));
     }
 
     @Bean
@@ -98,12 +90,8 @@ public class KafkaConsumerConfig {
             DeadLetterPublishingRecoverer recoverer) {
 
         ConcurrentKafkaListenerContainerFactory<String, Notification> factory = new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(
-                baseConsumerConfig(),
-                StringDeserializer::new,
-                () -> new ErrorHandlingDeserializer<>(
-                        new JsonDeserializer<>(Notification.class, mapper, false))
-        ));
+        factory.setConsumerFactory(createJsonConsumerFactory(baseConsumerConfig(), Notification.class));
+        factory.setRecordMessageConverter(rawHeaderRecordConverter());
 
         factory.getContainerProperties().setMissingTopicsFatal(false);
         factory.setConcurrency(operations.getNotificationConcurrency());
@@ -112,17 +100,28 @@ public class KafkaConsumerConfig {
     }
 
     @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, Object> chatBatchKafkaListenerContainerFactory(KafkaEventLogRetryListener eventLogs, DeadLetterPublishingRecoverer recoverer) {
-        ConcurrentKafkaListenerContainerFactory<String, Object> factory = new ConcurrentKafkaListenerContainerFactory<>();
+    public ConcurrentKafkaListenerContainerFactory<String, ChatMessageRequestDto> chatBatchKafkaListenerContainerFactory(
+            KafkaEventLogRetryListener eventLogs, DeadLetterPublishingRecoverer recoverer) {
+        ConcurrentKafkaListenerContainerFactory<String, ChatMessageRequestDto> factory = new ConcurrentKafkaListenerContainerFactory<>();
+        BatchMessagingMessageConverter converter = new BatchMessagingMessageConverter();
+        // Keep inbound headers as bytes so producers cannot select Java types for them.
+        converter.setHeaderMapper(new SimpleKafkaHeaderMapper());
 
         factory.setConsumerFactory(chatBatchConsumerFactory());
         factory.setBatchListener(true);
+        factory.setBatchMessageConverter(converter);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.BATCH);
         factory.getContainerProperties().setMissingTopicsFatal(false);
         factory.setConcurrency(operations.getChatConcurrency());
         factory.setCommonErrorHandler(observedErrorHandler(eventLogs, recoverer));
 
         return factory;
+    }
+
+    private MessagingMessageConverter rawHeaderRecordConverter() {
+        MessagingMessageConverter converter = new MessagingMessageConverter();
+        converter.setHeaderMapper(new SimpleKafkaHeaderMapper());
+        return converter;
     }
 
     private DefaultErrorHandler observedErrorHandler(KafkaEventLogRetryListener eventLogs, DeadLetterPublishingRecoverer recoverer) {
@@ -163,6 +162,7 @@ public class KafkaConsumerConfig {
         ConcurrentKafkaListenerContainerFactory<String, byte[]> factory = new ConcurrentKafkaListenerContainerFactory<>();
 
         factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(config, new StringDeserializer(), new ByteArrayDeserializer()));
+        factory.setRecordMessageConverter(rawHeaderRecordConverter());
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
 
         // A DB outage must never discard the only replayable copy from the DLT archive.

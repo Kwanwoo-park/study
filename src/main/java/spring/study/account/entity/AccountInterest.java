@@ -68,6 +68,7 @@ public class AccountInterest implements Serializable {
     @Builder
     public AccountInterest(Account account, BigDecimal annualInterestRate, LocalDateTime openedAt) {
         this.account = account;
+        this.accountNumber = account.getAccount();
         this.annualInterestRate = annualInterestRate;
         this.maturityAt = openedAt.plusYears(1L);
         this.termMonths = 12;

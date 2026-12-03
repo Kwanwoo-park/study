@@ -1,6 +1,6 @@
 # Study Backend Project
 
-Spring Boot 3.0.5와 Java 17로 구현한 웹·모바일 커뮤니티 서비스입니다.
+Spring Boot 4.0.10과 Java 17로 구현한 웹·모바일 커뮤니티 서비스입니다.
 
 소셜 피드, 개인 기록과 할 일, 실시간 채팅·알림, WebRTC 1:1·그룹 음성 통화, 계좌 상품, 신고·제재·상소와 관리자 운영 기능을 제공합니다. MySQL outbox, Kafka, Redis, WebSocket, SSE, Coturn, AWS S3를 사용합니다.
 
@@ -239,12 +239,12 @@ Caller / Invitees
 ### Backend
 
 - Java 17
-- Spring Boot 3.0.5
+- Spring Boot 4.0.10, Spring Framework 7.0.11, Spring Security 7.0.9
 - Spring MVC, Validation, AOP, Thymeleaf
 - Spring Security, OAuth2 Client, JWT, BCrypt
 - Spring Data JPA, Hibernate JDBC batch
 - Spring WebSocket/STOMP, SockJS, SSE
-- Spring Kafka
+- Spring Kafka 4.0.9
 
 ### Data, realtime 및 storage
 
@@ -258,9 +258,9 @@ Caller / Invitees
 ### Infra 및 test
 
 - Docker, Docker Compose
-- Gradle
+- Gradle 9.6.1
 - AWS EC2, Load Balancer
-- JUnit 5, Spring Boot Test, Spring Security Test, Spring Kafka Test
+- JUnit, Spring Boot Test, Spring Security Test, Spring Kafka Test
 - JavaScript/template regression test
 
 ## 실행 방법
@@ -296,11 +296,15 @@ docker-compose up -d --build
 
 앱의 기본 접속 주소는 `http://localhost:8080`입니다. 로컬 MySQL이 이미 `3306`을 쓰고 있다면 Compose의 DB 포트 매핑과 충돌합니다. 인프라만 Compose로 실행할 때는 `docker-compose up -d db redis kafka`를 사용하며, 호스트에서 실행하는 앱의 Kafka 주소는 `localhost:29092`입니다.
 
+Compose의 `kafka:9092`와 `zookeeper:2181`은 Docker 내부 네트워크에서만 접근할 수 있습니다. 호스트에 공개하는 MySQL `3306`, Redis `6379`, Kafka `29092`는 루프백에 바인딩합니다. Kafka를 EC2에서 별도로 실행한다면 보안 그룹의 브로커 포트 인바운드를 앱의 보안 그룹이나 필요한 사설 주소로 제한합니다.
+
 ### 애플리케이션 설정
 
 빌드에서 `application*.properties`, `application*.yml`, `application*.yaml`을 JAR과 Docker 컨텍스트에서 제외합니다. 애플리케이션과 OAuth 설정은 실행 때 읽을 디렉터리에서 관리합니다.
 
 데이터베이스, Redis, Kafka, JWT, WebRTC 설정의 주요 속성은 다음과 같습니다. 개발용 DB의 스키마를 Hibernate로 반영하려면 `spring.jpa.hibernate.ddl-auto=update`를 지정합니다.
+
+Hibernate 7에서 MySQL 8용 클래스는 `org.hibernate.dialect.MySQLDialect`입니다. 기존 설정의 `org.hibernate.dialect.MySQL8Dialect` 값도 애플리케이션이 이 클래스로 변환해 사용합니다.
 
 ```properties
 # database / redis / kafka

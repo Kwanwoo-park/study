@@ -2,9 +2,9 @@ package spring.study.account.repository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountStatus;
@@ -72,9 +72,9 @@ class AccountNormalizationPersistenceTest {
         Account checking = account("9191000", AccountType.DEPOSIT_WITHDRAWAL);
         checking.setMember(owner);
         checking.setAmount(10000L);
-        accountRepository.saveAndFlush(checking);
+        Account savedChecking = accountRepository.saveAndFlush(checking);
         assertThrows(spring.study.common.exception.BusinessStateException.class, () -> accountService.deleteByMember(owner));
-        checking.setAmount(0L);
+        savedChecking.setAmount(0L);
         Account savings = account("9192000", AccountType.INSTALLMENT_SAVINGS);
         savings.setMember(owner);
         accountRepository.saveAndFlush(savings);

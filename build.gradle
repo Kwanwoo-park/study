@@ -1,12 +1,17 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.0.5'
-	id 'io.spring.dependency-management' version '1.1.0'
+	id 'org.springframework.boot' version '4.0.10'
+	id 'io.spring.dependency-management' version '1.1.7'
 }
 
 group = 'spring'
 version = '0.0.1-SNAPSHOT'
-sourceCompatibility = '17'
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+}
+
+// Keep all embedded Tomcat modules on the same security patch release.
+ext['tomcat.version'] = '11.0.29'
 
 configurations {
 	compileOnly {
@@ -23,15 +28,17 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-	implementation 'org.springframework.boot:spring-boot-starter-aop'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.springframework.boot:spring-boot-starter-restclient'
+	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 	implementation 'org.springframework.cloud:spring-cloud-starter-aws:2.2.6.RELEASE'
 	implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
-	implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
 	implementation group: 'com.fasterxml.jackson.core', name: 'jackson-databind'
 	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-	implementation 'org.springframework.kafka:spring-kafka'
+	implementation 'org.springframework.boot:spring-boot-starter-kafka'
+	implementation 'org.springframework.boot:spring-boot-jackson2'
 	compileOnly 'org.projectlombok:lombok:1.18.32'
 	annotationProcessor 'org.projectlombok:lombok:1.18.32'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
@@ -39,8 +46,11 @@ dependencies {
 	runtimeOnly 'com.mysql:mysql-connector-j:8.0.33'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	runtimeOnly 'com.h2database:h2'
-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	// H2 2.4.240 can fail CHECK constraints across connections.
+	runtimeOnly 'com.h2database:h2:2.5.252'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testImplementation 'org.springframework.security:spring-security-test'
 	testImplementation 'org.springframework.kafka:spring-kafka-test'
 	testAnnotationProcessor 'org.projectlombok:lombok:1.18.32'
@@ -78,15 +88,12 @@ tasks.named('test') {
 def buildRevision = providers.provider {
 	if (!file('.git').exists()) return [commit: '', dirty: false]
 	def readGit = { List<String> args ->
-		ByteArrayOutputStream output = new ByteArrayOutputStream()
 		try {
-			def result = exec {
+			def process = providers.exec {
 				commandLine(['git', '--no-optional-locks'] + args)
-				standardOutput = output
-				errorOutput = new ByteArrayOutputStream()
 				ignoreExitValue = true
 			}
-			return result.exitValue == 0 ? output.toString('UTF-8').trim() : null
+			return process.result.get().exitValue == 0 ? process.standardOutput.asText.get().trim() : null
 		} catch (GradleException ignored) {
 			return null
 		}

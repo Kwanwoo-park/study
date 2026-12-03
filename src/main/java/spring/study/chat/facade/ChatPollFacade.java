@@ -79,7 +79,7 @@ public class ChatPollFacade {
 
     private void broadcast(String roomId) {
         try {
-            messaging.convertAndSend("/sub/chat/room/" + roomId, Map.of("action", "POLL_UPDATED"));
+            messaging.convertAndSend("/sub/chat/room/" + roomId, Map.of("action", "POLL_UPDATED"), Map.of());
         } catch (RuntimeException error) {
             log.warn("Chat poll refresh could not be sent. roomId={}", roomId);
         }
