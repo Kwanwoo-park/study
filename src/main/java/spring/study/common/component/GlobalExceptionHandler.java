@@ -17,6 +17,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import spring.study.admin.facade.SystemIncidentFacade;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
@@ -74,6 +75,11 @@ public class GlobalExceptionHandler {
                 "result", -404,
                 "message", e.getMessage()
         ));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Void> handleMissingStaticResource() {
+        return ResponseEntity.notFound().build();
     }
 
     @ExceptionHandler(ClientAbortException.class)
