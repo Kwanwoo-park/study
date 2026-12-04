@@ -30,7 +30,7 @@ class SystemIncidentRepositoryTest {
         for (int index = 0; index < 32; index++) {
             repository.save(incident(first.plusSeconds(index)));
         }
-        SystemIncident acknowledged = incident(first.plusMinutes(1));
+        SystemIncident acknowledged = incident(first.plusSeconds(31));
         acknowledged.acknowledge(first.plusMinutes(2));
         repository.save(acknowledged);
         repository.flush();
@@ -43,6 +43,15 @@ class SystemIncidentRepositoryTest {
         assertThat(service.countUnacknowledged()).isEqualTo(32);
 
         Long newestId = recent.get(0).getId();
+        var history = service.findHistory(0);
+        assertThat(history.getTotalElements()).isEqualTo(33);
+        assertThat(history.getContent()).hasSize(30).extracting(SystemIncident::getId)
+                .startsWith(acknowledged.getId(), newestId);
+        assertThat(service.findHistory(1).getContent()).extracting(SystemIncident::getOccurredAt)
+                .containsExactly(first.plusSeconds(2), first.plusSeconds(1), first);
+        assertThat(service.findHistory(99).getNumber()).isEqualTo(1);
+        assertThat(service.findHistory(Integer.MAX_VALUE).getNumber()).isZero();
+
         service.acknowledge(newestId);
         repository.flush();
         entityManager.clear();
@@ -52,7 +61,8 @@ class SystemIncidentRepositoryTest {
         assertThat(service.acknowledgeAll()).isEqualTo(31);
         assertThat(service.findRecentUnacknowledged()).isEmpty();
         assertThat(service.countUnacknowledged()).isZero();
-        assertThat(repository.findAll()).hasSize(33).allMatch(SystemIncident::isAcknowledged);
+        assertThat(service.findHistory(0).getContent()).hasSize(30).allMatch(SystemIncident::isAcknowledged);
+        assertThat(service.findHistory(1).getContent()).hasSize(3).allMatch(SystemIncident::isAcknowledged);
     }
 
     private SystemIncident incident(LocalDateTime time) {

@@ -1,6 +1,5 @@
 package spring.study.kafka.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
@@ -27,8 +26,9 @@ import java.time.Duration;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.kafka.component.KafkaEventLogRetryListener;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
-import org.springframework.kafka.support.serializer.JsonDeserializer;
+import org.springframework.kafka.support.serializer.JacksonJsonDeserializer;
 import spring.study.notification.entity.Notification;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -38,14 +38,14 @@ import java.util.Map;
 public class KafkaConsumerConfig {
     private final String server;
     private final String groupId;
-    private final ObjectMapper mapper;
+    private final JsonMapper mapper;
     private final int chatBatchMaxRecords;
     private final int chatBatchFetchMaxWaitMs;
     private final KafkaOperationsProperties operations;
 
     public KafkaConsumerConfig(@Qualifier("kafkaBootstrapServers") String server,
                                @Value("${group-id}") String groupId,
-                               ObjectMapper mapper,
+                               @Qualifier("kafkaJsonMapper") JsonMapper mapper,
                                @Value("${chat.kafka.batch.max-records}") int chatBatchMaxRecords,
                                @Value("${chat.kafka.batch.fetch-max-wait-ms}") int chatBatchFetchMaxWaitMs,
                                KafkaOperationsProperties operations) {
@@ -81,7 +81,7 @@ public class KafkaConsumerConfig {
 
     private <T> ConsumerFactory<String, T> createJsonConsumerFactory(Map<String, Object> config, Class<T> payloadType) {
         return new DefaultKafkaConsumerFactory<>(config, StringDeserializer::new,
-                () -> new ErrorHandlingDeserializer<>(new JsonDeserializer<>(payloadType, mapper, false)));
+                () -> new ErrorHandlingDeserializer<>(new JacksonJsonDeserializer<>(payloadType, mapper, false)));
     }
 
     @Bean

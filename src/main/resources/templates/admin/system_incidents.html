@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <title>서버 장애 로그 · 관리자</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/common/common.css">
+  <link rel="stylesheet" href="/css/admin/admin.css?v=incident-history">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="container">
+  <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
+  <section class="admin-incident-dashboard admin-incident-history" aria-labelledby="incident-history-title">
+    <header class="admin-incident-header">
+      <div>
+        <h1 id="incident-history-title" class="simple-page-title mb-0">서버 장애 로그</h1>
+        <p th:text="|저장된 기록 ${incidents.totalElements}건|"></p>
+      </div>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/admin/system/incidents(page=${incidents.number})}">새로고침</a>
+    </header>
+    <div class="admin-incident-list">
+      <div th:if="${incidents.empty}" class="admin-incident-empty">저장된 장애 기록이 없습니다.</div>
+      <article th:each="incident : ${incidents.content}" class="admin-incident-card"
+               th:classappend="${incident.acknowledged} ? 'acknowledged' : ''">
+        <div class="admin-incident-card-header">
+          <span class="admin-incident-http-status" th:text="${incident.httpStatus}"></span>
+          <time th:attr="datetime=${incident.occurredAt}"
+                th:text="|최근 발생 ${#temporals.format(incident.occurredAt, 'yyyy-MM-dd HH:mm:ss')}|"></time>
+          <span class="admin-incident-count" th:classappend="${!incident.acknowledged} ? 'has-incidents' : ''"
+                th:text="${incident.acknowledged ? '확인됨' : '미확인'}"></span>
+          <time th:if="${incident.acknowledgedAt != null}" th:attr="datetime=${incident.acknowledgedAt}"
+                th:text="|확인 ${#temporals.format(incident.acknowledgedAt, 'yyyy-MM-dd HH:mm:ss')}|"></time>
+        </div>
+        <strong class="admin-incident-route" th:text="|${incident.requestMethod} ${incident.requestPath}|"></strong>
+        <div class="admin-incident-ip" th:text="|IP ${incident.requestIp ?: '미기록'}|"></div>
+        <div class="admin-incident-type" th:text="|${incident.exceptionType} · ${incident.occurrenceCount}회 발생|"></div>
+        <p class="admin-incident-message" th:text="${incident.errorMessage}"></p>
+      </article>
+    </div>
+    <nav th:if="${incidents.totalPages > 1}" class="d-flex flex-wrap align-items-center justify-content-center gap-2 mt-3"
+         aria-label="서버 장애 로그 페이지">
+      <a th:if="${incidents.hasPrevious()}" class="btn btn-outline-primary btn-sm" rel="prev"
+         th:href="@{/admin/system/incidents(page=${incidents.number - 1})}">이전</a>
+      <span th:text="|${incidents.number + 1} / ${incidents.totalPages} 페이지|"></span>
+      <a th:if="${incidents.hasNext()}" class="btn btn-outline-primary btn-sm" rel="next"
+         th:href="@{/admin/system/incidents(page=${incidents.number + 1})}">다음</a>
+    </nav>
+  </section>
+</main>
+</body>
+</html>

@@ -21,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Tag("infrastructure")
 class RedisMemoIntegrationTest {
@@ -28,17 +29,23 @@ class RedisMemoIntegrationTest {
     Path directory;
 
     @Test
-    void unflushedDraftAndDueEntrySurviveRedisRestart() throws Exception {
-        int port;
-        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
-            port = socket.getLocalPort();
+    void autosaveReportsWhenAofIsDisabled() throws Exception {
+        try (RedisServer server = start(availablePort(), "no")) {
+            assertThatThrownBy(server.repository()::requireDurability)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Redis AOF is disabled");
         }
+    }
+
+    @Test
+    void unflushedDraftAndDueEntrySurviveRedisRestart() throws Exception {
+        int port = availablePort();
         var time = LocalDateTime.now();
         long now = System.currentTimeMillis();
         var response = new MemoResponseDto(1L, "제목", "DB에 반영하기 전의 내용", MemoColor.MINT, false, 2L, time, time);
         var draft = new MemoDraft(response, 9L, 1L, now, now, 0, 0, false, false, "operation-1");
 
-        try (RedisServer server = start(port)) {
+        try (RedisServer server = start(port, "yes")) {
             var repository = server.repository();
             repository.requireDurability();
             assertThat(repository.lock(1L, "test-lock", 30000)).isTrue();
@@ -46,7 +53,7 @@ class RedisMemoIntegrationTest {
             repository.unlock(1L, "test-lock");
         }
 
-        try (RedisServer server = start(port)) {
+        try (RedisServer server = start(port, "yes")) {
             var repository = server.repository();
             repository.requireDurability();
             assertThat(repository.find(1L)).contains(draft);
@@ -54,10 +61,16 @@ class RedisMemoIntegrationTest {
         }
     }
 
-    private RedisServer start(int port) throws Exception {
+    private int availablePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return socket.getLocalPort();
+        }
+    }
+
+    private RedisServer start(int port, String appendOnly) throws Exception {
         String executable = System.getenv().getOrDefault("STUDY_TEST_REDIS_EXECUTABLE", "redis-server");
         Process process = new ProcessBuilder(executable, "--bind", "127.0.0.1", "--port", Integer.toString(port),
-                "--dir", directory.toString(), "--appendonly", "yes", "--appendfsync", "always",
+                "--dir", directory.toString(), "--appendonly", appendOnly, "--appendfsync", "always",
                 "--maxmemory-policy", "noeviction")
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(directory.resolve("redis.log").toFile()))
                 .start();

@@ -7,7 +7,7 @@
   <!--부트스트랩 css 추가-->
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
   <link rel="stylesheet" href="/css/common/common.css">
-  <link rel="stylesheet" href="/css/admin/admin.css?v=resource-trend-colors">
+  <link rel="stylesheet" href="/css/admin/admin.css?v=incident-history">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
   <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -145,6 +145,7 @@
             <p>미확인 장애를 최근 발생 순으로 최대 30건 표시합니다. 확인한 기록은 목록에서 제외됩니다.</p>
           </div>
           <div class="admin-incident-summary">
+            <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/system/incidents}">장애 로그 전체 보기</a>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.location.href = '/admin/kafka'">Kafka 운영 · 실패 재처리</button>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.location.href = '/admin/event-logs'">Kafka · Redis 이벤트 로그</button>
             <span id="incident-unacknowledged-count" class="admin-incident-count">0건 미확인</span>

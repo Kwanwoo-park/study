@@ -3,6 +3,9 @@ package spring.study.admin.service;
 import spring.study.admin.dto.IncidentRequestContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -16,6 +19,8 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class SystemIncidentService {
+    private static final int HISTORY_PAGE_SIZE = 30;
+
     private final SystemIncidentRepository systemIncidentRepository;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -48,6 +53,17 @@ public class SystemIncidentService {
     @Transactional(readOnly = true)
     public List<SystemIncident> findRecentUnacknowledged() {
         return systemIncidentRepository.findTop30ByAcknowledgedFalseOrderByOccurredAtDesc();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SystemIncident> findHistory(int page) {
+        int pageNumber = page < 0 || page > Integer.MAX_VALUE / HISTORY_PAGE_SIZE ? 0 : page;
+        PageRequest pageable = PageRequest.of(pageNumber, HISTORY_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "occurredAt", "id"));
+        Page<SystemIncident> incidents = systemIncidentRepository.findAll(pageable);
+        if (pageNumber > 0 && incidents.isEmpty()) {
+            return systemIncidentRepository.findAll(pageable.withPage(Math.max(0, incidents.getTotalPages() - 1)));
+        }
+        return incidents;
     }
 
     @Transactional(readOnly = true)

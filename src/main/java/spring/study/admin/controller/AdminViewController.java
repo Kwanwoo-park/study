@@ -5,6 +5,8 @@ import spring.study.admin.facade.AdminViewFacade;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +28,14 @@ public class AdminViewController {
     @GetMapping("/administrator")
     public String admin(HttpServletRequest request){
         return facade.admin(request);
+    }
+
+    @GetMapping("/system/incidents")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String systemIncidentHistory(Model model, HttpServletResponse response,
+                                        @RequestParam(defaultValue = "0") int page) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return facade.systemIncidentHistory(model, page);
     }
 
     @GetMapping("/memberCheck")

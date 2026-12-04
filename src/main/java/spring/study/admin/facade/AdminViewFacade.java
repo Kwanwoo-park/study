@@ -3,6 +3,7 @@ package spring.study.admin.facade;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ui.Model;
+import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.service.JwtManager;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.forbidden.entity.Status;
@@ -20,6 +21,7 @@ public class AdminViewFacade {
     private final MemberService memberService;
     private final JwtManager jwtManager;
     private final ForbiddenService forbiddenService;
+    private final SystemIncidentService systemIncidentService;
 
     public String accessDenied() {
         return "error/404";
@@ -35,6 +37,11 @@ public class AdminViewFacade {
         }
 
         return "admin/administrator";
+    }
+
+    public String systemIncidentHistory(Model model, int page) {
+        model.addAttribute("incidents", systemIncidentService.findHistory(page));
+        return "admin/system_incidents";
     }
 
     public String member_check(Model model, HttpServletRequest request, Integer page, Integer size){

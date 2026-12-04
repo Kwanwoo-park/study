@@ -2,7 +2,9 @@ package spring.study.memo.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -17,6 +19,7 @@ import java.util.Properties;
 import java.util.Set;
 
 @Repository
+@Slf4j
 public class MemoDraftRepository {
     private static final String PREFIX = "memo:{drafts}:";
     private static final String DUE = PREFIX + "due";
@@ -99,30 +102,42 @@ public class MemoDraftRepository {
             }
 
             try {
-                verifyDurability();
-
-                safetyFailure = null;
-                safetyNextCheckAt = now + 60000;
+                safetyFailure = durabilityFailure();
             } catch (RuntimeException exception) {
-                safetyFailure = exception instanceof IllegalStateException ? exception.getMessage() : "Redis 설정을 확인하지 못했습니다. 연결과 INFO/CONFIG 조회 권한을 확인해 주세요";
+                safetyFailure = "Redis 설정을 확인하지 못했습니다. 연결과 INFO/CONFIG 조회 권한을 확인해 주세요";
                 safetyNextCheckAt = now + 10000;
+                log.warn("Memo autosave could not read Redis persistence settings. errorType={}",
+                        NestedExceptionUtils.getMostSpecificCause(exception).getClass().getSimpleName());
 
                 throw new IllegalStateException(safetyFailure, exception);
+            }
+
+            safetyNextCheckAt = now + (safetyFailure == null ? 60000 : 10000);
+            if (safetyFailure != null) {
+                log.warn("Memo autosave rejected by Redis persistence check. reason={}", safetyFailure);
+                throw new IllegalStateException(safetyFailure);
             }
         }
     }
 
-    private void verifyDurability() {
+    private String durabilityFailure() {
         Properties persistence = redisTemplate.execute((RedisCallback<Properties>) connection -> connection.serverCommands().info("persistence"));
-        Properties config = redisTemplate.execute((RedisCallback<Properties>) connection -> connection.serverCommands().getConfig("maxmemory-policy"));
-        Properties sync = redisTemplate.execute((RedisCallback<Properties>) connection -> connection.serverCommands().getConfig("appendfsync"));
+        if (persistence == null || !"1".equals(persistence.getProperty("aof_enabled")))
+            return "Redis AOF is disabled or its status could not be read";
 
-        if (persistence == null || !"1".equals(persistence.getProperty("aof_enabled"))
-                || !"ok".equals(persistence.getProperty("aof_last_write_status"))
-                || config == null || !"noeviction".equals(config.getProperty("maxmemory-policy"))
-                || sync == null || !("everysec".equals(sync.getProperty("appendfsync")) || "always".equals(sync.getProperty("appendfsync")))) {
-            throw new IllegalStateException("메모 자동 저장에는 Redis AOF(everysec/always) 및 noeviction 설정이 필요합니다");
-        }
+        if (!"ok".equals(persistence.getProperty("aof_last_write_status")))
+            return "Redis AOF last write status is not ok";
+
+        Properties config = redisTemplate.execute((RedisCallback<Properties>) connection -> connection.serverCommands().getConfig("maxmemory-policy"));
+        if (config == null || !"noeviction".equals(config.getProperty("maxmemory-policy")))
+            return "Redis maxmemory-policy must be noeviction";
+
+        Properties sync = redisTemplate.execute((RedisCallback<Properties>) connection -> connection.serverCommands().getConfig("appendfsync"));
+        String fsync = sync == null ? null : sync.getProperty("appendfsync");
+        if (!"everysec".equals(fsync) && !"always".equals(fsync))
+            return "Redis appendfsync must be everysec or always";
+
+        return null;
     }
 
     private List<String> keys(Long id) {

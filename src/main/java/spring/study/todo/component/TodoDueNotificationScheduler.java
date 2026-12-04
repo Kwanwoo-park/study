@@ -1,0 +1,65 @@
+package spring.study.todo.component;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import spring.study.common.component.TransactionRunner;
+import spring.study.notification.entity.Group;
+import spring.study.notification.service.NotificationService;
+import spring.study.todo.entity.Todo;
+import spring.study.todo.repository.TodoRepository;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class TodoDueNotificationScheduler {
+    private static final PageRequest BATCH = PageRequest.of(0, 100);
+    private static final int PREVIEW_LENGTH = 100;
+
+    private final TodoRepository todoRepository;
+    private final NotificationService notificationService;
+    private final TransactionRunner transactionRunner;
+
+    @Scheduled(fixedDelay = 60_000)
+    public void sendDueNotifications() {
+        sendDueNotifications(LocalDate.now());
+    }
+
+    void sendDueNotifications(LocalDate date) {
+        long afterId = 0;
+        List<Long> ids;
+        do {
+            ids = todoRepository.findDueNotificationIds(date, afterId, BATCH);
+            for (Long id : ids) {
+                queueDueNotification(id, date);
+                afterId = id;
+            }
+        } while (ids.size() == BATCH.getPageSize());
+    }
+
+    private void queueDueNotification(Long id, LocalDate date) {
+        try {
+            transactionRunner.write(() -> {
+                if (todoRepository.markDueDateNotified(id, date) == 0) return null;
+
+                Todo todo = todoRepository.findById(id).orElseThrow();
+                return notificationService.createSeparateNotification(todo.getMember(), reminderMessage(todo), Group.ADMIN, "/todo");
+            });
+        } catch (RuntimeException exception) {
+            log.warn("할 일 마감 알림 저장 실패 (todoId={})", id, exception);
+        }
+    }
+
+    private String reminderMessage(Todo todo) {
+        String content = todo.getContent();
+        if (content.codePointCount(0, content.length()) > PREVIEW_LENGTH) {
+            content = content.substring(0, content.offsetByCodePoints(0, PREVIEW_LENGTH)) + "…";
+        }
+        return "오늘 마감인 할 일 · " + content;
+    }
+}

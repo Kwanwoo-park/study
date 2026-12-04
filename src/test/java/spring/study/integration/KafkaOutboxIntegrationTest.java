@@ -15,12 +15,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.kafka.support.serializer.JacksonJsonSerializer;
 import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.service.IntegrationEventLogService;
+import spring.study.common.config.JacksonConfig;
 import spring.study.kafka.component.KafkaOutboxDispatcher;
 import spring.study.kafka.config.KafkaTopics;
 import spring.study.kafka.dto.KafkaOutboxFailure;
@@ -100,13 +101,13 @@ class KafkaOutboxIntegrationTest {
         }
 
         @Bean
-        DefaultKafkaProducerFactory<String, Object> producer(EmbeddedKafkaKraftBroker broker, ObjectMapper objectMapper) {
+        DefaultKafkaProducerFactory<String, Object> producer(EmbeddedKafkaKraftBroker broker) {
             return new DefaultKafkaProducerFactory<>(Map.of(
                     ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, broker.getBrokersAsString(),
                     ProducerConfig.MAX_BLOCK_MS_CONFIG, 3000,
                     ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 1000,
                     ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 4000
-            ), new StringSerializer(), new JsonSerializer<>(objectMapper));
+            ), new StringSerializer(), new JacksonJsonSerializer<>(new JacksonConfig().kafkaJsonMapper()));
         }
 
         @Bean

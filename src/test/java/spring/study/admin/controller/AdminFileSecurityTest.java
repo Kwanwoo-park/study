@@ -34,6 +34,7 @@ import spring.study.admin.dto.Download;
 import spring.study.admin.entity.AdminFile;
 import spring.study.admin.facade.AdminFileFacade;
 import spring.study.admin.service.AdminFileService;
+import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
@@ -136,6 +137,9 @@ class AdminFileSecurityTest {
 
         @Bean
         ForbiddenService forbiddenService() { return mock(ForbiddenService.class); }
+
+        @Bean
+        SystemIncidentService systemIncidentService() { return mock(SystemIncidentService.class); }
 
         @Bean
         AdminFileService service() { return mock(AdminFileService.class, withSettings().withoutAnnotations()); }

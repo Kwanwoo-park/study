@@ -35,6 +35,10 @@
 
 미반영 초안은 재생성 가능한 캐시가 아니므로, 기본적으로 **AOF 활성화 + `appendfsync everysec` 또는 `always` + `maxmemory-policy noeviction`**이 확인돼야 임시 저장을 받아들입니다. Redis INFO/CONFIG 조회가 제한된 ACL도 확인해야 합니다. 설정이 없으면 서버 전체 기동을 막지 않고 메모 저장 API가 `503`으로 안내합니다. 검증 결과는 최대 60초 캐시합니다.
 
+Compose는 새 Redis 볼륨에 AOF `everysec`과 `noeviction`을 설정합니다. RDB만 있는 기존 볼륨은 스냅샷으로 기동해 데이터를 읽습니다. 이 볼륨에서 자동 저장을 사용하려면 실행 중인 Redis에서 AOF를 생성하고 첫 재작성이 끝난 뒤 재시작합니다. [Redis 공식 전환 절차](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/#how-i-can-switch-to-aof-if-im-currently-using-dumprdb-snapshots)
+
+임시 저장이 `503`이면 앱 로그의 `Memo autosave` 경고로 실패한 조건을 확인할 수 있습니다. 메모가 연결하는 인스턴스에서 `INFO persistence`의 `aof_enabled`가 `1`, `aof_last_write_status`가 `ok`인지 확인합니다. `CONFIG GET appendfsync`와 `CONFIG GET maxmemory-policy`는 실제 적용된 값을 보여줍니다.
+
 메모 전용 Redis 인스턴스를 권장합니다. DB 번호만 분리해도 메모리 제한·삭제 정책·AOF는 분리되지 않습니다. 기존 토큰/알림 Redis의 정책을 무작정 바꾸지 마세요. 아래는 전용 인스턴스의 설정 예시이며 메모리 예산은 실제 서버에 맞게 정합니다. 개발 과정에서 운영 Redis 설정은 변경하지 않았습니다.
 
 ```conf
@@ -46,7 +50,7 @@ maxmemory-policy noeviction
 
 `noeviction`은 메모리 부족 시 초안을 삭제하는 대신 새 저장 요청을 거절합니다. 화면은 완료 표시를 하지 않고 입력을 유지합니다. 미반영 초안에 짧은 TTL을 두거나 메모리 확보 목적으로 삭제하지 말고, 오래된 대기열·실패·Redis 메모리와 AOF 디스크 공간을 운영 모니터링해야 합니다. 메모리에는 최신 초안만 남지만 AOF는 변경을 기록하므로, 디스크 쓰기와 AOF 재작성 부하까지 없어지는 것은 아닙니다. 설정 확인은 한 요청만 수행하고 실패 결과도 10초간 캐시해 장애 시 동시 요청이 Redis 설정 조회로 몰리지 않게 했습니다.
 
-별도 인스턴스는 `memo.redis.host`, `memo.redis.port`, `memo.redis.database`로 지정합니다. 호스트와 포트를 생략하면 기존 `spring.data.redis.host`, `spring.data.redis.port`를 사용하며, DB 번호의 기본값은 `0`입니다. 인증 정보 없이 연결합니다. 기존 공통 Redis 연결과 템플릿은 `@Primary`로 유지해 다른 도메인이 메모 전용 Redis로 바뀌지 않게 했습니다.
+별도 인스턴스는 `memo.redis.host`, `memo.redis.port`, `memo.redis.password`, `memo.redis.database`로 지정합니다. 메모 전용 설정에서 호스트·포트·비밀번호를 생략하면 각각 공통 `spring.data.redis` 설정을 사용합니다. DB 번호의 기본값은 `0`입니다.
 
 ```properties
 memo.autosave.idle-ms=10000

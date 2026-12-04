@@ -17,6 +17,15 @@ services:
     image: redis:7.2
     container_name: redis
     restart: always
+    command:
+      - sh
+      - -ec
+      - |
+        # Load legacy RDB snapshots until an in-place AOF conversion completes.
+        if [ -f /data/dump.rdb ] && [ ! -f /data/appendonlydir/appendonly.aof.manifest ] && [ ! -f /data/appendonly.aof ]; then
+          exec docker-entrypoint.sh redis-server
+        fi
+        exec docker-entrypoint.sh redis-server --appendonly yes --appendfsync everysec --maxmemory-policy noeviction
     ports:
       - "127.0.0.1:6379:6379"
     volumes:

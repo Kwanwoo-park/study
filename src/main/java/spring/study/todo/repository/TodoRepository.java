@@ -4,11 +4,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import spring.study.member.entity.Member;
 import spring.study.todo.entity.Todo;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface TodoRepository extends JpaRepository<Todo, Long> {
@@ -23,6 +27,24 @@ public interface TodoRepository extends JpaRepository<Todo, Long> {
     Page<Todo> findByMemberAndCompletedFalseAndDueDate(Member member, LocalDate today, Pageable pageable);
 
     Page<Todo> findByMemberAndCompletedFalseAndDueDateAfter(Member member, LocalDate today, Pageable pageable);
+
+    @Transactional(readOnly = true)
+    @Query("""
+            select t.id from todo t
+            where t.dueDate = :date and t.completed = false and t.id > :afterId
+                and (t.dueNotifiedOn is null or t.dueNotifiedOn < :date)
+            order by t.id
+            """)
+    List<Long> findDueNotificationIds(@Param("date") LocalDate date, @Param("afterId") long afterId, Pageable pageable);
+
+    // Claim the reminder while preserving the todo's edit timestamp.
+    @Modifying
+    @Query("""
+            update todo t set t.dueNotifiedOn = :date
+            where t.id = :id and t.dueDate = :date and t.completed = false
+                and (t.dueNotifiedOn is null or t.dueNotifiedOn < :date)
+            """)
+    int markDueDateNotified(@Param("id") Long id, @Param("date") LocalDate date);
 
     Page<Todo> findByMemberAndCompletedTrueAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
             Member member, LocalDateTime start, LocalDateTime end, Pageable pageable);

@@ -385,6 +385,23 @@
     color: #b91c1c;
 }
 
+.admin-incident-history .admin-incident-list {
+    max-height: none;
+    overflow: visible;
+}
+
+.admin-incident-history .admin-incident-card {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-incident-history .admin-incident-card.acknowledged {
+    opacity: 1;
+}
+
+.admin-incident-history .admin-incident-card-header {
+    flex-wrap: wrap;
+}
+
 .admin-token-dashboard {
     width: 100%;
     margin: 16px 0;

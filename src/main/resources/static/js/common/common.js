@@ -689,6 +689,6 @@ function fnNotificationMove(group, url) {
     else if (group == "TRAN")
         window.location.href = `/account/transactions?account=` + encodeURIComponent(url);
     else if (group == "ADMIN" && typeof url === 'string'
-            && (url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
+            && (url === '/todo' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
         window.location.href = url;
 }

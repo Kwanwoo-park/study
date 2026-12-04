@@ -1,6 +1,5 @@
 package spring.study.kafka.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -14,7 +13,8 @@ import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
-import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.kafka.support.serializer.JacksonJsonSerializer;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -24,16 +24,17 @@ import java.util.LinkedHashMap;
 @Configuration
 public class KafkaProducerConfig {
     private final String server;
-    private final ObjectMapper mapper;
+    private final JsonMapper mapper;
 
-    public KafkaProducerConfig(@Qualifier("kafkaBootstrapServers") String server, ObjectMapper mapper) {
+    public KafkaProducerConfig(@Qualifier("kafkaBootstrapServers") String server,
+                               @Qualifier("kafkaJsonMapper") JsonMapper mapper) {
         this.server = server;
         this.mapper = mapper;
     }
 
     @Bean
     public ProducerFactory<String, Object> producerFactory() {
-        JsonSerializer<Object> jsonSerializer = new JsonSerializer<>(mapper);
+        JacksonJsonSerializer<Object> jsonSerializer = new JacksonJsonSerializer<>(mapper);
 
         return new DefaultKafkaProducerFactory<>(producerSettings(), new StringSerializer(), jsonSerializer);
     }
@@ -60,7 +61,7 @@ public class KafkaProducerConfig {
         Map<Class<?>, Serializer<?>> serializers = new LinkedHashMap<>();
 
         serializers.put(byte[].class, new ByteArraySerializer());
-        serializers.put(Object.class, new JsonSerializer<>(mapper));
+        serializers.put(Object.class, new JacksonJsonSerializer<>(mapper));
 
         Map<String, Object> settings = producerSettings();
 

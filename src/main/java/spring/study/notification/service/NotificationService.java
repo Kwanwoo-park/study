@@ -40,10 +40,12 @@ public class NotificationService {
 
     @Transactional
     public Notification createNotification(Member member, String message, Group group, String url) {
-        Notification notification = createOrUpdateNotification(member, message, group, url);
+        return saveAndSendNotification(member, message, group, url, findUpdatableNotification(member, group, url));
+    }
 
-        producer.sendNotification(notification);
-        return notification;
+    @Transactional
+    public Notification createSeparateNotification(Member member, String message, Group group, String url) {
+        return saveAndSendNotification(member, message, group, url, null);
     }
 
     @Transactional
@@ -201,21 +203,20 @@ public class NotificationService {
         notificationRepository.deleteByMember(member);
     }
 
-    private Notification createOrUpdateNotification(Member member, String message, Group group, String url) {
-        Notification notification = findUpdatableNotification(member, group, url);
-
+    private Notification saveAndSendNotification(Member member, String message, Group group, String url, Notification notification) {
         if (notification == null) {
-            return notificationRepository.save(Notification.builder()
+            notification = notificationRepository.save(Notification.builder()
                     .member(member)
                     .message(message)
                     .readStatus(Status.UNREAD)
                     .notiGroup(group)
                     .url(url)
                     .build());
+        } else {
+            notification.updateUnread(message, url);
         }
 
-        notification.updateUnread(message, url);
-
+        producer.sendNotification(notification);
         return notification;
     }
 

@@ -345,7 +345,7 @@ AWS S3는 `cloud.aws.credentials.accessKey`, `cloud.aws.credentials.secretKey`, 
 
 가입 메일의 반송을 확인하려면 발신 계정에서 POP3/SMTP를 사용하도록 설정하고 `naver.password`에 애플리케이션 비밀번호를 넣습니다. 가입 인증은 `pop.naver.com:995`에 TLS로 연결해 받은편지함을 읽습니다. [네이버 POP3/SMTP 설정](https://help.naver.com/service/30029/contents/21340?osType=PC)
 
-메모 자동 저장은 기본적으로 Redis AOF와 `noeviction` 정책을 확인합니다. 기본 Compose의 Redis에는 AOF 설정이 없으므로 메모까지 확인하려면 Redis 설정을 준비합니다. [메모용 Redis 설정](docs/memo-service.md#운영-redis-설정--배포-전-확인)
+Compose의 새 Redis 볼륨은 메모 자동 저장에 필요한 AOF와 `noeviction`을 활성화합니다. 기존 RDB 볼륨과 JAR에서 사용하는 별도 Redis의 전환 방법은 메모 운영 문서에 정리했습니다. [메모용 Redis 설정](docs/memo-service.md#운영-redis-설정--배포-전-확인)
 
 ### 관리자 파일 보관함
 

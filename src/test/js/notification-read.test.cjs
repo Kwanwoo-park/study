@@ -33,3 +33,11 @@ test('failed read requests do not navigate away', async () => {
     app.run("fnMarkNotificationAsRead = () => Promise.resolve(false); fnNotificationMove = () => {throw new Error('must not navigate');}; fnMoveNotificationAfterRead(1, 'CHAT', 'room')");
     await new Promise(resolve => setImmediate(resolve));
 });
+
+test('a due date reminder opens the personal to-do list after marking it read', async () => {
+    const app = setup();
+    app.context.window.location = {};
+    app.run("fnMarkNotificationAsRead = () => Promise.resolve(true); fnMoveNotificationAfterRead(1, 'ADMIN', '/todo')");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(app.context.window.location.href, '/todo');
+});
