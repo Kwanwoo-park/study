@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/common/common.css?v=20260830">
   <link rel="stylesheet" href="/css/follow/follower-modal.css">
   <link rel="stylesheet" href="/css/follow/following-modal.css">
-  <link rel="stylesheet" href="/css/member/member-detail.css?v=20260912">
+  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261205-modal-close">
   <link rel="stylesheet" href="/css/board/content.css?v=20261011">
   <link rel="stylesheet" href="/css/comment/modal.css?v=20261118-thread">
   <link rel="stylesheet" href="/css/favorite/modal.css">
@@ -37,7 +37,7 @@
               <button type="button" class="btn btn-primary" onclick="fnForbidden()">금칙어 확인</button>
               <button th:unless="${#strings.equals(member.role, 'ADMIN')}" type="button" class="btn btn-primary" onclick="fnMyReports()">내 신고 내역</button>
               <button th:if="${#strings.equals(member.role, 'ADMIN')}" type="button" class="btn btn-primary" onclick="fnReportApply()">신고 접수 내역</button>
-              <button type="button" class="btn btn-outline-danger" onclick="window.location.href = '/appeal'">상소문 작성</button>
+              <button type="button" class="btn btn-outline-secondary" onclick="window.location.href = '/appeal'">내 상소 내역</button>
             </div>
           </div>
         </div>
@@ -66,12 +66,12 @@
 <script src="/js/follow/actions.js?v=20261116"></script>
 <script src="/js/follow/modal.js?v=20261116"></script>
 <script src="/js/comment/panel.js?v=20261118-thread"></script>
-<script src="/js/comment/modal.js?v=20261118-thread"></script>
-<script src="/js/favorite/modal.js?v=20261116"></script>
+<script src="/js/comment/modal.js?v=20261206-modal-history"></script>
+<script src="/js/favorite/modal.js?v=20261206-modal-history"></script>
 <script src="/js/common/image-swipe.js"></script>
 <script src="/js/board/content.js?v=20261011"></script>
 <script src="/js/board/bookmarks.js"></script>
-<script src="/js/member/boardModal.js?v=bookmarks"></script>
+<script src="/js/member/boardModal.js?v=20261206-modal-history"></script>
 <script src="/js/member/profile.js?v=20261116"></script>
 <script src="/js/common/image-upload.js?v=20261116"></script>
 <script src="/js/member/detail.js?v=20261116"></script>

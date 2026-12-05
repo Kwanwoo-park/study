@@ -556,15 +556,17 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 
 ### 서버 장애 기록
 
-처리되지 않은 서버 예외는 `system_incident`에 저장합니다.
+애플리케이션의 내장 Tomcat이 완료한 HTTP 4xx·5xx 응답을 `system_incident`에 저장합니다.
 
-- 발생 시각, HTTP method, 요청 경로와 status
-- `X-Forwarded-For` → `X-Real-IP` → remote address 순서로 추출한 요청 IP
-- 예외 유형과 메시지
-- 같은 미확인 장애의 반복 발생 횟수
+- 발생 시각, HTTP method, 쿼리 문자열을 제외한 요청 경로와 최종 상태 코드
+- IP 차단 설정과 같은 신뢰 프록시 기준으로 확인한 요청 IP
+- 예외 유형, 4xx 상태 설명, 서버 예외 메시지
+- 상태 코드를 포함한 정보가 일치하는 미확인 장애의 반복 발생 횟수
 - 관리자 확인 여부와 확인 시각
 
-최근 미확인 기록 최대 30건은 `GET /api/admin/system/incidents`, 확인 처리는 `PATCH /api/admin/system/incidents/{id}/acknowledge`에서 제공합니다. 관리자 화면에서는 장애 발생 시각이 현재 서버의 기동 전인지 후인지 표시합니다. 같은 버전을 재시작해도 기준 시각은 갱신됩니다. 클라이언트 연결 종료에 따른 `ClientAbortException`과 일반 `IOException`은 장애 DB에 쌓지 않고 debug log로 처리합니다.
+최근 미확인 기록 최대 30건은 `GET /api/admin/system/incidents`, 확인 처리는 `PATCH /api/admin/system/incidents/{id}/acknowledge`에서 제공합니다. 전체 이력은 관리자 화면의 `/admin/system/incidents`에서 조회합니다. 미확인 목록은 서버 기동 시각을 기준으로 장애 발생 시점을 표시합니다.
+
+`ddl-auto=update`를 사용하면 기존 `system_incident`에 미확인 기록의 중복 생성을 막는 `open_key` 컬럼과 관련 인덱스가 추가됩니다.
 
 ### 운영 보안
 

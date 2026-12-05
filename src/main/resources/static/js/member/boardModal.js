@@ -19,30 +19,34 @@
         modalOverlay.addEventListener('click', () => closeBoardModal());
         modalClose.addEventListener('click', () => closeBoardModal());
 
-        window.addEventListener('popstate', async (event) => {
-            const state = event.state;
-
-            if (state && state.boardModal && state.boardId) {
-                await openBoardModal(state.boardId, false);
-                return;
-            }
-
-            if (modalOpen) {
+        function restoreBoardModal(state) {
+            const boardId = state?.boardModal ? state.boardId : state?.parentBoardModalId;
+            if (boardId) {
+                if (currentBoardData?.id !== boardId) showBoardModal(boardId);
+            } else if (modalOpen) {
                 closeBoardModal(true);
             }
-        });
+        }
 
         async function openBoardModal(boardId, push = true) {
+            if (!await showBoardModal(boardId)) return;
+
+            const state = { boardModal: true, boardId };
+            // Keep the source page URL so it can recreate the modal on history traversal.
+            if (push) history.pushState(state, '');
+            else history.replaceState(state, '');
+        }
+
+        async function showBoardModal(boardId) {
+            const version = ++renderVersion;
+            boardFetchController?.abort();
+            boardFetchController = new AbortController();
+
             try {
-                renderVersion += 1;
-                const version = renderVersion;
-
-                if (boardFetchController) {
-                    boardFetchController.abort();
-                }
-
-                boardFetchController = new AbortController();
-
+                currentBoardData = null;
+                currentPrevBoardId = 0;
+                currentNextBoardId = 0;
+                updateBoardNavigation();
                 modalBody.innerHTML = '';
                 modal.classList.remove('hidden');
                 document.body.classList.add('modal-open');
@@ -70,22 +74,9 @@
 
                 drawBoardModal(json);
                 updateBoardNavigation();
-
-                if (push) {
-                    history.pushState(
-                        { boardModal: true, boardId: boardId, boardModalBaseUrl: basePageUrl },
-                        '',
-                        `/board/view?id=${boardId}`
-                    );
-                } else {
-                    history.replaceState(
-                        { boardModal: true, boardId: boardId, boardModalBaseUrl: basePageUrl },
-                        '',
-                        `/board/view?id=${boardId}`
-                    );
-                }
+                return true;
             } catch (error) {
-                if (error.name === 'AbortError') return;
+                if (version !== renderVersion || error.name === 'AbortError') return;
                 console.error(error);
                 alert("다시 시도하여주십시오");
                 closeBoardModal(true);
@@ -93,6 +84,7 @@
         }
 
         function closeBoardModal(fromPopState = false) {
+            renderVersion += 1;
             if (boardFetchController) {
                 boardFetchController.abort();
                 boardFetchController = null;
@@ -384,8 +376,8 @@
                     window.location.reload();
                 } else if (json.result == -10) {
                     alert("다시 시도하여주십시오");
-                } else {
-                    openBoardModal(boardId, false);
+                } else if (currentBoardData?.id === boardId) {
+                    showBoardModal(boardId);
                 }
             })
             .catch(() => {
@@ -439,6 +431,9 @@
         global.fnModalVisibilityCancel = fnModalVisibilityCancel;
         global.fnModalVisibilityComplete = fnModalVisibilityComplete;
         global.fnDeleteModal = fnDeleteModal;
+
+        window.addEventListener('popstate', event => restoreBoardModal(event.state));
+        restoreBoardModal(history.state);
     }
 
     global.initMemberBoardModal = initMemberBoardModal;

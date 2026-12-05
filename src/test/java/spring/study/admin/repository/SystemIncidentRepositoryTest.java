@@ -7,6 +7,7 @@ import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import spring.study.admin.dto.IncidentRequestContext;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.service.SystemIncidentService;
 
@@ -15,6 +16,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
@@ -63,6 +65,36 @@ class SystemIncidentRepositoryTest {
         assertThat(service.countUnacknowledged()).isZero();
         assertThat(service.findHistory(0).getContent()).hasSize(30).allMatch(SystemIncident::isAcknowledged);
         assertThat(service.findHistory(1).getContent()).hasSize(3).allMatch(SystemIncident::isAcknowledged);
+    }
+
+    @Test
+    void recordsHttpStatusAndGroupsOnlyMatchingOpenIncidents() {
+        SystemIncidentService recorder = new SystemIncidentService(repository);
+        var request = new IncidentRequestContext("GET", "/test-recorded-errors", null);
+        var unavailable = new IllegalStateException("dependency unavailable");
+
+        recorder.record(request, 500, unavailable);
+        recorder.record(request, 503, unavailable);
+        recorder.record(request, 503, unavailable);
+        recorder.record(request, 400, new IllegalArgumentException("submitted fixture"));
+        recorder.record(request, 499, null);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(recorder.findRecentUnacknowledged())
+                .extracting(SystemIncident::getHttpStatus, SystemIncident::getOccurrenceCount, SystemIncident::getErrorMessage)
+                .containsExactlyInAnyOrder(
+                        tuple(500, 1L, "dependency unavailable"),
+                        tuple(503, 2L, "dependency unavailable"),
+                        tuple(400, 1L, "Bad Request"),
+                        tuple(499, 1L, "HTTP 499"));
+        Long acknowledgedId = recorder.findRecentUnacknowledged().stream()
+                .filter(incident -> incident.getHttpStatus() == 503).findFirst().orElseThrow().getId();
+        recorder.acknowledge(acknowledgedId);
+        entityManager.flush();
+        recorder.record(request, 503, unavailable);
+        assertThat(recorder.findRecentUnacknowledged()).filteredOn(incident -> incident.getHttpStatus() == 503)
+                .singleElement().satisfies(incident -> assertThat(incident.getOccurrenceCount()).isEqualTo(1));
     }
 
     private SystemIncident incident(LocalDateTime time) {

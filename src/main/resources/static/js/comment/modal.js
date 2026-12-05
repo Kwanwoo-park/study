@@ -15,19 +15,18 @@
             },
         });
 
-        function openCommentModal(boardId, push = true) {
+        function openCommentModal(boardId) {
             const previous = history.state;
-            const returnTo = previous?.commentReturnUrl || previous?.boardModalBaseUrl;
-            let returnUrl = window.location.pathname + window.location.search + window.location.hash;
-            if (typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//')) returnUrl = returnTo;
+            const parentBoardModalId = previous?.boardModal ? previous.boardId : previous?.parentBoardModalId;
+            history.pushState({ commentModal: true, boardId, parentBoardModalId }, '');
+            return showCommentModal(boardId);
+        }
 
+        function showCommentModal(boardId) {
+            const returnUrl = window.location.pathname + window.location.search + window.location.hash;
             modal.classList.remove('hidden');
             document.body.classList.add('comment-modal-open');
             byId('Title').textContent = '댓글';
-            const state = {commentModal: true, boardId, commentReturnUrl: returnUrl};
-            const url = `/comment?id=${encodeURIComponent(boardId)}`;
-            if (push) history.pushState(state, '', url);
-            else history.replaceState(state, '', url);
             return panel.open(boardId, returnUrl);
         }
 
@@ -38,15 +37,18 @@
             if (!fromPopState && history.state?.commentModal) history.back();
         }
 
+        function restoreCommentModal(state) {
+            if (state?.commentModal && state.boardId) showCommentModal(state.boardId);
+            else if (!modal.classList.contains('hidden')) closeCommentModal(true);
+        }
+
         byId('Overlay').addEventListener('click', () => closeCommentModal());
         byId('Close').addEventListener('click', () => closeCommentModal());
-        window.addEventListener('popstate', event => {
-            if (event.state?.commentModal && event.state.boardId) openCommentModal(event.state.boardId, false);
-            else if (!modal.classList.contains('hidden')) closeCommentModal(true);
-        });
-
         global.openCommentModal = openCommentModal;
         global.closeCommentModal = closeCommentModal;
+
+        window.addEventListener('popstate', event => restoreCommentModal(event.state));
+        restoreCommentModal(history.state);
     }
 
     global.initCommentModal = initCommentModal;

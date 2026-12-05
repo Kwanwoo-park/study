@@ -2,11 +2,12 @@ package spring.study.appeal.controller;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.server.ResponseStatusException;
 import spring.study.appeal.entity.Appeal;
 import spring.study.appeal.facade.AppealFacade;
 import spring.study.appeal.service.AppealService;
@@ -17,7 +18,8 @@ import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.sanction.service.MemberSanctionService;
 
-import java.util.List;
+import java.time.Duration;
+import java.time.LocalDateTime;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -42,20 +44,83 @@ class AppealApiControllerTest {
                 jwtManager, new CommonFacade())).build();
     }
 
-    @Test
-    void guestSubmissionPassesVerificationProofToTheServiceWithoutInventingALogin() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void blockedGuestCanVerifyAndSubmit(boolean permanent) throws Exception {
+        if (permanent) member.ban();
+        else member.suspendUntil(LocalDateTime.now().plusDays(1));
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
+        when(memberService.findMemberByEmailForUpdate(member.getEmail())).thenReturn(member);
+        when(verificationService.verify(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), eq("123456"), anyString()))
+                .thenReturn("proof");
         when(verificationService.consume(EmailVerificationPurpose.APPEAL, "7", member.getEmail(), "proof")).thenReturn(true);
         when(service.create(any(), eq(member), isNull())).thenReturn(Appeal.builder()
                 .id(19L).member(member).title("상소").content("상소 내용").build());
 
-        mvc.perform(post("/api/appeal").contentType(MediaType.APPLICATION_JSON).content("""
-                {"email":"appeal@example.test","verificationToken":"proof","title":"상소","content":"상소 내용"}
-                """))
+        sendCode().andExpect(status().isOk());
+        verify(verificationService).send(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), anyString());
+        verifyCode().andExpect(status().isOk()).andExpect(jsonPath("verificationToken").value("proof"));
+        submit()
                 .andExpect(status().isOk()).andExpect(jsonPath("result").value(19))
                 .andExpect(jsonPath("appeal.memberEmail").value(member.getEmail()));
         verify(verificationService).consume(EmailVerificationPurpose.APPEAL, "7", member.getEmail(), "proof");
         verify(service).create(argThat(dto -> "proof".equals(dto.getVerificationToken())), eq(member), isNull());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void guestCannotStartOrSubmitAnAppealForWarningOrExpiredSuspension(boolean expiredSuspension) throws Exception {
+        if (expiredSuspension) member.suspendUntil(LocalDateTime.now().minusDays(1));
+        else member.addWarning();
+        when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
+        when(memberService.findMemberByEmailForUpdate(member.getEmail())).thenReturn(member);
+
+        sendCode().andExpect(status().isOk())
+                .andExpect(jsonPath("expiresInSeconds").value(Duration.ofMinutes(5).toSeconds()));
+        verifyCode().andExpect(status().isBadRequest()).andExpect(jsonPath("verificationToken").doesNotExist());
+        submit().andExpect(status().isForbidden());
+        verifyNoInteractions(verificationService, service);
+    }
+
+    @Test
+    void previouslyVerifiedGuestCannotSubmitAfterUnblock() throws Exception {
+        member.ban();
+        when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
+        when(memberService.findMemberByEmailForUpdate(member.getEmail())).thenReturn(member);
+        when(verificationService.verify(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), eq("123456"), anyString()))
+                .thenReturn("proof");
+        verifyCode().andExpect(status().isOk()).andExpect(jsonPath("verificationToken").value("proof"));
+
+        member.activate();
+        submit().andExpect(status().isForbidden());
+        verify(verificationService, never()).consume(any(), anyString(), anyString(), anyString());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void signedInMemberCanReadHistoryButCannotSubmit() throws Exception {
+        when(jwtManager.getLoginMember(any())).thenReturn(member);
+
+        mvc.perform(get("/api/appeal/context")).andExpect(status().isOk()).andExpect(jsonPath("appeals").isArray());
+        submit().andExpect(status().isForbidden());
+        verify(service, never()).create(any(), any(), any());
+    }
+
+    private ResultActions sendCode() throws Exception {
+        return mvc.perform(post("/api/appeal/verification/send").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"appeal@example.test"}
+                """));
+    }
+
+    private ResultActions verifyCode() throws Exception {
+        return mvc.perform(post("/api/appeal/verification/verify").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"appeal@example.test","code":"123456"}
+                """));
+    }
+
+    private ResultActions submit() throws Exception {
+        return mvc.perform(post("/api/appeal").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"appeal@example.test","verificationToken":"proof","title":"상소","content":"상소 내용"}
+                """));
+    }
 }

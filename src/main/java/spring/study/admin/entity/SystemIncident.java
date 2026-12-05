@@ -5,17 +5,24 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDateTime;
 
 @Getter
 @NoArgsConstructor
 @Entity
-@Table(name = "system_incident")
+@DynamicUpdate
+@Table(name = "system_incident",
+        indexes = @Index(name = "idx_system_incident_open_request",
+                columnList = "acknowledged, http_status, request_method, request_path, request_ip"),
+        uniqueConstraints = @UniqueConstraint(name = "uk_system_incident_open_key", columnNames = "open_key"))
 public class SystemIncident {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -51,8 +58,12 @@ public class SystemIncident {
     @Column(name = "acknowledged_at")
     private LocalDateTime acknowledgedAt;
 
+    @Column(name = "open_key", length = 64)
+    private String openKey;
+
     @Builder
-    public SystemIncident(LocalDateTime occurredAt, String requestMethod, String requestPath, String requestIp, int httpStatus, String exceptionType, String errorMessage) {
+    public SystemIncident(LocalDateTime occurredAt, String requestMethod, String requestPath, String requestIp,
+                          int httpStatus, String exceptionType, String errorMessage, String openKey) {
         this.occurredAt = occurredAt;
         this.requestMethod = requestMethod;
         this.requestPath = requestPath;
@@ -61,15 +72,12 @@ public class SystemIncident {
         this.exceptionType = exceptionType;
         this.errorMessage = errorMessage;
         this.occurrenceCount = 1L;
+        this.openKey = openKey;
     }
 
     public void acknowledge(LocalDateTime time) {
         acknowledged = true;
         acknowledgedAt = time;
-    }
-
-    public void recordRecurrence(LocalDateTime time) {
-        occurrenceCount++;
-        occurredAt = time;
+        openKey = null;
     }
 }

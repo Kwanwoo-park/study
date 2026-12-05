@@ -32,6 +32,7 @@ public class IpBlockFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String address = clientAddress.resolve(request);
+        if (address != null) request.setAttribute(ClientIpResolver.RESOLVED_ADDRESS, address);
         try {
             if (blocks.isBlocked(address)) {
                 reject(response, HttpServletResponse.SC_FORBIDDEN, "차단된 IP입니다.");
@@ -41,7 +42,6 @@ public class IpBlockFilter extends OncePerRequestFilter {
             reject(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "접속 허용 여부를 확인할 수 없습니다.");
             return;
         }
-        if (address != null) request.setAttribute(ClientIpResolver.RESOLVED_ADDRESS, address);
         chain.doFilter(request, response);
     }
 

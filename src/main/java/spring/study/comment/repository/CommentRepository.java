@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import spring.study.board.entity.Board;
+import spring.study.comment.dto.CommentListResponseDto;
 import spring.study.comment.entity.Comment;
 import spring.study.member.entity.Member;
 
@@ -20,7 +21,14 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     List<Long[]> countByBoardIds(@Param("boardIds") List<Long> boardIds);
 
     @Transactional(readOnly = true)
-    List<Comment> findByBoard(Board board, Pageable pageable);
+    @Query("""
+            select new spring.study.comment.dto.CommentListResponseDto(c.id, c.comments, author, size(c.reply))
+            from comment c
+            left join c.member author
+            where c.board = :board
+            order by c.id desc
+            """)
+    List<CommentListResponseDto> findCommentListByBoard(@Param("board") Board board, Pageable pageable);
 
     @Transactional(readOnly = true)
     Boolean existsByMemberAndBoard(Member member, Board board);

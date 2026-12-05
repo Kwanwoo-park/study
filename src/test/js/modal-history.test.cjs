@@ -1,0 +1,129 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
+const vm = require('node:vm');
+
+const scripts = ['member/boardModal', 'favorite/modal', 'comment/modal'].map(name =>
+    readFileSync(join(__dirname, `../../main/resources/static/js/${name}.js`), 'utf8'));
+
+function element(...classes) {
+    const classList = new Set(classes);
+    classList.remove = classList.delete;
+    classList.contains = classList.has;
+    classList.toggle = (name, enabled) => enabled ? classList.add(name) : classList.delete(name);
+    return {classList, innerHTML: '', children: [], addEventListener() {}};
+}
+
+function createPage(url, state = null) {
+    const location = new URL(url, 'https://example.test');
+    const entries = [{url: location.href, state}];
+    const listeners = [];
+    const elements = new Map();
+    const requested = [];
+    let index = 0;
+    let comment;
+    let replacements = 0;
+
+    const history = {
+        get state() { return entries[index].state; },
+        pushState(newState, _, newUrl = location.href) {
+            location.href = new URL(newUrl, location).href;
+            entries.splice(++index, entries.length, {url: location.href, state: newState});
+        },
+        replaceState(newState, _, newUrl = location.href) {
+            location.href = new URL(newUrl, location).href;
+            entries[index] = {url: location.href, state: newState};
+            replacements++;
+        },
+        back() {
+            const entry = entries[--index];
+            location.href = entry.url;
+            listeners.forEach(listener => listener({state: entry.state}));
+        },
+    };
+    const document = {
+        body: element(),
+        getElementById(id) {
+            if (!elements.has(id)) elements.set(id, element('hidden'));
+            return elements.get(id);
+        },
+    };
+    const window = vm.createContext({
+        AbortController, history, document, location,
+        addEventListener(name, listener) { if (name === 'popstate') listeners.push(listener); },
+        preloadAdjacentImages() {}, initBoardContent() {},
+        createCommentPanel() {
+            return {open(boardId, returnUrl) { comment = {boardId, returnUrl}; }, close() { comment = null; }};
+        },
+        fetch: async (path) => {
+            const request = new URL(path, location);
+            requested.push(request.pathname);
+            if (request.pathname === '/api/favorite/list') return {json: async () => ({result: 10, list: [], nextCursor: 0})};
+            const board = {id: Number(request.searchParams.get('id')), img: [], registerTime: '2026-12-06',
+                member: {email: 'author@example.test', name: 'Author'}, content: 'Post'};
+            return {json: async () => ({result: 10, board})};
+        },
+        alert(message) { assert.fail(message); },
+    });
+    window.window = window;
+    scripts.forEach(script => vm.runInContext(script, window));
+    if (location.pathname.startsWith('/member/')) window.initMemberBoardModal();
+    window.initFavoriteModal();
+    window.initCommentModal();
+    return {window, history, location, requested, comment: () => comment, replacements: () => replacements,
+        visible: id => !document.getElementById(id).classList.contains('hidden'),
+        restore: snapshot => listeners.forEach(listener => listener({state: snapshot}))};
+}
+
+test('restores likes on a fresh load of the home page and closes with Back', async () => {
+    const page = createPage('/board/main?tab=all#recent');
+    const original = page.location.href;
+    await page.window.openFavoriteModal(8);
+    assert.equal(page.location.href, original);
+    assert.equal(page.visible('favoriteModal'), true);
+
+    const restored = createPage(page.location.href, page.history.state);
+    assert.equal(restored.visible('favoriteModal'), true);
+    assert.deepEqual(restored.requested, ['/api/favorite/list']);
+    restored.restore(null);
+    assert.equal(restored.visible('favoriteModal'), false);
+    assert.equal(restored.replacements(), 0);
+
+    page.window.closeFavoriteModal();
+    assert.equal(page.history.state, null);
+    assert.equal(page.location.href, original);
+});
+
+for (const overlay of ['Favorite', 'Comment']) {
+    test(`restores the profile, post and ${overlay.toLowerCase()} overlay, then closes them in order`, async () => {
+        const url = '/member/detail?email=author%40example.test';
+        const page = createPage(url);
+        await page.window.openBoardModal(7);
+        await page.window.openBoardModal(8, false);
+        const boardState = page.history.state;
+        assert.equal(boardState.boardId, 8);
+        await page.window[`open${overlay}Modal`](8);
+        assert.equal(page.location.pathname + page.location.search, url);
+
+        const restored = createPage(page.location.href, page.history.state);
+        const modalId = `${overlay.toLowerCase()}Modal`;
+        assert.equal(restored.visible('boardModal'), true);
+        assert.equal(restored.visible(modalId), true);
+        assert.equal(restored.requested[0], '/api/board/detail');
+        if (overlay === 'Comment') assert.deepEqual(restored.comment(), {boardId: 8, returnUrl: url});
+
+        restored.restore(boardState);
+        assert.equal(restored.visible('boardModal'), true);
+        assert.equal(restored.visible(modalId), false);
+        restored.restore(null);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(restored.visible('boardModal'), false);
+        assert.equal(restored.replacements(), 0);
+
+        page.window[`close${overlay}Modal`]();
+        assert.equal(page.history.state, boardState);
+        page.window.closeBoardModal();
+        assert.equal(page.history.state, null);
+    });
+}

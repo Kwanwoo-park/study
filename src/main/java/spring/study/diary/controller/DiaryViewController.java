@@ -15,8 +15,6 @@ import spring.study.member.entity.Member;
 @RequiredArgsConstructor
 @RequestMapping("/diary")
 public class DiaryViewController {
-    private static final int DIARY_LOAD_SIZE = 100;
-
     private final DiaryFacade diaryFacade;
     private final JwtManager jwtManager;
 
@@ -46,9 +44,9 @@ public class DiaryViewController {
 
         addMemberModel(model, member);
         long count = diaryFacade.count(member);
-        model.addAttribute("diaries", diaryFacade.findByMember(member, 0, DIARY_LOAD_SIZE));
+        model.addAttribute("diaries", diaryFacade.findByMember(member, 0, DiaryFacade.LIST_PAGE_SIZE));
         model.addAttribute("count", count);
-        model.addAttribute("hasNext", count > DIARY_LOAD_SIZE);
+        model.addAttribute("hasNext", count > DiaryFacade.LIST_PAGE_SIZE);
 
         return "diary/list";
     }

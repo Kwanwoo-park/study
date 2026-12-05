@@ -76,6 +76,60 @@ test('bottom navigation replaces history while profile menus and notification ta
         '/chat/chatRoom?roomId=room-1', '/board/view?id=12', '/account/transactions?account=9191000']);
 });
 
+test('profile visibility highlights the saved choice and waits for confirmation before switching', async () => {
+    const {context} = environment();
+    function control() {
+        return {
+            attributes: {}, listeners: {},
+            setAttribute(name, value) { this.attributes[name] = value; },
+            addEventListener(name, listener) { this.listeners[name] = listener; },
+        };
+    }
+    const toggle = control(), menu = control();
+    const choices = ['PUBLIC', 'PRIVATE'].map(visibility => ({
+        ...control(), dataset: {visibility}, disabled: false,
+    }));
+    let open = false;
+    const settings = {classList: {toggle: () => open = !open, remove: () => open = false}};
+    context.document.querySelector = () => settings;
+    context.document.querySelectorAll = selector => {
+        assert.equal(selector, '.nav-settings-choices button[data-visibility]');
+        return choices;
+    };
+    context.document.getElementById = id => ({navSettingsToggle: toggle, navSettingsMenu: menu})[id];
+    let finishSave;
+    context.fetch = (url, options) => {
+        assert.equal(options.credentials, 'include');
+        if (url === '/api/mobile/auth/me') {
+            assert.equal(options.cache, 'no-store');
+            return Promise.resolve({ok: true, json: async () => ({visibility: 'PRIVATE'})});
+        }
+        assert.equal(url, '/api/member/visibility');
+        assert.equal(options.method, 'PATCH');
+        return new Promise(resolve => { finishSave = resolve; });
+    };
+    vm.runInContext(source('common/common.js'), context);
+    context.fnInitNavigationSettings();
+    toggle.listeners.click({stopPropagation() {}});
+    await flush();
+    const pressed = () => choices.map(choice => choice.attributes['aria-pressed']);
+    assert.deepEqual(pressed(), ['false', 'true']);
+
+    const saving = context.fnSetMemberVisibility('PUBLIC');
+    assert.ok(choices.every(choice => choice.disabled));
+    assert.deepEqual(pressed(), ['false', 'true']);
+    finishSave({ok: true, json: async () => ({result: 1, visibility: 'PUBLIC'})});
+    await saving;
+    assert.deepEqual(pressed(), ['true', 'false']);
+    assert.equal(menu.attributes['aria-hidden'], 'false');
+
+    const failed = context.fnSetMemberVisibility('PRIVATE');
+    finishSave({ok: false, json: async () => ({result: -1})});
+    await failed;
+    assert.deepEqual(pressed(), ['true', 'false']);
+    assert.ok(choices.every(choice => !choice.disabled));
+});
+
 test('password recovery navigates only after server email verification and stores the proof', async () => {
     const {context, replaced, navigated} = environment();
     const elements = new Map();

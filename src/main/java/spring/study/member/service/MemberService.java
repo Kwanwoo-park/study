@@ -87,6 +87,10 @@ public class MemberService implements UserDetailsService {
         return memberRepository.findByEmail(email).orElse(null);
     }
 
+    public Member findMemberByEmailForUpdate(String email) {
+        return memberRepository.findByEmailForUpdate(email).orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public Member findMember(String phone, String birth) {
         return memberRepository.findByPhoneAndBirth(phone, birth);

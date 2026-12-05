@@ -4,6 +4,7 @@ let incomingAudioRingtoneContext = null;
 let incomingAudioRingtoneInterval = null;
 let audioCallNotificationPreference = null;
 let audioCallNotificationPreferenceRequest = null;
+const memberVisibilityChoiceSelector = '.nav-settings-choices button[data-visibility]';
 const incomingAudioSystemNotifications = new Map();
 const notificationReadWatermarks = new Map();
 const notificationLatestEvents = new Map();
@@ -503,6 +504,7 @@ function fnInitNavigationSettings() {
         toggle.setAttribute('aria-expanded', String(isOpen));
         toggle.setAttribute('aria-label', isOpen ? '개인 설정 닫기' : '개인 설정 열기');
         menu.setAttribute('aria-hidden', String(!isOpen));
+        if (isOpen) fnLoadMemberVisibility();
     });
 
     menu.addEventListener('click', function(event) {
@@ -617,27 +619,58 @@ function fnNotification() {
     location.replace(`/notification/list`);
 }
 
-function fnSetMemberVisibility(visibility) {
-    fetch('/api/member/visibility', {
-        method: 'PATCH',
-        headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-        },
-        body: JSON.stringify({ visibility: visibility }),
-        credentials: 'include',
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        if (json.result < 0) {
-            alert(json.message || '공개 설정 저장에 실패했습니다.');
+async function fnLoadMemberVisibility() {
+    const choices = [...document.querySelectorAll(memberVisibilityChoiceSelector)];
+    if (!choices.length || choices.some(choice => choice.disabled)) return;
+
+    choices.forEach(choice => choice.disabled = true);
+    try {
+        const response = await fetch('/api/mobile/auth/me', {
+            credentials: 'include',
+            cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('프로필 공개 설정 조회 실패');
+        const {visibility} = await response.json();
+        fnRenderMemberVisibility(choices, visibility);
+    } catch (error) {
+        console.error('프로필 공개 설정 조회 오류:', error);
+    } finally {
+        choices.forEach(choice => choice.disabled = false);
+    }
+}
+
+async function fnSetMemberVisibility(visibility) {
+    const choices = [...document.querySelectorAll(memberVisibilityChoiceSelector)];
+    if (!choices.length || choices.some(choice => choice.disabled)) return;
+
+    choices.forEach(choice => choice.disabled = true);
+    try {
+        const response = await fetch('/api/member/visibility', {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+            },
+            body: JSON.stringify({visibility}),
+            credentials: 'include',
+        });
+        const data = await response.json();
+        if (!response.ok || data.result < 0 || !choices.some(choice => choice.dataset.visibility === data.visibility)) {
+            alert(data.message || '공개 설정 저장에 실패했습니다.');
             return;
         }
 
-        alert(visibility === 'PRIVATE' ? '프로필이 비공개로 설정되었습니다.' : '프로필이 공개로 설정되었습니다.');
-        fnCloseNavigationSettings();
-    })
-    .catch(() => {
+        fnRenderMemberVisibility(choices, data.visibility);
+        alert(data.visibility === 'PRIVATE' ? '프로필이 비공개로 설정되었습니다.' : '프로필이 공개로 설정되었습니다.');
+    } catch (error) {
         alert('공개 설정 저장에 실패했습니다.');
+    } finally {
+        choices.forEach(choice => choice.disabled = false);
+    }
+}
+
+function fnRenderMemberVisibility(choices, visibility) {
+    choices.forEach(choice => {
+        choice.setAttribute('aria-pressed', String(choice.dataset.visibility === visibility));
     });
 }
 

@@ -47,7 +47,7 @@ public class AppealFacade {
 
     public ResponseEntity<?> sendVerificationCode(String email, String browserSessionId) {
         try {
-            Member member = findAppealMemberOrNull(email);
+            Member member = findBlockedMemberOrNull(email);
             if (member != null) {
                 verificationService.send(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), browserSessionId);
             }
@@ -55,7 +55,7 @@ public class AppealFacade {
             return ResponseEntity.ok(Map.of(
                     "result", 1L,
                     "expiresInSeconds", EmailVerificationService.CODE_TTL.toSeconds(),
-                    "message", "가입된 이메일이라면 인증번호가 발송됩니다. 인증번호는 5분 동안 유효합니다"
+                    "message", "차단된 계정의 이메일이라면 인증번호가 발송됩니다. 인증번호는 5분 동안 유효합니다"
             ));
         } catch (ResponseStatusException exception) {
             return statusFailure(exception, "인증번호를 발송할 수 없습니다");
@@ -64,14 +64,17 @@ public class AppealFacade {
 
     public ResponseEntity<?> verifyEmail(AppealVerificationConfirmRequest request, String browserSessionId) {
         try {
-            Member member = findAppealMember(request.email());
+            Member member = findBlockedMemberOrNull(request.email());
+            if (member == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "인증번호가 만료되었거나 올바르지 않습니다");
+            }
             String verificationToken = verificationService.verify(
                     EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), request.code(), browserSessionId);
 
             return ResponseEntity.ok(Map.of(
                     "result", 1L,
                     "verificationToken", verificationToken,
-                    "message", "이메일 인증이 완료되었습니다. 시간 제한 없이 상소문을 작성할 수 있어요"
+                    "message", "이메일 인증이 완료되었습니다. 상소문을 작성해주세요"
             ));
         } catch (ResponseStatusException exception) {
             return statusFailure(exception, "이메일 인증에 실패했습니다");
@@ -110,8 +113,9 @@ public class AppealFacade {
     }
 
     private Member resolveMember(AppealRequestDto requestDto, Member authenticatedMember) {
+        // The JWT session only authenticates accounts that can currently sign in.
         if (authenticatedMember != null) {
-            return authenticatedMember;
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "계정이 차단된 상태에서만 상소문을 작성할 수 있습니다");
         }
 
         if (requestDto.getEmail() == null || requestDto.getEmail().isBlank()) {
@@ -124,9 +128,10 @@ public class AppealFacade {
             throw appealVerificationRequired();
         }
 
-        Member member = findAppealMember(requestDto.getEmail());
+        Member member = memberService.findMemberByEmailForUpdate(requestDto.getEmail().trim());
 
-        if (!verificationService.consume(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), token)) {
+        if (member == null || !member.isAccessBlocked()
+                || !verificationService.consume(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), token)) {
             throw appealVerificationRequired();
         }
 
@@ -142,20 +147,14 @@ public class AppealFacade {
         );
     }
 
-    private Member findAppealMemberOrNull(String email) {
-        return email == null || email.isBlank() ? null : memberService.findMemberOrNull(email.trim());
-    }
-
-    private Member findAppealMember(String email) {
-        Member member = findAppealMemberOrNull(email);
-        if (member == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "인증번호가 만료되었거나 올바르지 않습니다");
-        }
-        return member;
+    private Member findBlockedMemberOrNull(String email) {
+        if (email == null || email.isBlank()) return null;
+        Member member = memberService.findMemberOrNull(email.trim());
+        return member != null && member.isAccessBlocked() ? member : null;
     }
 
     private ResponseStatusException appealVerificationRequired() {
-        return new ResponseStatusException(HttpStatus.FORBIDDEN, "이메일 인증을 완료한 후 상소문을 제출해주세요");
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "차단된 계정의 이메일을 인증한 후 상소문을 제출해주세요");
     }
 
 }

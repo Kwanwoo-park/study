@@ -22,6 +22,7 @@ import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
+import spring.study.appeal.controller.AppealViewController;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.entity.Board;
@@ -181,11 +182,28 @@ class StandalonePageViewTest {
                 .andExpect(content().string(containsString("data-draft-key=\"diary:7:new\"")));
     }
 
+    @Test
+    void appealWritingFieldsAreHiddenUntilVerificationAndAbsentForSignedInMembers() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        when(jwtManager.getLoginMember(any())).thenReturn(null);
+        String guestHtml = mvc.perform(get("/appeal").param("email", "guest@example.test"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(guestHtml).contains("id=\"appealVerificationSend\"", "guest@example.test")
+                .containsPattern("<fieldset id=\"appealFields\"[^>]*\\bhidden[^>]*\\bdisabled[^>]*>");
+
+        Member viewer = Member.builder().id(7L).email("viewer@example.test").build();
+        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        String signedInHtml = mvc.perform(get("/appeal")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(signedInHtml).contains("id=\"appealHistory\"")
+                .doesNotContain("id=\"appealForm\"", "id=\"appealVerificationSend\"");
+    }
+
     @Configuration
     @EnableWebMvc
     @Import({BoardViewController.class, BoardViewFacade.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
-            TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class})
+            TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class})
     static class Config {
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }
         @Bean BoardService boards() { return mock(BoardService.class); }

@@ -27,6 +27,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class DiaryFacade {
+    public static final int LIST_PAGE_SIZE = 30;
+
     private final DiaryService diaryService;
     private final DiaryImageService diaryImageService;
     private final ImageS3Service imageS3Service;

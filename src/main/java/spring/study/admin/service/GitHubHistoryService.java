@@ -1,7 +1,5 @@
 package spring.study.admin.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
@@ -17,6 +15,8 @@ import spring.study.admin.dto.GitHubCachedResponse;
 import spring.study.admin.dto.GitHubHistoryResponse;
 import spring.study.admin.dto.GitHubActivity;
 import spring.study.admin.dto.GitHubCommit;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -166,7 +166,7 @@ public class GitHubHistoryService {
         headers.setAccept(List.of(MediaType.valueOf("application/vnd.github+json")));
         headers.set("X-GitHub-Api-Version", "2026-03-10");
         headers.set("User-Agent", "Kwanwoo-Admin-History");
-        headers.setBearerAuth(token);
+        if (!token.isEmpty()) headers.setBearerAuth(token);
 
         try {
             ResponseEntity<JsonNode> response = client.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
@@ -277,7 +277,7 @@ public class GitHubHistoryService {
     }
 
     private String text(JsonNode node, String field) {
-        return node.path(field).asText("");
+        return node.path(field).asString("");
     }
 
     private String first(String value, String fallback) {

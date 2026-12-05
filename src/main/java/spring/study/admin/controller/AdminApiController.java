@@ -320,6 +320,14 @@ public class AdminApiController {
         return adminFacade.systemIncidents();
     }
 
+    @GetMapping("/system/incidents/{id}/location")
+    public ResponseEntity<?> systemIncidentLocation(@PathVariable long id, HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        if (member == null) return commonFacade.unauthorized();
+        if (member.getRole() != Role.ADMIN) return commonFacade.wrongAccess();
+        return adminFacade.systemIncidentLocation(id);
+    }
+
     @GetMapping("/token/sessions")
     public ResponseEntity<?> tokenSessions(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);

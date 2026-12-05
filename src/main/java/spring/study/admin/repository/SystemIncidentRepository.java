@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import spring.study.admin.entity.SystemIncident;
+import spring.study.common.dto.EntityIdProjection;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,9 +15,18 @@ import java.util.Optional;
 public interface SystemIncidentRepository extends JpaRepository<SystemIncident, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update SystemIncident incident " +
-            "set incident.acknowledged = true, incident.acknowledgedAt = :acknowledgedAt " +
+            "set incident.acknowledged = true, incident.acknowledgedAt = :acknowledgedAt, incident.openKey = null " +
             "where incident.acknowledged = false")
     int acknowledgeAll(@Param("acknowledgedAt") LocalDateTime acknowledgedAt);
+
+    @Modifying
+    @Query("""
+            update SystemIncident i
+            set i.occurrenceCount = i.occurrenceCount + 1,
+                i.occurredAt = case when i.occurredAt < :time then :time else i.occurredAt end
+            where i.id = :id and i.acknowledged = false
+            """)
+    int recordRecurrence(@Param("id") Long id, @Param("time") LocalDateTime time);
 
     @Transactional(readOnly = true)
     List<SystemIncident> findTop30ByAcknowledgedFalseOrderByOccurredAtDesc();
@@ -25,5 +35,6 @@ public interface SystemIncidentRepository extends JpaRepository<SystemIncident, 
     long countByAcknowledgedFalse();
 
     @Transactional(readOnly = true)
-    Optional<SystemIncident> findFirstByRequestMethodAndRequestPathAndRequestIpAndExceptionTypeAndErrorMessageAndAcknowledgedFalse(String requestMethod, String requestPath, String requestIp, String exceptionType, String errorMessage);
+    Optional<EntityIdProjection> findFirstByHttpStatusAndRequestMethodAndRequestPathAndRequestIpAndExceptionTypeAndErrorMessageAndAcknowledgedFalseOrderByIdDesc(
+            int httpStatus, String requestMethod, String requestPath, String requestIp, String exceptionType, String errorMessage);
 }

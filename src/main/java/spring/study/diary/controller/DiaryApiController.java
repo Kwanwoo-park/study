@@ -44,7 +44,7 @@ public class DiaryApiController {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return diaryFacade.load(member, page, 100);
+        return diaryFacade.load(member, page, DiaryFacade.LIST_PAGE_SIZE);
     }
 
     @GetMapping("/search")
@@ -52,7 +52,7 @@ public class DiaryApiController {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return diaryFacade.search(member, title, page, 100);
+        return diaryFacade.search(member, title, page, DiaryFacade.LIST_PAGE_SIZE);
     }
 
     @PostMapping("/image/upload")

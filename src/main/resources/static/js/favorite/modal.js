@@ -7,10 +7,7 @@
         const modalClose = document.getElementById('favoriteModalClose');
         const modalBody = document.getElementById('favoriteModalBody');
 
-        let currentBoardId = null;
-        let modalOpen = false;
-        let nextCursor = 1;
-        let isLoading = false;
+        let view = null;
 
         modalOverlay.addEventListener('click', () => closeFavoriteModal());
         modalClose.addEventListener('click', () => closeFavoriteModal());
@@ -26,65 +23,51 @@
             if (button) toggleMemberFollow(button);
         });
 
-        window.addEventListener('popstate', async (event) => {
-            const state = event.state;
-
-            if (state && state.favoriteModal && state.boardId) {
-                await openFavoriteModal(state.boardId, false);
-                return;
-            }
-
-            if (modalOpen) {
+        function restoreFavoriteModal(state) {
+            if (state?.favoriteModal && state.boardId) {
+                showFavoriteModal(state.boardId);
+            } else if (view) {
                 closeFavoriteModal(true);
             }
-        });
+        }
 
-        async function openFavoriteModal(boardId, push = true) {
-            currentBoardId = boardId;
-            nextCursor = 1;
+        function openFavoriteModal(boardId) {
+            const previous = history.state;
+            const parentBoardModalId = previous?.boardModal ? previous.boardId : previous?.parentBoardModalId;
+            history.pushState({ favoriteModal: true, boardId, parentBoardModalId }, '');
+            return showFavoriteModal(boardId);
+        }
+
+        function showFavoriteModal(boardId) {
+            view = { boardId, nextCursor: 1, loading: false };
             modal.classList.remove('hidden');
             document.body.classList.add('favorite-modal-open');
-            modalOpen = true;
             modalBody.innerHTML = '';
-
-            await loadFavorites();
-
-            if (push) {
-                history.pushState({ favoriteModal: true, boardId: boardId }, '', `/favorites?id=${boardId}`);
-            } else {
-                history.replaceState({ favoriteModal: true, boardId: boardId }, '', `/favorites?id=${boardId}`);
-            }
+            return loadFavorites();
         }
 
         function closeFavoriteModal(fromPopState = false) {
             modal.classList.add('hidden');
             modalBody.innerHTML = '';
             document.body.classList.remove('favorite-modal-open');
-            modalOpen = false;
-            currentBoardId = null;
-            nextCursor = 1;
+            view = null;
 
-            if (!fromPopState && history.state && history.state.favoriteModal) {
+            if (!fromPopState && history.state?.favoriteModal) {
                 history.back();
             }
         }
 
         async function loadFavorites() {
-            if (!currentBoardId || isLoading) {
-                return;
-            }
-
-            if (!nextCursor) {
-                return;
-            }
-
-            isLoading = true;
+            const current = view;
+            if (!current?.boardId || current.loading || !current.nextCursor) return;
+            current.loading = true;
 
             try {
-                const response = await fetch(`/api/favorite/list?id=${currentBoardId}&cursor=${nextCursor - 1}&limit=${FAVORITE_LIMIT}`, {
+                const response = await fetch(`/api/favorite/list?id=${current.boardId}&cursor=${current.nextCursor - 1}&limit=${FAVORITE_LIMIT}`, {
                     credentials: 'include',
                 });
                 const json = await response.json();
+                if (view !== current) return;
 
                 if (json.result < 0) {
                     alert('다시 시도하여주십시오');
@@ -92,12 +75,13 @@
                 }
 
                 renderFavorite(json);
-                nextCursor = json.nextCursor;
+                current.nextCursor = json.nextCursor;
             } catch (error) {
+                if (view !== current) return;
                 console.error(error);
                 alert('다시 시도하여주십시오');
             } finally {
-                isLoading = false;
+                current.loading = false;
             }
         }
 
@@ -144,6 +128,9 @@
 
         global.openFavoriteModal = openFavoriteModal;
         global.closeFavoriteModal = closeFavoriteModal;
+
+        window.addEventListener('popstate', event => restoreFavoriteModal(event.state));
+        restoreFavoriteModal(history.state);
     }
 
     global.initFavoriteModal = initFavoriteModal;

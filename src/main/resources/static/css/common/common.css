@@ -179,8 +179,7 @@ body {
     cursor: pointer;
 }
 
-.nav-settings-choices .themeChoice.active,
-.nav-settings-choices .audioCallPreferenceChoice.active {
+.nav-settings-choices button[aria-pressed="true"] {
     border-color: #007bff;
     background: #007bff;
     color: #fff;

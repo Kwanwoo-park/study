@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>상소문 작성</title>
+  <title th:text="${authenticated} ? '내 상소 내역' : '계정 차단 상소'">계정 차단 상소</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
@@ -17,15 +17,15 @@
     <button type="button" id="appealBack" class="btn btn-outline-secondary">← 뒤로 가기</button>
     <div>
       <span class="appeal-eyebrow">ACCOUNT APPEAL</span>
-      <h1>상소문 작성</h1>
-      <p>신고 처리나 제재가 잘못되었다고 판단되면 근거와 함께 검토를 요청해주세요.</p>
+      <h1 th:text="${authenticated} ? '내 상소 내역' : '계정 차단 상소'">계정 차단 상소</h1>
+      <p>계정이 차단된 상태에서만 상소문을 작성할 수 있습니다.</p>
     </div>
   </header>
 
-  <section class="appeal-card appeal-guide">
+  <section class="appeal-card appeal-guide" th:unless="${authenticated}">
     <h2>작성 안내</h2>
     <p>상소문은 관리자가 원본 신고와 제재 기록을 함께 확인하여 검토합니다. 사실관계와 재검토가 필요한 이유를 구체적으로 적어주세요.</p>
-    <p th:unless="${authenticated}" class="appeal-auth-notice">인증번호는 5분 동안 유효합니다. 5회 틀리면 이 주소의 이메일 인증이 영구 차단됩니다. 인증을 마치면 시간 제한 없이 상소문을 작성할 수 있습니다.</p>
+    <p class="appeal-auth-notice">차단된 계정의 이메일을 인증하면 작성란이 열립니다. 인증번호는 5분 동안 유효하며, 5회 틀리면 이 주소의 이메일 인증이 영구 차단됩니다.</p>
   </section>
 
   <section id="sanctionSection" class="appeal-card" th:if="${authenticated}">
@@ -33,21 +33,19 @@
     <div id="sanctionList" class="appeal-history-list">내역을 불러오는 중입니다.</div>
   </section>
 
-  <section class="appeal-card">
-    <h2>상소 내용</h2>
+  <section class="appeal-card" th:unless="${authenticated}">
+    <h2>이메일 인증</h2>
     <form id="appealForm" novalidate>
       <div class="appeal-field">
         <label for="appealEmail">이메일</label>
         <div class="appeal-input-action">
-          <input id="appealEmail" class="form-control" type="email" th:value="${email}"
-                 th:readonly="${authenticated}" autocomplete="email" required>
+          <input id="appealEmail" class="form-control" type="email" th:value="${email}" autocomplete="email" required>
           <button type="button"
                   id="appealVerificationSend"
-                  class="btn btn-outline-primary"
-                  th:unless="${authenticated}">인증번호 발송</button>
+                  class="btn btn-outline-primary">인증번호 발송</button>
         </div>
       </div>
-      <div id="appealVerificationGroup" class="appeal-field" th:unless="${authenticated}">
+      <div class="appeal-field">
         <label for="appealVerificationCode">이메일 인증번호</label>
         <div class="appeal-input-action">
           <input id="appealVerificationCode"
@@ -62,23 +60,19 @@
         </div>
         <span id="appealVerificationStatus" class="appeal-verification-status" aria-live="polite">인증번호를 발송해주세요.</span>
       </div>
-      <div id="appealSanctionGroup" class="appeal-field is-hidden">
-        <label for="appealSanction">관련 신고·제재 내역 (선택)</label>
-        <select id="appealSanction" class="form-control">
-          <option value="">특정 내역을 선택하지 않음</option>
-        </select>
-      </div>
-      <div class="appeal-field">
-        <label for="appealTitle">제목</label>
-        <input id="appealTitle" class="form-control" maxlength="100" required>
-      </div>
-      <div class="appeal-field">
-        <label for="appealContent">상소 내용</label>
-        <textarea id="appealContent" class="form-control" rows="9" maxlength="4000" required></textarea>
-        <span class="appeal-count"><span id="appealContentCount">0</span> / 4000</span>
-      </div>
       <div id="appealMessage" class="appeal-message" role="status" aria-live="polite"></div>
-      <button type="submit" id="appealSubmit" class="btn btn-danger">상소문 제출</button>
+      <fieldset id="appealFields" hidden disabled>
+        <div class="appeal-field">
+          <label for="appealTitle">제목</label>
+          <input id="appealTitle" class="form-control" maxlength="100" required>
+        </div>
+        <div class="appeal-field">
+          <label for="appealContent">상소 내용</label>
+          <textarea id="appealContent" class="form-control" rows="9" maxlength="4000" required></textarea>
+          <span class="appeal-count"><span id="appealContentCount">0</span> / 4000</span>
+        </div>
+        <button type="submit" id="appealSubmit" class="btn btn-danger">상소문 제출</button>
+      </fieldset>
     </form>
   </section>
 
@@ -87,6 +81,6 @@
     <div id="appealHistory" class="appeal-history-list">내역을 불러오는 중입니다.</div>
   </section>
 </main>
-<script src="/js/appeal/form.js?v=appeal-code-timer"></script>
+<script src="/js/appeal/form.js?v=20261206-blocked-account"></script>
 </body>
 </html>

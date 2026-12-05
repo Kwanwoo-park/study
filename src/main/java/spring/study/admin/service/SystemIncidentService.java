@@ -12,8 +12,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.repository.SystemIncidentRepository;
+import spring.study.common.dto.EntityIdProjection;
+import spring.study.common.exception.ResourceNotFoundException;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.List;
 
 @Service
@@ -24,29 +30,34 @@ public class SystemIncidentService {
     private final SystemIncidentRepository systemIncidentRepository;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void record(IncidentRequestContext request, Exception exception) {
-        Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+    public void record(IncidentRequestContext request, int status, Throwable error) {
+        Throwable cause = error == null ? null : NestedExceptionUtils.getMostSpecificCause(error);
         LocalDateTime occurredAt = LocalDateTime.now();
         String requestMethod = limit(valueOrDefault(request.method(), "UNKNOWN"), 10);
         String requestPath = limit(valueOrDefault(request.path(), "UNKNOWN"), 500);
-        String requestIp = request.ipAddress();
-        String exceptionType = limit(cause.getClass().getName(), 255);
-        String errorMessage = limit(sanitize(valueOrDefault(cause.getMessage(), "메시지 없는 서버 오류")), 1000);
-        SystemIncident existing = systemIncidentRepository.findFirstByRequestMethodAndRequestPathAndRequestIpAndExceptionTypeAndErrorMessageAndAcknowledgedFalse(requestMethod, requestPath, requestIp, exceptionType, errorMessage).orElse(null);
+        String requestIp = valueOrDefault(request.ipAddress(), "UNKNOWN");
+        String exceptionType = cause == null ? "HTTP" : limit(cause.getClass().getName(), 255);
+        HttpStatus httpStatus = HttpStatus.resolve(status);
+        String reason = httpStatus == null ? "HTTP " + status : httpStatus.getReasonPhrase();
+        // Client errors can include submitted values in their exception messages.
+        String errorMessage = status >= 500 && cause != null
+                ? limit(sanitize(valueOrDefault(cause.getMessage(), reason)), 1000) : reason;
+        Long existingId = systemIncidentRepository
+                .findFirstByHttpStatusAndRequestMethodAndRequestPathAndRequestIpAndExceptionTypeAndErrorMessageAndAcknowledgedFalseOrderByIdDesc(
+                        status, requestMethod, requestPath, requestIp, exceptionType, errorMessage)
+                .map(EntityIdProjection::id).orElse(null);
 
-        if (existing != null) {
-            existing.recordRecurrence(occurredAt);
-            return;
-        }
+        if (existingId != null && systemIncidentRepository.recordRecurrence(existingId, occurredAt) > 0) return;
 
         systemIncidentRepository.save(SystemIncident.builder()
                 .occurredAt(occurredAt)
                 .requestMethod(requestMethod)
                 .requestPath(requestPath)
                 .requestIp(requestIp)
-                .httpStatus(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                .httpStatus(status)
                 .exceptionType(exceptionType)
                 .errorMessage(errorMessage)
+                .openKey(openKey(Integer.toString(status), requestMethod, requestPath, requestIp, exceptionType, errorMessage))
                 .build());
     }
 
@@ -71,6 +82,13 @@ public class SystemIncidentService {
         return systemIncidentRepository.countByAcknowledgedFalse();
     }
 
+    @Transactional(readOnly = true)
+    public String findRequestIp(long id) {
+        return systemIncidentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("존재하지 않는 장애 기록입니다"))
+                .getRequestIp();
+    }
+
     @Transactional
     public void acknowledge(Long id) {
         SystemIncident incident = systemIncidentRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("존재하지 않는 장애 기록입니다"));
@@ -83,6 +101,19 @@ public class SystemIncidentService {
     @Transactional
     public int acknowledgeAll() {
         return systemIncidentRepository.acknowledgeAll(LocalDateTime.now());
+    }
+
+    private String openKey(String... fields) {
+        StringBuilder value = new StringBuilder();
+        for (String field : fields) {
+            value.append(field.length()).append(':').append(field);
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.toString().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256을 사용할 수 없습니다", error);
+        }
     }
 
     private String sanitize(String value) {

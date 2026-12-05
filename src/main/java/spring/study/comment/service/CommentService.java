@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import spring.study.comment.dto.CommentListResponseDto;
 import spring.study.comment.dto.CommentResponseDto;
 import spring.study.board.entity.Board;
 import spring.study.comment.entity.Comment;
@@ -62,11 +63,8 @@ public class CommentService {
     }
 
     @Transactional(readOnly = true)
-    public List<Comment> getComments(Board board, int cursor, int limit) {
-        return commentRepository.findByBoard(
-                board,
-                PageRequest.of(cursor, limit, Sort.by("id").descending())
-        );
+    public List<CommentListResponseDto> getComments(Board board, int cursor, int limit) {
+        return commentRepository.findCommentListByBoard(board, PageRequest.of(cursor, limit));
     }
 
     @Transactional(readOnly = true)

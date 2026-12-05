@@ -3,6 +3,7 @@ package spring.study.admin.facade;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import spring.study.admin.component.SystemResourceMonitor;
@@ -163,6 +164,11 @@ public class AdminFacade {
                         )
                         .toList()
         ));
+    }
+
+    public ResponseEntity<?> systemIncidentLocation(long id) {
+        String ip = systemIncidentService.findRequestIp(id);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ipLocationService.find(ip));
     }
 
     public ResponseEntity<?> tokenSessions() {

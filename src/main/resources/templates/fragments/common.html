@@ -49,8 +49,10 @@
         <div class="nav-settings-section">
           <span class="nav-settings-label">프로필 공개 설정</span>
           <div class="nav-settings-choices">
-            <button type="button" onclick="fnSetMemberVisibility('PUBLIC')">공개</button>
-            <button type="button" onclick="fnSetMemberVisibility('PRIVATE')">비공개</button>
+            <button type="button" data-visibility="PUBLIC" aria-pressed="false"
+                    onclick="fnSetMemberVisibility('PUBLIC')">공개</button>
+            <button type="button" data-visibility="PRIVATE" aria-pressed="false"
+                    onclick="fnSetMemberVisibility('PRIVATE')">비공개</button>
           </div>
         </div>
         <div class="nav-settings-section">
@@ -72,7 +74,7 @@
 </th:block>
 
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261202-system"></script>
-<script th:fragment="commonScript" src="/js/common/common.js?v=20261204-todo-reminder"></script>
+<script th:fragment="commonScript" src="/js/common/common.js?v=20261205-profile-visibility"></script>
 
 <th:block th:fragment="pageBack(fallback)">
   <link rel="stylesheet" href="/css/common/page-back.css?v=20260916">

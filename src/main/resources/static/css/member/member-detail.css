@@ -160,6 +160,16 @@ body.dark-mode .profileActionMenu {
     z-index: 3;
 }
 
+body.mobile-view .board-modal-close {
+    position: static;
+    display: block;
+    width: 44px;
+    height: 44px;
+    margin: 0 0 8px auto;
+    padding: 0;
+    line-height: 1;
+}
+
 .board-nav {
     position: absolute;
     top: 50%;

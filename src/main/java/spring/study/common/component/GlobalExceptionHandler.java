@@ -1,7 +1,5 @@
 package spring.study.common.component;
 
-import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.dao.DataAccessException;
@@ -10,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -18,7 +17,6 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
-import spring.study.admin.facade.SystemIncidentFacade;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
 
@@ -27,9 +25,7 @@ import java.util.Map;
 
 @RestControllerAdvice
 @Slf4j
-@RequiredArgsConstructor
 public class GlobalExceptionHandler {
-    private final SystemIncidentFacade systemIncidentFacade;
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<?> handleBadRequest(IllegalArgumentException e) {
@@ -57,8 +53,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<?> handleIllegalState(IllegalStateException e, HttpServletRequest request) {
-        return handleEtc(e, request);
+    public ResponseEntity<?> handleIllegalState(IllegalStateException e) {
+        return handleEtc(e);
     }
 
     @ExceptionHandler(BusinessStateException.class)
@@ -108,13 +104,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<?> handleEtc(Exception e, HttpServletRequest request) {
-        log.error("서버 오류", e);
-        try {
-            systemIncidentFacade.record(request, e);
-        } catch (Exception recordException) {
-            log.error("장애 기록 저장 실패", recordException);
+    public ResponseEntity<?> handleEtc(Exception e) {
+        if (e instanceof ErrorResponse error) {
+            var status = error.getStatusCode();
+            if (status.is5xxServerError()) log.error("서버 오류", e);
+            return ResponseEntity.status(status).headers(error.getHeaders()).build();
         }
+        log.error("서버 오류", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of("result", -500));
     }
@@ -126,8 +122,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(DataAccessException.class)
-    public ResponseEntity<?> databaseError(DataAccessException error, HttpServletRequest request) {
-        handleEtc(error, request);
+    public ResponseEntity<?> databaseError(DataAccessException error) {
+        log.error("서버 오류", error);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore())
                 .body(Map.of("result", -503, "message", "데이터를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."));
     }

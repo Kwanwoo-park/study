@@ -7,8 +7,7 @@
     const verificationCode = document.getElementById('appealVerificationCode');
     const verificationConfirm = document.getElementById('appealVerificationConfirm');
     const verificationStatus = document.getElementById('appealVerificationStatus');
-    const sanctionGroup = document.getElementById('appealSanctionGroup');
-    const sanctionSelect = document.getElementById('appealSanction');
+    const fields = document.getElementById('appealFields');
     const title = document.getElementById('appealTitle');
     const content = document.getElementById('appealContent');
     const contentCount = document.getElementById('appealContentCount');
@@ -26,11 +25,13 @@
         if (window.history.length > 1) window.history.back();
         else window.location.href = authenticated ? '/board/main' : '/member/login';
     });
-    content.addEventListener('input', () => {
-        contentCount.textContent = String(content.value.length);
-    });
-    form.addEventListener('submit', submitAppeal);
-    if (!authenticated) {
+    if (authenticated) {
+        loadContext();
+    } else {
+        content.addEventListener('input', () => {
+            contentCount.textContent = String(content.value.length);
+        });
+        form.addEventListener('submit', submitAppeal);
         verificationSend.addEventListener('click', sendVerificationCode);
         verificationConfirm.addEventListener('click', confirmVerificationCode);
         email.addEventListener('input', resetVerificationForEmailChange);
@@ -38,8 +39,6 @@
             verificationCode.value = verificationCode.value.replace(/\D/g, '').slice(0, 6);
         });
     }
-
-    if (authenticated) loadContext();
 
     async function sendVerificationCode() {
         const requestedEmail = email.value.trim();
@@ -59,12 +58,14 @@
                 body: JSON.stringify({email: requestedEmail})
             });
             const data = await response.json();
+            if (email.value.trim() !== requestedEmail) return;
             if (!response.ok || data.result < 0) {
                 showMessage(data.message || '인증번호를 발송할 수 없습니다.', 'error');
                 return;
             }
 
             verificationToken = null;
+            updateWritingFields();
             verificationCode.value = '';
             verificationCode.readOnly = false;
             verificationConfirm.disabled = false;
@@ -98,12 +99,14 @@
                 body: JSON.stringify({email: requestedEmail, code: code})
             });
             const data = await response.json();
+            if (email.value.trim() !== requestedEmail) return;
             if (!response.ok || data.result < 0 || !data.verificationToken) {
                 showMessage(data.message || '이메일 인증에 실패했습니다.', 'error');
                 return;
             }
 
             verificationToken = data.verificationToken;
+            updateWritingFields();
             email.readOnly = true;
             verificationCode.readOnly = true;
             verificationSend.disabled = true;
@@ -176,6 +179,7 @@
             verificationCode.readOnly = false;
             verificationConfirm.disabled = false;
         }
+        updateWritingFields();
         stopVerificationTimer();
         verificationStatus.textContent = '인증번호를 발송해주세요.';
         verificationStatus.classList.remove('verified', 'expired');
@@ -186,15 +190,20 @@
             const response = await fetch('/api/appeal/context', { credentials: 'include' });
             const data = await response.json();
             if (!response.ok || data.result < 0) {
-                showMessage(data.message || '신고·제재 내역을 불러오지 못했습니다.', 'error');
+                showHistoryError(data.message);
                 return;
             }
             renderSanctions(data.sanctions);
             renderAppeals(data.appeals);
         } catch (error) {
             console.error(error);
-            showMessage('신고·제재 내역을 불러오지 못했습니다.', 'error');
+            showHistoryError();
         }
+    }
+
+    function showHistoryError(detail) {
+        sanctionList.textContent = detail || '신고·제재 내역을 불러오지 못했습니다.';
+        appealHistory.textContent = detail || '상소 내역을 불러오지 못했습니다.';
     }
 
     function renderSanctions(sanctions) {
@@ -210,11 +219,6 @@
                 <span>제재 사유: ${escapeHtml(item.sanctionReason || '-')}</span>
                 <span>적용일: ${escapeHtml(formatDate(item.startedAt))}</span>
             </article>`).join('');
-        sanctionSelect.innerHTML = '<option value="">특정 내역을 선택하지 않음</option>'
-            + sanctions.map(item => `<option value="${escapeHtml(item.sanctionId)}">
-                ${escapeHtml(targetLabel(item.targetType))} 신고 / ${escapeHtml(actionLabel(item.sanctionType))} / ${escapeHtml(formatDate(item.startedAt))}
-              </option>`).join('');
-        sanctionGroup.classList.remove('is-hidden');
     }
 
     function renderAppeals(appeals) {
@@ -234,13 +238,12 @@
         event.preventDefault();
         const payload = {
             email: email.value.trim(),
-            verificationToken: authenticated ? null : verificationToken,
-            sanctionId: sanctionSelect.value ? Number(sanctionSelect.value) : null,
+            verificationToken,
             title: title.value.trim(),
             content: content.value.trim()
         };
-        if (!payload.email || (!authenticated && !payload.verificationToken) || !payload.title || !payload.content) {
-            showMessage(!authenticated && !payload.verificationToken
+        if (!payload.email || !payload.verificationToken || !payload.title || !payload.content) {
+            showMessage(!payload.verificationToken
                 ? '상소문을 제출하기 전에 이메일을 인증해주세요.'
                 : '필수 항목을 모두 입력해주세요.', 'error');
             return;
@@ -258,18 +261,17 @@
             const data = await response.json();
             if (!response.ok || data.result < 0) {
                 showMessage(data.message || '상소문을 접수할 수 없습니다.', 'error');
-                if (!authenticated) clearSubmittedVerification();
+                clearSubmittedVerification();
                 return;
             }
             showMessage(data.message || '상소문이 접수되었습니다.', 'success');
             title.value = '';
             content.value = '';
             contentCount.textContent = '0';
-            if (authenticated) await loadContext();
-            else clearSubmittedVerification('새 상소문을 작성하려면 이메일을 다시 인증해주세요.', false);
+            clearSubmittedVerification('새 상소문을 작성하려면 이메일을 다시 인증해주세요.', false);
         } catch (error) {
             console.error(error);
-            if (!authenticated) clearSubmittedVerification();
+            clearSubmittedVerification();
             showMessage('상소문 접수 중 오류가 발생했습니다.', 'error');
         } finally {
             submit.disabled = false;
@@ -278,6 +280,7 @@
 
     function clearSubmittedVerification(text = '제출에 실패하여 이메일 인증이 해제되었습니다. 다시 인증해주세요.', failed = true) {
         verificationToken = null;
+        updateWritingFields();
         email.readOnly = false;
         verificationCode.value = '';
         verificationCode.readOnly = false;
@@ -287,6 +290,12 @@
         verificationStatus.classList.remove('verified');
         verificationStatus.classList.toggle('expired', failed);
         if (resendSeconds <= 0) verificationSend.disabled = false;
+    }
+
+    function updateWritingFields() {
+        const locked = !verificationToken;
+        fields.hidden = locked;
+        fields.disabled = locked;
     }
 
     function showMessage(text, type) {

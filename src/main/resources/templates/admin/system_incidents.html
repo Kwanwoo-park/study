@@ -34,7 +34,10 @@
                 th:text="|확인 ${#temporals.format(incident.acknowledgedAt, 'yyyy-MM-dd HH:mm:ss')}|"></time>
         </div>
         <strong class="admin-incident-route" th:text="|${incident.requestMethod} ${incident.requestPath}|"></strong>
-        <div class="admin-incident-ip" th:text="|IP ${incident.requestIp ?: '미기록'}|"></div>
+        <div class="admin-incident-ip">
+          <span th:text="|IP ${incident.requestIp ?: '미기록'}|"></span>
+          <span th:attr="data-incident-id=${incident.id}, data-request-ip=${incident.requestIp}">· 지역 확인 불가</span>
+        </div>
         <div class="admin-incident-type" th:text="|${incident.exceptionType} · ${incident.occurrenceCount}회 발생|"></div>
         <p class="admin-incident-message" th:text="${incident.errorMessage}"></p>
       </article>
@@ -49,5 +52,6 @@
     </nav>
   </section>
 </main>
+<script src="/js/admin/system-incident-history.js" defer></script>
 </body>
 </html>

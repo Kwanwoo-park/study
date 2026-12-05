@@ -116,9 +116,7 @@ public class CommentFacade {
         }
 
         long totalCount = commentService.countComments(board);
-        List<CommentListResponseDto> list = commentService.getComments(board, cursor, limit).stream()
-                .map(CommentListResponseDto::new)
-                .toList();
+        List<CommentListResponseDto> list = commentService.getComments(board, cursor, limit);
         int nextCursor = (long) (cursor + 1) * limit >= totalCount ? 0 : cursor + 2;
 
         return ResponseEntity.ok(Map.of(

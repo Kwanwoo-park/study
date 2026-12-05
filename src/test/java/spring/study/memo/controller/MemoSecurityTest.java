@@ -26,7 +26,6 @@ import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoPageDto;
 import spring.study.memo.entity.MemoColor;
 import spring.study.memo.facade.MemoFacade;
-import spring.study.admin.facade.SystemIncidentFacade;
 import spring.study.memo.service.MemoService;
 import spring.study.memo.service.MemoDraftService;
 import spring.study.common.component.GlobalExceptionHandler;
@@ -174,7 +173,6 @@ class MemoSecurityTest {
     static class Config {
         @Bean MemoService memos() { return mock(MemoService.class); }
         @Bean MemoDraftService drafts() { return mock(MemoDraftService.class); }
-        @Bean SystemIncidentFacade incidents() { return mock(SystemIncidentFacade.class); }
         @Bean JwtTokenProvider tokenProvider() { return new JwtTokenProvider(new ObjectMapper()); }
         @Bean MemberTokenCacheService members() { return mock(MemberTokenCacheService.class); }
         @Bean JwtAuthenticationFilter jwtFilter(JwtTokenProvider provider, MemberTokenCacheService members) { return new JwtAuthenticationFilter(provider, mock(MemberService.class), new JwtCookieService(), mock(RefreshTokenService.class), members, mock(OnlineUserService.class), mock(RefreshTokenRotation.class)); }
