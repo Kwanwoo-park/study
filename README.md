@@ -556,7 +556,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 
 ### 서버 장애 기록
 
-애플리케이션의 내장 Tomcat이 완료한 HTTP 4xx·5xx 응답을 `system_incident`에 저장합니다.
+애플리케이션의 내장 Tomcat이 완료한 HTTP 4xx·5xx 응답을 `system_incident`에 저장합니다. 알림 스트림의 응답 연결이 끊기면서 발생한 500 오류는 장애 기록에서 제외합니다.
 
 - 발생 시각, HTTP method, 쿼리 문자열을 제외한 요청 경로와 최종 상태 코드
 - IP 차단 설정과 같은 신뢰 프록시 기준으로 확인한 요청 IP
@@ -565,6 +565,8 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 - 관리자 확인 여부와 확인 시각
 
 최근 미확인 기록 최대 30건은 `GET /api/admin/system/incidents`, 확인 처리는 `PATCH /api/admin/system/incidents/{id}/acknowledge`에서 제공합니다. 전체 이력은 관리자 화면의 `/admin/system/incidents`에서 조회합니다. 미확인 목록은 서버 기동 시각을 기준으로 장애 발생 시점을 표시합니다.
+
+요청 IP의 지역은 기본적으로 IPinfo에서 조회합니다. 성공한 결과는 Redis에 7일간 캐시하고, 조회 제한(429)에 걸리면 `Retry-After`에 따라 외부 조회를 잠시 멈춥니다. IPinfo 인증을 사용하는 환경은 `IPINFO_TOKEN`을 서버 환경 변수로 설정합니다.
 
 `ddl-auto=update`를 사용하면 기존 `system_incident`에 미확인 기록의 중복 생성을 막는 `open_key` 컬럼과 관련 인덱스가 추가됩니다.
 

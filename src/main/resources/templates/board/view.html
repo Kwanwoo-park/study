@@ -7,8 +7,8 @@
 	<!--부트스트랩 css 추가-->
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
 	<link rel="stylesheet" href="/css/common/common.css?v=20261118-standalone">
-	<link rel="stylesheet" href="/css/board/view.css?v=board-actions">
-	<link rel="stylesheet" href="/css/board/content.css?v=20261011">
+	<link rel="stylesheet" href="/css/board/view.css?v=20261206-gallery">
+	<link rel="stylesheet" href="/css/board/content.css?v=20261206-gallery">
 	<link rel="stylesheet" href="/css/comment/modal.css?v=20261118-thread">
     <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -55,9 +55,9 @@
 				</div>
 			</div>
 		</header>
-		<div class="main-image-wrapper">
+		<div class="main-image-wrapper board-gallery">
 			<button th:if="${boardImages.size() > 1}" type="button" class="arrow is-invisible" th:id="'left' + ${board.id}" th:onclick="fnLeft([[${board.id}]], boardImages)">‹</button>
-			<img th:src="${boardImages.isEmpty()} ? @{/img/IMG_0111.jpeg} : ${boardImages[0].imgSrc}" class="main-image"
+			<img th:src="${boardImages.isEmpty()} ? @{/img/IMG_0111.jpeg} : ${boardImages[0].imgSrc}" class="board-gallery-image"
 				 th:id="'main_img' + ${board.id}" th:ondblclick="fnOnlyLike([[${board.id}]])">
 			<input type="hidden" th:id="'img' + ${board.id}" th:value="0">
 			<button th:if="${boardImages.size() > 1}" type="button" class="arrow" th:id="'right' + ${board.id}" th:onclick="fnRight([[${board.id}]], boardImages)">›</button>

@@ -12,6 +12,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.entity.MemberStatus;
 import spring.study.common.dto.EntityIdProjection;
+import spring.study.common.search.KeyboardSearch.LikePatterns;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -34,7 +35,13 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     List<Member> findByEmailIn(Collection<String> emails);
 
     @Transactional(readOnly = true)
-    List<Member> findByNameContaining(String name);
+    @Query("""
+            select m from member m
+            where lower(m.name) like :#{#patterns.original()} escape '!'
+               or lower(m.name) like :#{#patterns.english()} escape '!'
+               or lower(m.name) like :#{#patterns.korean()} escape '!'
+            """)
+    List<Member> searchByName(@Param("patterns") LikePatterns patterns);
 
     @Transactional(readOnly = true)
     List<Member> findByIdIn(List<Long> idList);

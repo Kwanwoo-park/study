@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -193,13 +192,8 @@ public class NotificationFacade {
                     .name("notification")
                     .data(data)
             );
-        } catch (ClientAbortException e) {
-            log.debug("Client aborted SSE Connection: {}", emitterId);
-            emitter.complete();
-            disconnect(extractMemberId(emitterId), emitterId);
         } catch (IOException e) {
             log.debug("SSE Connection closed: {}", emitterId);
-            emitter.complete();
             disconnect(extractMemberId(emitterId), emitterId);
         }
     }

@@ -14,7 +14,10 @@ import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.webmvc.error.ErrorAttributes;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.util.DisconnectedClientHelper;
 import spring.study.admin.facade.SystemIncidentFacade;
 
 import java.io.IOException;
@@ -55,10 +58,19 @@ public class SystemIncidentConfig {
                 ErrorAttributes attributes = errors.getIfAvailable();
                 Throwable error = servletRequest == null || attributes == null
                         ? null : attributes.getError(new ServletWebRequest(servletRequest));
+                if (status == HttpStatus.INTERNAL_SERVER_ERROR.value() && isClosedNotificationStream(servletRequest, error)) return;
                 incidents.getObject().record(servletRequest, status, error);
             } catch (RuntimeException error) {
                 log.error("서버 장애 기록 저장 실패 (status={})", status, error);
             }
+        }
+
+        private boolean isClosedNotificationStream(HttpServletRequest request, Throwable error) {
+            if (request == null || !"GET".equals(request.getMethod())
+                    || !(request.getContextPath() + "/api/notification/stream").equals(request.getRequestURI())) return false;
+            // Classify the original write failure when Spring's response wrapper supplies it.
+            if (error instanceof AsyncRequestNotUsableException && error.getCause() != null) error = error.getCause();
+            return DisconnectedClientHelper.isClientDisconnectedException(error);
         }
 
         @Override

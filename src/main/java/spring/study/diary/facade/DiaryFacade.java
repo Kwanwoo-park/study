@@ -2,6 +2,7 @@ package spring.study.diary.facade;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -131,10 +132,8 @@ public class DiaryFacade {
             return load(member, page, size);
         }
 
-        List<DiaryListResponseDto> diaries = diaryService.searchByTitle(member, title, page, size);
-        long totalCount = diaryService.countByMemberAndTitle(member, title);
-
-        return pageResponse(diaries, totalCount, page, size);
+        Page<DiaryListResponseDto> diaries = diaryService.searchByTitle(member, title, page, size);
+        return pageResponse(diaries.getContent(), diaries.getTotalElements(), page, size);
     }
 
     @Transactional(readOnly = true)

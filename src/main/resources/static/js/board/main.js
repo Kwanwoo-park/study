@@ -67,8 +67,8 @@ function createPostProfile(member) {
 }
 
 function createPostGallery(board) {
-    const gallery = postElement('div', 'main-image-wrapper');
-    const image = postElement('img', 'main-image');
+    const gallery = postElement('div', 'main-image-wrapper board-gallery');
+    const image = postElement('img', 'board-gallery-image');
     image.id = 'main_img' + board.id;
     image.src = board.img.length ? board.img[0].imgSrc : '/img/IMG_0111.jpeg';
     image.addEventListener('dblclick', () => fnOnlyLike(board.id));

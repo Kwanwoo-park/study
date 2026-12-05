@@ -156,9 +156,9 @@
                     <span>${escapeHtml(board.member.name)}</span>
                 </div>
 
-                <div class="modal-image-box">
+                <div class="modal-image-box board-gallery">
                     ${hasMultipleImages ? `<button type="button" id="modalImageLeftBtn" class="modal-image-arrow left ${currentImageIndex === 0 ? 'is-disabled' : ''}" onclick="modalImageLeft(event)" aria-label="이전 이미지">‹</button>` : ''}
-                    <img class="modal-main-image" id="modalMainImage" src="${currentImage.imgSrc}" alt="board image" ondblclick="fnOnlyLike(${board.id})">
+                    <img class="board-gallery-image" id="modalMainImage" src="${currentImage.imgSrc}" alt="board image" ondblclick="fnOnlyLike(${board.id})">
                     ${hasMultipleImages ? `<button type="button" id="modalImageRightBtn" class="modal-image-arrow right ${currentImageIndex === imageList.length - 1 ? 'is-disabled' : ''}" onclick="modalImageRight(event)" aria-label="다음 이미지">›</button>` : ''}
                     ${hasMultipleImages ? `<span id="modalImageCounter" class="modal-image-counter">${currentImageIndex + 1} / ${imageList.length}</span>` : ''}
                 </div>

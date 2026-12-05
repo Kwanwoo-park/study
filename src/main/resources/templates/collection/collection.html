@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <title>개인 소장본</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
     <link rel="stylesheet" href="/css/common/common.css?v=20260830">
-    <link rel="stylesheet" href="/css/collection/save.css?v=20260830">
+    <link rel="stylesheet" href="/css/collection/save.css?v=20261206-search">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
@@ -14,7 +14,7 @@
 <div class="container">
     <div class="profileDiv">
         <h1 class="simple-page-title">소장본</h1>
-        <h4 class="collection-count-title">
+        <h4 class="collection-count-title" aria-live="polite">
             <label class="form-label">총 개수: </label>
             <label class="form-label" id="collection-count" th:text="${count}"></label>
         </h4>
@@ -36,18 +36,32 @@
             <button type="button" class="btn btn-primary is-hidden" onclick="fnImgSave()" id="imgBtn">Image Save</button>
         </div>
     </form>
-    <div class="saveBtnWrap">
-        <button type="button" class="btn btn-outline-secondary" id="selectToggle">선택 모드</button>
-        <span id="selectedCount">선택된 게시글 0개</span>
-        <button type="button" class="btn btn-outline-danger" id="deleteBtn" onclick="fnDelete()" disabled>선택 삭제</button>
-    </div>
-    <div class="imgGrid">
+    <form id="collection-search" class="collection-search" role="search">
+        <label for="collection-search-query" class="sr-only">소장본 설명 검색</label>
+        <input type="search" id="collection-search-query" name="query" class="form-control"
+               maxlength="255" placeholder="소장본 설명 검색" autocomplete="off" aria-controls="collection-list">
+        <button type="submit" class="btn btn-outline-primary">검색</button>
+        <button type="button" class="btn btn-outline-secondary" id="collection-search-clear" hidden>초기화</button>
+    </form>
+    <p id="collection-list-status" class="collection-list-status" role="status"></p>
+    <div id="collection-list" class="imgGrid" role="region" aria-label="소장본 목록" tabindex="-1">
     </div>
 </div>
+<dialog id="collection-delete-dialog" class="collection-delete-dialog"
+        aria-labelledby="collection-delete-title" aria-describedby="collection-delete-name">
+    <h2 id="collection-delete-title">이 소장본을 삭제할까요?</h2>
+    <img id="collection-delete-preview" class="collection-delete-preview" alt="삭제할 소장본 미리보기" hidden>
+    <p id="collection-delete-name"></p>
+    <p id="collection-delete-error" class="collection-delete-error" role="alert"></p>
+    <div class="collection-delete-actions">
+        <button type="button" class="btn btn-outline-secondary" id="collection-delete-cancel" autofocus>취소</button>
+        <button type="button" class="btn btn-danger" id="collection-delete-confirm">삭제</button>
+    </div>
+</dialog>
 <script src="/js/lib/jquery.min.js"></script>
 <script src="/js/lib/bootstrap.min.js"></script>
 <script src="/js/common/image-upload.js?v=20261116"></script>
-<script src="/js/collection/save.js?v=20261116"></script>
+<script src="/js/collection/save.js?v=20261206-search"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

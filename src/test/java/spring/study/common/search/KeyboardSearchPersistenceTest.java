@@ -1,0 +1,140 @@
+package spring.study.common.search;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import spring.study.aws.service.ImageS3Service;
+import spring.study.bookreview.entity.BookReview;
+import spring.study.bookreview.service.BookReviewService;
+import spring.study.collection.controller.CollectionApiController;
+import spring.study.collection.entity.Collection;
+import spring.study.collection.facade.CollectionFacade;
+import spring.study.collection.service.CollectionService;
+import spring.study.common.facade.CommonFacade;
+import spring.study.common.service.JwtManager;
+import spring.study.diary.dto.DiaryListResponseDto;
+import spring.study.diary.entity.Diary;
+import spring.study.diary.service.DiaryService;
+import spring.study.forbidden.dto.ForbiddenResponseDto;
+import spring.study.forbidden.entity.Forbidden;
+import spring.study.forbidden.entity.Risk;
+import spring.study.forbidden.entity.Status;
+import spring.study.forbidden.service.ForbiddenService;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
+import spring.study.member.service.MemberService;
+import spring.study.memo.dto.MemoRequestDto;
+import spring.study.memo.dto.MemoSummaryDto;
+import spring.study.memo.entity.MemoColor;
+import spring.study.memo.service.MemoService;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@Import({MemberService.class, DiaryService.class, MemoService.class, BookReviewService.class, ForbiddenService.class, CollectionService.class})
+class KeyboardSearchPersistenceTest {
+    @Autowired private TestEntityManager em;
+    @Autowired private MemberService members;
+    @Autowired private DiaryService diaries;
+    @Autowired private MemoService memos;
+    @Autowired private BookReviewService reviews;
+    @Autowired private ForbiddenService forbidden;
+    @Autowired private CollectionService collections;
+
+    @Test
+    void memberSearchCombinesLiteralAndConvertedNames() {
+        member("first", "Test ㅅㄷㄴㅅ");
+        member("second", "ㅅㄷㄴㅅ only");
+        member("third", "안녕");
+
+        assertThat(members.findMembersByName("ㅅㄷㄴㅅ")).extracting(Member::getName)
+                .containsExactlyInAnyOrder("Test ㅅㄷㄴㅅ", "ㅅㄷㄴㅅ only");
+        assertThat(members.findMembersByName("dkssud")).extracting(Member::getName).containsExactly("안녕");
+    }
+
+    @Test
+    void personalSearchKeepsOwnerAndMemoFiltersAndCountsConvertedDiaryMatches() {
+        Member owner = member("first", "Diary owner");
+        Member other = member("second", "Other owner");
+        em.persist(Diary.builder().member(owner).title("Test 일기").content("본문").build());
+        em.persist(Diary.builder().member(owner).title("ㅅㄷㄴㅅ 일기").content("본문").build());
+        em.persist(Diary.builder().member(other).title("다른 회원 Test 일기").content("본문").build());
+        memos.create(new MemoRequestDto("내 메모", "안녕", MemoColor.MINT, true, null), owner);
+        memos.create(new MemoRequestDto("내 고정하지 않은 메모", "안녕", MemoColor.MINT, false, null), owner);
+        memos.create(new MemoRequestDto("다른 회원 메모", "안녕", MemoColor.MINT, true, null), other);
+
+        var firstPage = diaries.searchByTitle(owner, "ㅅㄷㄴㅅ", 0, 1);
+        assertThat(firstPage.getTotalElements()).isEqualTo(2);
+        assertThat(firstPage.getContent()).extracting(DiaryListResponseDto::getTitle).containsExactly("ㅅㄷㄴㅅ 일기");
+        assertThat(diaries.searchByTitle(owner, "ㅅㄷㄴㅅ", 1, 1).getContent())
+                .extracting(DiaryListResponseDto::getTitle).containsExactly("Test 일기");
+        assertThat(memos.list(owner, "dkssud", true, MemoColor.MINT, 0).content())
+                .extracting(MemoSummaryDto::title).containsExactly("내 메모");
+    }
+
+    @Test
+    void reviewSearchesBookFieldsAndForbiddenSearchKeepsModerationExact() {
+        Member author = member("first", "Author");
+        em.persist(BookReview.builder().author(author).reviewTitle("독후감").bookTitle("테스트")
+                .bookAuthor("안녕").rating(5).content("본문").build());
+        em.persist(Forbidden.builder().word("Test").status(Status.APPROVAL).risk(Risk.HIGH).build());
+
+        assertThat(reviews.findAll("dkssud", 0, 1).getTotalElements()).isEqualTo(1);
+        assertThat(forbidden.findByWord("ㅅㄷㄴㅅ")).extracting(ForbiddenResponseDto::getWord).containsExactly("Test");
+        assertThat(forbidden.findWordList(Status.APPROVAL, "ㅅㄷㄴㅅ")).isZero();
+    }
+
+    @Test
+    void collectionSearchFindsOlderOwnedDescriptionsAcrossFilteredPages() throws Exception {
+        Member owner = member("first", "Collection owner");
+        Member other = member("second", "Other owner");
+        collect(owner, "Test 사진");
+        collect(owner, "ㅅㄷㄴㅅ 스크랩");
+        collect(owner, "안녕 사진");
+        for (int number = 1; number <= 31; number++) collect(owner, "최근 소장본 " + number);
+        collect(other, "다른 회원 Test");
+
+        JwtManager jwt = mock(JwtManager.class);
+        when(jwt.getLoginMember(any())).thenReturn(owner);
+        var mvc = MockMvcBuilders.standaloneSetup(new CollectionApiController(
+                new CollectionFacade(collections, mock(ImageS3Service.class)), jwt, new CommonFacade())).build();
+
+        mvc.perform(get("/api/collection/load")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.collection.length()").value(30))
+                .andExpect(jsonPath("$.collection[0].description").value("최근 소장본 31"))
+                .andExpect(jsonPath("$.nextCursor").value(2));
+        mvc.perform(get("/api/collection/load").param("query", "ㅅㄷㄴㅅ").param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.collection[0].description").value("ㅅㄷㄴㅅ 스크랩"))
+                .andExpect(jsonPath("$.nextCursor").value(2));
+        mvc.perform(get("/api/collection/load").param("query", "ㅅㄷㄴㅅ").param("limit", "1").param("cursor", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.collection[0].description").value("Test 사진"))
+                .andExpect(jsonPath("$.nextCursor").value(0));
+        mvc.perform(get("/api/collection/load").param("query", "dkssud")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.collection.length()").value(1))
+                .andExpect(jsonPath("$.collection[0].description").value("안녕 사진"));
+    }
+
+    private void collect(Member owner, String description) {
+        em.persist(Collection.builder().member(owner).description(description).imgSrc("photo.png").url("").build());
+    }
+
+    private Member member(String id, String name) {
+        return em.persist(Member.builder().email(id + "@example.test").pwd("unused").name(name)
+                .phone("010" + String.format("%08d", Integer.toUnsignedLong(id.hashCode()) % 100000000))
+                .birth("2000-01-01").profile("profile.png").role(Role.USER).build());
+    }
+}

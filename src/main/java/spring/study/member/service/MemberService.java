@@ -22,6 +22,7 @@ import spring.study.member.dto.MemberChangedEvent;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.member.repository.MemberRepository;
 import spring.study.common.dto.EntityIdProjection;
+import spring.study.common.search.KeyboardSearch;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -69,7 +70,7 @@ public class MemberService implements UserDetailsService {
 
     @Transactional(readOnly = true)
     public List<Member> findMembersByName(String name) {
-        return memberRepository.findByNameContaining(name);
+        return memberRepository.searchByName(KeyboardSearch.containsPatterns(name));
     }
 
     @Transactional(readOnly = true)

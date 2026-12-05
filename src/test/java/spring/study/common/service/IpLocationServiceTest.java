@@ -1,0 +1,92 @@
+package spring.study.common.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.restclient.RestTemplateBuilder;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestTemplate;
+import spring.study.common.config.IpLocationConfig;
+import spring.study.common.dto.IpLocationResponse;
+
+import java.time.Duration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+@SuppressWarnings("unchecked")
+class IpLocationServiceTest {
+    private static final String IP = "192.0.2.10";
+    private static final String LOCATION_JSON = """
+            {"country":"KR","region":"Gyeonggi-do","city":"Goyang-si"}
+            """;
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final RedisTemplate<String, String> redis = mock(RedisTemplate.class);
+    private final ValueOperations<String, String> cache = mock(ValueOperations.class);
+    private RestTemplate client;
+    private MockRestServiceServer provider;
+
+    @BeforeEach
+    void setUp() {
+        when(redis.opsForValue()).thenReturn(cache);
+        client = new IpLocationConfig().ipLocationRestTemplate(new RestTemplateBuilder());
+        provider = MockRestServiceServer.bindTo(client).build();
+    }
+
+    @Test
+    void retriesAnOldCachedFailureAndUsesTheExplicitIpinfoJsonEndpoint() throws Exception {
+        when(cache.get("ip-location:" + IP)).thenReturn(mapper.writeValueAsString(IpLocationResponse.unknown()));
+        provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
+                .andExpect(header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-token"))
+                .andRespond(withSuccess(LOCATION_JSON, MediaType.APPLICATION_JSON));
+
+        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", " test-token ");
+
+        assertThat(service.find(IP).displayName()).isEqualTo("대한민국 · Gyeonggi-do · Goyang-si");
+        verify(cache).set(eq("ip-location:" + IP), anyString(), eq(Duration.ofDays(7)));
+        provider.verify();
+    }
+
+    @Test
+    void retriesAServiceErrorOnTheNextLookupUsingTheConfiguredProviderPath() {
+        String lookup = "https://location.example.test/lookup/" + IP;
+        provider.expect(requestTo(lookup)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        provider.expect(requestTo(lookup)).andRespond(withSuccess(LOCATION_JSON, MediaType.APPLICATION_JSON));
+        var service = new IpLocationService(redis, client, mapper, "https://location.example.test/lookup", "");
+
+        assertThat(service.find(IP)).isEqualTo(IpLocationResponse.unknown());
+        assertThat(service.find(IP).available()).isTrue();
+        verify(cache).set(eq("ip-location:" + IP), anyString(), eq(Duration.ofDays(7)));
+        provider.verify();
+    }
+
+    @Test
+    void pausesExternalLookupsAfterRateLimitingAndStillServesCachedLocations() throws Exception {
+        String cachedIp = "192.0.2.11";
+        var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true);
+        when(cache.get("ip-location:" + cachedIp)).thenReturn(mapper.writeValueAsString(cached));
+        provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, "120"));
+        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "");
+
+        assertThat(service.find(IP)).isEqualTo(IpLocationResponse.unknown());
+        assertThat(service.find("192.0.2.12")).isEqualTo(IpLocationResponse.unknown());
+        assertThat(service.find(cachedIp)).isEqualTo(cached);
+        provider.verify();
+    }
+}

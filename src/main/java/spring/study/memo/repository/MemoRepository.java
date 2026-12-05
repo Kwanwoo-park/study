@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.common.search.KeyboardSearch.LikePatterns;
 import spring.study.memo.dto.MemoSummaryDto;
 import spring.study.memo.entity.Memo;
 import spring.study.member.entity.Member;
@@ -28,10 +29,16 @@ public interface MemoRepository extends JpaRepository<Memo, Long> {
             "m.color, m.pinned, m.version, m.registerTime, m.updateTime) from Memo m " +
             "where m.owner = :owner and (:pinnedOnly = false or m.pinned = true) " +
             "and (:color is null or m.color = :color) " +
-            "and (:query = '' or lower(m.title) like :pattern escape '!' or lower(m.content) like :pattern escape '!')")
+            "and (:query = '' " +
+            "or lower(m.title) like :#{#patterns.original()} escape '!' " +
+            "or lower(m.title) like :#{#patterns.english()} escape '!' " +
+            "or lower(m.title) like :#{#patterns.korean()} escape '!' " +
+            "or lower(m.content) like :#{#patterns.original()} escape '!' " +
+            "or lower(m.content) like :#{#patterns.english()} escape '!' " +
+            "or lower(m.content) like :#{#patterns.korean()} escape '!')")
     @Transactional(readOnly = true)
     Page<MemoSummaryDto> search(@Param("owner") Member owner, @Param("query") String query,
-                                    @Param("pattern") String pattern, @Param("pinnedOnly") boolean pinnedOnly,
+                                    @Param("patterns") LikePatterns patterns, @Param("pinnedOnly") boolean pinnedOnly,
                                     @Param("color") MemoColor color,
                                     Pageable pageable);
 

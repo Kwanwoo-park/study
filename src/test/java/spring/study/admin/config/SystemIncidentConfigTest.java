@@ -9,6 +9,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.webmvc.error.DefaultErrorAttributes;
 import org.springframework.boot.webmvc.error.ErrorAttributes;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import spring.study.admin.facade.SystemIncidentFacade;
 
 import java.io.IOException;
@@ -49,6 +50,8 @@ class SystemIncidentConfigTest {
                 beans.getBeanProvider(ErrorAttributes.class)).customize(factory);
 
         var failure = new IllegalStateException("dependency unavailable");
+        var disconnected = new AsyncRequestNotUsableException("Response not usable after response errors.");
+        var writeFailure = new AsyncRequestNotUsableException("ServletOutputStream failed to write", new IOException("server output failed"));
         var server = factory.getWebServer(context -> {
             var servlet = context.addServlet("response-fixture", new HttpServlet() {
                 @Override
@@ -56,11 +59,14 @@ class SystemIncidentConfigTest {
                     String path = request.getRequestURI();
                     if (path.equals("/missing")) {
                         response.sendError(404);
-                    } else if (path.equals("/async-unavailable")) {
+                    } else if (path.equals("/async-unavailable") || path.equals("/api/notification/stream")) {
                         var async = request.startAsync();
-                        errors.resolveException(request, response, null, failure);
+                        boolean stream = path.equals("/api/notification/stream");
+                        Exception error = failure;
+                        if (stream) error = "closed".equals(request.getParameter("state")) ? disconnected : writeFailure;
+                        errors.resolveException(request, response, null, error);
                         async.start(() -> {
-                            ((HttpServletResponse) async.getResponse()).setStatus(503);
+                            ((HttpServletResponse) async.getResponse()).setStatus(stream ? 500 : 503);
                             async.complete();
                         });
                     } else {
@@ -84,6 +90,10 @@ class SystemIncidentConfigTest {
             assertThat(send(client, server.getPort(), "/async-unavailable")).isEqualTo(503);
             assertThat(recorded.poll(5, TimeUnit.SECONDS))
                     .isEqualTo(new RecordedIncident("/async-unavailable", 503, failure));
+            assertThat(send(client, server.getPort(), "/api/notification/stream?state=closed")).isEqualTo(500);
+            assertThat(send(client, server.getPort(), "/api/notification/stream?state=failed")).isEqualTo(500);
+            assertThat(recorded.poll(5, TimeUnit.SECONDS))
+                    .isEqualTo(new RecordedIncident("/api/notification/stream", 500, writeFailure));
             assertThat(send(client, server.getPort(), "/200")).isEqualTo(200);
             assertThat(send(client, server.getPort(), "/302")).isEqualTo(302);
             assertThat(recorded.poll(250, TimeUnit.MILLISECONDS)).isNull();

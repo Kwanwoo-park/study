@@ -219,23 +219,7 @@ body.modal-open {
 }
 
 .modal-image-box {
-    position: relative;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    max-height: 375px;
     margin-bottom: 16px;
-    overflow: hidden;
-    border-radius: 8px;
-    background: #0f172a;
-}
-
-.modal-main-image {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-height: 375px;
-    object-fit: contain;
 }
 
 .modal-image-arrow {

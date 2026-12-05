@@ -3,6 +3,7 @@ package spring.study.forbidden.service;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import spring.study.common.search.KeyboardSearch;
 import spring.study.forbidden.dto.ForbiddenRequestDto;
 import spring.study.forbidden.dto.ForbiddenResponseDto;
 import spring.study.forbidden.entity.Forbidden;
@@ -34,7 +35,8 @@ public class ForbiddenService {
 
     @Transactional(readOnly = true)
     public List<ForbiddenResponseDto> findByWord(String word) {
-        return forbiddenRepository.findByWordContaining(word).stream().map(ForbiddenResponseDto::new).toList();
+        return forbiddenRepository.searchByWord(KeyboardSearch.containsPatterns(word)).stream()
+                .map(ForbiddenResponseDto::new).toList();
     }
 
     @Transactional(readOnly = true)

@@ -6,7 +6,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.RequestEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 import spring.study.common.dto.IpLocationResponse;
@@ -14,16 +19,21 @@ import spring.study.common.dto.IpLocationResponse;
 import java.net.InetAddress;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 @Slf4j
 public class IpLocationService {
     private static final String CACHE_PREFIX = "ip-location:";
     private static final Duration CACHE_TTL = Duration.ofDays(7);
-    private static final Duration FAILURE_CACHE_TTL = Duration.ofMinutes(30);
+    private static final Duration DEFAULT_RATE_LIMIT_DELAY = Duration.ofMinutes(1);
+    private static final IpLocationResponse UNKNOWN = IpLocationResponse.unknown();
+    private final AtomicLong rateLimitedUntil = new AtomicLong();
 
     private final RedisTemplate<String, String> redisTemplate;
     private final RestTemplate restTemplate;
@@ -48,46 +58,72 @@ public class IpLocationService {
         String normalizedIp = normalize(ipAddress);
 
         if (normalizedIp == null)
-            return IpLocationResponse.unknown();
+            return UNKNOWN;
         else if (isInternal(normalizedIp))
             return IpLocationResponse.internal();
 
         IpLocationResponse cached = readCache(normalizedIp);
-        if (cached != null)
-            return cached;
+        if (cached != null && !UNKNOWN.equals(cached)) return cached;
+        if (System.currentTimeMillis() < rateLimitedUntil.get()) return UNKNOWN;
 
         try {
-            URI uri = buildUri(normalizedIp);
-            String responseBody = restTemplate.getForObject(uri, String.class);
+            String responseBody = restTemplate.exchange(buildRequest(normalizedIp), String.class).getBody();
             IpLocationResponse result = parse(responseBody);
 
-            writeCache(normalizedIp, result, result.available() ? CACHE_TTL : FAILURE_CACHE_TTL);
+            if (!UNKNOWN.equals(result)) writeCache(normalizedIp, result);
 
             return result;
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+                long retryAt = retryAt(exception.getResponseHeaders());
+                rateLimitedUntil.accumulateAndGet(retryAt, Math::max);
+                log.warn("IP location provider rate limit reached; retry after {}", Instant.ofEpochMilli(retryAt));
+            } else {
+                log.debug("IP location provider returned HTTP {}", exception.getStatusCode().value());
+            }
         } catch (Exception exception) {
-            log.debug("IP location lookup failed for {}: {}", normalizedIp, exception.getMessage());
-
-            IpLocationResponse unavailable = IpLocationResponse.unknown();
-
-            writeCache(normalizedIp, unavailable, FAILURE_CACHE_TTL);
-
-            return unavailable;
+            log.debug("IP location lookup failed: {}", exception.getClass().getSimpleName());
         }
+        return UNKNOWN;
     }
 
-    private URI buildUri(String ipAddress) {
+    private RequestEntity<Void> buildRequest(String ipAddress) {
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl).pathSegment(ipAddress);
+        boolean ipInfoLegacy = "ipinfo.io".equalsIgnoreCase(builder.build().getHost());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
 
+        if (ipInfoLegacy) builder.pathSegment("json");
         if (apiToken != null && !apiToken.isBlank()) {
-            builder.queryParam("token", apiToken.trim());
+            if (ipInfoLegacy) headers.setBearerAuth(apiToken.trim());
+            else builder.queryParam("token", apiToken.trim());
         }
 
-        return builder.build().encode().toUri();
+        URI uri = builder.build().encode().toUri();
+        return RequestEntity.get(uri).headers(headers).build();
+    }
+
+    private long retryAt(HttpHeaders headers) {
+        long now = System.currentTimeMillis();
+        long defaultRetryAt = now + DEFAULT_RATE_LIMIT_DELAY.toMillis();
+        String retryAfter = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+        if (retryAfter == null) return defaultRetryAt;
+
+        try {
+            long seconds = Math.max(1, Math.min(Long.parseLong(retryAfter.trim()), Duration.ofDays(1).toSeconds()));
+            return now + Duration.ofSeconds(seconds).toMillis();
+        } catch (NumberFormatException ignored) {
+            try {
+                return Math.max(defaultRetryAt, headers.getFirstDate(HttpHeaders.RETRY_AFTER));
+            } catch (IllegalArgumentException invalidDate) {
+                return defaultRetryAt;
+            }
+        }
     }
 
     private IpLocationResponse parse(String responseBody) throws Exception {
         if (responseBody == null || responseBody.isBlank())
-            return IpLocationResponse.unknown();
+            return UNKNOWN;
         JsonNode root = objectMapper.readTree(responseBody);
 
         if (root.path("bogon").asBoolean(false))
@@ -104,7 +140,7 @@ public class IpLocationService {
         addPart(parts, city);
 
         if (parts.isEmpty())
-            return IpLocationResponse.unknown();
+            return UNKNOWN;
 
         return new IpLocationResponse(country, region, city, String.join(" · ", parts), true);
     }
@@ -119,9 +155,9 @@ public class IpLocationService {
         }
     }
 
-    private void writeCache(String ipAddress, IpLocationResponse response, Duration ttl) {
+    private void writeCache(String ipAddress, IpLocationResponse response) {
         try {
-            redisTemplate.opsForValue().set(CACHE_PREFIX + ipAddress, objectMapper.writeValueAsString(response), ttl);
+            redisTemplate.opsForValue().set(CACHE_PREFIX + ipAddress, objectMapper.writeValueAsString(response), CACHE_TTL);
         } catch (Exception ignored) {
             // 지역 캐시 실패는 원래 요청의 성공 여부에 영향을 주지 않는다.
         }

@@ -2,6 +2,7 @@ package spring.study.collection.facade;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -29,13 +30,12 @@ public class CollectionFacade {
         return ResponseEntity.ok(Map.of("result", member.getId()));
     }
 
-    public ResponseEntity<?> load(int cursor, int limit, Member member) {
-        List<CollectionResponseDto> list = collectionService.getCollections(cursor, limit, member);
-        int nextCursor = list.isEmpty() ? 0 : cursor + 2;
+    public ResponseEntity<?> load(int cursor, int limit, String query, Member member) {
+        Slice<CollectionResponseDto> collections = collectionService.getCollections(cursor, limit, query, member);
 
         return ResponseEntity.ok(Map.of(
-                "collection", list,
-                "nextCursor", nextCursor,
+                "collection", collections.getContent(),
+                "nextCursor", collections.hasNext() ? cursor + 2 : 0,
                 "result", 10L
         ));
     }

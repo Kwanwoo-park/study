@@ -72,24 +72,7 @@ html {
 }
 
 .main-image-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
     max-width: 250px;
-    max-height: 375px;
-    overflow: hidden;
-    border-radius: 8px;
-}
-
-.main-image {
-    width: 100%;
-    max-width: 250px;
-    height: auto;
-    max-height: 375px;
-    display: block;
-    object-fit: contain;
 }
 
 .arrow {

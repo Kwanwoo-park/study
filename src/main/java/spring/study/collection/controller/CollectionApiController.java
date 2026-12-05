@@ -26,11 +26,12 @@ public class CollectionApiController {
     @GetMapping("/load")
     public ResponseEntity<?> getBoard(@RequestParam(defaultValue = "0", name = "cursor") int cursor,
                                       @RequestParam(defaultValue = "30", name = "limit") int limit,
+                                      @RequestParam(defaultValue = "") String query,
                                       HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return facade.load(cursor, limit, member);
+        return facade.load(cursor, limit, query, member);
     }
 
     @GetMapping("/check")

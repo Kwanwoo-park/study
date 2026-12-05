@@ -3,12 +3,14 @@ package spring.study.collection.service;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import spring.study.collection.dto.CollectionRequestDto;
 import spring.study.collection.dto.CollectionResponseDto;
 import spring.study.collection.entity.Collection;
 import spring.study.collection.repository.CollectionRepository;
+import spring.study.common.search.KeyboardSearch;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -29,9 +31,15 @@ public class CollectionService {
     }
 
     @Transactional(readOnly = true)
-    public List<CollectionResponseDto> getCollections(int cursor, int limit, Member member) {
-        return collectionRepository.findByMember(member, PageRequest.of(cursor, limit, Sort.by("registerTime").descending()))
-                .stream().map(CollectionResponseDto::new).toList();
+    public Slice<CollectionResponseDto> getCollections(int cursor, int limit, String query, Member member) {
+        String keyword = query.strip();
+        if (keyword.length() > 255) throw new IllegalArgumentException("검색어는 255자 이내로 입력해 주세요");
+
+        PageRequest page = PageRequest.of(cursor, limit, Sort.by(Sort.Direction.DESC, "registerTime", "id"));
+        Slice<Collection> collections = keyword.isEmpty()
+                ? collectionRepository.findByMember(member, page)
+                : collectionRepository.searchByDescription(member, KeyboardSearch.containsPatterns(keyword), page);
+        return collections.map(CollectionResponseDto::new);
     }
 
     @Transactional(readOnly = true)

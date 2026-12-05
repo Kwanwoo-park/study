@@ -19,10 +19,10 @@ import spring.study.memo.entity.MemoColor;
 import spring.study.memo.repository.MemoRepository;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.common.search.KeyboardSearch;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,14 +35,13 @@ public class MemoService {
     public MemoPageDto list(Member member, String query, boolean pinnedOnly, MemoColor color, int page) {
         requireMember(member);
 
-        String keyword = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        String keyword = query == null ? "" : query.strip();
 
         if (keyword.length() > 200)
             throw new IllegalArgumentException("검색어는 200자 이내로 입력해 주세요");
 
-        String pattern = "%" + keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         PageRequest pageable = PageRequest.of(Math.max(page, 0), 18, Sort.by(Sort.Order.desc("pinned"), Sort.Order.desc("updateTime"), Sort.Order.desc("id")));
-        Page<MemoSummaryDto> result = memoRepository.search(member, keyword, pattern, pinnedOnly, color, pageable);
+        Page<MemoSummaryDto> result = memoRepository.search(member, keyword, KeyboardSearch.containsPatterns(keyword), pinnedOnly, color, pageable);
 
         return new MemoPageDto(result.getContent(), result.getNumber(), result.getTotalPages(), result.getTotalElements(), memoRepository.countByOwner(member), memoRepository.countByOwnerAndPinnedTrue(member));
     }

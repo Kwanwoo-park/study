@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import spring.study.common.repository.EmitterRepository;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -26,7 +27,8 @@ public class NotificationBatchProcessor {
                 emitter.send(SseEmitter.event().reconnectTime(3000).id(key).name("notification").data(data));
             } catch (Exception e) {
                 emitterRepository.deleteById(key);
-                emitter.complete();
+                // The servlet container completes the async request after an I/O failure.
+                if (!(e instanceof IOException)) emitter.complete();
             }
         });
     }

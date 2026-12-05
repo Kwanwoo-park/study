@@ -13,6 +13,7 @@ import spring.study.bookreview.dto.BookReviewResponseDto;
 import spring.study.bookreview.entity.BookReview;
 import spring.study.bookreview.repository.BookReviewRepository;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.common.search.KeyboardSearch;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
@@ -34,9 +35,7 @@ public class BookReviewService {
         if (normalizedKeyword.isEmpty()) {
             reviews = bookReviewRepository.findAll(pageable);
         } else {
-            String pattern = "%" + normalizedKeyword + "%";
-            reviews = bookReviewRepository.findByReviewTitleLikeIgnoreCaseOrBookTitleLikeIgnoreCaseOrBookAuthorLikeIgnoreCase(
-                    pattern, pattern, pattern, pageable);
+            reviews = bookReviewRepository.search(KeyboardSearch.containsPatterns(normalizedKeyword), pageable);
         }
         return reviews.map(BookReviewResponseDto::new);
     }

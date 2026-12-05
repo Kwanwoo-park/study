@@ -43,8 +43,9 @@
             lags.map(p => [`${p.topic} / ${p.partition}`, p.group, p.committedOffset, p.endOffset, count(p.lag)]));
     }
     function renderTopics() {
-        const search = el('topic-search').value.trim().toLowerCase();
-        const topics = (snapshot?.topics || []).filter(topic => topic.topic.toLowerCase().includes(search));
+        const search = el('topic-search').value.trim();
+        const matches = window.KeyboardSearch.matcher(search);
+        const topics = (snapshot?.topics || []).filter(topic => matches(topic.topic));
         table('topics', ['토픽 · 상세 보기', '파티션 / 설정', '복제 수', '복제 지연 파티션', '보관 기간', '상태'],
             topics.map(topic => [
                 detailLink(topic.topic, () => { selectedTopic = topic.topic; renderTopics(); }),
@@ -67,8 +68,9 @@
             '설정을 조회할 수 없거나 공개 가능한 설정이 없습니다.');
     }
     function renderConsumers() {
-        const search = el('consumer-search').value.trim().toLowerCase();
-        const groups = (snapshot?.consumerGroups || []).filter(group => group.groupId.toLowerCase().includes(search));
+        const search = el('consumer-search').value.trim();
+        const matches = window.KeyboardSearch.matcher(search);
+        const groups = (snapshot?.consumerGroups || []).filter(group => matches(group.groupId));
         table('consumers', ['그룹 · 상세 보기', '상태', '연결된 소비자', '코디네이터', '할당 방식', '지연'],
             groups.map(group => [
                 detailLink(group.groupId, () => { selectedConsumer = group.groupId; renderConsumers(); }),

@@ -19,7 +19,7 @@ class Element {
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const response = (body, status = 200) => ({ok: status < 400, status, json: async () => body});
 const entry = {id: 12, topic: 'topic', partition: 0, offset: 30, status: 'NEW', attempts: 0, replayable: true};
-function setup(respond) {
+function setup(respond, overview = {observedAt: null, totalLag: null, warnings: [], topics: [], lags: []}) {
     const template = fs.readFileSync(path.join(__dirname, '../../main/resources/templates/admin/kafka_operations.html'), 'utf8');
     const ids = [...template.matchAll(/id="kafka-([^"]+)"/g)].map(match => match[1]);
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
@@ -29,12 +29,31 @@ function setup(respond) {
         setInterval: fn => { interval = fn; return 1; }, clearInterval(){},
         fetch: async (url, options) => {
             calls.push({url, options});
-            if (url.endsWith('/overview')) return response({observedAt: null, totalLag: null, warnings: [], topics: [], lags: []});
+            if (url.endsWith('/overview')) return response(overview);
             return respond(url, options);
         }};
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/admin/kafka-operations.js'), 'utf8'), context);
+    for (const script of ['common/keyboard-search.js', 'admin/kafka-operations.js']) {
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js', script), 'utf8'), context);
+    }
     return {elements, calls, refresh: () => interval()};
 }
+
+test('filters Kafka topics and consumer groups by either keyboard layout', async () => {
+    const app = setup(() => response({entries: []}), {
+        topics: [{topic: 'test-topic'}, {topic: 'other-topic'}],
+        consumerGroups: [{groupId: '안녕'}, {groupId: 'other-group'}]
+    });
+    await tick();
+    app.elements['topic-search'].value = 'ㅅㄷㄴㅅ';
+    app.elements['topic-search'].trigger('input');
+    const topicRows = app.elements.topics.children[0].children[1].children;
+    assert.deepEqual(topicRows.map(row => row.children[0].children[0].textContent), ['test-topic']);
+
+    app.elements['consumer-search'].value = 'dkssud';
+    app.elements['consumer-search'].trigger('input');
+    const groupRows = app.elements.consumers.children[0].children[1].children;
+    assert.deepEqual(groupRows.map(row => row.children[0].children[0].textContent), ['안녕']);
+});
 
 test('Kafka list follows cursors, returns to previous pages, and resets the cursor on filter changes', async () => {
     const app = setup(url => response({entries: [], nextBeforeId: url.includes('beforeId') ? null : 12}));

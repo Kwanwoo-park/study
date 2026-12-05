@@ -8,10 +8,17 @@ const description = document.getElementById('description');
 const imgDiv = document.getElementById('imgDiv');
 const container = document.querySelector('.container');
 const imgGrid = document.querySelector('.imgGrid');
-const selectToggle = document.getElementById('selectToggle');
-const deleteBtn = document.getElementById('deleteBtn');
-const selectedCount = document.getElementById('selectedCount');
 const collectionCount = document.getElementById('collection-count');
+const searchForm = document.getElementById('collection-search');
+const searchInput = document.getElementById('collection-search-query');
+const searchClear = document.getElementById('collection-search-clear');
+const listStatus = document.getElementById('collection-list-status');
+const deleteDialog = document.getElementById('collection-delete-dialog');
+const deletePreview = document.getElementById('collection-delete-preview');
+const deleteName = document.getElementById('collection-delete-name');
+const deleteError = document.getElementById('collection-delete-error');
+const deleteCancel = document.getElementById('collection-delete-cancel');
+const deleteConfirm = document.getElementById('collection-delete-confirm');
 
 const COLLECTION_LIMIT = 30;
 
@@ -19,99 +26,150 @@ let imgSrc = null;
 let file;
 let previewUrl = null;
 let nextCursor = 1;
-let isLoading = false;
-let isSelectionMode = false;
+let listRequest = null;
+let searchQuery = '';
+let searchTimer;
+let deleteTarget = null;
+let isDeletingCollection = false;
 let isPreparingImage = false;
 let isSavingCollection = false;
 let isUploadingImage = false;
-const selectedCollectionIds = new Set();
+const collectionCards = new Map();
 
-window.onload = async function() {
-    updateSelectionSummary();
-    await loadMoreCollections();
-};
+window.addEventListener('load', loadMoreCollections);
 
 btn.addEventListener('click', openImagePicker);
 reselectBtn.addEventListener('click', openImagePicker);
-selectToggle.addEventListener('click', toggleSelectionMode);
-container.addEventListener('scroll', () => {
-    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) loadMoreCollections();
+searchInput.addEventListener('input', scheduleSearch);
+searchInput.addEventListener('compositionend', scheduleSearch);
+searchForm.addEventListener('submit', event => {
+    event.preventDefault();
+    searchCollections(true);
 });
+searchClear.addEventListener('click', () => {
+    searchInput.value = '';
+    searchCollections();
+    searchInput.focus();
+});
+deleteConfirm.addEventListener('click', deleteCollection);
+deleteCancel.addEventListener('click', () => deleteDialog.close());
+deleteDialog.addEventListener('cancel', event => {
+    if (isDeletingCollection) event.preventDefault();
+});
+deleteDialog.addEventListener('close', () => {
+    if (deleteDialog.open) return;
+    deleteTarget = null;
+    if (searchInput.value.trim() !== searchQuery) searchCollections();
+    else loadCollectionsAtBottom();
+});
+container.addEventListener('scroll', loadCollectionsAtBottom);
+
+function scheduleSearch(event) {
+    window.clearTimeout(searchTimer);
+    searchClear.hidden = !searchInput.value;
+    if (!event.isComposing) searchTimer = window.setTimeout(searchCollections, 250);
+}
+
+function searchCollections(force = false) {
+    window.clearTimeout(searchTimer);
+    searchClear.hidden = !searchInput.value;
+    const query = searchInput.value.trim();
+    if (deleteDialog.open || (!force && query === searchQuery)) return;
+
+    listRequest?.abort();
+    listRequest = null;
+    searchQuery = query;
+    nextCursor = 1;
+    collectionCards.clear();
+    imgGrid.replaceChildren();
+    listStatus.textContent = query ? '소장본을 검색하는 중입니다.' : '소장본을 불러오는 중입니다.';
+    loadMoreCollections();
+}
+
+function loadCollectionsAtBottom() {
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) loadMoreCollections();
+}
 
 async function loadMoreCollections() {
-    if (!nextCursor || isLoading) {
-        return;
-    }
+    if (!nextCursor || listRequest || isDeletingCollection) return;
 
-    isLoading = true;
+    const request = new AbortController();
+    listRequest = request;
 
     try {
-        const response = await fetch(`/api/collection/load?cursor=${nextCursor - 1}&limit=${COLLECTION_LIMIT}`, {
+        const filter = searchQuery ? `&query=${encodeURIComponent(searchQuery)}` : '';
+        const response = await fetch(`/api/collection/load?cursor=${nextCursor - 1}&limit=${COLLECTION_LIMIT}${filter}`, {
             credentials: 'include',
+            signal: request.signal,
         });
 
         const json = await response.json();
+        if (request.signal.aborted) return;
+        if (!response.ok || json.result <= 0) throw new Error(json.message || '소장본을 불러오지 못했습니다.');
 
-        if (json.result > 0) {
-            drawCollections(json.collection);
-            nextCursor = json.nextCursor;
-
-            if (!nextCursor) {
-                const load = document.createElement('span')
-                load.id = 'loading'
-                load.innerText = '모든 게시물을 불러왔습니다';
-                imgGrid.append(load);
-            }
-        } else {
-            alert('다시 시도하여주십시오');
-        }
+        drawCollections(json.collection);
+        nextCursor = json.nextCursor;
+        updateListStatus();
     } catch (error) {
-        console.error(error);
-        alert('다시 시도하여주십시오');
+        if (!request.signal.aborted) listStatus.textContent = error.message || '소장본을 불러오지 못했습니다.';
     } finally {
-        isLoading = false;
+        if (listRequest === request) listRequest = null;
     }
 }
 
 function drawCollections(collections) {
     collections.forEach((item) => {
-        const wrapper = document.createElement('div');
+        const id = String(item.id);
+        if (collectionCards.has(id)) return;
+
+        const wrapper = document.createElement('article');
         wrapper.className = 'mainImgDiv';
-        wrapper.dataset.id = String(item.id);
-        wrapper.dataset.url = item.url ?? '';
+        wrapper.dataset.id = id;
+        const name = item.description?.trim() || '';
+        const link = collectionLink(item.url);
+        const details = document.createElement(link ? 'a' : 'div');
+        details.className = 'collection-item-content';
+        if (link) {
+            details.href = link;
+            details.target = '_blank';
+            details.rel = 'noopener noreferrer';
+        }
 
         const image = document.createElement('img');
         image.className = 'main-image';
         image.src = item.imgSrc;
-        image.alt = item.description ?? '';
+        image.alt = link && !name ? '소장본 링크 열기' : '';
         image.loading = 'lazy';
+        details.append(image);
 
-        const desc = document.createElement('span');
-        desc.className = 'main-desc';
-        desc.innerText = item.description ?? '';
+        if (name) {
+            const desc = document.createElement('span');
+            desc.className = 'main-desc';
+            desc.textContent = name;
+            details.append(desc);
+        }
 
-        const status = document.createElement('small');
-        status.className = 'selection-status d-none';
-        status.innerText = '선택됨';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-outline-danger btn-sm collection-item-delete';
+        button.textContent = '삭제';
+        button.setAttribute('aria-label', name ? `${name} 삭제` : '소장본 삭제');
+        button.addEventListener('click', () => openDeleteDialog(id, name, item.imgSrc));
 
-        wrapper.addEventListener('click', function() {
-            if (isSelectionMode) {
-                toggleCollectionSelection(wrapper);
-                return;
-            }
-
-            if (item.url) {
-                window.open(item.url, '_blank');
-            }
-        });
-
-        wrapper.append(image);
-        wrapper.append(desc);
-        wrapper.append(status);
-        syncCardSelectionState(wrapper);
-
+        wrapper.append(details, button);
+        collectionCards.set(id, wrapper);
         imgGrid.append(wrapper);
     });
+}
+
+function collectionLink(value) {
+    if (!value?.trim()) return null;
+    try {
+        const link = new URL(value, window.location.href);
+        return ['https:', 'http:'].includes(link.protocol) ? link.href : null;
+    } catch {
+        return null;
+    }
 }
 
 async function fnSave() {
@@ -181,42 +239,66 @@ async function fnImgSave() {
     }
 }
 
-async function fnDelete() {
-    if (!selectedCollectionIds.size) {
-        alert('삭제할 게시글을 선택하여 주십시오');
-        return;
-    }
+function openDeleteDialog(id, name, imageUrl) {
+    if (deleteDialog.open || isDeletingCollection) return;
 
-    if (!confirm('선택한 게시글을 삭제하시겠습니까?')) {
-        return;
-    }
+    deleteTarget = id;
+    deleteName.textContent = name || '선택한 소장본';
+    deletePreview.hidden = !imageUrl;
+    if (imageUrl) deletePreview.src = imageUrl;
+    deleteError.textContent = '';
+    deleteDialog.showModal();
+}
 
-    const ids = Array.from(selectedCollectionIds);
-    deleteBtn.disabled = true;
+async function deleteCollection() {
+    const id = deleteTarget;
+    if (!id || !deleteDialog.open || isDeletingCollection) return;
+
+    isDeletingCollection = true;
+    deleteCancel.disabled = deleteConfirm.disabled = true;
+    deleteConfirm.textContent = '삭제 중…';
+    deleteError.textContent = '';
+    listRequest?.abort();
+    listRequest = null;
 
     try {
-        const response = await fetch(`/api/collection/delete`, {
+        const response = await fetch('/api/collection/delete', {
             method: 'DELETE',
             headers: {
                 "Content-Type": "application/json; charset=utf-8",
             },
-            body: JSON.stringify(ids),
+            body: JSON.stringify([id]),
             credentials: 'include',
         });
 
         const json = await response.json();
 
-        if (!response.ok || json.result <= 0) throw new Error('삭제 실패');
-        removeCollectionCard(ids);
-        updateCollectionCount(-ids.length);
-        selectedCollectionIds.clear();
-        alert('선택한 게시글이 삭제되었습니다');
+        if (!response.ok || json.result <= 0) {
+            deleteError.textContent = json.message || '삭제하지 못했습니다. 다시 시도해주세요.';
+            return;
+        }
+
+        collectionCards.get(id)?.remove();
+        collectionCards.delete(id);
+        collectionCount.textContent = Math.max(0, Number(collectionCount.textContent) - 1);
+        // The next page can shift after deletion because the server uses offsets.
+        if (nextCursor) nextCursor = Math.floor(collectionCards.size / COLLECTION_LIMIT) + 1;
+        updateListStatus();
+        deleteDialog.close();
+        imgGrid.focus({preventScroll: true});
     } catch (error) {
-        console.error(error);
-        alert('게시글 삭제 중 오류가 발생하였습니다');
+        deleteError.textContent = '삭제하지 못했습니다. 다시 시도해주세요.';
     } finally {
-        updateSelectionSummary();
+        isDeletingCollection = false;
+        deleteCancel.disabled = deleteConfirm.disabled = false;
+        deleteConfirm.textContent = '삭제';
+        if (deleteDialog.open) deleteConfirm.focus();
     }
+}
+
+function updateListStatus() {
+    listStatus.textContent = !nextCursor && collectionCards.size === 0
+        ? (searchQuery ? '검색 결과가 없습니다.' : '아직 소장본이 없습니다.') : '';
 }
 
 async function fnLoad(input) {
@@ -268,75 +350,4 @@ function openImagePicker() {
 
     upload.value = '';
     upload.click();
-}
-
-function toggleSelectionMode() {
-    isSelectionMode = !isSelectionMode;
-
-    if (!isSelectionMode) {
-        selectedCollectionIds.clear();
-    }
-
-    document.querySelectorAll('.mainImgDiv').forEach((card) => {
-        syncCardSelectionState(card);
-    });
-
-    updateSelectionSummary();
-}
-
-function toggleCollectionSelection(card) {
-    const id = card.dataset.id;
-    if (selectedCollectionIds.has(id)) {
-        selectedCollectionIds.delete(id);
-    } else {
-        selectedCollectionIds.add(id);
-    }
-
-    syncCardSelectionState(card);
-
-    updateSelectionSummary();
-}
-
-function syncCardSelectionState(card) {
-    const isSelected = selectedCollectionIds.has(card.dataset.id);
-    const status = card.querySelector('.selection-status');
-
-    card.classList.toggle('border-primary', isSelected);
-    card.classList.toggle('bg-light', isSelected);
-    card.classList.toggle('shadow-sm', isSelected);
-    card.style.cursor = isSelectionMode || card.dataset.url ? 'pointer' : 'default';
-    card.setAttribute('aria-pressed', String(isSelected));
-
-    if (!isSelectionMode) {
-        status.classList.add('d-none');
-        status.classList.remove('text-primary');
-        status.classList.remove('text-muted');
-        return;
-    }
-
-    status.classList.remove('d-none');
-    status.innerText = isSelected ? '선택됨' : '선택하려면 클릭';
-    status.classList.toggle('text-primary', isSelected);
-    status.classList.toggle('text-muted', !isSelected);
-}
-
-function updateSelectionSummary() {
-    selectedCount.innerText = `선택된 게시글 ${selectedCollectionIds.size}개`;
-    selectToggle.innerText = isSelectionMode ? '선택 모드 종료' : '선택 모드';
-    selectToggle.classList.toggle('btn-secondary', isSelectionMode);
-    selectToggle.classList.toggle('btn-outline-secondary', !isSelectionMode);
-    deleteBtn.disabled = !isSelectionMode || selectedCollectionIds.size === 0;
-}
-
-function removeCollectionCard(ids) {
-    for (const id of ids) {
-        const card = document.querySelector(`.mainImgDiv[data-id="${id}"]`);
-
-        card?.remove();
-    }
-}
-
-function updateCollectionCount(diff) {
-    const currentCount = Number(collectionCount.innerText);
-    collectionCount.innerText = Math.max(0, currentCount + diff);
 }
