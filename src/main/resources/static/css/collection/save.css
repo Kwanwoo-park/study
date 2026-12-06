@@ -127,6 +127,10 @@
     overflow-wrap: anywhere;
 }
 
+.collection-delete-dialog:not([open]) {
+    display: none;
+}
+
 .collection-delete-dialog::backdrop {
     background: #0f172a99;
 }
