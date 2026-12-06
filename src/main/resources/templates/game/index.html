@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>미니게임 · Kwanwoo Study</title>
+    <link rel="stylesheet" href="/css/common/common.css">
+    <link rel="stylesheet" href="/css/game/games.css?v=rankings">
+</head>
+<body class="games-page">
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="games-layout" id="games-layout" th:attr="data-member=${memberGames}">
+    <th:block th:replace="~{fragments/common :: pageBack('/')}"></th:block>
+    <header class="games-header">
+        <h1>미니게임</h1>
+        <p th:if="${memberGames}">게임을 골라 내 최고 기록을 갱신하고 랭킹에 도전해 보세요.</p>
+        <p th:unless="${memberGames}">비회원 최고 기록은 이 브라우저에 저장돼요.</p>
+    </header>
+    <noscript>미니게임을 하려면 브라우저에서 JavaScript를 허용해 주세요.</noscript>
+    <div class="games-content">
+        <nav class="games-picker" aria-label="미니게임 선택">
+            <button type="button" class="games-choice" data-game="symbols" aria-pressed="true" aria-controls="game-symbols">
+                <span class="games-icon games-icon-symbols" aria-hidden="true">◆</span>
+                <span><strong>기호 찾기</strong><small>20초 집중력 도전</small></span>
+            </button>
+            <button type="button" class="games-choice" data-game="sequence" aria-pressed="false" aria-controls="game-sequence">
+                <span class="games-icon games-icon-sequence" aria-hidden="true">✦</span>
+                <span><strong>빛의 순서</strong><small>불빛을 기억하는 게임</small></span>
+            </button>
+            <button type="button" class="games-choice" data-game="pairs" aria-pressed="false" aria-controls="game-pairs">
+                <span class="games-icon games-icon-pairs" aria-hidden="true">+</span>
+                <span><strong>합해서 10</strong><small>숫자 짝 맞추기</small></span>
+            </button>
+        </nav>
+        <section id="game-symbols" class="game-panel" aria-labelledby="symbols-title">
+            <div class="game-heading">
+                <h2 id="symbols-title">기호 찾기</h2>
+                <p>20초 동안 목표와 같은 기호를 찾아요. 틀리면 남은 시간이 2초 줄어들어요.</p>
+            </div>
+            <dl class="game-stats">
+                <div><dt>남은 시간</dt><dd id="symbols-time">20초</dd></div>
+                <div><dt>점수</dt><dd id="symbols-score">0점</dd></div>
+                <div><dt>최고 기록</dt><dd id="symbols-best">—</dd></div>
+            </dl>
+            <div class="game-target" id="symbols-target" role="group">목표 기호 <span id="symbols-target-mark" aria-hidden="true">—</span></div>
+            <div class="game-board game-board-symbols" id="symbols-board" role="group" aria-label="기호 선택"></div>
+            <div class="game-controls">
+                <p id="symbols-status" role="status"></p>
+                <button type="button" class="game-start" id="symbols-start">시작하기</button>
+            </div>
+        </section>
+        <section id="game-sequence" class="game-panel" aria-labelledby="sequence-title" hidden>
+            <div class="game-heading">
+                <h2 id="sequence-title">빛의 순서</h2>
+                <p>칸이 빛난 순서대로 눌러요. 성공할 때마다 기억할 칸이 하나씩 늘어나요.</p>
+            </div>
+            <dl class="game-stats">
+                <div><dt>단계</dt><dd id="sequence-level">1단계</dd></div>
+                <div><dt>최고 기록</dt><dd id="sequence-best">—</dd></div>
+            </dl>
+            <div class="game-board game-board-sequence" id="sequence-board" role="group" aria-label="불빛 칸 선택">
+                <button type="button" class="game-tile" data-pad="0" aria-label="해" aria-disabled="true">☀</button>
+                <button type="button" class="game-tile" data-pad="1" aria-label="달" aria-disabled="true">☾</button>
+                <button type="button" class="game-tile" data-pad="2" aria-label="별" aria-disabled="true">✦</button>
+                <button type="button" class="game-tile" data-pad="3" aria-label="구름" aria-disabled="true">☁</button>
+            </div>
+            <div class="game-controls">
+                <p id="sequence-status" role="status"></p>
+                <button type="button" class="game-start" id="sequence-start">시작하기</button>
+            </div>
+        </section>
+        <section id="game-pairs" class="game-panel" aria-labelledby="pairs-title" hidden>
+            <div class="game-heading">
+                <h2 id="pairs-title">합해서 10</h2>
+                <p>더해서 10이 되는 숫자 두 개를 골라 8쌍을 모두 지워요. 칸은 어디에 있어도 돼요.</p>
+            </div>
+            <dl class="game-stats">
+                <div><dt>경과 시간</dt><dd id="pairs-time">0.0초</dd></div>
+                <div><dt>남은 쌍</dt><dd id="pairs-count">8쌍</dd></div>
+                <div><dt>최고 기록</dt><dd id="pairs-best">—</dd></div>
+            </dl>
+            <div class="game-board game-board-pairs" id="pairs-board" role="group" aria-label="숫자 선택"></div>
+            <div class="game-controls">
+                <p id="pairs-status" role="status"></p>
+                <button type="button" class="game-start" id="pairs-start">시작하기</button>
+            </div>
+        </section>
+        <section class="game-ranking" aria-labelledby="game-ranking-title">
+            <header class="game-ranking-header">
+                <div>
+                    <h2 id="game-ranking-title">회원 랭킹</h2>
+                    <p id="game-ranking-name">기호 찾기</p>
+                </div>
+                <p id="game-ranking-personal" aria-live="polite" th:if="${memberGames}"></p>
+            </header>
+            <ol id="game-ranking-entries" class="game-ranking-entries"></ol>
+            <p id="game-ranking-status" class="game-ranking-message" role="status">랭킹을 불러오는 중이에요.</p>
+            <button id="game-ranking-retry" type="button" class="game-ranking-retry" hidden>다시 시도</button>
+            <p class="game-ranking-message" th:unless="${memberGames}">
+                <a href="/member/login?url=/games">로그인</a>하고 플레이하면 회원 랭킹에 기록이 올라가요.
+            </p>
+        </section>
+    </div>
+</main>
+<script src="/js/game/game-records.js?v=rankings" defer></script>
+<script src="/js/game/games.js?v=rankings" defer></script>
+</body>
+</html>

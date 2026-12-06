@@ -28,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -90,6 +91,10 @@ public class MemberService implements UserDetailsService {
 
     public Member findMemberByEmailForUpdate(String email) {
         return memberRepository.findByEmailForUpdate(email).orElse(null);
+    }
+
+    public Optional<Member> findByIdForUpdate(Long id) {
+        return memberRepository.findByIdForUpdate(id);
     }
 
     @Transactional(readOnly = true)
