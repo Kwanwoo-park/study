@@ -201,7 +201,8 @@ async function fnHandleAudioCallRealtime(notification) {
         notificationId: notification.id,
         registerTime: notification.registerTime,
         updateTime: notification.updateTime,
-        callerName: activeSignal.senderName || activeSignal.senderEmail || '상대방'
+        callerName: activeSignal.senderName || activeSignal.senderEmail || '상대방',
+        video: activeSignal.video === true
     });
 }
 
@@ -216,7 +217,8 @@ async function fnRestoreIncomingAudioCall() {
         roomId: signal.roomId,
         url: `/chat/chatRoom?roomId=${encodeURIComponent(signal.roomId)}&callId=${encodeURIComponent(signal.callId)}`,
         notificationId: null,
-        callerName: signal.senderName || signal.senderEmail || '상대방'
+        callerName: signal.senderName || signal.senderEmail || '상대방',
+        video: signal.video === true
     });
 }
 
@@ -237,6 +239,10 @@ function fnShowIncomingAudioCall(call) {
     activeIncomingAudioCall = call;
     const overlay = fnEnsureIncomingAudioCallOverlay();
     overlay.querySelector('#incoming-audio-call-name').textContent = call.callerName;
+    overlay.querySelector('#incoming-audio-call-kind').textContent = call.video ? '수신 영상 통화' : '수신 음성 통화';
+    const acceptButton = overlay.querySelector('#incoming-audio-call-accept');
+    acceptButton.setAttribute('aria-label', call.video ? '채팅방 열기' : '통화 받기');
+    acceptButton.querySelector('.incoming-call-action-label').textContent = call.video ? '채팅방 열기' : '받기';
     overlay.classList.remove('is-hidden');
     document.body.classList.add('incoming-call-open');
     fnStartIncomingAudioRingtone();
@@ -278,20 +284,19 @@ function fnEnsureIncomingAudioCallOverlay() {
     overlay.setAttribute('aria-labelledby', 'incoming-audio-call-name');
     overlay.innerHTML = `
         <section class="incoming-audio-call-card">
-            <span class="incoming-audio-call-eyebrow">INCOMING AUDIO CALL</span>
+            <span id="incoming-audio-call-kind" class="incoming-audio-call-eyebrow">수신 음성 통화</span>
             <div class="incoming-audio-call-pulse" aria-hidden="true">
                 <svg viewBox="0 0 24 24" role="img">
                     <path d="M6.6 10.8c1.7 3.3 3.3 4.9 6.6 6.6l2.2-2.2c.3-.3.7-.4 1.1-.2 1.2.4 2.5.7 3.8.7.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.7 21 3 13.3 3 3.7c0-.6.4-1 1-1h3.4c.6 0 1 .4 1 1 0 1.3.2 2.6.7 3.8.1.4 0 .8-.2 1.1l-2.3 2.2z"/>
                 </svg>
             </div>
             <h2 id="incoming-audio-call-name">상대방</h2>
-            <p>그룹 음성 통화가 왔습니다</p>
             <div class="incoming-audio-call-actions">
                 <button type="button" id="incoming-audio-call-reject" class="incoming-call-action reject" aria-label="통화 거절">
                     <span class="incoming-call-action-icon">✕</span><span>거절</span>
                 </button>
                 <button type="button" id="incoming-audio-call-accept" class="incoming-call-action accept" aria-label="통화 받기">
-                    <span class="incoming-call-action-icon">✓</span><span>받기</span>
+                    <span class="incoming-call-action-icon">✓</span><span class="incoming-call-action-label">받기</span>
                 </button>
             </div>
         </section>`;
@@ -322,7 +327,8 @@ function fnAcceptIncomingAudioCall() {
     fnCloseIncomingAudioCall(call.callId);
     fnMarkNotificationAsRead(call.notificationId);
     const target = new URL(call.url, window.location.origin);
-    target.searchParams.set('acceptAudioCall', call.callId);
+    if (call.video) target.searchParams.delete('acceptAudioCall');
+    else target.searchParams.set('acceptAudioCall', call.callId);
     window.location.href = target.pathname + target.search;
 }
 
@@ -342,8 +348,9 @@ function fnParseAudioCallUrl(value) {
 
 function fnShowIncomingAudioSystemNotification(call) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const notification = new Notification('수신 그룹 음성 통화', {
-        body: `${call.callerName}님에게서 그룹 음성 통화가 왔습니다.`,
+    const callKind = call.video ? '영상 통화' : '그룹 음성 통화';
+    const notification = new Notification(`수신 ${callKind}`, {
+        body: `${call.callerName}님이 ${callKind}를 요청했습니다.`,
         tag: `audio-call-${call.callId}`,
         renotify: true,
         requireInteraction: true

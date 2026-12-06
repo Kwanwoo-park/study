@@ -21,6 +21,7 @@ import spring.study.chat.service.ChatRoomService;
 import spring.study.chat.service.IceServerService;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
+import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 
 import java.time.Duration;
@@ -102,6 +103,32 @@ class AudioCallFacadeTest {
         assertEquals("offer-sdp", receiverSignal.getValue().sdp());
         verify(messagingTemplate, never()).convertAndSendToUser(
                 eq(third.getEmail()), eq("/queue/audio-call"), any(), any(MessageHeaders.class));
+    }
+
+    @Test
+    void videoInvitationRequiresVideoAcceptanceAndSurvivesParticipantChanges() {
+        facade.signal(caller.getEmail(), CALLER_SESSION, new AudioCallSignalRequest(
+                "call-1", "room-1", AudioCallSignalType.CALL, null, null, null, null, null, true));
+
+        ArgumentCaptor<AudioCallSignalResponse> invitation = ArgumentCaptor.forClass(AudioCallSignalResponse.class);
+        verify(messagingTemplate).convertAndSendToUser(
+                eq(receiver.getEmail()), eq("/queue/audio-call"), invitation.capture());
+        assertTrue(invitation.getValue().video());
+        assertEquals(invitation.getValue(), facade.incoming("room-1", receiver).getBody());
+        verify(notificationService).createNotification(receiver, "발신자님이 영상 통화를 요청했습니다.",
+                Group.CALL, "/chat/chatRoom?roomId=room-1&callId=call-1");
+
+        accept(receiver, RECEIVER_SESSION);
+        AudioCall waiting = callStateStore.find("call-1").orElseThrow();
+        assertEquals(AudioCallParticipantStatus.INVITED, waiting.participant(receiver.getEmail()).orElseThrow().status());
+
+        facade.signal(receiver.getEmail(), RECEIVER_SESSION, new AudioCallSignalRequest(
+                "call-1", "room-1", AudioCallSignalType.ACCEPT, null, null, null, null, null, true));
+
+        AudioCall active = callStateStore.find("call-1").orElseThrow();
+        assertTrue(active.video());
+        assertTrue(active.ownsSession(receiver.getEmail(), RECEIVER_SESSION));
+        assertTrue(((AudioCallSignalResponse) facade.incoming("room-1", third).getBody()).video());
     }
 
     @Test

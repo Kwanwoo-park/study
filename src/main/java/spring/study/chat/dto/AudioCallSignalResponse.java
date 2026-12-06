@@ -1,32 +1,44 @@
 package spring.study.chat.dto;
 
-public record AudioCallSignalResponse(String callId, String roomId, AudioCallSignalType type, String senderEmail, String senderName, String sdp, String candidate, String sdpMid, Integer sdpMLineIndex, String targetEmail, String error) {
-    public static AudioCallSignalResponse from(AudioCallSignalRequest request, String senderEmail, String senderName) {
-        return new AudioCallSignalResponse(request.callId(), request.roomId(), request.type(), senderEmail, senderName, request.sdp(), request.candidate(), request.sdpMid(), request.sdpMLineIndex(), request.targetEmail(), null);
+import spring.study.chat.domain.AudioCall;
+
+public record AudioCallSignalResponse(String callId, String roomId, AudioCallSignalType type, String senderEmail,
+                                      String senderName, String sdp, String candidate, String sdpMid,
+                                      Integer sdpMLineIndex, String targetEmail, String error, boolean video) {
+    public static AudioCallSignalResponse incoming(AudioCall call) {
+        return new AudioCallSignalResponse(call.callId(), call.roomId(), AudioCallSignalType.CALL,
+                call.initiatorEmail(), call.initiatorName(), null, null, null, null, null, null, call.video());
+    }
+
+    public static AudioCallSignalResponse from(AudioCallSignalRequest request, AudioCall call, String senderEmail) {
+        return new AudioCallSignalResponse(call.callId(), call.roomId(), request.type(), senderEmail,
+                call.nameOf(senderEmail), request.sdp(), request.candidate(), request.sdpMid(),
+                request.sdpMLineIndex(), request.targetEmail(), null, call.video());
     }
 
     public static AudioCallSignalResponse error(AudioCallSignalRequest request, String message) {
         if (request == null) {
-            return new AudioCallSignalResponse(null, null, null, null, null, null, null, null, null, null, message);
+            return new AudioCallSignalResponse(null, null, null, null, null, null, null, null, null, null, message, false);
         }
 
         return new AudioCallSignalResponse(
-                request.callId(), request.roomId(), request.type(), null, null, null, null, null, null, request.targetEmail(), message);
+                request.callId(), request.roomId(), request.type(), null, null, null, null, null, null, request.targetEmail(), message, false);
     }
 
-    public static AudioCallSignalResponse disconnected(String callId, String roomId, String disconnectedMemberEmail) {
-        return new AudioCallSignalResponse(callId, roomId, AudioCallSignalType.DISCONNECTED, disconnectedMemberEmail, null, null, null, null, null, null, null);
+    public static AudioCallSignalResponse disconnected(AudioCall call, String disconnectedMemberEmail) {
+        return participantEvent(call, AudioCallSignalType.DISCONNECTED, disconnectedMemberEmail, null);
     }
 
-    public static AudioCallSignalResponse accepted(String callId, String roomId) {
-        return new AudioCallSignalResponse(callId, roomId, AudioCallSignalType.ACCEPTED, null, null, null, null, null, null, null, null);
+    public static AudioCallSignalResponse accepted(AudioCall call) {
+        return participantEvent(call, AudioCallSignalType.ACCEPTED, null, null);
     }
 
-    public static AudioCallSignalResponse adminTerminated(String callId, String roomId) {
-        return new AudioCallSignalResponse(callId, roomId, AudioCallSignalType.ADMIN_TERMINATED, null, null, null, null, null, null, null, null);
+    public static AudioCallSignalResponse adminTerminated(AudioCall call) {
+        return participantEvent(call, AudioCallSignalType.ADMIN_TERMINATED, null, null);
     }
 
-    public static AudioCallSignalResponse participantEvent(String callId, String roomId, AudioCallSignalType type, String participantEmail, String participantName) {
-        return new AudioCallSignalResponse(callId, roomId, type, participantEmail, participantName, null, null, null, null, null, null);
+    public static AudioCallSignalResponse participantEvent(AudioCall call, AudioCallSignalType type, String participantEmail, String participantName) {
+        return new AudioCallSignalResponse(call.callId(), call.roomId(), type, participantEmail, participantName,
+                null, null, null, null, null, null, call.video());
     }
 }

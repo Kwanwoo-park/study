@@ -4,16 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public record AudioCall(String callId, String roomId, String initiatorEmail, String initiatorName, List<AudioCallParticipant> participants, AudioCallState state) {
+public record AudioCall(String callId, String roomId, String initiatorEmail, String initiatorName,
+                        List<AudioCallParticipant> participants, AudioCallState state, Boolean video) {
     public AudioCall {
         participants = participants == null ? List.of() : List.copyOf(participants);
+        video = Boolean.TRUE.equals(video);
     }
 
     public AudioCall(String callId, String roomId, String callerEmail, String callerName, String callerSessionId, String receiverEmail, String receiverName, String receiverSessionId, AudioCallState state) {
         this(callId, roomId, callerEmail, callerName, List.of(
                 new AudioCallParticipant(callerEmail, callerName, callerSessionId, AudioCallParticipantStatus.JOINED),
                 new AudioCallParticipant(receiverEmail, receiverName, receiverSessionId, receiverSessionId == null ? AudioCallParticipantStatus.INVITED : AudioCallParticipantStatus.JOINED)),
-                state);
+                state, false);
     }
 
     public boolean contains(String email) {
@@ -85,7 +87,7 @@ public record AudioCall(String callId, String roomId, String initiatorEmail, Str
 
         AudioCallState nextState = status == AudioCallParticipantStatus.JOINED ? AudioCallState.ACTIVE : state;
 
-        return new AudioCall(callId, roomId, initiatorEmail, initiatorName, updated, nextState);
+        return new AudioCall(callId, roomId, initiatorEmail, initiatorName, updated, nextState, video);
     }
 
     public String callerEmail() {

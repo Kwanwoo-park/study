@@ -647,6 +647,59 @@ body.dark-mode .chat-image-modal-nav {
     display: none;
 }
 
+.video-call-panel {
+    overflow-y: auto;
+    justify-content: safe center;
+}
+
+.video-call-panel .audio-call-status {
+    font-size: clamp(19px, 4vw, 28px);
+    margin-bottom: 12px;
+}
+
+.video-call-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+    gap: 8px;
+    width: min(840px, 100%);
+    min-height: min(180px, 30vh);
+    max-height: 60vh;
+    overflow: auto;
+    margin: 0 0 14px;
+}
+
+.video-call-tile {
+    position: relative;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #000;
+}
+
+.video-call-tile video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    max-height: 50vh;
+    object-fit: contain;
+}
+
+.video-call-tile figcaption {
+    position: absolute;
+    inset: auto 8px 8px;
+    width: fit-content;
+    max-width: calc(100% - 16px);
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, .75);
+    font-size: .875rem;
+}
+
+.video-call-preview {
+    transform: scaleX(-1);
+}
+
 .audio-call-status {
     max-width: 620px;
     margin: 0 0 18px;
@@ -885,6 +938,10 @@ body.dark-mode .chat-image-modal-nav {
 
     .audio-call-panel {
         padding: 20px;
+    }
+
+    .video-call-panel {
+        padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
     }
 
     .audio-call-devices {

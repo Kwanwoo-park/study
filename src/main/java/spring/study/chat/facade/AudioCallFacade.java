@@ -85,8 +85,8 @@ public class AudioCallFacade {
         audioCallSignalingService.handleDisconnect(memberEmail, sessionId).ifPresent(result -> {
             AudioCall call = result.call();
             AudioCallSignalResponse response = result.callEnded()
-                    ? AudioCallSignalResponse.disconnected(call.callId(), call.roomId(), memberEmail)
-                    : AudioCallSignalResponse.participantEvent(call.callId(), call.roomId(), AudioCallSignalType.PARTICIPANT_LEFT, memberEmail, call.nameOf(memberEmail));
+                    ? AudioCallSignalResponse.disconnected(call, memberEmail)
+                    : AudioCallSignalResponse.participantEvent(call, AudioCallSignalType.PARTICIPANT_LEFT, memberEmail, call.nameOf(memberEmail));
 
             if (result.callEnded()) {
                 closeIncomingNotifications(call);
@@ -101,7 +101,7 @@ public class AudioCallFacade {
         AudioCall call = audioCallSignalingService.forceTerminate(callId);
 
         closeIncomingNotifications(call);
-        forwardToAvailableParticipants(call, null, AudioCallSignalResponse.adminTerminated(call.callId(), call.roomId()));
+        forwardToAvailableParticipants(call, null, AudioCallSignalResponse.adminTerminated(call));
     }
 
     public ResponseEntity<?> forceTerminateForAdmin(String callId) {
@@ -147,7 +147,7 @@ public class AudioCallFacade {
             return ResponseEntity.noContent().build();
 
         return audioCallSignalingService.findIncomingCall(member.getEmail(), roomId)
-                .map(call -> AudioCallSignalResponse.from(new AudioCallSignalRequest(call.callId(), call.roomId(), AudioCallSignalType.CALL, null, null, null, null), call.initiatorEmail(), call.initiatorName()))
+                .map(AudioCallSignalResponse::incoming)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
@@ -198,11 +198,12 @@ public class AudioCallFacade {
         }
 
         String callId = request.callId() == null || request.callId().isBlank() ? UUID.randomUUID().toString() : request.callId();
-        AudioCall call = new AudioCall(callId, room.getRoomId(), sender.getEmail(), callerName, participants, AudioCallState.RINGING);
+        AudioCall call = new AudioCall(callId, room.getRoomId(), sender.getEmail(), callerName,
+                participants, AudioCallState.RINGING, request.video());
 
         audioCallSignalingService.startCall(call);
 
-        AudioCallSignalResponse signal = AudioCallSignalResponse.from(new AudioCallSignalRequest(callId, room.getRoomId(), AudioCallSignalType.CALL, null, null, null, null), sender.getEmail(), callerName);
+        AudioCallSignalResponse signal = AudioCallSignalResponse.incoming(call);
 
         for (AudioCallParticipant participant : call.invitedParticipants()) {
             forward(participant.email(), null, signal);
@@ -212,12 +213,15 @@ public class AudioCallFacade {
     }
 
     private void accept(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
+        if (!call.video().equals(Boolean.TRUE.equals(request.video())))
+            throw new IllegalArgumentException("채팅방을 새로고침한 뒤 통화를 받아 주세요.");
+
         AudioCall updated = audioCallSignalingService.accept(call, senderEmail, sessionId);
         closeIncomingNotification(call, senderEmail);
 
-        AudioCallSignalResponse accepted = AudioCallSignalResponse.from(request, senderEmail, updated.nameOf(senderEmail));
+        AudioCallSignalResponse accepted = AudioCallSignalResponse.from(request, updated, senderEmail);
         forwardToJoinedParticipants(updated, senderEmail, accepted);
-        forward(senderEmail, sessionId, AudioCallSignalResponse.accepted(call.callId(), call.roomId()));
+        forward(senderEmail, sessionId, AudioCallSignalResponse.accepted(updated));
     }
 
     private void reject(AudioCall call, String senderEmail) {
@@ -227,13 +231,13 @@ public class AudioCallFacade {
         AudioCallSignalType type = result.callEnded()
                 ? AudioCallSignalType.REJECT
                 : AudioCallSignalType.PARTICIPANT_REJECTED;
-        AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call.callId(), call.roomId(), type, senderEmail, call.nameOf(senderEmail));
+        AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call, type, senderEmail, call.nameOf(senderEmail));
         forwardToJoinedParticipants(result.call(), senderEmail, response);
     }
 
     private void forwardPeerSignal(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
         AudioCallParticipant target = audioCallSignalingService.requirePeerSignalTarget(call, senderEmail, sessionId, request.targetEmail());
-        forward(target.email(), target.sessionId(), AudioCallSignalResponse.from(request, senderEmail, call.nameOf(senderEmail)));
+        forward(target.email(), target.sessionId(), AudioCallSignalResponse.from(request, call, senderEmail));
     }
 
     private void hangup(AudioCall call, String senderEmail, String sessionId) {
@@ -248,7 +252,7 @@ public class AudioCallFacade {
         AudioCallSignalType type = result.callEnded()
                 ? AudioCallSignalType.HANGUP
                 : AudioCallSignalType.PARTICIPANT_LEFT;
-        AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call.callId(), call.roomId(), type, senderEmail, call.nameOf(senderEmail));
+        AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call, type, senderEmail, call.nameOf(senderEmail));
 
         if (result.callEnded()) {
             closeIncomingNotifications(call);
@@ -265,13 +269,13 @@ public class AudioCallFacade {
                 errorReceiver = receiver;
                 notificationService.createNotification(
                         receiver,
-                        callerName + "님이 그룹 음성 통화를 요청했습니다.",
+                        callerName + (call.video() ? "님이 영상 통화를 요청했습니다." : "님이 그룹 음성 통화를 요청했습니다."),
                         Group.CALL,
                         callNotificationUrl(call)
                 );
             }
         } catch (RuntimeException exception) {
-            log.warn("음성 통화 수신 알림 저장 실패: callId={}, receiver={}", call.callId(), errorReceiver.getEmail(), exception);
+            log.warn("통화 수신 알림 저장 실패: callId={}, receiver={}", call.callId(), errorReceiver.getEmail(), exception);
         }
     }
 
@@ -280,7 +284,7 @@ public class AudioCallFacade {
             Member receiver = memberService.findMember(receiverEmail);
             notificationService.closeRealtimeNotification(receiver, Group.CALL, callNotificationUrl(call));
         } catch (RuntimeException exception) {
-            log.warn("음성 통화 수신 알림 종료 실패: callId={}, receiver={}", call.callId(), receiverEmail, exception);
+            log.warn("통화 수신 알림 종료 실패: callId={}, receiver={}", call.callId(), receiverEmail, exception);
         }
     }
 
