@@ -10,7 +10,7 @@ public final class ClientIpResolver {
     public static final String RESOLVED_ADDRESS = ClientIpResolver.class.getName() + ".resolvedAddress";
 
     public static String resolve(HttpServletRequest request) {
-        return resolve(request, ClientIpResolver::isTrustedProxy);
+        return resolve(request, ClientIpResolver::isLocalNetworkAddress);
     }
 
     public static String resolve(HttpServletRequest request, Predicate<String> trustedProxy) {
@@ -95,7 +95,7 @@ public final class ClientIpResolver {
         return true;
     }
 
-    private static boolean isTrustedProxy(String ipAddress) {
+    public static boolean isLocalNetworkAddress(String ipAddress) {
         try {
             InetAddress address = InetAddress.getByName(ipAddress);
 

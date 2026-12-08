@@ -16,12 +16,22 @@
     <header class="admin-incident-header">
       <div>
         <h1 id="incident-history-title" class="simple-page-title mb-0">서버 장애 로그</h1>
-        <p th:text="|저장된 기록 ${incidents.totalElements}건|"></p>
+        <p th:text="|${incidentStatus == 'all' ? '저장된' : incidentStatus} 기록 ${incidents.totalElements}건|"></p>
       </div>
-      <a class="btn btn-outline-secondary btn-sm" th:href="@{/admin/system/incidents(page=${incidents.number})}">새로고침</a>
+      <a class="btn btn-outline-secondary btn-sm"
+         th:href="@{/admin/system/incidents(status=${incidentStatus},page=${incidents.number})}">새로고침</a>
     </header>
+    <nav class="d-flex flex-wrap mb-3" aria-label="HTTP 상태 코드 필터">
+      <a class="btn btn-sm mr-2" th:classappend="${incidentStatus == 'all'} ? 'btn-primary' : 'btn-outline-primary'"
+         th:attr="aria-current=${incidentStatus == 'all' ? 'page' : null}" th:href="@{/admin/system/incidents}">전체</a>
+      <a class="btn btn-sm mr-2" th:classappend="${incidentStatus == '4xx'} ? 'btn-primary' : 'btn-outline-primary'"
+         th:attr="aria-current=${incidentStatus == '4xx' ? 'page' : null}" th:href="@{/admin/system/incidents(status='4xx')}">4xx</a>
+      <a class="btn btn-sm" th:classappend="${incidentStatus == '5xx'} ? 'btn-primary' : 'btn-outline-primary'"
+         th:attr="aria-current=${incidentStatus == '5xx' ? 'page' : null}" th:href="@{/admin/system/incidents(status='5xx')}">5xx</a>
+    </nav>
     <div class="admin-incident-list">
-      <div th:if="${incidents.empty}" class="admin-incident-empty">저장된 장애 기록이 없습니다.</div>
+      <div th:if="${incidents.empty}" class="admin-incident-empty"
+           th:text="${incidentStatus == 'all' ? '저장된 장애 기록이 없습니다.' : incidentStatus + ' 기록이 없습니다.'}"></div>
       <article th:each="incident : ${incidents.content}" class="admin-incident-card"
                th:classappend="${incident.acknowledged} ? 'acknowledged' : ''">
         <div class="admin-incident-card-header">
@@ -45,10 +55,10 @@
     <nav th:if="${incidents.totalPages > 1}" class="d-flex flex-wrap align-items-center justify-content-center gap-2 mt-3"
          aria-label="서버 장애 로그 페이지">
       <a th:if="${incidents.hasPrevious()}" class="btn btn-outline-primary btn-sm" rel="prev"
-         th:href="@{/admin/system/incidents(page=${incidents.number - 1})}">이전</a>
+         th:href="@{/admin/system/incidents(status=${incidentStatus},page=${incidents.number - 1})}">이전</a>
       <span th:text="|${incidents.number + 1} / ${incidents.totalPages} 페이지|"></span>
       <a th:if="${incidents.hasNext()}" class="btn btn-outline-primary btn-sm" rel="next"
-         th:href="@{/admin/system/incidents(page=${incidents.number + 1})}">다음</a>
+         th:href="@{/admin/system/incidents(status=${incidentStatus},page=${incidents.number + 1})}">다음</a>
     </nav>
   </section>
 </main>

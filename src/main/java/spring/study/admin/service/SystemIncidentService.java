@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -67,14 +68,20 @@ public class SystemIncidentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<SystemIncident> findHistory(int page) {
+    public Page<SystemIncident> findHistory(int page, HttpStatus.Series series) {
         int pageNumber = page < 0 || page > Integer.MAX_VALUE / HISTORY_PAGE_SIZE ? 0 : page;
         PageRequest pageable = PageRequest.of(pageNumber, HISTORY_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "occurredAt", "id"));
-        Page<SystemIncident> incidents = systemIncidentRepository.findAll(pageable);
+        Page<SystemIncident> incidents = findHistoryPage(pageable, series);
         if (pageNumber > 0 && incidents.isEmpty()) {
-            return systemIncidentRepository.findAll(pageable.withPage(Math.max(0, incidents.getTotalPages() - 1)));
+            return findHistoryPage(pageable.withPage(Math.max(0, incidents.getTotalPages() - 1)), series);
         }
         return incidents;
+    }
+
+    private Page<SystemIncident> findHistoryPage(Pageable pageable, HttpStatus.Series series) {
+        if (series == null) return systemIncidentRepository.findAll(pageable);
+        int firstStatus = series.value() * 100;
+        return systemIncidentRepository.findByHttpStatusBetween(firstStatus, firstStatus + 99, pageable);
     }
 
     @Transactional(readOnly = true)

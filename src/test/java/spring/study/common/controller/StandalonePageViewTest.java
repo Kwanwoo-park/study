@@ -11,6 +11,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +24,10 @@ import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
+import spring.study.admin.controller.AdminViewController;
+import spring.study.admin.entity.SystemIncident;
+import spring.study.admin.facade.AdminViewFacade;
+import spring.study.admin.service.SystemIncidentService;
 import spring.study.appeal.controller.AppealViewController;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardBookmarkDto;
@@ -38,6 +44,7 @@ import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.controller.FavoriteViewController;
 import spring.study.favorite.service.FavoriteService;
+import spring.study.forbidden.service.ForbiddenService;
 import spring.study.follow.controller.FollowViewController;
 import spring.study.follow.service.FollowService;
 import spring.study.diary.controller.DiaryViewController;
@@ -45,6 +52,7 @@ import spring.study.diary.facade.DiaryFacade;
 import spring.study.diary.service.DiaryService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.member.service.MemberService;
 import spring.study.todo.controller.TodoViewController;
 import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.facade.WeekReviewFacade;
@@ -77,6 +85,7 @@ class StandalonePageViewTest {
     @Autowired CommentService comments;
     @Autowired TodoService todos;
     @Autowired DiaryService diaries;
+    @Autowired SystemIncidentService incidents;
 
     @Test
     void directPagesRenderTheViewersNavigationThemeAndContentEvenForAnotherMembersPage() throws Exception {
@@ -199,11 +208,29 @@ class StandalonePageViewTest {
                 .doesNotContain("id=\"appealForm\"", "id=\"appealVerificationSend\"");
     }
 
+    @Test
+    void incidentHistoryKeepsTheSelectedStatusInItsNavigationLinks() throws Exception {
+        var incident = SystemIncident.builder().httpStatus(503).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
+                .requestMethod("GET").requestPath("/test").exceptionType("HTTP").errorMessage("Unavailable").build();
+        when(incidents.findHistory(1, HttpStatus.Series.SERVER_ERROR))
+                .thenReturn(new PageImpl<>(List.of(incident), PageRequest.of(1, 30), 61));
+
+        String html = MockMvcBuilders.webAppContextSetup(context).build()
+                .perform(get("/admin/system/incidents").param("status", "5xx").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("5xx 기록 61건", ">503</span>",
+                "href=\"/admin/system/incidents?status=5xx\" aria-current=\"page\">5xx</a>",
+                "/admin/system/incidents?status=5xx&amp;page=0", "/admin/system/incidents?status=5xx&amp;page=1",
+                "/admin/system/incidents?status=5xx&amp;page=2");
+    }
+
     @Configuration
     @EnableWebMvc
     @Import({BoardViewController.class, BoardViewFacade.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
-            TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class})
+            TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
+            AdminViewController.class, AdminViewFacade.class})
     static class Config {
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }
         @Bean BoardService boards() { return mock(BoardService.class); }
@@ -215,6 +242,9 @@ class StandalonePageViewTest {
         @Bean CommentService comments() { return mock(CommentService.class); }
         @Bean FollowService follows() { return mock(FollowService.class); }
         @Bean VisibilityAccessPolicy visibility() { return mock(VisibilityAccessPolicy.class); }
+        @Bean MemberService memberService() { return mock(MemberService.class); }
+        @Bean ForbiddenService forbiddenService() { return mock(ForbiddenService.class); }
+        @Bean SystemIncidentService incidents() { return mock(SystemIncidentService.class); }
 
         @Bean SpringTemplateEngine templateEngine(ApplicationContext context) {
             SpringResourceTemplateResolver resolver = new SpringResourceTemplateResolver();

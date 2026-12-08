@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 public class IpLocationService {
     private static final String CACHE_PREFIX = "ip-location:";
+    private static final String BLOCKED_LOOKUP_PREFIX = "ip-location-blocked-lookup:";
     private static final Duration CACHE_TTL = Duration.ofDays(7);
     private static final Duration DEFAULT_RATE_LIMIT_DELAY = Duration.ofMinutes(1);
     private static final IpLocationResponse UNKNOWN = IpLocationResponse.unknown();
@@ -55,6 +56,14 @@ public class IpLocationService {
     }
 
     public IpLocationResponse find(String ipAddress) {
+        return find(ipAddress, false);
+    }
+
+    public IpLocationResponse findForBlockedClient(String ipAddress) {
+        return find(ipAddress, true);
+    }
+
+    private IpLocationResponse find(String ipAddress, boolean limitBlockedLookups) {
         String normalizedIp = normalize(ipAddress);
 
         if (normalizedIp == null)
@@ -65,6 +74,7 @@ public class IpLocationService {
         IpLocationResponse cached = readCache(normalizedIp);
         if (cached != null && !UNKNOWN.equals(cached)) return cached;
         if (System.currentTimeMillis() < rateLimitedUntil.get()) return UNKNOWN;
+        if (limitBlockedLookups && !reserveBlockedLookup(normalizedIp)) return UNKNOWN;
 
         try {
             String responseBody = restTemplate.exchange(buildRequest(normalizedIp), String.class).getBody();
@@ -85,6 +95,16 @@ public class IpLocationService {
             log.debug("IP location lookup failed: {}", exception.getClass().getSimpleName());
         }
         return UNKNOWN;
+    }
+
+    private boolean reserveBlockedLookup(String ipAddress) {
+        try {
+            return Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(
+                    BLOCKED_LOOKUP_PREFIX + ipAddress, "1", DEFAULT_RATE_LIMIT_DELAY));
+        } catch (RuntimeException cacheFailure) {
+            // Rejected requests fall back to the browser language when we cannot rate-limit a lookup.
+            return false;
+        }
     }
 
     private RequestEntity<Void> buildRequest(String ipAddress) {
@@ -129,8 +149,13 @@ public class IpLocationService {
         if (root.path("bogon").asBoolean(false))
             return IpLocationResponse.internal();
 
-        String countryCode = text(root, "country");
-        String country = localizeCountry(countryCode);
+        String country = text(root, "country");
+        String countryCode = text(root, "country_code");
+        if (countryCode == null && country != null && country.matches("[A-Za-z]{2}")) countryCode = country;
+        if (countryCode != null) {
+            countryCode = countryCode.toUpperCase(Locale.ROOT);
+            country = localizeCountry(countryCode);
+        }
         String region = text(root, "region");
         String city = text(root, "city");
         Set<String> parts = new LinkedHashSet<>();
@@ -142,7 +167,7 @@ public class IpLocationService {
         if (parts.isEmpty())
             return UNKNOWN;
 
-        return new IpLocationResponse(country, region, city, String.join(" · ", parts), true);
+        return new IpLocationResponse(country, region, city, String.join(" · ", parts), true, countryCode);
     }
 
     private IpLocationResponse readCache(String ipAddress) {

@@ -57,7 +57,9 @@ class IpLocationServiceTest {
 
         var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", " test-token ");
 
-        assertThat(service.find(IP).displayName()).isEqualTo("대한민국 · Gyeonggi-do · Goyang-si");
+        IpLocationResponse location = service.find(IP);
+        assertThat(location.displayName()).isEqualTo("대한민국 · Gyeonggi-do · Goyang-si");
+        assertThat(location.countryCode()).isEqualTo("KR");
         verify(cache).set(eq("ip-location:" + IP), anyString(), eq(Duration.ofDays(7)));
         provider.verify();
     }
@@ -78,7 +80,7 @@ class IpLocationServiceTest {
     @Test
     void pausesExternalLookupsAfterRateLimitingAndStillServesCachedLocations() throws Exception {
         String cachedIp = "192.0.2.11";
-        var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true);
+        var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
         when(cache.get("ip-location:" + cachedIp)).thenReturn(mapper.writeValueAsString(cached));
         provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, "120"));
@@ -87,6 +89,18 @@ class IpLocationServiceTest {
         assertThat(service.find(IP)).isEqualTo(IpLocationResponse.unknown());
         assertThat(service.find("192.0.2.12")).isEqualTo(IpLocationResponse.unknown());
         assertThat(service.find(cachedIp)).isEqualTo(cached);
+        provider.verify();
+    }
+
+    @Test
+    void limitsFailedLookupsForRepeatedRejectedRequests() {
+        when(cache.setIfAbsent("ip-location-blocked-lookup:" + IP, "1", Duration.ofMinutes(1))).thenReturn(true, false);
+        provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "");
+
+        assertThat(service.findForBlockedClient(IP)).isEqualTo(IpLocationResponse.unknown());
+        assertThat(service.findForBlockedClient(IP)).isEqualTo(IpLocationResponse.unknown());
         provider.verify();
     }
 }

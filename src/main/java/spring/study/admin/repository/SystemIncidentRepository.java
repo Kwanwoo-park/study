@@ -1,5 +1,7 @@
 package spring.study.admin.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -30,6 +32,8 @@ public interface SystemIncidentRepository extends JpaRepository<SystemIncident, 
 
     @Transactional(readOnly = true)
     List<SystemIncident> findTop30ByAcknowledgedFalseOrderByOccurredAtDesc();
+
+    Page<SystemIncident> findByHttpStatusBetween(int firstStatus, int lastStatus, Pageable pageable);
 
     @Transactional(readOnly = true)
     long countByAcknowledgedFalse();

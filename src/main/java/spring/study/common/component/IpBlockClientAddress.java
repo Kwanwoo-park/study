@@ -21,9 +21,16 @@ public class IpBlockClientAddress {
     }
 
     public String resolve(HttpServletRequest request) {
-        String address = ClientIpResolver.resolve(request,
-                candidate -> trustedProxies.stream().anyMatch(proxy -> proxy.matches(candidate)));
+        String address = ClientIpResolver.resolve(request, this::isTrustedProxy);
         return "UNKNOWN".equals(address) ? null : address;
+    }
+
+    public boolean canAutoBlock(String address) {
+        return address != null && !isTrustedProxy(address) && !ClientIpResolver.isLocalNetworkAddress(address);
+    }
+
+    private boolean isTrustedProxy(String address) {
+        return trustedProxies.stream().anyMatch(proxy -> proxy.matches(address));
     }
 
     private IpAddressMatcher matcher(String proxy) {

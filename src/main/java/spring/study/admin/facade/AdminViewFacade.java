@@ -2,6 +2,7 @@ package spring.study.admin.facade;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.service.JwtManager;
@@ -39,8 +40,14 @@ public class AdminViewFacade {
         return "admin/administrator";
     }
 
-    public String systemIncidentHistory(Model model, int page) {
-        model.addAttribute("incidents", systemIncidentService.findHistory(page));
+    public String systemIncidentHistory(Model model, int page, String status) {
+        HttpStatus.Series series = switch (status) {
+            case "4xx" -> HttpStatus.Series.CLIENT_ERROR;
+            case "5xx" -> HttpStatus.Series.SERVER_ERROR;
+            default -> null;
+        };
+        model.addAttribute("incidentStatus", series == null ? "all" : status);
+        model.addAttribute("incidents", systemIncidentService.findHistory(page, series));
         return "admin/system_incidents";
     }
 

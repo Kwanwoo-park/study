@@ -7,6 +7,7 @@ import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import spring.study.admin.dto.IncidentRequestContext;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.service.SystemIncidentService;
@@ -45,14 +46,14 @@ class SystemIncidentRepositoryTest {
         assertThat(service.countUnacknowledged()).isEqualTo(32);
 
         Long newestId = recent.get(0).getId();
-        var history = service.findHistory(0);
+        var history = service.findHistory(0, null);
         assertThat(history.getTotalElements()).isEqualTo(33);
         assertThat(history.getContent()).hasSize(30).extracting(SystemIncident::getId)
                 .startsWith(acknowledged.getId(), newestId);
-        assertThat(service.findHistory(1).getContent()).extracting(SystemIncident::getOccurredAt)
+        assertThat(service.findHistory(1, null).getContent()).extracting(SystemIncident::getOccurredAt)
                 .containsExactly(first.plusSeconds(2), first.plusSeconds(1), first);
-        assertThat(service.findHistory(99).getNumber()).isEqualTo(1);
-        assertThat(service.findHistory(Integer.MAX_VALUE).getNumber()).isZero();
+        assertThat(service.findHistory(99, null).getNumber()).isEqualTo(1);
+        assertThat(service.findHistory(Integer.MAX_VALUE, null).getNumber()).isZero();
 
         service.acknowledge(newestId);
         repository.flush();
@@ -63,8 +64,26 @@ class SystemIncidentRepositoryTest {
         assertThat(service.acknowledgeAll()).isEqualTo(31);
         assertThat(service.findRecentUnacknowledged()).isEmpty();
         assertThat(service.countUnacknowledged()).isZero();
-        assertThat(service.findHistory(0).getContent()).hasSize(30).allMatch(SystemIncident::isAcknowledged);
-        assertThat(service.findHistory(1).getContent()).hasSize(3).allMatch(SystemIncident::isAcknowledged);
+        assertThat(service.findHistory(0, null).getContent()).hasSize(30).allMatch(SystemIncident::isAcknowledged);
+        assertThat(service.findHistory(1, null).getContent()).hasSize(3).allMatch(SystemIncident::isAcknowledged);
+    }
+
+    @Test
+    void filtersStatusCodeRangesBeforePagingAndKeepsTheFilterWhenClampingThePage() {
+        LocalDateTime first = LocalDateTime.of(2026, 11, 17, 9, 0);
+        repository.save(incident(first, 400));
+        for (int index = 1; index <= 30; index++) repository.save(incident(first.plusSeconds(index), 499));
+        repository.save(incident(first.plusSeconds(31), 500));
+        repository.save(incident(first.plusSeconds(32), 599));
+
+        var clientErrors = service.findHistory(0, HttpStatus.Series.CLIENT_ERROR);
+        assertThat(clientErrors.getTotalElements()).isEqualTo(31);
+        assertThat(clientErrors.getContent()).hasSize(30).extracting(SystemIncident::getHttpStatus).containsOnly(499);
+        var lastClientPage = service.findHistory(99, HttpStatus.Series.CLIENT_ERROR);
+        assertThat(lastClientPage.getNumber()).isEqualTo(1);
+        assertThat(lastClientPage.getContent()).extracting(SystemIncident::getHttpStatus).containsExactly(400);
+        assertThat(service.findHistory(0, HttpStatus.Series.SERVER_ERROR).getContent())
+                .extracting(SystemIncident::getHttpStatus).containsExactly(599, 500);
     }
 
     @Test
@@ -98,7 +117,11 @@ class SystemIncidentRepositoryTest {
     }
 
     private SystemIncident incident(LocalDateTime time) {
+        return incident(time, 500);
+    }
+
+    private SystemIncident incident(LocalDateTime time, int httpStatus) {
         return SystemIncident.builder().occurredAt(time).requestMethod("GET").requestPath("/test")
-                .httpStatus(500).exceptionType("TestException").errorMessage("test incident").build();
+                .httpStatus(httpStatus).exceptionType("TestException").errorMessage("test incident").build();
     }
 }
