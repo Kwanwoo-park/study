@@ -111,7 +111,7 @@ public class JwtTokenProvider {
         }
     }
 
-    public String encodeAuthorizationRequest(OAuth2AuthorizationRequest request) {
+    public String encodeOAuthRequest(OAuth2AuthorizationRequest request) {
         try {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
 
@@ -127,7 +127,7 @@ public class JwtTokenProvider {
         }
     }
 
-    public OAuth2AuthorizationRequest decodeAuthorizationRequest(String value) {
+    public OAuth2AuthorizationRequest decodeOAuthRequest(String value) {
         try {
             String[] parts = value.split("\\.");
 
@@ -153,7 +153,7 @@ public class JwtTokenProvider {
         return Duration.ofDays(refreshTokenDays);
     }
 
-    public boolean shouldRotateRefreshToken(Instant expiresAt) {
+    public boolean shouldRotateRefresh(Instant expiresAt) {
         return !expiresAt.isAfter(Instant.now().plus(Duration.ofDays(1)));
     }
 

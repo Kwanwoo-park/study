@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
     <link rel="stylesheet" href="/css/common/common.css?v=20260903">
-    <link rel="stylesheet" href="/css/board/main.css?v=20261206-gallery">
-    <link rel="stylesheet" href="/css/board/content.css?v=20261206-gallery">
+    <link rel="stylesheet" href="/css/board/main.css?v=20261208-header">
+    <link rel="stylesheet" href="/css/board/content.css?v=20261208-icon">
     <link rel="stylesheet" href="/css/comment/modal.css?v=20261118-thread">
     <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -18,11 +18,11 @@
         <header class="board-page-header">
             <div class="board-page-header-content">
                 <h1 class="simple-page-title">게시글</h1>
-                <div class="d-flex flex-wrap gap-2">
+                <nav class="board-page-actions" aria-label="게시글 메뉴">
                     <a class="btn btn-outline-primary btn-sm" href="/book-reviews">독후감</a>
                     <a class="btn btn-outline-secondary btn-sm" href="/board/bookmarks">저장한 글</a>
                     <a class="btn btn-outline-primary btn-sm" href="/games">미니게임</a>
-                </div>
+                </nav>
             </div>
         </header>
     </div>
@@ -38,7 +38,7 @@
         <script src="/js/follow/actions.js?v=20261116"></script>
         <script src="/js/favorite/modal.js?v=20261206-modal-history"></script>
         <script src="/js/board/content.js?v=20261011"></script>
-        <script src="/js/board/bookmarks.js"></script>
+        <script src="/js/board/bookmarks.js?v=20261208-icon"></script>
 	    <script src="/js/board/main.js?v=20261206-gallery"></script>
 	    <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>

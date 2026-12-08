@@ -37,7 +37,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)
-    public ResponseEntity<?> handleMissingRequestPart(MissingServletRequestPartException e) {
+    public ResponseEntity<?> missingRequestPart(MissingServletRequestPartException e) {
         return ResponseEntity.badRequest().body(Map.of(
                 "result", -400,
                 "message", "업로드할 파일을 다시 선택하여 주십시오"
@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<?> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException e) {
+    public ResponseEntity<?> uploadTooLarge(MaxUploadSizeExceededException e) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of(
                 "result", -413,
                 "message", "업로드 가능한 파일 용량을 초과하였습니다"
@@ -74,7 +74,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<Void> handleMissingStaticResource() {
+    public ResponseEntity<Void> missingStaticResource() {
         return ResponseEntity.notFound().build();
     }
 

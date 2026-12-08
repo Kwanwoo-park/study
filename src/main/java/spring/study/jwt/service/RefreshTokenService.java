@@ -58,7 +58,7 @@ public class RefreshTokenService {
     }
 
     @Transactional(readOnly = true)
-    public List<RefreshToken> findByExpiresAtLessThanEqual(Instant now) {
+    public List<RefreshToken> findExpiredTokens(Instant now) {
         return refreshTokenRepository.findByExpiresAtLessThanEqual(now);
     }
 
@@ -79,7 +79,7 @@ public class RefreshTokenService {
     }
 
     @Transactional(readOnly = true)
-    public boolean existsByMemberIdAndExpiresAtAfter(Long memberId, Instant now) {
+    public boolean hasValidToken(Long memberId, Instant now) {
         return refreshTokenRepository.existsByMemberIdAndExpiresAtAfter(memberId, now);
     }
 }

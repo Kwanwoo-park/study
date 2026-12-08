@@ -50,7 +50,7 @@ class AppealApiControllerTest {
         if (permanent) member.ban();
         else member.suspendUntil(LocalDateTime.now().plusDays(1));
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
-        when(memberService.findMemberByEmailForUpdate(member.getEmail())).thenReturn(member);
+        when(memberService.lockMemberByEmail(member.getEmail())).thenReturn(member);
         when(verificationService.verify(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), eq("123456"), anyString()))
                 .thenReturn("proof");
         when(verificationService.consume(EmailVerificationPurpose.APPEAL, "7", member.getEmail(), "proof")).thenReturn(true);
@@ -73,7 +73,7 @@ class AppealApiControllerTest {
         if (expiredSuspension) member.suspendUntil(LocalDateTime.now().minusDays(1));
         else member.addWarning();
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
-        when(memberService.findMemberByEmailForUpdate(member.getEmail())).thenReturn(member);
+        when(memberService.lockMemberByEmail(member.getEmail())).thenReturn(member);
 
         sendCode().andExpect(status().isOk())
                 .andExpect(jsonPath("expiresInSeconds").value(Duration.ofMinutes(5).toSeconds()));
@@ -86,7 +86,7 @@ class AppealApiControllerTest {
     void previouslyVerifiedGuestCannotSubmitAfterUnblock() throws Exception {
         member.ban();
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
-        when(memberService.findMemberByEmailForUpdate(member.getEmail())).thenReturn(member);
+        when(memberService.lockMemberByEmail(member.getEmail())).thenReturn(member);
         when(verificationService.verify(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), eq("123456"), anyString()))
                 .thenReturn("proof");
         verifyCode().andExpect(status().isOk()).andExpect(jsonPath("verificationToken").value("proof"));

@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
 	<link rel="stylesheet" href="/css/common/common.css?v=20261118-standalone">
 	<link rel="stylesheet" href="/css/board/view.css?v=20261206-gallery">
-	<link rel="stylesheet" href="/css/board/content.css?v=20261206-gallery">
+	<link rel="stylesheet" href="/css/board/content.css?v=20261208-icon">
 	<link rel="stylesheet" href="/css/comment/modal.css?v=20261118-thread">
     <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -68,9 +68,9 @@
 				<img th:id="'like' + ${board.id}" th:if="${like}" th:src="@{/img/} + ic_favorite.png" class="icon" th:onclick="fnLike([[${board.id}]])">
 				<img th:id="'like' + ${board.id}" th:unless="${like}" th:src="@{/img/} + ic_favorite_border.png" class="icon" th:onclick="fnLike([[${board.id}]])">
 				<img th:id="'comment' + ${board.id}" th:src="@{/img/} + ic_chat_black.png" class="icon" th:onclick="fnComment([[${board.id}]])">
-				<button class="btn btn-outline-secondary btn-sm" type="button"
-				        th:attr="data-board-bookmark=${board.id},data-saved=${bookmarked},aria-pressed=${bookmarked}"
-				        th:text="${bookmarked ? '저장 취소' : '나만 저장'}">나만 저장</button>
+				<button class="board-bookmark-icon" type="button" aria-label="나만 저장"
+				        th:title="${bookmarked ? '저장 취소' : '나만 저장'}"
+				        th:attr="data-board-bookmark=${board.id},data-saved=${bookmarked},aria-pressed=${bookmarked}"></button>
 				<a th:unless="${#strings.equals(board.member.email, member)}"
 				   class="btn btn-outline-danger btn-sm report-button"
 				   th:href="@{/report(targetType='BOARD',targetId=${board.id})}">신고</a>
@@ -102,7 +102,7 @@
 			<script src="/js/comment/panel.js?v=20261118-thread"></script>
 			<script src="/js/comment/modal.js?v=20261206-modal-history"></script>
 			<script src="/js/board/content.js?v=20261011"></script>
-			<script src="/js/board/bookmarks.js"></script>
+			<script src="/js/board/bookmarks.js?v=20261208-icon"></script>
 			<script src="/js/board/view.js?v=20261116-navigation"></script>
 			<script th:replace="~{fragments/common :: commonScript}"></script>
 			<script th:if="${boardImages.size() > 1}" th:inline="javascript">

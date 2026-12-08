@@ -58,8 +58,8 @@ class SavingsAutoTransferFacadeTest {
                 .build();
         dueDate = LocalDate.of(2026, 8, 10);
         savings.setMaturityAt(LocalDateTime.of(2027, 7, 10, 0, 0));
-        savings.configureSavingsAutoTransfer(source, 100_000L, 10, dueDate.minusMonths(1));
-        when(transferService.findSavingsSourceAccountNumber(savings.getAccount())).thenReturn(source.getAccount());
+        savings.configureAutoSavings(source, 100_000L, 10, dueDate.minusMonths(1));
+        when(transferService.findSavingsSourceNumber(savings.getAccount())).thenReturn(source.getAccount());
         when(accountService.findByAccountForUpdate(savings.getAccount())).thenReturn(savings);
         when(accountService.findByAccountForUpdate(source.getAccount())).thenReturn(source);
         when(transactionRepository.save(any(AccountTransaction.class)))
@@ -85,12 +85,12 @@ class SavingsAutoTransferFacadeTest {
     @Test
     void threeDaysOverdueTerminatesEvenWhenTheSourceNowHasEnoughMoney() {
         LocalDateTime time = dueDate.plusDays(3).atTime(9, 0);
-        when(accountService.terminateInterestAccount(savings, source, member, time))
+        when(accountService.closeInterestAccount(savings, source, member, time))
                 .thenReturn(new AccountSettlementResult(savings.getAccount(), source.getAccount(), 0L, 0L, 0L, false));
 
         service.processDuePayment(savings.getAccount(), time.toLocalDate(), time);
 
-        verify(accountService).terminateInterestAccount(savings, source, member, time);
+        verify(accountService).closeInterestAccount(savings, source, member, time);
         assertEquals(200_000L, source.getAmount());
         verify(transactionRepository, never()).save(org.mockito.ArgumentMatchers.argThat(
                 transaction -> transaction.getTransactionType() == AccountTransactionType.SAVINGS_PAYMENT));
@@ -99,7 +99,7 @@ class SavingsAutoTransferFacadeTest {
     @Test
     void paymentDayShouldUseMonthEndAndReturnToConfiguredDay() {
         savings.setMaturityAt(LocalDateTime.of(2026, 1, 31, 0, 0));
-        savings.configureSavingsAutoTransfer(source, 100_000L, 31, LocalDate.of(2025, 1, 1));
+        savings.configureAutoSavings(source, 100_000L, 31, LocalDate.of(2025, 1, 1));
 
         assertEquals(LocalDate.of(2025, 1, 31), savings.getNextSavingsPaymentDate());
         savings.completeSavingsPayment();

@@ -88,7 +88,7 @@ public class KafkaOperationsFacade {
         if (unresolved > 0) warnings.add("확인이 필요한 소비 실패 기록 " + unresolved + "건이 있습니다.");
 
         return new KafkaOverview(broker.observedAt(), broker.error(), topics, broker.lags(), broker.totalLag(),
-                outboxEventService.countByDeadLetteredFalse(), age, failed, unresolved,
+                outboxEventService.countPendingEvents(), age, failed, unresolved,
                 deadLetters.countByStatusIn(List.of(KafkaDeadLetterStatus.REPLAY_PENDING)), List.copyOf(warnings),
                 broker.clusterId(), broker.controllerId(), broker.brokers(), broker.consumerGroups());
     }

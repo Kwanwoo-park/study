@@ -34,7 +34,7 @@ class RegistrationEmailControllerTest {
         mvc.perform(post("/member/register/verify").session(session).param("code", "a123A567"))
                 .andExpect(redirectedUrl("/member/register"));
         verify(verification).verifyRegistrationCode(attempt, "a123A567");
-        when(verification.verifiedRegistrationEmail(attempt)).thenReturn(email);
+        when(verification.verifiedSignupEmail(attempt)).thenReturn(email);
         mvc.perform(get("/member/register").session(session))
                 .andExpect(view().name("member/register"))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))

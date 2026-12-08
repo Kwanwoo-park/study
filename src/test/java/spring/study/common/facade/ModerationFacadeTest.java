@@ -58,7 +58,7 @@ class ModerationFacadeTest {
         verify(memberService).updateRole(member.getId(), Role.DENIED);
         verify(refreshTokenService).revoke(member.getId());
         verify(tokenCacheService).delete(member.getId());
-        verify(jwtCookieService).clearAuthenticationCookies(response);
+        verify(jwtCookieService).clearAuthCookies(response);
         verify(notificationService).createNotification(eq(member), contains("금지일자"), eq(Group.ADMIN));
         verify(notificationService).createNotification(eq(administrator), contains("차단"), eq(Group.ADMIN));
         verify(moderationService).clear(member);

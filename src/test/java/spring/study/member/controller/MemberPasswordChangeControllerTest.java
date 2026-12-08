@@ -57,11 +57,11 @@ class MemberPasswordChangeControllerTest {
         when(jwtManager.getLoginMember(httpRequest)).thenReturn(member);
         when(emailVerificationService.consumePasswordChange("7", member.getEmail())).thenReturn(false);
 
-        ResponseEntity<?> response = controller.updateAuthenticatedPassword(request, httpRequest, httpResponse);
+        ResponseEntity<?> response = controller.changeOwnPassword(request, httpRequest, httpResponse);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(memberFacade, never()).updatePassword("new-password", member);
-        verify(cookieService, never()).clearAuthenticationCookies(httpResponse);
+        verify(cookieService, never()).clearAuthCookies(httpResponse);
     }
 
     @Test

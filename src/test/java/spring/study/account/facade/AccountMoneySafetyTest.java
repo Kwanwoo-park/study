@@ -102,7 +102,7 @@ class AccountMoneySafetyTest {
         assertThat(target.getAmount()).isEqualTo(20_000L);
         assertThat(facade.previewTermination("100", "200", other).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verifyNoInteractions(transactionService, notifications);
-        assertThat(service.terminateInterestAccount(source, target, owner, at)).isEqualTo(preview);
+        assertThat(service.closeInterestAccount(source, target, owner, at)).isEqualTo(preview);
     }
 
     private Account account(String number, Member owner, AccountType type, long amount) {

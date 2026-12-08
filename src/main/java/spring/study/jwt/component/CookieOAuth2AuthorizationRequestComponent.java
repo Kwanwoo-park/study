@@ -18,7 +18,7 @@ public class CookieOAuth2AuthorizationRequestComponent implements AuthorizationR
     public OAuth2AuthorizationRequest loadAuthorizationRequest(HttpServletRequest request) {
         String cookie = cookieService.read(request, JwtCookieService.OAUTH2_REQUEST_COOKIE);
 
-        return cookie == null ? null : tokenProvider.decodeAuthorizationRequest(cookie);
+        return cookie == null ? null : tokenProvider.decodeOAuthRequest(cookie);
     }
 
     @Override
@@ -28,7 +28,7 @@ public class CookieOAuth2AuthorizationRequestComponent implements AuthorizationR
             return;
         }
 
-        cookieService.writeOAuth2Request(response, tokenProvider.encodeAuthorizationRequest(authorizationRequest));
+        cookieService.writeOAuth2Request(response, tokenProvider.encodeOAuthRequest(authorizationRequest));
     }
 
     @Override

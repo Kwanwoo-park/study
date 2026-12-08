@@ -89,10 +89,10 @@ public class AudioCallFacade {
                     : AudioCallSignalResponse.participantEvent(call, AudioCallSignalType.PARTICIPANT_LEFT, memberEmail, call.nameOf(memberEmail));
 
             if (result.callEnded()) {
-                closeIncomingNotifications(call);
-                forwardToAvailableParticipants(call, memberEmail, response);
+                closeCallAlerts(call);
+                sendToAvailable(call, memberEmail, response);
             } else {
-                forwardToJoinedParticipants(call, memberEmail, response);
+                sendToJoined(call, memberEmail, response);
             }
         });
     }
@@ -100,8 +100,8 @@ public class AudioCallFacade {
     public void forceTerminate(String callId) {
         AudioCall call = audioCallSignalingService.forceTerminate(callId);
 
-        closeIncomingNotifications(call);
-        forwardToAvailableParticipants(call, null, AudioCallSignalResponse.adminTerminated(call));
+        closeCallAlerts(call);
+        sendToAvailable(call, null, AudioCallSignalResponse.adminTerminated(call));
     }
 
     public ResponseEntity<?> forceTerminateForAdmin(String callId) {
@@ -169,32 +169,23 @@ public class AudioCallFacade {
         if (audioCallSignalingService.findByMember(sender.getEmail()).isPresent())
             throw new BusinessStateException("현재 다른 통화가 진행 중입니다.");
 
-        String callerName = sender.displayName();
-        List<AudioCallParticipant> participants = new ArrayList<>();
-        List<Member> memberList = new ArrayList<>();
-
-        participants.add(new AudioCallParticipant(sender.getEmail(), callerName, sessionId, AudioCallParticipantStatus.JOINED));
-
-        for (ChatRoomMember roomMember : roomMembers) {
-            Member candidate = roomMember.getMember();
-
-            if (candidate.getEmail().equals(sender.getEmail()))
-                continue;
-
-            if (!candidate.isAudioCallEnabled())
-                continue;
-
-            if (audioCallSignalingService.findByMember(candidate.getEmail()).isPresent())
-                continue;
-
-            memberList.add(candidate);
-            participants.add(new AudioCallParticipant(candidate.getEmail(), candidate.displayName(), null, AudioCallParticipantStatus.INVITED));
-        }
-
-        if (participants.size() == 1) {
+        List<Member> receivers = roomMembers.stream()
+                .map(ChatRoomMember::getMember)
+                .filter(candidate -> !candidate.getEmail().equals(sender.getEmail()))
+                .filter(Member::isAudioCallEnabled)
+                .filter(candidate -> audioCallSignalingService.findByMember(candidate.getEmail()).isEmpty())
+                .toList();
+        if (receivers.isEmpty()) {
             throw new BusinessStateException(roomMembers.size() == 2
                     ? "상대방이 통화 알림을 허용하지 않았거나 다른 통화 중입니다."
                     : "통화에 참여할 수 있는 회원이 없습니다.");
+        }
+
+        String callerName = sender.displayName();
+        List<AudioCallParticipant> participants = new ArrayList<>(receivers.size() + 1);
+        participants.add(new AudioCallParticipant(sender.getEmail(), callerName, sessionId, AudioCallParticipantStatus.JOINED));
+        for (Member receiver : receivers) {
+            participants.add(new AudioCallParticipant(receiver.getEmail(), receiver.displayName(), null, AudioCallParticipantStatus.INVITED));
         }
 
         String callId = request.callId() == null || request.callId().isBlank() ? UUID.randomUUID().toString() : request.callId();
@@ -209,7 +200,7 @@ public class AudioCallFacade {
             forward(participant.email(), null, signal);
         }
 
-        createIncomingNotification(call, memberList, callerName);
+        notifyInvitees(call, receivers, callerName);
     }
 
     private void accept(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
@@ -217,22 +208,22 @@ public class AudioCallFacade {
             throw new IllegalArgumentException("채팅방을 새로고침한 뒤 통화를 받아 주세요.");
 
         AudioCall updated = audioCallSignalingService.accept(call, senderEmail, sessionId);
-        closeIncomingNotification(call, senderEmail);
+        closeCallAlert(call, senderEmail);
 
         AudioCallSignalResponse accepted = AudioCallSignalResponse.from(request, updated, senderEmail);
-        forwardToJoinedParticipants(updated, senderEmail, accepted);
+        sendToJoined(updated, senderEmail, accepted);
         forward(senderEmail, sessionId, AudioCallSignalResponse.accepted(updated));
     }
 
     private void reject(AudioCall call, String senderEmail) {
         AudioCallMutation result = audioCallSignalingService.reject(call, senderEmail);
-        closeIncomingNotification(call, senderEmail);
+        closeCallAlert(call, senderEmail);
 
         AudioCallSignalType type = result.callEnded()
                 ? AudioCallSignalType.REJECT
                 : AudioCallSignalType.PARTICIPANT_REJECTED;
         AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call, type, senderEmail, call.nameOf(senderEmail));
-        forwardToJoinedParticipants(result.call(), senderEmail, response);
+        sendToJoined(result.call(), senderEmail, response);
     }
 
     private void forwardPeerSignal(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
@@ -255,14 +246,14 @@ public class AudioCallFacade {
         AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call, type, senderEmail, call.nameOf(senderEmail));
 
         if (result.callEnded()) {
-            closeIncomingNotifications(call);
-            forwardToAvailableParticipants(result.call(), senderEmail, response);
+            closeCallAlerts(call);
+            sendToAvailable(result.call(), senderEmail, response);
         } else {
-            forwardToJoinedParticipants(result.call(), senderEmail, response);
+            sendToJoined(result.call(), senderEmail, response);
         }
     }
 
-    private void createIncomingNotification(AudioCall call, List<Member> receiverList, String callerName) {
+    private void notifyInvitees(AudioCall call, List<Member> receiverList, String callerName) {
         Member errorReceiver = null;
         try {
             for (Member receiver : receiverList) {
@@ -279,17 +270,17 @@ public class AudioCallFacade {
         }
     }
 
-    private void closeIncomingNotification(AudioCall call, String receiverEmail) {
+    private void closeCallAlert(AudioCall call, String receiverEmail) {
         try {
             Member receiver = memberService.findMember(receiverEmail);
-            notificationService.closeRealtimeNotification(receiver, Group.CALL, callNotificationUrl(call));
+            notificationService.closeRealtime(receiver, Group.CALL, callNotificationUrl(call));
         } catch (RuntimeException exception) {
             log.warn("통화 수신 알림 종료 실패: callId={}, receiver={}", call.callId(), receiverEmail, exception);
         }
     }
 
-    private void closeIncomingNotifications(AudioCall call) {
-        call.invitedParticipants().forEach(participant -> closeIncomingNotification(call, participant.email()));
+    private void closeCallAlerts(AudioCall call) {
+        call.invitedParticipants().forEach(participant -> closeCallAlert(call, participant.email()));
     }
 
     private String callNotificationUrl(AudioCall call) {
@@ -317,13 +308,13 @@ public class AudioCallFacade {
             throw new IllegalArgumentException("통화 ID가 필요합니다.");
     }
 
-    private void forwardToJoinedParticipants(AudioCall call, String excludedEmail, AudioCallSignalResponse response) {
+    private void sendToJoined(AudioCall call, String excludedEmail, AudioCallSignalResponse response) {
         call.joinedParticipants().stream()
                 .filter(participant -> excludedEmail == null || !excludedEmail.equals(participant.email()))
                 .forEach(participant -> forward(participant.email(), participant.sessionId(), response));
     }
 
-    private void forwardToAvailableParticipants(AudioCall call, String excludedEmail, AudioCallSignalResponse response) {
+    private void sendToAvailable(AudioCall call, String excludedEmail, AudioCallSignalResponse response) {
         call.participants().stream()
                 .filter(AudioCallParticipant::isAvailable)
                 .filter(participant -> excludedEmail == null || !excludedEmail.equals(participant.email()))

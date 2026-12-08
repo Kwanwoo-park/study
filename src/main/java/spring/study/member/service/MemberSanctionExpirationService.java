@@ -19,7 +19,7 @@ public class MemberSanctionExpirationService {
 
     @Scheduled(fixedDelayString = "${spring.study.sanction-expiration-delay-ms:60000}")
     @Transactional
-    public void activateExpiredSuspensions() {
+    public void liftExpiredSuspensions() {
         memberRepository.findByAccountStatusAndSuspendedUntilLessThanEqual(MemberStatus.SUSPENDED, LocalDateTime.now()).forEach(member -> {
             member.activate();
 

@@ -151,7 +151,7 @@ public class EmailVerificationService {
             throw recordWrongCode(registration.address(), codeKey, key(purpose, attemptId, "attempt"), saved);
         }
 
-        rejectBouncedRegistration(attemptId, registration.address(), codeKey, saved);
+        rejectBouncedMail(attemptId, registration.address(), codeKey, saved);
 
         String verified = new RegistrationEmail(registration.address(), "").encode();
         Long completed = redisTemplate.execute(COMPLETE_REGISTRATION_VERIFICATION, List.of(codeKey),
@@ -159,13 +159,13 @@ public class EmailVerificationService {
         if (!Long.valueOf(1).equals(completed)) throw invalidCode();
     }
 
-    public String verifiedRegistrationEmail(String attemptId) {
+    public String verifiedSignupEmail(String attemptId) {
         RegistrationEmail registration = findRegistration(attemptId);
         return registration != null && registration.verified()
                 && !verificationGuard.isBlocked(emailDigest(registration.address())) ? registration.address() : null;
     }
 
-    public String pendingRegistrationEmail(String attemptId) {
+    public String pendingSignupEmail(String attemptId) {
         RegistrationEmail registration = findRegistration(attemptId);
         return registration != null && !registration.verified()
                 && !verificationGuard.isBlocked(emailDigest(registration.address())) ? registration.address() : null;
@@ -186,7 +186,7 @@ public class EmailVerificationService {
         if (registration == null || !registration.verified() || !registration.address().equals(email)) return false;
         verificationGuard.requireAllowed(emailDigest(registration.address()));
 
-        rejectBouncedRegistration(attemptId, registration.address(), codeKey, saved);
+        rejectBouncedMail(attemptId, registration.address(), codeKey, saved);
         return deleteMatchingValue(codeKey, saved);
     }
 
@@ -196,7 +196,7 @@ public class EmailVerificationService {
         }
     }
 
-    private void rejectBouncedRegistration(String attemptId, String address, String codeKey, String saved) {
+    private void rejectBouncedMail(String attemptId, String address, String codeKey, String saved) {
         if (bounceMailbox.hasBounced(address, registrationMessageId(attemptId))) {
             blockAddress(address);
             deleteMatchingValue(codeKey, saved);

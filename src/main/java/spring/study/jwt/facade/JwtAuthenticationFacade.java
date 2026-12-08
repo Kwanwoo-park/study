@@ -45,7 +45,7 @@ public class JwtAuthenticationFacade {
 
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         revokeAndGetMemberId(cookieService.readCurrentRefreshToken(request));
-        cookieService.clearAuthenticationCookies(response);
+        cookieService.clearAuthCookies(response);
         SecurityContextHolder.clearContext();
     }
 
@@ -79,7 +79,7 @@ public class JwtAuthenticationFacade {
             if (oldToken != null) {
                 refreshTokenService.deleteOldToken(oldToken);
 
-                if (!refreshTokenService.existsByMemberIdAndExpiresAtAfter(oldToken.getMemberId(), Instant.now()))
+                if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
                     memberTokenCacheService.delete(oldToken.getMemberId());
             }
         } catch (JwtValidationException ignored) {

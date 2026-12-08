@@ -61,7 +61,7 @@ public class SavingsAutoTransfer implements Serializable {
         this.sourceAccount = sourceAccount;
         this.monthlyAmount = monthlyAmount;
         this.paymentDay = paymentDay;
-        this.nextPaymentDate = calculateNextPaymentDate(configuredDate, paymentDay);
+        this.nextPaymentDate = firstPaymentDate(configuredDate, paymentDay);
     }
 
     void completePayment(LocalDateTime maturityAt) {
@@ -89,7 +89,7 @@ public class SavingsAutoTransfer implements Serializable {
         return sourceAccount != null && monthlyAmount != null && paymentDay != null && nextPaymentDate != null;
     }
 
-    private static LocalDate calculateNextPaymentDate(LocalDate configuredDate, int paymentDay) {
+    private static LocalDate firstPaymentDate(LocalDate configuredDate, int paymentDay) {
         YearMonth currentMonth = YearMonth.from(configuredDate);
         LocalDate candidate = currentMonth.atDay(Math.min(paymentDay, currentMonth.lengthOfMonth()));
 

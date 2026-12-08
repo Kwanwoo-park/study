@@ -64,7 +64,7 @@ public class ChatApiController {
     }
 
     @PatchMapping("/audio/preference")
-    public ResponseEntity<?> updateAudioCallPreference(
+    public ResponseEntity<?> updateCallPreference(
             @RequestBody AudioCallPreferenceRequest preference,
             HttpServletRequest request
     ) {

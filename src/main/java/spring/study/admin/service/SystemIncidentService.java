@@ -63,7 +63,7 @@ public class SystemIncidentService {
     }
 
     @Transactional(readOnly = true)
-    public List<SystemIncident> findRecentUnacknowledged() {
+    public List<SystemIncident> recentPending() {
         return systemIncidentRepository.findTop30ByAcknowledgedFalseOrderByOccurredAtDesc();
     }
 

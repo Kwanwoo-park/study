@@ -171,8 +171,54 @@ test('diary Cmd/Ctrl+S submits the same form for writing and editing without rep
     }
 });
 
+test('board writing requires a prepared photo before editing or publishing, including after reselecting', async () => {
+    const page = loadPage('board/write.js');
+    const input = page.element('upload');
+    const content = page.element('content');
+    const submit = page.element('submit');
+    content.value = '복원된 초안';
+
+    assert.equal(content.disabled, true);
+    assert.equal(submit.disabled, true);
+    await page.context.fnSave();
+    assert.equal(page.calls.length, 0);
+
+    const unreadable = transientFile('unreadable.jpg');
+    unreadable.release();
+    input.files = [unreadable];
+    await page.context.fnLoad(input);
+    assert.equal(content.disabled, true);
+    assert.equal(submit.disabled, true);
+
+    const gate = deferred();
+    input.files = [transientFile('first.jpg', gate)];
+    const loading = page.context.fnLoad(input);
+    assert.equal(content.disabled, true);
+    assert.equal(submit.disabled, true);
+    gate.resolve();
+    await loading;
+    assert.equal(content.disabled, false);
+    assert.equal(submit.disabled, false);
+
+    page.context.fnPrevious();
+    input.files = [];
+    await page.context.fnLoad(input);
+    assert.equal(content.value, '복원된 초안');
+    assert.equal(content.disabled, true);
+    assert.equal(submit.disabled, true);
+    await page.context.fnSave();
+    assert.equal(page.calls.length, 0);
+
+    input.files = [transientFile('replacement.jpg')];
+    await page.context.fnLoad(input);
+    await page.context.fnSave();
+    assert.deepEqual(page.calls.map(call => call.url), ['/api/board/write']);
+    assert.equal(page.calls[0].body.get('content'), '복원된 초안');
+    assert.equal(page.calls[0].body.get('file').name, 'replacement.jpg');
+});
+
 const pageCases = [
-    { script: 'board/write.js', endpoint: '/api/boardImg/save', load: (p, input) => p.context.fnLoad(input), save: p => p.context.fnImgSave() },
+    { script: 'board/write.js', endpoint: '/api/board/write', load: (p, input) => p.context.fnLoad(input), save: p => p.context.fnSave() },
     { script: 'member/detail.js', endpoint: '/api/member/detail/action', load: (p, input) => p.context.fnLoad(input), save: p => p.context.fnSave() },
     { script: 'collection/save.js', endpoint: '/api/collection/save/img', load: (p, input) => p.context.fnLoad(input), save: p => p.context.fnSave() },
     { script: 'diary/write.js', endpoint: '/api/diary/image/upload', input: 'imageInput', load: (p, input) => input.emit('change'), save: p => p.element('diaryForm').emit('submit') },

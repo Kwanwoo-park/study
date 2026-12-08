@@ -17,7 +17,7 @@ public class ModerationFacade {
     public int validate(String content, Member member, HttpServletResponse response) {
         int risk = policy.validate(content, member);
         if (risk == 3) {
-            jwtCookieService.clearAuthenticationCookies(response);
+            jwtCookieService.clearAuthCookies(response);
             SecurityContextHolder.clearContext();
         }
         return risk;

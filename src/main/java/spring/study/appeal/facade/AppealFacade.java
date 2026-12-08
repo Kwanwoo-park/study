@@ -125,14 +125,14 @@ public class AppealFacade {
         String token = requestDto.getVerificationToken();
 
         if (token == null || token.isBlank()) {
-            throw appealVerificationRequired();
+            throw verificationRequired();
         }
 
-        Member member = memberService.findMemberByEmailForUpdate(requestDto.getEmail().trim());
+        Member member = memberService.lockMemberByEmail(requestDto.getEmail().trim());
 
         if (member == null || !member.isAccessBlocked()
                 || !verificationService.consume(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), token)) {
-            throw appealVerificationRequired();
+            throw verificationRequired();
         }
 
         return member;
@@ -153,7 +153,7 @@ public class AppealFacade {
         return member != null && member.isAccessBlocked() ? member : null;
     }
 
-    private ResponseStatusException appealVerificationRequired() {
+    private ResponseStatusException verificationRequired() {
         return new ResponseStatusException(HttpStatus.FORBIDDEN, "차단된 계정의 이메일을 인증한 후 상소문을 제출해주세요");
     }
 

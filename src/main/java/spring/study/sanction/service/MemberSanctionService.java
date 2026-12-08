@@ -23,7 +23,7 @@ public class MemberSanctionService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public void deleteByMemberReferences(Member member) {
+    public void deleteRelatedSanctions(Member member) {
         memberSanctionRepository.deleteByMemberOrIssuedByOrReportReporter(member, member, member);
     }
 

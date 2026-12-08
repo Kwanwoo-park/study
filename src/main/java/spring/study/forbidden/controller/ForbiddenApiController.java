@@ -30,7 +30,7 @@ public class ForbiddenApiController {
     }
 
     @GetMapping("/proposal")
-    public ResponseEntity<?> forbiddenProposalWordSearch(HttpServletRequest request) {
+    public ResponseEntity<?> searchProposals(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
@@ -38,7 +38,7 @@ public class ForbiddenApiController {
     }
 
     @GetMapping("/examine")
-    public ResponseEntity<?> forbiddenExamineWordSearch(HttpServletRequest request) {
+    public ResponseEntity<?> searchUnderReview(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
@@ -46,7 +46,7 @@ public class ForbiddenApiController {
     }
 
     @GetMapping("/approval")
-    public ResponseEntity<?> forbiddenApprovalWordSearch(HttpServletRequest request) {
+    public ResponseEntity<?> searchApproved(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 

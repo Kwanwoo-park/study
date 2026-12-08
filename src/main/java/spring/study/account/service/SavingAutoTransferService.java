@@ -13,7 +13,7 @@ public class SavingAutoTransferService {
     private final SavingAutoTransferRepository transferRepository;
 
     @Transactional(readOnly = true)
-    public String findSavingsSourceAccountNumber(String account) {
+    public String findSavingsSourceNumber(String account) {
         if (account == null) return null;
 
         return transferRepository.findById(account)

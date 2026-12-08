@@ -360,50 +360,75 @@
             const data = await request(operation.path, {
                 method: operation.method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(operation.payload),
             });
-            const memo = !operation.isNew && operation.mode === 'draft'
-                ? {...active, ...data, title: operation.payload.title, content: operation.payload.content} : data;
-            Object.assign(active, memo);
-            // A response acknowledges its snapshot, never text entered while that request was in flight.
-            if (operation.mode === 'settings' && !operation.isNew) {
-                baseline = {...baseline, color: memo.color, pinned: memo.pinned};
-            } else {
-                const snapshotTitle = operation.snapshot.title;
-                baseline = {
-                    ...operation.snapshot,
-                    title: normalizedTitle(snapshotTitle) === memo.title ? snapshotTitle : memo.title,
-                    content: memo.content,
-                    color: memo.color,
-                    pinned: memo.pinned,
-                };
-            }
-            retryRequest = null;
-            retryAttempt = 0;
-            blocked = memo.conflicted ? 409 : false;
-            updateEditorMeta(memo);
-            byId('reload').hidden = !memo.conflicted;
-            updateLocalCard(memo);
-            // Creating a row or changing list ordering is exceptional; body autosaves never reload the list.
-            if (operation.isNew || operation.mode === 'settings') loadList(operation.isNew ? 0 : page);
-            status(memo.pending ? '내용을 임시로 저장했어요. 저장을 마무리하고 있어요.' : '메모를 저장했어요.');
+            applySaveResponse(operation, data);
             return true;
         } catch (error) {
-            status(error.message, true);
-            blocked = [400, 401, 403, 404, 409].includes(error.status) ? error.status : false;
-            if (error.status === 409) { active.conflicted = true; byId('reload').hidden = false; }
-            if (!blocked) { retryRequest = operation; retryAttempt++; }
+            handleSaveFailure(operation, error);
             return false;
         } finally {
-            saving = false;
-            updateControls();
-            if (retryRequest) {
-                const delay = Math.min(60000, 1000 * 2 ** Math.min(retryAttempt - 1, 6));
-                autosaveTimer = setTimeout(() => retryRequest && executeSave(retryRequest), delay);
-            } else if (forceSave && !blocked) {
-                forceSave = false;
-                performSave('manual');
-            } else scheduleAutosave();
-            scheduleStatus();
+            resumeAfterSave();
         }
+    }
+
+    function applySaveResponse(operation, data) {
+        const partialDraft = !operation.isNew && operation.mode === 'draft';
+        const memo = partialDraft
+            ? {...active, ...data, title: operation.payload.title, content: operation.payload.content}
+            : data;
+        Object.assign(active, memo);
+        // Only acknowledge what was submitted, so edits made while saving stay dirty.
+        if (operation.mode === 'settings' && !operation.isNew) {
+            baseline = {...baseline, color: memo.color, pinned: memo.pinned};
+        } else {
+            const snapshotTitle = operation.snapshot.title;
+            baseline = {
+                ...operation.snapshot,
+                title: normalizedTitle(snapshotTitle) === memo.title ? snapshotTitle : memo.title,
+                content: memo.content,
+                color: memo.color,
+                pinned: memo.pinned,
+            };
+        }
+        retryRequest = null;
+        retryAttempt = 0;
+        blocked = memo.conflicted ? 409 : false;
+        updateEditorMeta(memo);
+        byId('reload').hidden = !memo.conflicted;
+        updateLocalCard(memo);
+        // A new row can change the first page, and a settings update can change filtering or order.
+        if (operation.isNew) loadList(0);
+        else if (operation.mode === 'settings') loadList(page);
+        status(memo.pending ? '내용을 임시로 저장했어요. 저장을 마무리하고 있어요.' : '메모를 저장했어요.');
+    }
+
+    function handleSaveFailure(operation, error) {
+        status(error.message, true);
+        blocked = [400, 401, 403, 404, 409].includes(error.status) ? error.status : false;
+        if (error.status === 409) {
+            active.conflicted = true;
+            byId('reload').hidden = false;
+        }
+        if (!blocked) {
+            retryRequest = operation;
+            retryAttempt++;
+        }
+    }
+
+    function resumeAfterSave() {
+        saving = false;
+        updateControls();
+        if (retryRequest) {
+            const delay = Math.min(60000, 1000 * 2 ** Math.min(retryAttempt - 1, 6));
+            autosaveTimer = setTimeout(() => {
+                if (retryRequest) executeSave(retryRequest);
+            }, delay);
+        } else if (forceSave && !blocked) {
+            forceSave = false;
+            performSave('manual');
+        } else {
+            scheduleAutosave();
+        }
+        scheduleStatus();
     }
 
     async function saveSettings(changes) {

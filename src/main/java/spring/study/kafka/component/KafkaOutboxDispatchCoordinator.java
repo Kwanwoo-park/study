@@ -56,12 +56,12 @@ public class KafkaOutboxDispatchCoordinator {
         }
     }
 
-    public void requestImmediateDispatch() {
+    public void requestDispatch() {
         immediateDispatchRequested.set(true);
-        scheduleImmediateDispatchIfNeeded();
+        scheduleDispatchIfIdle();
     }
 
-    private void scheduleImmediateDispatchIfNeeded() {
+    private void scheduleDispatchIfIdle() {
         Instant now = Instant.now();
 
         if (now.isBefore(blockedUntil)) {
@@ -94,7 +94,7 @@ public class KafkaOutboxDispatchCoordinator {
             immediateDispatchScheduled.set(false);
 
             if (immediateDispatchRequested.get())
-                scheduleImmediateDispatchIfNeeded();
+                scheduleDispatchIfIdle();
         }
     }
 
@@ -115,7 +115,7 @@ public class KafkaOutboxDispatchCoordinator {
             handleDispatchResult(result);
 
             if (result.batchFull() || (result.failed() && result.retryAt() == null))
-                requestImmediateDispatch();
+                requestDispatch();
         }
 
         Duration nextDelay = hasWork ? initialSafetyDelay : nextEmptySafetyDelay;
@@ -172,7 +172,7 @@ public class KafkaOutboxDispatchCoordinator {
             retryScheduledAt = null;
         }
 
-        requestImmediateDispatch();
+        requestDispatch();
     }
 
     private Duration doubleDelay(Duration delay) {

@@ -17,8 +17,8 @@ class EmitterRepositoryTest {
         NotificationRealtimeEvent unread = event(1L, 7L, "room", now.minusMinutes(1), "UNREAD");
         repository.saveEventCache("7", unread);
         repository.applyReadState(new NotificationReadState(7L, 1L, null, null, now));
-        assertThat(repository.findAllEventCacheStartWithById("7").values()).containsExactly(unread.asRead());
-        repository.deleteAllEventCacheByMemberId("7");
+        assertThat(repository.findCachedEvents("7").values()).containsExactly(unread.asRead());
+        repository.clearMemberEvents("7");
         assertThat(repository.saveEventCache("7", unread)).isEqualTo(unread.asRead());
         assertThat(repository.saveEventCache("7", event(1L, 7L, "room", now.plusSeconds(1), "UNREAD")))
                 .isEqualTo(event(1L, 7L, "room", now.plusSeconds(1), "UNREAD"));

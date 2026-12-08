@@ -9,38 +9,38 @@ const incomingAudioSystemNotifications = new Map();
 const notificationReadWatermarks = new Map();
 const notificationLatestEvents = new Map();
 
-function fnNotificationRevisionKey(value) {
+function fnRevisionKey(value) {
     if (!value) return '';
     const [whole, fraction = ''] = String(value).split('.');
     return `${whole}.${fraction.padEnd(9, '0')}`;
 }
 
-function fnNotificationMatchesRead(notification, read) {
+function fnMatchesRead(notification, read) {
     if (read.notificationId != null && String(read.notificationId) !== String(notification.id)) return false;
     if (read.notiGroup != null && (read.notiGroup !== notification.notiGroup || read.url !== notification.url)) return false;
-    const revision = fnNotificationRevisionKey(notification.updateTime || notification.registerTime);
-    return !revision || revision <= fnNotificationRevisionKey(read.readBefore);
+    const revision = fnRevisionKey(notification.updateTime || notification.registerTime);
+    return !revision || revision <= fnRevisionKey(read.readBefore);
 }
 
-function fnApplyNotificationReadWatermarks(notification) {
+function fnApplyReadWatermarks(notification) {
     const latest = notificationLatestEvents.get(String(notification.id));
     if (latest && latest.readStatus === 'READ'
-            && fnNotificationRevisionKey(latest.updateTime || latest.registerTime)
-                >= fnNotificationRevisionKey(notification.updateTime || notification.registerTime)) {
+            && fnRevisionKey(latest.updateTime || latest.registerTime)
+                >= fnRevisionKey(notification.updateTime || notification.registerTime)) {
         return {...notification, readStatus: 'READ'};
     }
     for (const read of notificationReadWatermarks.values()) {
-        if (fnNotificationMatchesRead(notification, read)) return {...notification, readStatus: 'READ'};
+        if (fnMatchesRead(notification, read)) return {...notification, readStatus: 'READ'};
     }
     return notification;
 }
 
-function fnAcceptNotificationEvent(notification) {
+function fnAcceptEvent(notification) {
     const key = String(notification.id);
     const previous = notificationLatestEvents.get(key);
     if (previous) {
-        const order = fnNotificationRevisionKey(notification.updateTime || notification.registerTime)
-            .localeCompare(fnNotificationRevisionKey(previous.updateTime || previous.registerTime));
+        const order = fnRevisionKey(notification.updateTime || notification.registerTime)
+            .localeCompare(fnRevisionKey(previous.updateTime || previous.registerTime));
         if (order < 0 || (order === 0 && previous.readStatus === 'READ' && notification.readStatus !== 'READ')) return false;
         if (order === 0 && previous.readStatus === notification.readStatus && previous.message === notification.message && previous.url === notification.url) return false;
     }
@@ -49,43 +49,43 @@ function fnAcceptNotificationEvent(notification) {
     return true;
 }
 
-function fnHandleNotificationReadEvent(read) {
+function fnHandleReadEvent(read) {
     if (!read || !read.readBefore) return;
     const key = read.notificationId != null ? `id:${read.notificationId}`
         : read.notiGroup != null ? `target:${read.notiGroup}:${read.url}` : 'all';
     const previous = notificationReadWatermarks.get(key);
-    if (previous && fnNotificationRevisionKey(previous.readBefore) >= fnNotificationRevisionKey(read.readBefore)) return;
+    if (previous && fnRevisionKey(previous.readBefore) >= fnRevisionKey(read.readBefore)) return;
     notificationReadWatermarks.set(key, read);
     notificationLatestEvents.forEach((notification, id) => {
-        if (fnNotificationMatchesRead(notification, read)) notificationLatestEvents.set(id, {...notification, readStatus: 'READ'});
+        if (fnMatchesRead(notification, read)) notificationLatestEvents.set(id, {...notification, readStatus: 'READ'});
     });
 
     const banner = document.getElementById('notification-banner');
     if (banner && banner.dataset.notification) {
         try {
-            if (fnNotificationMatchesRead(JSON.parse(banner.dataset.notification), read)) banner.classList.add('d-none');
+            if (fnMatchesRead(JSON.parse(banner.dataset.notification), read)) banner.classList.add('d-none');
         } catch (error) {
             console.error('알림 표시 상태 처리 오류:', error);
         }
     }
-    if (activeIncomingAudioCall && activeIncomingAudioCall.notificationId != null && fnNotificationMatchesRead({
+    if (activeIncomingAudioCall && activeIncomingAudioCall.notificationId != null && fnMatchesRead({
         id: activeIncomingAudioCall.notificationId, notiGroup: 'CALL', url: activeIncomingAudioCall.url,
         registerTime: activeIncomingAudioCall.registerTime, updateTime: activeIncomingAudioCall.updateTime
-    }, read)) fnCloseIncomingAudioCall(activeIncomingAudioCall.callId);
-    if (typeof fnApplyNotificationReadEvent === 'function') fnApplyNotificationReadEvent(read);
-    fnUpdateUnreadNotificationDot();
+    }, read)) fnCloseIncomingCall(activeIncomingAudioCall.callId);
+    if (typeof fnApplyInboxReadEvent === 'function') fnApplyInboxReadEvent(read);
+    fnUpdateUnreadDot();
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    fnInitNavigationSettings();
-    fnLoadAudioCallNotificationPreference().catch(() => {});
-    fnUpdateUnreadNotificationDot();
+    fnInitSettingsMenu();
+    fnLoadCallPreference().catch(() => {});
+    fnUpdateUnreadDot();
 
     const eventSource = new EventSource('/api/notification/stream');
 
     eventSource.addEventListener('notification-read', function(event) {
         try {
-            fnHandleNotificationReadEvent(JSON.parse(event.data));
+            fnHandleReadEvent(JSON.parse(event.data));
         } catch (error) {
             console.error('알림 읽음 동기화 오류:', error);
         }
@@ -93,48 +93,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     eventSource.addEventListener('notification', function(event) {
         try {
-            const json = fnApplyNotificationReadWatermarks(JSON.parse(event.data));
-            if (!fnAcceptNotificationEvent(json)) return;
-            const notificationId = json['id'];
-            const notificationMessage = json['message'];
-            const notificationGroup = json['notiGroup'];
-            const notificationUrl = json['url'];
-            const notificationReadStatus = json['readStatus'] || 'UNREAD';
-            const isAudioCall = notificationGroup === 'CALL';
-
-            if (notificationMessage) {
-                fnUpdateUnreadNotificationDot();
-                if (typeof fnHandleIncomingNotificationCount === 'function') fnHandleIncomingNotificationCount(json);
-                if (notificationReadStatus === 'READ') {
-                    if (typeof fnApplyNotificationReadState === 'function') fnApplyNotificationReadState(notificationId);
-                    const banner = document.getElementById('notification-banner');
-                    if (banner && String(banner.dataset.notificationId) === String(notificationId)) banner.classList.add('d-none');
-                }
-                if (isAudioCall) {
-                    fnHandleAudioCallRealtime(json).catch(error => {
-                        console.error('통화 알림 처리 오류:', error);
-                    });
-                    return;
-                }
-                if (notificationReadStatus !== 'UNREAD') return;
-
-                const notificationBanner = fnEnsureNotificationBanner();
-                const notificationElement = notificationBanner.querySelector('#notification-message');
-                notificationElement.textContent = notificationMessage;
-
-                notificationBanner.classList.remove('d-none');
-                notificationBanner.style.cursor = 'pointer';
-                notificationBanner.dataset.notificationId = notificationId || '';
-                notificationBanner.dataset.notification = JSON.stringify(json);
-                notificationBanner.onclick = function() {
-                    notificationBanner.classList.add('d-none');
-                    fnMoveNotificationAfterRead(notificationId, notificationGroup, notificationUrl);
-                };
-
-                setTimeout(() => {
-                    notificationBanner.classList.add('d-none');
-                }, 5000);
-            }
+            fnReceiveNotification(JSON.parse(event.data));
         } catch (error) {
             console.error('SSE 메시지 처리 오류:', error);
         }
@@ -152,47 +111,86 @@ document.addEventListener('DOMContentLoaded', function() {
         console.error('상태:', event.readyState);
     };
 
-    const notificationBanner = fnEnsureNotificationBanner();
+    const notificationBanner = fnEnsureBanner();
     notificationBanner.querySelector('.btn-close').addEventListener('click', function(event) {
         event.stopPropagation();
         notificationBanner.classList.add('d-none');
-        fnMarkNotificationAsRead(notificationBanner.dataset.notificationId);
+        fnMarkRead(notificationBanner.dataset.notificationId);
     });
 
     window.addEventListener('beforeunload', function() {
         eventSource.close();
-        fnStopIncomingAudioRingtone();
+        fnStopRingtone();
         incomingAudioSystemNotifications.forEach(notification => notification.close());
         incomingAudioSystemNotifications.clear();
     });
 
-    fnRestoreIncomingAudioCall().catch(() => {});
+    fnRestoreIncomingCall().catch(() => {});
 });
 
-async function fnHandleAudioCallRealtime(notification) {
+function fnReceiveNotification(event) {
+    const notification = fnApplyReadWatermarks(event);
+    if (!fnAcceptEvent(notification) || !notification.message) return;
+
+    fnUpdateUnreadDot();
+    if (typeof fnUpdateInbox === 'function') fnUpdateInbox(notification);
+
+    if (notification.readStatus === 'READ') {
+        if (typeof fnMarkInboxItemRead === 'function') fnMarkInboxItemRead(notification.id);
+        const banner = document.getElementById('notification-banner');
+        if (banner && String(banner.dataset.notificationId) === String(notification.id)) {
+            banner.classList.add('d-none');
+        }
+    }
+
+    if (notification.notiGroup === 'CALL') {
+        fnHandleCallAlert(notification).catch(error => console.error('통화 알림 처리 오류:', error));
+        return;
+    }
+    if (!notification.readStatus || notification.readStatus === 'UNREAD') {
+        fnShowBanner(notification);
+    }
+}
+
+function fnShowBanner(notification) {
+    const banner = fnEnsureBanner();
+    banner.querySelector('#notification-message').textContent = notification.message;
+    banner.classList.remove('d-none');
+    banner.style.cursor = 'pointer';
+    banner.dataset.notificationId = notification.id || '';
+    banner.dataset.notification = JSON.stringify(notification);
+    banner.onclick = function() {
+        banner.classList.add('d-none');
+        fnOpenAfterRead(notification.id, notification.notiGroup, notification.url);
+    };
+
+    setTimeout(() => banner.classList.add('d-none'), 5000);
+}
+
+async function fnHandleCallAlert(notification) {
     const details = fnParseAudioCallUrl(notification.url);
     if (!details) return;
 
     if (notification.readStatus === 'READ') {
-        fnCloseIncomingAudioCall(details.callId);
+        fnCloseIncomingCall(details.callId);
         return;
     }
 
-    if (!await fnLoadAudioCallNotificationPreference()) {
-        fnCloseIncomingAudioCall(details.callId);
-        fnMarkNotificationAsRead(notification.id);
+    if (!await fnLoadCallPreference()) {
+        fnCloseIncomingCall(details.callId);
+        fnMarkRead(notification.id);
         return;
     }
 
-    const activeSignal = await fnFetchIncomingAudioCall(details.roomId);
+    const activeSignal = await fnFetchIncomingCall(details.roomId);
     if (!activeSignal || activeSignal.callId !== details.callId) {
-        fnCloseIncomingAudioCall(details.callId);
-        fnMarkNotificationAsRead(notification.id);
+        fnCloseIncomingCall(details.callId);
+        fnMarkRead(notification.id);
         return;
     }
 
     // A read/ended event can arrive while the preference and incoming-call requests are in flight.
-    if (fnApplyNotificationReadWatermarks(notification).readStatus === 'READ') return;
+    if (fnApplyReadWatermarks(notification).readStatus === 'READ') return;
 
     fnShowIncomingAudioCall({
         callId: details.callId,
@@ -206,10 +204,10 @@ async function fnHandleAudioCallRealtime(notification) {
     });
 }
 
-async function fnRestoreIncomingAudioCall() {
-    if (!await fnLoadAudioCallNotificationPreference()) return;
+async function fnRestoreIncomingCall() {
+    if (!await fnLoadCallPreference()) return;
 
-    const signal = await fnFetchIncomingAudioCall(null);
+    const signal = await fnFetchIncomingCall(null);
     if (!signal || !signal.callId || !signal.roomId) return;
 
     fnShowIncomingAudioCall({
@@ -222,7 +220,7 @@ async function fnRestoreIncomingAudioCall() {
     });
 }
 
-async function fnFetchIncomingAudioCall(roomId) {
+async function fnFetchIncomingCall(roomId) {
     const query = roomId ? `?roomId=${encodeURIComponent(roomId)}` : '';
     const response = await fetch(`/api/chat/audio/incoming${query}`, {
         credentials: 'include'
@@ -233,11 +231,11 @@ async function fnFetchIncomingAudioCall(roomId) {
 
 function fnShowIncomingAudioCall(call) {
     if (activeIncomingAudioCall && activeIncomingAudioCall.callId !== call.callId) {
-        fnCloseIncomingAudioCall(activeIncomingAudioCall.callId);
+        fnCloseIncomingCall(activeIncomingAudioCall.callId);
     }
 
     activeIncomingAudioCall = call;
-    const overlay = fnEnsureIncomingAudioCallOverlay();
+    const overlay = fnEnsureCallOverlay();
     overlay.querySelector('#incoming-audio-call-name').textContent = call.callerName;
     overlay.querySelector('#incoming-audio-call-kind').textContent = call.video ? '수신 영상 통화' : '수신 음성 통화';
     const acceptButton = overlay.querySelector('#incoming-audio-call-accept');
@@ -245,22 +243,22 @@ function fnShowIncomingAudioCall(call) {
     acceptButton.querySelector('.incoming-call-action-label').textContent = call.video ? '채팅방 열기' : '받기';
     overlay.classList.remove('is-hidden');
     document.body.classList.add('incoming-call-open');
-    fnStartIncomingAudioRingtone();
-    fnShowIncomingAudioSystemNotification(call);
+    fnStartRingtone();
+    fnShowCallAlert(call);
 
     window.clearTimeout(incomingAudioCallTimeout);
     incomingAudioCallTimeout = window.setTimeout(() => {
         if (!activeIncomingAudioCall || activeIncomingAudioCall.callId !== call.callId) return;
-        fnRejectIncomingAudioCall();
+        fnRejectCall();
     }, 32000);
 }
 
-function fnCloseIncomingAudioCall(callId) {
+function fnCloseIncomingCall(callId) {
     if (activeIncomingAudioCall && callId && activeIncomingAudioCall.callId !== callId) return;
     const resolvedCallId = callId || activeIncomingAudioCall?.callId;
     window.clearTimeout(incomingAudioCallTimeout);
     incomingAudioCallTimeout = null;
-    fnStopIncomingAudioRingtone();
+    fnStopRingtone();
 
     const overlay = document.getElementById('incoming-audio-call-overlay');
     if (overlay) overlay.classList.add('is-hidden');
@@ -272,7 +270,7 @@ function fnCloseIncomingAudioCall(callId) {
     activeIncomingAudioCall = null;
 }
 
-function fnEnsureIncomingAudioCallOverlay() {
+function fnEnsureCallOverlay() {
     const existing = document.getElementById('incoming-audio-call-overlay');
     if (existing) return existing;
 
@@ -300,17 +298,17 @@ function fnEnsureIncomingAudioCallOverlay() {
                 </button>
             </div>
         </section>`;
-    overlay.querySelector('#incoming-audio-call-reject').addEventListener('click', fnRejectIncomingAudioCall);
-    overlay.querySelector('#incoming-audio-call-accept').addEventListener('click', fnAcceptIncomingAudioCall);
+    overlay.querySelector('#incoming-audio-call-reject').addEventListener('click', fnRejectCall);
+    overlay.querySelector('#incoming-audio-call-accept').addEventListener('click', fnAcceptCall);
     document.body.appendChild(overlay);
     return overlay;
 }
 
-async function fnRejectIncomingAudioCall() {
+async function fnRejectCall() {
     const call = activeIncomingAudioCall;
     if (!call) return;
-    fnCloseIncomingAudioCall(call.callId);
-    fnMarkNotificationAsRead(call.notificationId);
+    fnCloseIncomingCall(call.callId);
+    fnMarkRead(call.notificationId);
     try {
         await fetch(`/api/chat/audio/${encodeURIComponent(call.callId)}/reject`, {
             method: 'POST',
@@ -321,11 +319,11 @@ async function fnRejectIncomingAudioCall() {
     }
 }
 
-function fnAcceptIncomingAudioCall() {
+function fnAcceptCall() {
     const call = activeIncomingAudioCall;
     if (!call) return;
-    fnCloseIncomingAudioCall(call.callId);
-    fnMarkNotificationAsRead(call.notificationId);
+    fnCloseIncomingCall(call.callId);
+    fnMarkRead(call.notificationId);
     const target = new URL(call.url, window.location.origin);
     if (call.video) target.searchParams.delete('acceptAudioCall');
     else target.searchParams.set('acceptAudioCall', call.callId);
@@ -346,7 +344,7 @@ function fnParseAudioCallUrl(value) {
     }
 }
 
-function fnShowIncomingAudioSystemNotification(call) {
+function fnShowCallAlert(call) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const callKind = call.video ? '영상 통화' : '그룹 음성 통화';
     const notification = new Notification(`수신 ${callKind}`, {
@@ -359,12 +357,12 @@ function fnShowIncomingAudioSystemNotification(call) {
     notification.onclick = function() {
         window.focus();
         notification.close();
-        fnAcceptIncomingAudioCall();
+        fnAcceptCall();
     };
 }
 
-function fnStartIncomingAudioRingtone() {
-    fnStopIncomingAudioRingtone();
+function fnStartRingtone() {
+    fnStopRingtone();
     if (navigator.vibrate) navigator.vibrate([400, 200, 400, 800]);
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
@@ -389,7 +387,7 @@ function fnStartIncomingAudioRingtone() {
     }
 }
 
-function fnStopIncomingAudioRingtone() {
+function fnStopRingtone() {
     window.clearInterval(incomingAudioRingtoneInterval);
     incomingAudioRingtoneInterval = null;
     if (incomingAudioRingtoneContext) incomingAudioRingtoneContext.close().catch(() => {});
@@ -397,7 +395,7 @@ function fnStopIncomingAudioRingtone() {
     if (navigator.vibrate) navigator.vibrate(0);
 }
 
-function fnEnsureNotificationBanner() {
+function fnEnsureBanner() {
     const existing = document.getElementById('notification-banner');
     if (existing) return existing;
 
@@ -411,9 +409,9 @@ function fnEnsureNotificationBanner() {
     return banner;
 }
 
-async function fnLoadAudioCallNotificationPreference(forceRefresh = false) {
+async function fnLoadCallPreference(forceRefresh = false) {
     if (!forceRefresh && audioCallNotificationPreference !== null) {
-        fnRenderAudioCallNotificationPreference(audioCallNotificationPreference);
+        fnRenderCallPreference(audioCallNotificationPreference);
         return audioCallNotificationPreference;
     }
     if (!forceRefresh && audioCallNotificationPreferenceRequest) {
@@ -426,7 +424,7 @@ async function fnLoadAudioCallNotificationPreference(forceRefresh = false) {
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error(data.message || '통화 알림 설정 조회 실패');
         audioCallNotificationPreference = data.enabled !== false;
-        fnRenderAudioCallNotificationPreference(audioCallNotificationPreference);
+        fnRenderCallPreference(audioCallNotificationPreference);
         return audioCallNotificationPreference;
     }).catch(error => {
         console.error('통화 알림 설정 조회 오류:', error);
@@ -438,7 +436,7 @@ async function fnLoadAudioCallNotificationPreference(forceRefresh = false) {
     return audioCallNotificationPreferenceRequest;
 }
 
-async function fnSetAudioCallNotificationPreference(enabled) {
+async function fnSetCallPreference(enabled) {
     const choices = document.querySelectorAll('.audioCallPreferenceChoice[data-enabled]');
     choices.forEach(choice => choice.disabled = true);
 
@@ -457,17 +455,17 @@ async function fnSetAudioCallNotificationPreference(enabled) {
         }
 
         audioCallNotificationPreference = data.enabled !== false;
-        fnRenderAudioCallNotificationPreference(audioCallNotificationPreference);
+        fnRenderCallPreference(audioCallNotificationPreference);
 
         if (!audioCallNotificationPreference) {
-            fnCloseIncomingAudioCall();
+            fnCloseIncomingCall();
             incomingAudioSystemNotifications.forEach(notification => notification.close());
             incomingAudioSystemNotifications.clear();
             alert('통화 알림을 미허용으로 설정했습니다. 이제 통화 요청이 오지 않습니다.');
             return;
         }
 
-        await fnRequestAudioCallNotificationPermission();
+        await fnRequestCallAlertPermission();
     } catch (error) {
         console.error('통화 알림 설정 변경 오류:', error);
         alert(error.message || '통화 알림 설정을 변경하지 못했습니다.');
@@ -476,7 +474,7 @@ async function fnSetAudioCallNotificationPreference(enabled) {
     }
 }
 
-function fnRenderAudioCallNotificationPreference(enabled) {
+function fnRenderCallPreference(enabled) {
     document.querySelectorAll('.audioCallPreferenceChoice[data-enabled]').forEach(choice => {
         const selected = choice.dataset.enabled === String(Boolean(enabled));
         choice.classList.toggle('active', selected);
@@ -484,7 +482,7 @@ function fnRenderAudioCallNotificationPreference(enabled) {
     });
 }
 
-async function fnRequestAudioCallNotificationPermission() {
+async function fnRequestCallAlertPermission() {
     if (!('Notification' in window)) {
         alert('통화 알림을 허용했습니다. 이 브라우저에서는 사이트를 열어둔 경우에만 알림을 받을 수 있습니다.');
         return;
@@ -498,7 +496,7 @@ async function fnRequestAudioCallNotificationPermission() {
         : '통화 알림을 허용했습니다. 화면 밖 시스템 알림은 브라우저 설정에서도 허용해주세요.');
 }
 
-function fnInitNavigationSettings() {
+function fnInitSettingsMenu() {
     const settings = document.querySelector('.nav-settings');
     const toggle = document.getElementById('navSettingsToggle');
     const menu = document.getElementById('navSettingsMenu');
@@ -519,18 +517,18 @@ function fnInitNavigationSettings() {
     });
 
     document.addEventListener('click', function() {
-        fnCloseNavigationSettings();
+        fnCloseSettingsMenu();
     });
 
     document.addEventListener('keydown', function(event) {
         if (event.key === 'Escape') {
-            fnCloseNavigationSettings();
+            fnCloseSettingsMenu();
             toggle.focus();
         }
     });
 }
 
-function fnCloseNavigationSettings() {
+function fnCloseSettingsMenu() {
     const settings = document.querySelector('.nav-settings');
     const toggle = document.getElementById('navSettingsToggle');
     const menu = document.getElementById('navSettingsMenu');
@@ -543,7 +541,7 @@ function fnCloseNavigationSettings() {
     menu.setAttribute('aria-hidden', 'true');
 }
 
-function fnSetUnreadNotificationDot(unreadCount) {
+function fnSetUnreadDot(unreadCount) {
     const notificationNavIcon = document.getElementById('notification-nav-icon');
     if (!notificationNavIcon) return;
 
@@ -560,21 +558,21 @@ function fnSetUnreadNotificationDot(unreadCount) {
     notificationCountBadge.setAttribute('aria-hidden', hasUnread ? 'false' : 'true');
 }
 
-function fnUpdateUnreadNotificationDot() {
+function fnUpdateUnreadDot() {
     fetch('/api/notification/count/unread', {
         credentials: "include",
     })
     .then((response) => response.json())
     .then((json) => {
         if (json['result'] <= 0) return;
-        fnSetUnreadNotificationDot(json['count']);
+        fnSetUnreadDot(json['count']);
     })
     .catch((error) => {
         console.error('읽지 않은 알림 수 조회 오류:', error);
     });
 }
 
-function fnMarkNotificationAsRead(id) {
+function fnMarkRead(id) {
     if (!id) return Promise.resolve(false);
 
     return fetch(`/api/notification/mark-as-read?id=` + encodeURIComponent(id), {
@@ -587,7 +585,7 @@ function fnMarkNotificationAsRead(id) {
     .then((response) => response.json())
     .then((json) => {
         const isUpdated = json['result'] > 0;
-        if (isUpdated) fnUpdateUnreadNotificationDot();
+        if (isUpdated) fnUpdateUnreadDot();
         return isUpdated;
     })
     .catch((error) => {
@@ -596,8 +594,8 @@ function fnMarkNotificationAsRead(id) {
     });
 }
 
-function fnMoveNotificationAfterRead(id, group, url) {
-    fnMarkNotificationAsRead(id).then(updated => {
+function fnOpenAfterRead(id, group, url) {
+    fnMarkRead(id).then(updated => {
         if (!updated) {
             alert('알림 읽음 처리에 실패했습니다. 다시 시도해주세요.');
             return;
@@ -638,7 +636,7 @@ async function fnLoadMemberVisibility() {
         });
         if (!response.ok) throw new Error('프로필 공개 설정 조회 실패');
         const {visibility} = await response.json();
-        fnRenderMemberVisibility(choices, visibility);
+        fnRenderVisibility(choices, visibility);
     } catch (error) {
         console.error('프로필 공개 설정 조회 오류:', error);
     } finally {
@@ -666,7 +664,7 @@ async function fnSetMemberVisibility(visibility) {
             return;
         }
 
-        fnRenderMemberVisibility(choices, data.visibility);
+        fnRenderVisibility(choices, data.visibility);
         alert(data.visibility === 'PRIVATE' ? '프로필이 비공개로 설정되었습니다.' : '프로필이 공개로 설정되었습니다.');
     } catch (error) {
         alert('공개 설정 저장에 실패했습니다.');
@@ -675,7 +673,7 @@ async function fnSetMemberVisibility(visibility) {
     }
 }
 
-function fnRenderMemberVisibility(choices, visibility) {
+function fnRenderVisibility(choices, visibility) {
     choices.forEach(choice => {
         choice.setAttribute('aria-pressed', String(choice.dataset.visibility === visibility));
     });

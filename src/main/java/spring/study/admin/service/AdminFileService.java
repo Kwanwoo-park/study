@@ -87,7 +87,7 @@ public class AdminFileService {
 
         try {
             requirePrivateBucket();
-            requireVersioningEnabled();
+            requireVersioning();
 
             if (existing.isPresent() && stored.getS3VersionId() == null) {
                 throw unavailable("기존 파일의 버전 정보를 먼저 확인해 주세요");
@@ -195,7 +195,7 @@ public class AdminFileService {
         }
     }
 
-    private void requireVersioningEnabled() {
+    private void requireVersioning() {
         try {
             if (!BucketVersioningConfiguration.ENABLED.equals(amazonS3.getBucketVersioningConfiguration(bucket).getStatus())) {
                 throw unavailable("관리자 파일용 S3 버킷의 버전 관리를 활성화해 주세요");

@@ -44,8 +44,8 @@ public class AccountFacade {
         return write(() -> {
             AccountType type = request.getAccountType() == null ? AccountType.DEPOSIT_WITHDRAWAL : request.getAccountType();
             Account source = switch (type) {
-                case INSTALLMENT_SAVINGS -> accountService.resolveSavingsSourceAccount(member, request);
-                case TIME_DEPOSIT -> accountService.resolveTimeDepositSourceAccount(member, request);
+                case INSTALLMENT_SAVINGS -> accountService.lockSavingsSource(member, request);
+                case TIME_DEPOSIT -> accountService.lockDepositSource(member, request);
                 case DEPOSIT_WITHDRAWAL -> null;
             };
             Account account = accountService.createAccount(member, request, source);
@@ -133,7 +133,7 @@ public class AccountFacade {
 
             requireOwner(account, member);
 
-            if (account.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL && accountService.hasActiveSavingsUsingSource(account))
+            if (account.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL && accountService.fundsActiveSavings(account))
                 throw new IllegalArgumentException("적금 자동이체에 사용 중인 입출금 계좌는 삭제할 수 없습니다");
 
             if (account.isInterestBearing() && account.getAccountStatus() != AccountStatus.TERMINATED)
@@ -154,7 +154,7 @@ public class AccountFacade {
 
             Account[] accounts = lockPair(number, settlementNumber);
             LocalDateTime time = LocalDateTime.now();
-            AccountSettlementResult settlement = accountService.terminateInterestAccount(accounts[0], accounts[1], member, time);
+            AccountSettlementResult settlement = accountService.closeInterestAccount(accounts[0], accounts[1], member, time);
 
             accountTransactionService.recordSettlement(accounts[0], accounts[1], settlement, time).forEach(this::notifyMember);
 
@@ -227,7 +227,7 @@ public class AccountFacade {
                 LocalDateTime cancellationTime = LocalDateTime.now();
 
                 if (reversalWithdrawalAccount != null) {
-                    accountService.validateOutgoingTransaction(reversalWithdrawalAccount);
+                    accountService.validateWithdrawal(reversalWithdrawalAccount);
                     accountService.accrueInterest(reversalWithdrawalAccount, cancellationTime);
 
                     if (reversalWithdrawalAccount.getAmount() < transaction.getAmount()) {

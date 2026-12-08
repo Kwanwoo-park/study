@@ -32,10 +32,10 @@
 
     accountCreateControls.classList.toggle('hidden', isTransferPage);
     accountCreateBtn.addEventListener('click', createAccount);
-    accountTypeSelect.addEventListener('change', updateAccountCreateOptions);
-    timeDepositSourceAccountSelect.addEventListener('change', updateTimeDepositBalance);
-    timeDepositAmount.addEventListener('input', updateTimeDepositBalance);
-    fillTodayAsDefaultSavingsDay();
+    accountTypeSelect.addEventListener('change', updateAccountOptions);
+    timeDepositSourceAccountSelect.addEventListener('change', updateDepositBalance);
+    timeDepositAmount.addEventListener('input', updateDepositBalance);
+    setDefaultSavingsDay();
     timeDepositMaturityMonths.innerHTML = Array.from({ length: 24 }, (_, index) => {
         const months = index + 1;
         return `<option value="${months}"${months === 12 ? ' selected' : ''}>${months}개월</option>`;
@@ -125,7 +125,7 @@
         }
 
         const accountType = accountTypeSelect.value;
-        if (accountType === 'DEPOSIT_WITHDRAWAL' && !confirmCheckingAccountCreation()) {
+        if (accountType === 'DEPOSIT_WITHDRAWAL' && !confirmNewChecking()) {
             return;
         }
 
@@ -133,64 +133,8 @@
         accountCreateBtn.disabled = true;
 
         try {
-            const requiresCheckingAccount = accountType === 'INSTALLMENT_SAVINGS'
-                || accountType === 'TIME_DEPOSIT';
-            const hasCheckingAccount = loadedAccounts.some((account) =>
-                account.accountType === 'DEPOSIT_WITHDRAWAL'
-                && account.accountStatus === 'ACTIVE'
-            );
-            if (requiresCheckingAccount && !hasCheckingAccount) {
-                alert('예적금 계좌를 만들려면 먼저 입출금 계좌를 생성해주세요');
-                return;
-            }
-
-            const payload = { accountType };
-            if (accountType === 'INSTALLMENT_SAVINGS') {
-                const amount = Number(monthlySavingsAmount.value);
-                const paymentDay = Number(monthlySavingsDay.value);
-                if (amount < 10000) {
-                    alert('적금 월 납입액은 1만원 이상으로 입력해주세요');
-                    return;
-                }
-                if (paymentDay < 1 || paymentDay > 31) {
-                    alert('자동이체일은 1일부터 31일 사이로 입력해주세요');
-                    return;
-                }
-                if (!savingsAutoTerminationAcknowledged.checked) {
-                    alert('3일 내 미납 시 자동 해지되는 정책을 확인하고 동의해주세요');
-                    return;
-                }
-
-                payload.savingsSourceAccount = savingsSourceAccountSelect.value;
-                payload.monthlySavingsAmount = amount;
-                payload.monthlySavingsDay = paymentDay;
-                payload.autoTerminationAcknowledged = true;
-            }
-            else if (accountType === 'TIME_DEPOSIT') {
-                const amount = Number(timeDepositAmount.value);
-                const maturityMonths = Number(timeDepositMaturityMonths.value);
-                const sourceAccount = getSelectedCheckingAccount(timeDepositSourceAccountSelect);
-                if (!sourceAccount) {
-                    alert('예금 원금을 출금할 입출금 계좌를 선택해주세요');
-                    return;
-                }
-                else if (amount < 10000) {
-                    alert('예금 금액은 1만원 이상으로 입력해주세요');
-                    return;
-                }
-                else if (amount > sourceAccount.amount) {
-                    alert('선택한 입출금 계좌의 잔액이 부족합니다');
-                    return;
-                }
-                else if (maturityMonths < 1 || maturityMonths > 24) {
-                    alert('예금 만기 기간은 최대 24개월까지 선택할 수 있습니다');
-                    return;
-                }
-
-                payload.timeDepositSourceAccount = sourceAccount.account;
-                payload.timeDepositAmount = amount;
-                payload.maturityMonths = maturityMonths;
-            }
+            const payload = buildAccountRequest(accountType);
+            if (!payload) return;
 
             const response = await fetch('/api/account/create', {
                 method: 'POST',
@@ -218,7 +162,75 @@
         }
     }
 
-    function confirmCheckingAccountCreation() {
+    function buildAccountRequest(accountType) {
+        const requiresCheckingAccount = accountType === 'INSTALLMENT_SAVINGS' || accountType === 'TIME_DEPOSIT';
+        if (!requiresCheckingAccount) return {accountType};
+
+        const hasCheckingAccount = loadedAccounts.some(account =>
+            account.accountType === 'DEPOSIT_WITHDRAWAL' && account.accountStatus === 'ACTIVE');
+        if (!hasCheckingAccount) {
+            alert('예적금 계좌를 만들려면 먼저 입출금 계좌를 생성해주세요');
+            return null;
+        }
+        if (accountType === 'INSTALLMENT_SAVINGS') return buildSavingsRequest(accountType);
+        return buildTimeDepositRequest(accountType);
+    }
+
+    function buildSavingsRequest(accountType) {
+        const amount = Number(monthlySavingsAmount.value);
+        const paymentDay = Number(monthlySavingsDay.value);
+        if (amount < 10000) {
+            alert('적금 월 납입액은 1만원 이상으로 입력해주세요');
+            return null;
+        }
+        if (paymentDay < 1 || paymentDay > 31) {
+            alert('자동이체일은 1일부터 31일 사이로 입력해주세요');
+            return null;
+        }
+        if (!savingsAutoTerminationAcknowledged.checked) {
+            alert('3일 내 미납 시 자동 해지되는 정책을 확인하고 동의해주세요');
+            return null;
+        }
+
+        return {
+            accountType,
+            savingsSourceAccount: savingsSourceAccountSelect.value,
+            monthlySavingsAmount: amount,
+            monthlySavingsDay: paymentDay,
+            autoTerminationAcknowledged: true,
+        };
+    }
+
+    function buildTimeDepositRequest(accountType) {
+        const amount = Number(timeDepositAmount.value);
+        const maturityMonths = Number(timeDepositMaturityMonths.value);
+        const sourceAccount = selectedCheckingAccount(timeDepositSourceAccountSelect);
+        if (!sourceAccount) {
+            alert('예금 원금을 출금할 입출금 계좌를 선택해주세요');
+            return null;
+        }
+        if (amount < 10000) {
+            alert('예금 금액은 1만원 이상으로 입력해주세요');
+            return null;
+        }
+        if (amount > sourceAccount.amount) {
+            alert('선택한 입출금 계좌의 잔액이 부족합니다');
+            return null;
+        }
+        if (maturityMonths < 1 || maturityMonths > 24) {
+            alert('예금 만기 기간은 최대 24개월까지 선택할 수 있습니다');
+            return null;
+        }
+
+        return {
+            accountType,
+            timeDepositSourceAccount: sourceAccount.account,
+            timeDepositAmount: amount,
+            maturityMonths,
+        };
+    }
+
+    function confirmNewChecking() {
         return window.confirm([
             '입출금 계좌를 생성할까요?',
             '생성 직후 잔액은 0원이며, 송금과 예·적금 자동이체 및 만기 정산 계좌로 사용할 수 있습니다.'
@@ -227,7 +239,7 @@
 
     function renderAccounts(data) {
         loadedAccounts = data.list;
-        updateAccountCreateOptions();
+        updateAccountOptions();
         const accounts = loadedAccounts.filter((account) =>
             !isTransferPage || (
                 account.accountStatus === 'ACTIVE'
@@ -262,7 +274,7 @@
             const item = document.createElement('li');
             item.className = 'account-page-item';
             item.innerHTML = isTransferPage
-                ? renderTransferTargetAccount(account, accountId)
+                ? renderTransferAccount(account, accountId)
                 : renderOwnAccount(account, accountId, canTransfer, checkingAccounts);
             list.append(item);
         });
@@ -271,7 +283,7 @@
         body.append(list);
     }
 
-    function renderTransferTargetAccount(account, accountId) {
+    function renderTransferAccount(account, accountId) {
         return `
             <div class="account-page-row">
                 <div>
@@ -383,7 +395,7 @@
         </div>`;
     }
 
-    function updateAccountCreateOptions() {
+    function updateAccountOptions() {
         const isSavings = accountTypeSelect.value === 'INSTALLMENT_SAVINGS';
         const isTimeDeposit = accountTypeSelect.value === 'TIME_DEPOSIT';
         savingsCreateOptions.classList.toggle('hidden', !isSavings);
@@ -394,8 +406,8 @@
             && account.accountStatus === 'ACTIVE'
         );
         if (isSavings) {
-            fillTodayAsDefaultSavingsDay();
-            configureSourceAccountSelection(
+            setDefaultSavingsDay();
+            configureSourceSelect(
                 checkingAccounts,
                 savingsSourceAccountSelect,
                 savingsSourceAccountLabel,
@@ -403,23 +415,23 @@
             );
         }
         if (isTimeDeposit) {
-            configureSourceAccountSelection(
+            configureSourceSelect(
                 checkingAccounts,
                 timeDepositSourceAccountSelect,
                 timeDepositSourceAccountLabel,
                 timeDepositAutoSourceInfo
             );
-            updateTimeDepositBalance();
+            updateDepositBalance();
         }
     }
 
-    function fillTodayAsDefaultSavingsDay() {
+    function setDefaultSavingsDay() {
         if (!monthlySavingsDay.value) {
             monthlySavingsDay.value = String(new Date().getDate());
         }
     }
 
-    function configureSourceAccountSelection(checkingAccounts, select, label, autoInfo) {
+    function configureSourceSelect(checkingAccounts, select, label, autoInfo) {
         select.innerHTML = checkingAccounts.length === 0
             ? '<option value="">활성 입출금 계좌가 없습니다</option>'
             : checkingAccounts.map((account) => `<option value="${escapeAttribute(account.account)}">${escapeHtml(account.name)} (${escapeHtml(formatAccountNumber(account.account))})</option>`).join('');
@@ -434,7 +446,7 @@
         }
     }
 
-    function getSelectedCheckingAccount(select) {
+    function selectedCheckingAccount(select) {
         const selectedAccount = select.value;
         return loadedAccounts.find((account) =>
             account.account === selectedAccount
@@ -443,8 +455,8 @@
         );
     }
 
-    function updateTimeDepositBalance() {
-        const sourceAccount = getSelectedCheckingAccount(timeDepositSourceAccountSelect);
+    function updateDepositBalance() {
+        const sourceAccount = selectedCheckingAccount(timeDepositSourceAccountSelect);
         if (!sourceAccount) {
             timeDepositSourceBalance.innerText = '출금 가능한 입출금 계좌가 없습니다';
             return;

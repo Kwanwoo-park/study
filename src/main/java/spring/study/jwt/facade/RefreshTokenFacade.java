@@ -24,14 +24,14 @@ public class RefreshTokenFacade {
 
     public void cleanUp() {
         Instant now = Instant.now();
-        List<RefreshToken> expiredTokens = refreshTokenService.findByExpiresAtLessThanEqual(now);
+        List<RefreshToken> expiredTokens = refreshTokenService.findExpiredTokens(now);
 
         refreshTokenService.deleteAllInBatch(expiredTokens);
 
         expiredTokens.stream()
                 .map(RefreshToken::getMemberId)
                 .distinct()
-                .forEach(memberId -> deleteMemberCacheIfNoValidToken(memberId, now));
+                .forEach(memberId -> evictIdleMemberCache(memberId, now));
 
         List<Long> tokenMemberIds = refreshTokenService.findDistinctMemberIds();
         LocalDateTime cutoff = LocalDateTime.now().minusDays(INACTIVE_MEMBER_DAYS);
@@ -41,8 +41,8 @@ public class RefreshTokenFacade {
         inactiveMemberIds.forEach(memberTokenCacheService::delete);
     }
 
-    private void deleteMemberCacheIfNoValidToken(Long memberId, Instant now) {
-        if (!refreshTokenService.existsByMemberIdAndExpiresAtAfter(memberId, now)) {
+    private void evictIdleMemberCache(Long memberId, Instant now) {
+        if (!refreshTokenService.hasValidToken(memberId, now)) {
             memberTokenCacheService.delete(memberId);
         }
     }

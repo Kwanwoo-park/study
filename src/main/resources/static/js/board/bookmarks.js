@@ -2,13 +2,16 @@
     function update(button, saved) {
         button.dataset.saved = String(saved);
         button.setAttribute('aria-pressed', String(saved));
-        button.textContent = saved ? '저장 취소' : '나만 저장';
+        const action = saved ? '저장 취소' : '나만 저장';
+        if (button.classList.contains('board-bookmark-icon')) button.title = action;
+        else button.textContent = action;
     }
 
     function button(boardId, saved) {
         const element = document.createElement('button');
         element.type = 'button';
-        element.className = 'btn btn-outline-secondary btn-sm';
+        element.className = 'board-bookmark-icon';
+        element.setAttribute('aria-label', '나만 저장');
         element.dataset.boardBookmark = String(boardId);
         update(element, saved);
         return element;

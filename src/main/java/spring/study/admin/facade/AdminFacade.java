@@ -158,7 +158,7 @@ public class AdminFacade {
                 "result", 1L,
                 "unacknowledgedCount", systemIncidentService.countUnacknowledged(),
                 "deployment", deploymentMetadata.snapshot(),
-                "list", systemIncidentService.findRecentUnacknowledged().stream()
+                "list", systemIncidentService.recentPending().stream()
                         .map(incident ->
                                 new SystemIncidentResponseDto(incident, ipLocationService.find(incident.getRequestIp()))
                         )

@@ -342,7 +342,7 @@ public class AdminApiController {
     }
 
     @PatchMapping("/system/incidents/{id}/acknowledge")
-    public ResponseEntity<?> acknowledgeSystemIncident(@PathVariable Long id, HttpServletRequest request) {
+    public ResponseEntity<?> acknowledgeIncident(@PathVariable Long id, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
@@ -355,7 +355,7 @@ public class AdminApiController {
     }
 
     @PatchMapping("/system/incidents/acknowledge-all")
-    public ResponseEntity<?> acknowledgeAllSystemIncidents(HttpServletRequest request) {
+    public ResponseEntity<?> acknowledgeAllIncidents(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 

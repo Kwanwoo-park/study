@@ -97,8 +97,6 @@ public class GitHubHistoryService {
         Map<String, String> parameters = new LinkedHashMap<>();
         parameters.put("branch", branch);
 
-        String next = null, before, after, value;
-
         if (cursor != null && !cursor.isEmpty()) {
             String[] parts = cursor.split(":", 2);
 
@@ -115,8 +113,8 @@ public class GitHubHistoryService {
         List<GitHubActivity> entries = new ArrayList<>();
 
         for (JsonNode item : response.body()) {
-            before = text(item, "before");
-            after = text(item, "after");
+            String before = text(item, "before");
+            String after = text(item, "after");
 
             entries.add(new GitHubActivity(text(item, "id"),
                     first(text(item, "activity_type"), text(item, "push_type")),
@@ -128,18 +126,18 @@ public class GitHubHistoryService {
                     compareUrl(before, after)));
         }
 
-        for (String direction : List.of("before", "after")) {
-            value = nextParameter(response, uri, direction);
-
-            if (validCursor(value)) {
-                next = direction + ":" + value;
-                break;
-            }
-        }
-
+        String next = nextActivityCursor(response, uri);
         if (next != null && next.equals(cursor)) next = null;
 
         return new GitHubHistoryResponse<>(owner + "/" + repository, branch, entries, next, response.fetchedAt());
+    }
+
+    private String nextActivityCursor(GitHubCachedResponse response, URI uri) {
+        for (String direction : List.of("before", "after")) {
+            String value = nextParameter(response, uri, direction);
+            if (validCursor(value)) return direction + ":" + value;
+        }
+        return null;
     }
 
     private UriComponentsBuilder baseUri(String resource) {
@@ -151,16 +149,18 @@ public class GitHubHistoryService {
     private synchronized GitHubCachedResponse request(URI uri) {
         Instant now = clock.instant();
 
-        cache.entrySet().removeIf(entry ->
-                !entry.getValue().fetchedAt().plusSeconds(60).isAfter(now)
-        );
-
+        cache.values().removeIf(response -> !response.fetchedAt().plusSeconds(60).isAfter(now));
         GitHubCachedResponse cached = cache.get(uri);
-
         if (cached != null) return cached;
-
         if (retryAt.isAfter(now)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, unavailableMessage);
 
+        GitHubCachedResponse result = fetch(uri);
+        if (cache.size() >= 100) cache.remove(cache.keySet().iterator().next());
+        cache.put(uri, result);
+        return result;
+    }
+
+    private GitHubCachedResponse fetch(URI uri) {
         HttpHeaders headers = new HttpHeaders();
 
         headers.setAccept(List.of(MediaType.valueOf("application/vnd.github+json")));
@@ -175,41 +175,29 @@ public class GitHubHistoryService {
                 throw unavailable("GitHub에서 올바른 내역을 받지 못했습니다. 잠시 후 다시 시도해 주세요", 15);
             }
 
-            GitHubCachedResponse result = new GitHubCachedResponse(response.getBody(), response.getHeaders(), clock.instant());
-
-            if (cache.size() >= 100)
-                cache.remove(cache.keySet().iterator().next());
-
-            cache.put(uri, result);
-
-            return result;
+            return new GitHubCachedResponse(response.getBody(), response.getHeaders(), clock.instant());
         } catch (RestClientResponseException error) {
             int status = error.getStatusCode().value();
-
             if (status == 409 && uri.getPath().endsWith("/commits")) {
                 // GitHub returns 409 for a newly created, empty repository.
-                GitHubCachedResponse empty = new GitHubCachedResponse(JsonNodeFactory.instance.arrayNode(), HttpHeaders.EMPTY, clock.instant());
-
-                if (cache.size() >= 100)
-                    cache.remove(cache.keySet().iterator().next());
-
-                cache.put(uri, empty);
-
-                return empty;
+                return new GitHubCachedResponse(JsonNodeFactory.instance.arrayNode(), HttpHeaders.EMPTY, clock.instant());
             }
-
-            if (status == 429 || (status == 403 && error.getResponseHeaders() != null && ("0".equals(error.getResponseHeaders().getFirst("X-RateLimit-Remaining")) || error.getResponseHeaders().containsHeader("Retry-After")))) {
-                throw unavailable("GitHub API 조회 한도에 도달했습니다. 잠시 후 다시 시도해 주세요", retrySeconds(error.getResponseHeaders()));
-            }
-
-            if (status == 401 || status == 403 || status == 404) {
-                throw unavailable("GitHub 저장소·브랜치 또는 서버의 GitHub 토큰 읽기 권한을 확인해 주세요", 30);
-            }
-
-            throw unavailable("GitHub 내역 조회에 실패했습니다. 잠시 후 다시 시도해 주세요", 15);
+            throw githubResponseFailure(status, error.getResponseHeaders());
         } catch (RestClientException error) {
             throw unavailable("GitHub에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요", 15);
         }
+    }
+
+    private ResponseStatusException githubResponseFailure(int status, HttpHeaders headers) {
+        boolean hasRateLimitHeader = headers != null
+                && ("0".equals(headers.getFirst("X-RateLimit-Remaining")) || headers.containsHeader("Retry-After"));
+        if (status == 429 || (status == 403 && hasRateLimitHeader)) {
+            return unavailable("GitHub API 조회 한도에 도달했습니다. 잠시 후 다시 시도해 주세요", retrySeconds(headers));
+        }
+        if (status == 401 || status == 403 || status == 404) {
+            return unavailable("GitHub 저장소·브랜치 또는 서버의 GitHub 토큰 읽기 권한을 확인해 주세요", 30);
+        }
+        return unavailable("GitHub 내역 조회에 실패했습니다. 잠시 후 다시 시도해 주세요", 15);
     }
 
     private ResponseStatusException unavailable(String message, long seconds) {

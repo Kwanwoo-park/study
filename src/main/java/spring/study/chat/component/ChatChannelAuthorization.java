@@ -98,15 +98,7 @@ public class ChatChannelAuthorization {
             return message;
         }
         if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
-            if (sessionId == null || !(frame.getUser() instanceof Authentication authentication)
-                    || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof Member member)
-                    || member.isAccessBlocked()) {
-                throw new AccessDeniedException("채팅 연결에는 로그인이 필요합니다");
-            }
-            Map<String, Object> attributes = frame.getSessionAttributes();
-            String address = attributes == null ? null : (String) attributes.get(CLIENT_IP);
-            requirePermittedAddress(address);
-            sessions.put(sessionId, new ClientSession(member.getEmail(), address));
+            registerSession(frame, sessionId);
             return message;
         }
 
@@ -114,14 +106,30 @@ public class ChatChannelAuthorization {
         if (session == null) throw new AccessDeniedException("채팅 연결에는 로그인이 필요합니다");
         requirePermittedAddress(session.ipAddress());
         String destination = frame.getDestination();
-        if (command == StompCommand.SUBSCRIBE && !allowedInRoom(session.email(), destination)
-                && (destination == null || !USER_SUBSCRIPTIONS.contains(destination))) {
+        if (command == StompCommand.SUBSCRIBE && !canSubscribe(session, destination)) {
             throw new AccessDeniedException("구독할 수 없는 채팅 경로입니다");
         }
         if (command == StompCommand.SEND && (destination == null || !CLIENT_SEND.contains(destination))) {
             throw new AccessDeniedException("전송할 수 없는 채팅 경로입니다");
         }
         return message;
+    }
+
+    private void registerSession(StompHeaderAccessor frame, String sessionId) {
+        if (sessionId == null || !(frame.getUser() instanceof Authentication authentication)
+                || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof Member member)
+                || member.isAccessBlocked()) {
+            throw new AccessDeniedException("채팅 연결에는 로그인이 필요합니다");
+        }
+        Map<String, Object> attributes = frame.getSessionAttributes();
+        String address = attributes == null ? null : (String) attributes.get(CLIENT_IP);
+        requirePermittedAddress(address);
+        sessions.put(sessionId, new ClientSession(member.getEmail(), address));
+    }
+
+    private boolean canSubscribe(ClientSession session, String destination) {
+        return destination != null
+                && (allowedInRoom(session.email(), destination) || USER_SUBSCRIPTIONS.contains(destination));
     }
 
     private void requirePermittedAddress(String address) {

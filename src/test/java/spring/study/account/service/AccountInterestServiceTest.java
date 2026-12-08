@@ -17,7 +17,7 @@ class AccountInterestServiceTest {
         LocalDateTime openedAt = LocalDateTime.of(2025, 1, 1, 0, 0);
         Account account = interestAccount("savings", 1_000_000L, AccountType.INSTALLMENT_SAVINGS, openedAt);
 
-        long interest = won(account.calculateAccruedInterestAt(openedAt.plusYears(1)));
+        long interest = won(account.interestAt(openedAt.plusYears(1)));
 
         assertEquals(50_000L, interest);
     }
@@ -27,7 +27,7 @@ class AccountInterestServiceTest {
         LocalDateTime openedAt = LocalDateTime.of(2025, 1, 1, 0, 0);
         Account account = interestAccount("deposit", 1_000_000L, AccountType.TIME_DEPOSIT, openedAt);
 
-        long interest = won(account.calculateAccruedInterestAt(openedAt.plusYears(1)));
+        long interest = won(account.interestAt(openedAt.plusYears(1)));
 
         assertEquals(35_000L, interest);
     }
@@ -41,7 +41,7 @@ class AccountInterestServiceTest {
         account.accrueInterestUntil(secondDepositAt);
         account.addAmount(1_000_000L);
 
-        assertEquals(75_068L, won(account.calculateAccruedInterestAt(openedAt.plusYears(1))));
+        assertEquals(75_068L, won(account.interestAt(openedAt.plusYears(1))));
     }
 
     private Account interestAccount(String number, long amount, AccountType accountType, LocalDateTime openedAt) {

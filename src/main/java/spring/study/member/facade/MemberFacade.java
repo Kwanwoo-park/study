@@ -281,48 +281,20 @@ public class MemberFacade {
         // JWT authentication supplies a Redis-backed detached principal. Load
         // the managed aggregate only for this account-deletion operation,
         // which needs the member's lazy associations.
-        member = memberService.findById(member.getId());
+        Member managedMember = memberService.findById(member.getId());
 
-        accountService.deleteByMember(member);
+        accountService.deleteByMember(managedMember);
+        removePostDependencies(managedMember);
+        removeModerationHistory(managedMember);
+        removeCommunityActivity(managedMember);
+        removeChatHistory(managedMember);
+        removePersonalContent(managedMember);
 
-        removeAuthoredBoardDependencies(member);
-
-        appealService.detachSanctions(member);
-        appealService.deleteByMember(member);
-        memberSanctionService.deleteByMemberReferences(member);
-        reportService.deleteByReporter(member);
-
-        bookReviewService.deleteByAuthor(member);
-
-        notificationService.deleteByMember(member);
-
-        favoriteService.deleteByMember(member);
-
-        replyService.deleteReplay(member.getComment());
-        replyService.deleteReply(member);
-        commentService.deleteByMember(member);
-        boardService.deleteByMember(member);
-
-        followService.deleteByFollower(member);
-        followService.deleteByFollowing(member);
-
-        roomMemberService.subCount(member);
-        messageService.deleteByMember(member);
-        roomMemberService.delete(member);
-
-        imageS3Service.deleteImgSrc(collectionService.findByMember(member).stream().map(Collection::getImgSrc).toList());
-
-        collectionService.deleteByMember(member);
-
-        removeDiaries(member);
-        todoService.deleteByMember(member);
-        memoService.deleteByMember(member);
-
-        imageS3Service.deleteImage(member.getProfile());
-        memberService.deleteById(member.getId());
+        imageS3Service.deleteImage(managedMember.getProfile());
+        memberService.deleteById(managedMember.getId());
     }
 
-    private void removeAuthoredBoardDependencies(Member member) {
+    private void removePostDependencies(Member member) {
         for (Board board : member.getBoard()) {
             imageS3Service.deleteImage(board.getImg());
             boardImgService.deleteBoard(board);
@@ -330,6 +302,42 @@ public class MemberFacade {
             replyService.deleteReplay(board.getComment());
             commentService.deleteComment(board);
         }
+    }
+
+    private void removeModerationHistory(Member member) {
+        appealService.detachSanctions(member);
+        appealService.deleteByMember(member);
+        memberSanctionService.deleteRelatedSanctions(member);
+        reportService.deleteByReporter(member);
+    }
+
+    private void removeCommunityActivity(Member member) {
+        bookReviewService.deleteByAuthor(member);
+        notificationService.deleteByMember(member);
+        favoriteService.deleteByMember(member);
+        replyService.deleteReplay(member.getComment());
+        replyService.deleteReply(member);
+        commentService.deleteByMember(member);
+        boardService.deleteByMember(member);
+        followService.deleteByFollower(member);
+        followService.deleteByFollowing(member);
+    }
+
+    private void removeChatHistory(Member member) {
+        roomMemberService.subCount(member);
+        messageService.deleteByMember(member);
+        roomMemberService.delete(member);
+    }
+
+    private void removePersonalContent(Member member) {
+        List<String> collectionImages = collectionService.findByMember(member).stream()
+                .map(Collection::getImgSrc)
+                .toList();
+        imageS3Service.deleteImgSrc(collectionImages);
+        collectionService.deleteByMember(member);
+        removeDiaries(member);
+        todoService.deleteByMember(member);
+        memoService.deleteByMember(member);
     }
 
     private void removeDiaries(Member member) {
@@ -377,7 +385,7 @@ public class MemberFacade {
         return updatePassword(password, member);
     }
 
-    public ResponseEntity<?> sendPasswordVerification(Member member) {
+    public ResponseEntity<?> sendPasswordCode(Member member) {
         emailVerificationService.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), null);
 
         return ResponseEntity.ok(Map.of(
@@ -395,7 +403,7 @@ public class MemberFacade {
         ));
     }
 
-    public ResponseEntity<?> updateAuthenticatedPassword(String password, Member member, HttpServletRequest request, HttpServletResponse response) {
+    public ResponseEntity<?> changeOwnPassword(String password, Member member, HttpServletRequest request, HttpServletResponse response) {
         if (!StringUtils.hasText(password)) return invalidInput("비밀번호가 입력되지 않았습니다");
         if (!emailVerificationService.consumePasswordChange(member.getId().toString(), member.getEmail())) {
             return failure(HttpStatus.FORBIDDEN, -10L, "이메일 인증 후 비밀번호를 변경할 수 있습니다");
@@ -424,7 +432,7 @@ public class MemberFacade {
         memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
 
         if (request != null) {
-            revokeSessionRefreshToken(cookieService.readCurrentRefreshToken(request));
+            revokeSessionToken(cookieService.readCurrentRefreshToken(request));
             cookieService.rememberRefreshToken(request, refreshToken.value());
         }
 
@@ -433,14 +441,14 @@ public class MemberFacade {
     }
 
     private void clearSession(HttpServletRequest request, HttpServletResponse response) {
-        revokeSessionRefreshToken(cookieService.readCurrentRefreshToken(request));
+        revokeSessionToken(cookieService.readCurrentRefreshToken(request));
 
-        cookieService.clearAuthenticationCookies(response);
+        cookieService.clearAuthCookies(response);
 
         SecurityContextHolder.clearContext();
     }
 
-    private void revokeSessionRefreshToken(String tokenValue) {
+    private void revokeSessionToken(String tokenValue) {
         if (tokenValue == null || tokenValue.isBlank())
             return;
 
@@ -451,7 +459,7 @@ public class MemberFacade {
             if (oldToken != null) {
                 refreshTokenService.deleteOldToken(oldToken);
 
-                if (!refreshTokenService.existsByMemberIdAndExpiresAtAfter(oldToken.getMemberId(), Instant.now())) {
+                if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now())) {
                     memberTokenCacheService.delete(oldToken.getMemberId());
                 }
             }

@@ -40,11 +40,11 @@ public class NotificationService {
 
     @Transactional
     public Notification createNotification(Member member, String message, Group group, String url) {
-        return saveAndSendNotification(member, message, group, url, findUpdatableNotification(member, group, url));
+        return saveAndSendNotification(member, message, group, url, findGroupNotification(member, group, url));
     }
 
     @Transactional
-    public Notification createSeparateNotification(Member member, String message, Group group, String url) {
+    public Notification createUngrouped(Member member, String message, Group group, String url) {
         return saveAndSendNotification(member, message, group, url, null);
     }
 
@@ -81,7 +81,7 @@ public class NotificationService {
     }
 
     @Transactional
-    public void closeRealtimeNotification(Member member, Group group, String url) {
+    public void closeRealtime(Member member, Group group, String url) {
         if (url == null || url.isBlank())
             return;
 
@@ -220,7 +220,7 @@ public class NotificationService {
         return notification;
     }
 
-    private Notification findUpdatableNotification(Member member, Group group, String url) {
+    private Notification findGroupNotification(Member member, Group group, String url) {
         if (url == null || url.isBlank()) {
             return null;
         }

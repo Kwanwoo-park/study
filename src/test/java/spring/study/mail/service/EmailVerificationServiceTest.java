@@ -237,8 +237,8 @@ class EmailVerificationServiceTest {
         when(guard.isBlocked(digest(EMAIL))).thenReturn(true);
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(guard).requireAllowed(digest(EMAIL));
 
-        assertThat(service.pendingRegistrationEmail("pending")).isNull();
-        assertThat(service.verifiedRegistrationEmail("verified")).isNull();
+        assertThat(service.pendingSignupEmail("pending")).isNull();
+        assertThat(service.verifiedSignupEmail("verified")).isNull();
         assertThatThrownBy(() -> service.verifyRegistrationCode("pending", code))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));

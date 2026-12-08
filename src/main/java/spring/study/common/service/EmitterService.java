@@ -18,7 +18,7 @@ public class EmitterService {
     private final EmitterRepository emitterRepository;
 
     public Map<String, SseEmitter> find(String id) {
-        return emitterRepository.findAllEmitterStartWithById(id);
+        return emitterRepository.findMemberEmitters(id);
     }
 
     public Object saveEventCache(String id, Object notification) {
@@ -29,15 +29,15 @@ public class EmitterService {
         if (!emitterRepository.applyReadState(read))
             return Map.of();
 
-        return emitterRepository.findAllEmitterStartWithById(read.memberId().toString());
+        return emitterRepository.findMemberEmitters(read.memberId().toString());
     }
 
-    public Map<String, SseEmitter> findAllEmitterStartWithById(String id) {
-        return emitterRepository.findAllEmitterStartWithById(id);
+    public Map<String, SseEmitter> findMemberEmitters(String id) {
+        return emitterRepository.findMemberEmitters(id);
     }
 
-    public Map<String, Object> findAllEventCacheStartWithById(String id) {
-        return emitterRepository.findAllEventCacheStartWithById(id);
+    public Map<String, Object> findCachedEvents(String id) {
+        return emitterRepository.findCachedEvents(id);
     }
 
     public void cleanupEventCache() {
@@ -59,6 +59,6 @@ public class EmitterService {
     }
 
     public void deleteAll(String id) {
-        emitterRepository.deleteAllEventCacheByMemberId(id);
+        emitterRepository.clearMemberEvents(id);
     }
 }

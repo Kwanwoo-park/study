@@ -169,57 +169,66 @@ public class KafkaClusterRepository {
     }
 
     private KafkaConsumerGroupInfo consumer(String id, ConsumerGroupDescription description, Map<TopicPartition, OffsetAndMetadata> committed, List<KafkaTopicSnapshot> topics, List<String> warnings) {
-        List<KafkaConsumerMemberInfo> members = description == null ? List.of() : description.members().stream()
-                .sorted(Comparator.comparing(MemberDescription::consumerId))
-                .map(member -> new KafkaConsumerMemberInfo(member.consumerId(), member.clientId(), member.host(),
-                        member.assignment().topicPartitions().stream().filter(key -> KafkaTopics.ALL.contains(key.topic()))
-                                .sorted(Comparator.comparing(TopicPartition::topic).thenComparingInt(TopicPartition::partition))
-                                .map(key -> key.topic() + " / " + key.partition()).toList()))
-                .toList();
+        List<KafkaConsumerMemberInfo> members = consumerMembers(description);
         Set<TopicPartition> assigned = new HashSet<>();
-
         if (description != null)
             description.members().forEach(member -> assigned.addAll(member.assignment().topicPartitions()));
 
+        boolean deadLetterGroup = id.equals(group + ".dead-letter-store");
+        boolean missingExpectedPartitions = false;
         List<KafkaPartitionLag> lags = new ArrayList<>();
-
         for (KafkaTopicSnapshot topic : topics) {
+            String topicName = topic.topic();
+            boolean expected = topicName.endsWith(".DLT") == deadLetterGroup;
+            if (expected && topic.partitions().isEmpty()) missingExpectedPartitions = true;
+
             for (KafkaPartitionHealth partition : topic.partitions()) {
-                TopicPartition key = new TopicPartition(topic.topic(), partition.partition());
-                boolean expected = topic.topic().endsWith(".DLT") == id.equals(group + ".dead-letter-store");
+                TopicPartition key = new TopicPartition(topicName, partition.partition());
+                boolean hasCommit = committed != null && committed.containsKey(key);
+                if (!expected && !assigned.contains(key) && !hasCommit) continue;
 
-                if (!expected && !assigned.contains(key) && (committed == null || !committed.containsKey(key)))
-                    continue;
-
-                OffsetAndMetadata position = committed == null ? null : committed.get(key);
+                OffsetAndMetadata position = hasCommit ? committed.get(key) : null;
                 Long current = position == null ? null : position.offset();
-                Long start = partition.startOffset(), end = partition.endOffset(), lag = null;
-
-                if (committed != null && start != null && end != null && start <= end) {
-                    if (current == null && start.equals(end))
-                        lag = 0L;
-                    else if (current != null && current >= start && current <= end)
-                        lag = end - current;
+                Long lag = committed == null ? null : calculateLag(partition, current);
+                if (lag == null) {
+                    warnings.add(id + " / " + topicName + " / " + partition.partition()
+                            + ": 유효한 소비 위치 또는 오프셋 범위가 없어 지연을 계산할 수 없습니다.");
                 }
 
-                if (lag == null)
-                    warnings.add(id + " / " + topic.topic() + " / " + partition.partition() + ": 유효한 소비 위치 또는 오프셋 범위가 없어 지연을 계산할 수 없습니다.");
-
-                lags.add(new KafkaPartitionLag(topic.topic(), partition.partition(), id, current, end, lag));
+                lags.add(new KafkaPartitionLag(topicName, partition.partition(), id, current, partition.endOffset(), lag));
             }
         }
 
-        boolean complete = topics.stream()
-                .filter(topic -> topic.topic().endsWith(".DLT") == id.equals(group + ".dead-letter-store"))
-                .noneMatch(topic -> topic.partitions().isEmpty())
-                && !lags.isEmpty() && lags.stream().allMatch(lag -> lag.lag() != null);
-
+        boolean complete = !missingExpectedPartitions && !lags.isEmpty() && lags.stream().allMatch(lag -> lag.lag() != null);
         Long total = complete ? lags.stream().mapToLong(KafkaPartitionLag::lag).sum() : null;
 
         return new KafkaConsumerGroupInfo(id, description == null ? "UNKNOWN" : description.state().name(),
                 description == null || description.coordinator() == null ? null : description.coordinator().id(),
                 description == null ? null : description.partitionAssignor(), description == null ? null : members.size(), total,
                 members, List.copyOf(lags), description == null || committed == null ? "소비자 그룹 정보를 일부 조회할 수 없습니다." : null);
+    }
+
+    private List<KafkaConsumerMemberInfo> consumerMembers(ConsumerGroupDescription description) {
+        if (description == null) return List.of();
+        return description.members().stream()
+                .sorted(Comparator.comparing(MemberDescription::consumerId))
+                .map(member -> {
+                    List<String> partitions = member.assignment().topicPartitions().stream()
+                            .filter(key -> KafkaTopics.ALL.contains(key.topic()))
+                            .sorted(Comparator.comparing(TopicPartition::topic).thenComparingInt(TopicPartition::partition))
+                            .map(key -> key.topic() + " / " + key.partition())
+                            .toList();
+                    return new KafkaConsumerMemberInfo(member.consumerId(), member.clientId(), member.host(), partitions);
+                })
+                .toList();
+    }
+
+    private Long calculateLag(KafkaPartitionHealth partition, Long current) {
+        Long start = partition.startOffset();
+        Long end = partition.endOffset();
+        if (start == null || end == null || start > end) return null;
+        if (current == null) return start.equals(end) ? 0L : null;
+        return current >= start && current <= end ? end - current : null;
     }
 
     private Long offset(Map<TopicPartition, ListOffsetsResult.ListOffsetsResultInfo> offsets, TopicPartition key) {

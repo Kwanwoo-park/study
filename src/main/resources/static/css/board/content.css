@@ -61,6 +61,49 @@ body.dark-mode .board-gallery {
     object-fit: scale-down;
 }
 
+.board-bookmark-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.board-bookmark-icon::before {
+    content: '';
+    width: 17px;
+    height: 22px;
+    background: currentColor;
+    clip-path: polygon(evenodd,
+        0 0, 100% 0, 100% 100%, 50% 75%, 0 100%, 0 0,
+        2px 2px, 2px calc(100% - 4px), 50% calc(75% - 2px),
+        calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) 2px, 2px 2px);
+}
+
+.board-bookmark-icon[aria-pressed='true']::before {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+}
+
+.board-bookmark-icon:hover:not(:disabled) {
+    background: var(--surface-muted);
+}
+
+.board-bookmark-icon:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.board-bookmark-icon:disabled {
+    cursor: wait;
+    opacity: .55;
+}
+
 .board-bookmark-card {
     gap: 12px;
 }

@@ -61,7 +61,7 @@ public class JwtCookieService {
         return "1".equals(read(request, MOBILE_OAUTH_COOKIE));
     }
 
-    public void clearAuthenticationCookies(HttpServletResponse response) {
+    public void clearAuthCookies(HttpServletResponse response) {
         clear(response, ACCESS_COOKIE);
         clear(response, REFRESH_COOKIE);
     }

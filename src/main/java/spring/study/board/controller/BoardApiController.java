@@ -5,16 +5,20 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.facade.BoardFacade;
 import spring.study.board.facade.BoardBookmarkFacade;
+import spring.study.common.entity.CommonVisibility;
 import spring.study.common.facade.CommonFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 
+import java.util.List;
 import java.util.Map;
 
 @RequiredArgsConstructor
@@ -66,15 +70,28 @@ public class BoardApiController {
         return boardFacade.detail(id, member);
     }
 
-    @PostMapping("/write")
-    public ResponseEntity<?> boardWriteAction(@RequestBody BoardRequestDto boardRequestDto, HttpServletRequest request, HttpServletResponse response) {
+    @PostMapping(value = "/write", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> boardWriteAction(@RequestParam String content,
+                                              @RequestParam(required = false) CommonVisibility visibility,
+                                              @RequestPart("file") List<MultipartFile> files,
+                                              HttpServletRequest request, HttpServletResponse response) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        ResponseEntity<?> validation = validateContent(boardRequestDto.getContent(), member, response);
+        ResponseEntity<?> validation = validateContent(content, member, response);
         if (validation != null) return validation;
 
-        return boardFacade.write(boardRequestDto, member);
+        BoardRequestDto post = BoardRequestDto.builder().content(content).visibility(visibility).build();
+        return boardFacade.write(post, files, member);
+    }
+
+    @PostMapping(value = "/write", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> rejectTextOnlyPost(HttpServletRequest request) {
+        if (jwtManager.getLoginMember(request) == null) return commonFacade.unauthorized();
+        return ResponseEntity.badRequest().body(Map.of(
+                "result", -99,
+                "message", "사진을 한 장 이상 첨부해 주세요. 앱을 사용 중이라면 최신 버전에서 다시 시도해 주세요."
+        ));
     }
 
     @PatchMapping("/view")

@@ -33,13 +33,13 @@ public class SavingsAutoTransferFacade {
     private final AccountTransactionService accountTransactionService;
 
     @Transactional(readOnly = true)
-    public List<String> findDueSavingsAccountNumbers(LocalDate processingDate) {
-        return accountService.findDueSavingsAccountNumbers(processingDate);
+    public List<String> findDueSavingsNumbers(LocalDate processingDate) {
+        return accountService.findDueSavingsNumbers(processingDate);
     }
 
     @Transactional
     public void processDuePayment(String savingsAccountNumber, LocalDate processingDate, LocalDateTime processingTime) {
-        String sourceNumber = transferService.findSavingsSourceAccountNumber(savingsAccountNumber);
+        String sourceNumber = transferService.findSavingsSourceNumber(savingsAccountNumber);
         if (sourceNumber == null) return;
         Account savings;
         Account source;
@@ -58,7 +58,7 @@ public class SavingsAutoTransferFacade {
         LocalDate terminationDate = dueDate.plusDays(PAYMENT_GRACE_DAYS);
 
         if (!processingDate.isBefore(terminationDate)) {
-            AccountSettlementResult settlement = accountService.terminateInterestAccount(savings, source, savings.getMember(), processingTime);
+            AccountSettlementResult settlement = accountService.closeInterestAccount(savings, source, savings.getMember(), processingTime);
             accountTransactionService.recordSettlement(savings, source, settlement, processingTime)
                     .forEach(this::notifyMember);
             notificationService.createNotification(savings.getMember(),
@@ -77,7 +77,7 @@ public class SavingsAutoTransferFacade {
         }
 
         if (!processingDate.equals(savings.getLastSavingsFailureNotificationDate())) {
-            savings.recordSavingsFailureNotification(processingDate);
+            savings.markFailureNotified(processingDate);
             String amount = NumberFormat.getNumberInstance(Locale.KOREA).format(paymentAmount);
             notificationService.createNotification(
                     savings.getMember(),

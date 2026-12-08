@@ -103,70 +103,88 @@ function renderSystemProcesses(data) {
 function renderSystemDisk({disk}) {
     const {root, path, page} = disk;
     Object.assign(systemDetailsState, {root, path, page});
+    renderDiskControls(disk);
+
+    const content = systemDetailsElement('system-details-content');
+    content.replaceChildren();
+    if (!disk.entries.length && disk.totalCount === 0) {
+        diagnosticsMessage('이 폴더는 비어 있습니다.');
+        return;
+    }
+
+    const list = document.createElement('div');
+    list.className = 'admin-diagnostics-list admin-diagnostics-files';
+    list.append(createDiagnosticsRow(['이름', '크기', '수정 시각'], true));
+    for (const entry of disk.entries) {
+        list.append(createDiskEntry(entry, disk));
+    }
+    content.append(list, createDiskPaging(disk));
+}
+
+function renderDiskControls({root, path, roots}) {
     const controls = systemDetailsElement('system-details-controls');
     controls.replaceChildren();
     const select = document.createElement('select');
     select.className = 'custom-select custom-select-sm admin-diagnostics-root';
     select.setAttribute('aria-label', '조회 경로');
-    disk.roots.forEach(choice => {
+    for (const choice of roots) {
         const option = document.createElement('option');
         option.value = choice.id;
         option.textContent = choice.label;
         select.append(option);
-    });
+    }
     select.value = root;
     select.addEventListener('change', () => {
         const nextRoot = select.value;
         select.value = root;
         loadSystemDetails({root: nextRoot, path: '', page: 0});
     });
+
     const back = diagnosticsButton('상위 폴더', () => {
-        loadSystemDetails({root, path: path.split('/').slice(0, -1).join('/'), page: 0});
+        const parentPath = path.split('/').slice(0, -1).join('/');
+        loadSystemDetails({root, path: parentPath, page: 0});
     }, !path);
     const currentPath = document.createElement('span');
     currentPath.className = 'admin-diagnostics-path';
     currentPath.textContent = `/${path}`;
     controls.append(select, back, currentPath, diagnosticsButton('새로고침', () => loadSystemDetails()));
+}
 
-    const content = systemDetailsElement('system-details-content');
-    content.replaceChildren();
-    if (!disk.entries.length && disk.totalCount === 0) return diagnosticsMessage('이 폴더는 비어 있습니다.');
-    const list = document.createElement('div');
-    list.className = 'admin-diagnostics-list admin-diagnostics-files';
-    list.append(createDiagnosticsRow(['이름', '크기', '수정 시각'], true));
-    disk.entries.forEach(entry => {
-        const row = createDiagnosticsRow([
-            `${entry.directory ? '📁 ' : '📄 '}${entry.name}`,
-            entry.directory ? '폴더' : formatBytes(entry.sizeBytes),
-            entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleString('ko-KR') : '-'
-        ]);
-        if (entry.directory) {
-            row.classList.add('is-directory');
-            row.tabIndex = 0;
-            row.setAttribute('role', 'button');
-            const navigate = () => {
-                loadSystemDetails({root, path: path ? `${path}/${entry.name}` : entry.name, page: 0});
-            };
-            row.addEventListener('click', navigate);
-            row.addEventListener('keydown', event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    navigate();
-                }
-            });
-        }
-        list.append(row);
+function createDiskEntry(entry, {root, path}) {
+    const row = createDiagnosticsRow([
+        `${entry.directory ? '📁 ' : '📄 '}${entry.name}`,
+        entry.directory ? '폴더' : formatBytes(entry.sizeBytes),
+        entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleString('ko-KR') : '-'
+    ]);
+    if (!entry.directory) return row;
+
+    row.classList.add('is-directory');
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    const navigate = () => {
+        const childPath = path ? `${path}/${entry.name}` : entry.name;
+        loadSystemDetails({root, path: childPath, page: 0});
+    };
+    row.addEventListener('click', navigate);
+    row.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        navigate();
     });
-    content.append(list);
+    return row;
+}
+
+function createDiskPaging({root, path, page, totalCount, pageSize}) {
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     const paging = document.createElement('div');
     paging.className = 'admin-diagnostics-paging';
     paging.append(
         diagnosticsButton('이전', () => loadSystemDetails({root, path, page: page - 1}), page === 0),
-        document.createTextNode(`${page + 1} / ${Math.max(1, Math.ceil(disk.totalCount / disk.pageSize))} · ${disk.totalCount}개`),
+        document.createTextNode(`${page + 1} / ${totalPages} · ${totalCount}개`),
         diagnosticsButton('다음', () => loadSystemDetails({root, path, page: page + 1}),
-            (page + 1) * disk.pageSize >= disk.totalCount)
+            (page + 1) * pageSize >= totalCount)
     );
-    content.append(paging);
+    return paging;
 }
 
 systemDetailsElement('system-details-close').addEventListener('click', closeSystemDetails);

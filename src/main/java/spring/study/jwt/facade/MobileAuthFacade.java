@@ -118,7 +118,7 @@ public class MobileAuthFacade {
             if (oldToken != null) {
                 refreshTokenService.deleteOldToken(oldToken);
 
-                if (!refreshTokenService.existsByMemberIdAndExpiresAtAfter(oldToken.getMemberId(), Instant.now()))
+                if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
                     memberTokenCacheService.delete(oldToken.getMemberId());
             }
 
@@ -144,7 +144,7 @@ public class MobileAuthFacade {
             if (oldToken != null) {
                 refreshTokenService.deleteOldToken(oldToken);
 
-                if (!refreshTokenService.existsByMemberIdAndExpiresAtAfter(oldToken.getMemberId(), Instant.now()))
+                if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
                     memberTokenCacheService.delete(oldToken.getMemberId());
             }
 
@@ -152,7 +152,7 @@ public class MobileAuthFacade {
         }
 
         IssuedToken accessToken = tokenProvider.createAccessToken(member);
-        if (!tokenProvider.shouldRotateRefreshToken(claims.expiresAt())) {
+        if (!tokenProvider.shouldRotateRefresh(claims.expiresAt())) {
             if (member.getLastLoginTime() == null || !member.getLastLoginTime().isAfter(LocalDateTime.now().minusDays(1))) {
                 memberService.updateLastLoginTime(member.getId());
                 memberTokenCacheService.save(member, Duration.between(Instant.now(), claims.expiresAt()));

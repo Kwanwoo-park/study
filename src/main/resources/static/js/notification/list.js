@@ -36,7 +36,7 @@ async function loadNotification() {
     if (notificationLoading) return;
     notificationLoading = true;
     notificationError.textContent = '';
-    fnSetNotificationLoading(true);
+    fnSetHistoryLoading(true);
 
     const params = new URLSearchParams({period: notificationPeriods[notificationPeriodIndex].value});
     if (notificationGroup) params.set('group', notificationGroup);
@@ -57,12 +57,12 @@ async function loadNotification() {
         notificationHasMore = data.hasMore;
         Object.keys(notificationGroupButtons).forEach(group => notificationGroupUnreadCounts[group] = 0);
         data.unreadCounts.forEach(item => notificationGroupUnreadCounts[item.group] = item.count);
-        fnRenderGroupUnreadCounts();
+        fnRenderUnreadCounts();
         data.list.forEach(original => {
             if (deletedNotificationIds.has(String(original.id))) return;
-            const item = fnApplyNotificationReadWatermarks(original);
+            const item = fnApplyReadWatermarks(original);
             const previous = notificationItemsById.get(String(item.id));
-            if (previous && fnNotificationRevisionKey(previous.updateTime) > fnNotificationRevisionKey(item.updateTime)) return;
+            if (previous && fnRevisionKey(previous.updateTime) > fnRevisionKey(item.updateTime)) return;
             notificationItemsById.set(String(item.id), item);
             fnDrawNotification(item);
         });
@@ -72,19 +72,19 @@ async function loadNotification() {
         notificationHasMore = true;
     } finally {
         notificationLoading = false;
-        fnSetNotificationLoading(false);
-        fnUpdateNotificationHistoryControls();
+        fnSetHistoryLoading(false);
+        fnUpdateHistoryControls();
     }
 }
 
-function fnSetNotificationLoading(loading) {
+function fnSetHistoryLoading(loading) {
     notificationList.setAttribute('aria-busy', String(loading));
     document.querySelectorAll('.noti-group button').forEach(button => button.disabled = loading);
     notificationMoreButton.disabled = loading;
     if (loading) notificationMoreButton.textContent = '불러오는 중…';
 }
 
-function fnUpdateNotificationHistoryControls() {
+function fnUpdateHistoryControls() {
     notificationEmpty.hidden = notificationList.children.length > 0;
     notificationEmpty.textContent = '이 기간에 받은 알림이 없습니다.';
     notificationMoreButton.hidden = !notificationHasMore && notificationPeriodIndex === notificationPeriods.length - 1;
@@ -165,8 +165,8 @@ function fnDrawNotification(item, prepend = false) {
 }
 
 async function fnRead(id) {
-    if (await fnMarkNotificationAsRead(id)) {
-        fnApplyNotificationReadState(id);
+    if (await fnMarkRead(id)) {
+        fnMarkInboxItemRead(id);
         return true;
     }
     alert('알림 읽음 처리에 실패했습니다. 다시 시도해주세요.');
@@ -180,30 +180,30 @@ async function fnDeleteNotification(id, button) {
         const response = await fetch(`/api/notification/${id}`, {method: 'DELETE', credentials: 'include'});
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error('알림 삭제 실패');
-        fnApplyNotificationReadState(id);
+        fnMarkInboxItemRead(id);
         deletedNotificationIds.add(String(id));
         notificationItemsById.delete(String(id));
         document.getElementById(`notification-${id}`).remove();
-        fnUpdateUnreadNotificationDot();
-        fnUpdateNotificationHistoryControls();
+        fnUpdateUnreadDot();
+        fnUpdateHistoryControls();
     } catch (error) {
         button.disabled = false;
         alert('알림을 삭제하지 못했습니다. 다시 시도해주세요.');
     }
 }
 
-function fnRenderGroupUnreadCounts() {
+function fnRenderUnreadCounts() {
     Object.entries(notificationGroupButtons).forEach(([group, info]) => {
         document.getElementById(info.id).textContent = `${info.label}(${notificationGroupUnreadCounts[group]})`;
     });
 }
 
-function fnApplyNotificationReadState(id) {
+function fnMarkInboxItemRead(id) {
     const item = notificationItemsById.get(String(id));
     if (item && item.readStatus !== 'READ') {
         item.readStatus = 'READ';
         if (notificationGroupUnreadCounts[item.notiGroup] > 0) notificationGroupUnreadCounts[item.notiGroup]--;
-        fnRenderGroupUnreadCounts();
+        fnRenderUnreadCounts();
     }
     const card = document.getElementById(`notification-${id}`);
     if (!card) return;
@@ -213,37 +213,37 @@ function fnApplyNotificationReadState(id) {
     button.disabled = true;
 }
 
-function fnHandleIncomingNotificationCount(notification) {
+function fnUpdateInbox(notification) {
     const key = String(notification.id);
     if (deletedNotificationIds.has(key)) return;
     const previous = notificationItemsById.get(key);
-    if (previous && fnNotificationRevisionKey(notification.updateTime) < fnNotificationRevisionKey(previous.updateTime)) return;
+    if (previous && fnRevisionKey(notification.updateTime) < fnRevisionKey(previous.updateTime)) return;
     if (notification.readStatus === 'READ') {
-        fnApplyNotificationReadState(notification.id);
+        fnMarkInboxItemRead(notification.id);
         notificationItemsById.set(key, notification);
         return;
     }
     notificationItemsById.set(key, notification);
     if ((!previous || previous.readStatus === 'READ') && notificationGroupUnreadCounts[notification.notiGroup] != null) {
         notificationGroupUnreadCounts[notification.notiGroup]++;
-        fnRenderGroupUnreadCounts();
+        fnRenderUnreadCounts();
     }
     if (notificationAsOf && (!notificationGroup || notificationGroup === notification.notiGroup)) {
         fnDrawNotification(notification, true);
-        fnUpdateNotificationHistoryControls();
+        fnUpdateHistoryControls();
     }
 }
 
-function fnApplyNotificationReadEvent(read) {
+function fnApplyInboxReadEvent(read) {
     notificationItemsById.forEach(item => {
-        if (fnNotificationMatchesRead(item, read)) fnApplyNotificationReadState(item.id);
+        if (fnMatchesRead(item, read)) fnMarkInboxItemRead(item.id);
     });
     if (read.notificationId == null && read.notiGroup == null) {
         Object.keys(notificationGroupButtons).forEach(group => notificationGroupUnreadCounts[group] = 0);
         notificationItemsById.forEach(item => {
             if (item.readStatus === 'UNREAD') notificationGroupUnreadCounts[item.notiGroup]++;
         });
-        fnRenderGroupUnreadCounts();
+        fnRenderUnreadCounts();
     }
 }
 
@@ -252,7 +252,7 @@ async function fnAllRead() {
         const response = await fetch('/api/notification/mark-all-as-read', {method: 'PATCH', credentials: 'include'});
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error('읽음 처리 실패');
-        fnHandleNotificationReadEvent({readBefore: data.readBefore});
+        fnHandleReadEvent({readBefore: data.readBefore});
     } catch (error) {
         alert('알림 상태를 변경하지 못했습니다. 다시 시도해주세요.');
     }

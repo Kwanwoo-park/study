@@ -62,7 +62,7 @@ public class KafkaOutboxDispatcher {
                 outboxEventService.delete(event);
                 processedCount++;
             } catch (Exception exception) {
-                LocalDateTime retryAt = LocalDateTime.now().plusNanos(calculateRetryDelayMillis(event) * 1_000_000L);
+                LocalDateTime retryAt = LocalDateTime.now().plusNanos(retryDelayMillis(event) * 1_000_000L);
                 event.recordFailure(exception.getMessage(), retryAt);
                 LocalDateTime nextRetryAt = event.isDeadLettered() ? null : retryAt;
                 eventLogs.afterCommit(IntegrationEventLogRoute.kafka(event.getTopic()), IntegrationEventLogOperation.PUBLISH,
@@ -83,7 +83,7 @@ public class KafkaOutboxDispatcher {
         };
     }
 
-    private long calculateRetryDelayMillis(KafkaOutboxEvent event) {
+    private long retryDelayMillis(KafkaOutboxEvent event) {
         int exponent = Math.min(event.getAttemptCount(), 20);
         long multiplier = 1L << exponent;
         long retryBaseDelayMs = 5000L;

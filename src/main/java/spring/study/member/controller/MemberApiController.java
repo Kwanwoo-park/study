@@ -75,11 +75,11 @@ public class MemberApiController {
     }
 
     @PostMapping("/password-verification/send")
-    public ResponseEntity<?> sendPasswordVerification(HttpServletRequest request) {
+    public ResponseEntity<?> sendPasswordCode(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return memberFacade.sendPasswordVerification(member);
+        return memberFacade.sendPasswordCode(member);
     }
 
     @PostMapping("/password-verification/verify")
@@ -96,7 +96,7 @@ public class MemberApiController {
     }
 
     @PatchMapping("/updatePassword/authenticated")
-    public ResponseEntity<?> updateAuthenticatedPassword(
+    public ResponseEntity<?> changeOwnPassword(
             @RequestBody MemberRequestDto memberUpdateDto,
             HttpServletRequest request,
             HttpServletResponse response
@@ -104,7 +104,7 @@ public class MemberApiController {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return memberFacade.updateAuthenticatedPassword(memberUpdateDto.getPassword(), member, request, response);
+        return memberFacade.changeOwnPassword(memberUpdateDto.getPassword(), member, request, response);
     }
 
     @PatchMapping("/updatePhone")

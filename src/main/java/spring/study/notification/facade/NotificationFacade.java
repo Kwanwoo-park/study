@@ -58,7 +58,7 @@ public class NotificationFacade {
         emitter.onTimeout(() -> disconnect(id, emitterId));
         emitter.onError(e -> disconnect(id, emitterId));
 
-        Map<String, Object> events = emitterService.findAllEventCacheStartWithById(id);
+        Map<String, Object> events = emitterService.findCachedEvents(id);
 
         try {
             events.values().stream()
@@ -207,7 +207,7 @@ public class NotificationFacade {
     private void disconnect(String id, String emitterId) {
         emitterService.deleteById(emitterId);
 
-        if (!emitterService.findAllEmitterStartWithById(id).isEmpty())
+        if (!emitterService.findMemberEmitters(id).isEmpty())
             return;
 
         emitterService.deleteAll(id);

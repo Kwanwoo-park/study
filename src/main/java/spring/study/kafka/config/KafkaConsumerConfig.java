@@ -65,7 +65,7 @@ public class KafkaConsumerConfig {
         config.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, 1);
         config.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, chatBatchFetchMaxWaitMs);
 
-        return createJsonConsumerFactory(config, ChatMessageRequestDto.class);
+        return jsonConsumerFactory(config, ChatMessageRequestDto.class);
     }
 
     private Map<String, Object> baseConsumerConfig() {
@@ -79,7 +79,7 @@ public class KafkaConsumerConfig {
         return config;
     }
 
-    private <T> ConsumerFactory<String, T> createJsonConsumerFactory(Map<String, Object> config, Class<T> payloadType) {
+    private <T> ConsumerFactory<String, T> jsonConsumerFactory(Map<String, Object> config, Class<T> payloadType) {
         return new DefaultKafkaConsumerFactory<>(config, StringDeserializer::new,
                 () -> new ErrorHandlingDeserializer<>(new JacksonJsonDeserializer<>(payloadType, mapper, false)));
     }
@@ -90,8 +90,8 @@ public class KafkaConsumerConfig {
             DeadLetterPublishingRecoverer recoverer) {
 
         ConcurrentKafkaListenerContainerFactory<String, Notification> factory = new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(createJsonConsumerFactory(baseConsumerConfig(), Notification.class));
-        factory.setRecordMessageConverter(rawHeaderRecordConverter());
+        factory.setConsumerFactory(jsonConsumerFactory(baseConsumerConfig(), Notification.class));
+        factory.setRecordMessageConverter(rawHeaderConverter());
 
         factory.getContainerProperties().setMissingTopicsFatal(false);
         factory.setConcurrency(operations.getNotificationConcurrency());
@@ -118,7 +118,7 @@ public class KafkaConsumerConfig {
         return factory;
     }
 
-    private MessagingMessageConverter rawHeaderRecordConverter() {
+    private MessagingMessageConverter rawHeaderConverter() {
         MessagingMessageConverter converter = new MessagingMessageConverter();
         converter.setHeaderMapper(new SimpleKafkaHeaderMapper());
         return converter;
@@ -162,7 +162,7 @@ public class KafkaConsumerConfig {
         ConcurrentKafkaListenerContainerFactory<String, byte[]> factory = new ConcurrentKafkaListenerContainerFactory<>();
 
         factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(config, new StringDeserializer(), new ByteArrayDeserializer()));
-        factory.setRecordMessageConverter(rawHeaderRecordConverter());
+        factory.setRecordMessageConverter(rawHeaderConverter());
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
 
         // A DB outage must never discard the only replayable copy from the DLT archive.

@@ -36,6 +36,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class ChatSendFacade {
+    private static final String PHOTO_UNAVAILABLE = "사용할 수 있는 사진을 찾을 수 없습니다";
+
     private final ChatRoomService roomService;
     private final ChatRoomMemberService roomMemberService;
     private final ChatMessageService messageService;
@@ -130,35 +132,52 @@ public class ChatSendFacade {
 
         ChatMessage existing = messageService.findExisting(messageId).orElse(null);
         if (existing != null) {
-            if (!existing.getRoom().getId().equals(room.getId()) || !existing.getMember().getId().equals(member.getId())
-                    || existing.getType() != dto.getType()) {
+            boolean sameMessage = existing.getRoom().getId().equals(room.getId())
+                    && existing.getMember().getId().equals(member.getId())
+                    && existing.getType() == dto.getType();
+            if (!sameMessage) {
                 return failure(HttpStatus.CONFLICT, "메시지를 전송할 수 없습니다");
             }
-            return ResponseEntity.ok(Map.of("result", 1L, "id", messageId));
+            return messageReceipt(messageId);
         }
 
-        if (textMessage) {
-            int risk = ChatMessage.CENSORED_MESSAGE.equals(text) ? 0 : moderation.validate(text, member);
-            if (risk == 3) return failure(HttpStatus.FORBIDDEN, "채팅을 전송할 수 없습니다");
-            if (risk > 0) dto.setMessage(ChatMessage.CENSORED_MESSAGE);
-            dto.setList(null);
-            if (dto.getReplyToId() != null) {
-                dto.setReplyToId(messageService.findReference(room, member, dto.getReplyToId()).map(ChatMessage::getId).orElse(null));
-            }
-        } else {
-            ChatImageUpload upload = uploads.lock(messageId);
-            if (upload == null || !upload.canAttach(member.getId(), room.getId(), LocalDateTime.now())) {
-                return failure(HttpStatus.NOT_FOUND, "사용할 수 있는 사진을 찾을 수 없습니다");
-            }
-            List<String> urls = chatMessageImgService.findMessage(messageId).stream().map(ChatMessageImg::getImgSrc).toList();
-            if (urls.isEmpty()) return failure(HttpStatus.NOT_FOUND, "사용할 수 있는 사진을 찾을 수 없습니다");
+        return textMessage ? persistTextMessage(dto, messageId, member, room)
+                : persistImageMessage(dto, messageId, member, room);
+    }
 
-            dto.setList(urls);
-            dto.setMessage("사진을 보냈습니다");
-            dto.setReplyToId(null);
-            uploads.delete(upload);
+    private ResponseEntity<?> persistTextMessage(ChatMessageRequestDto dto, String messageId, Member member, ChatRoom room) {
+        String text = dto.getMessage();
+        int risk = ChatMessage.CENSORED_MESSAGE.equals(text) ? 0 : moderation.validate(text, member);
+        if (risk == 3) return failure(HttpStatus.FORBIDDEN, "채팅을 전송할 수 없습니다");
+        if (risk > 0) dto.setMessage(ChatMessage.CENSORED_MESSAGE);
+        dto.setList(null);
+        if (dto.getReplyToId() != null) {
+            String reference = messageService.findReference(room, member, dto.getReplyToId())
+                    .map(ChatMessage::getId)
+                    .orElse(null);
+            dto.setReplyToId(reference);
         }
+        return saveAndPublish(dto, messageId, member, room);
+    }
 
+    private ResponseEntity<?> persistImageMessage(ChatMessageRequestDto dto, String messageId, Member member, ChatRoom room) {
+        ChatImageUpload upload = uploads.lock(messageId);
+        if (upload == null || !upload.canAttach(member.getId(), room.getId(), LocalDateTime.now())) {
+            return failure(HttpStatus.NOT_FOUND, PHOTO_UNAVAILABLE);
+        }
+        List<String> urls = chatMessageImgService.findMessage(messageId).stream()
+                .map(ChatMessageImg::getImgSrc)
+                .toList();
+        if (urls.isEmpty()) return failure(HttpStatus.NOT_FOUND, PHOTO_UNAVAILABLE);
+
+        dto.setList(urls);
+        dto.setMessage("사진을 보냈습니다");
+        dto.setReplyToId(null);
+        uploads.delete(upload);
+        return saveAndPublish(dto, messageId, member, room);
+    }
+
+    private ResponseEntity<?> saveAndPublish(ChatMessageRequestDto dto, String messageId, Member member, ChatRoom room) {
         dto.setId(messageId);
         dto.setRoom(room);
         dto.setMember(member);
@@ -170,6 +189,10 @@ public class ChatSendFacade {
         dto.setMember(null);
         producer.sendMessage(dto);
         notifyParticipants(room, member);
+        return messageReceipt(messageId);
+    }
+
+    private ResponseEntity<?> messageReceipt(String messageId) {
         return ResponseEntity.ok(Map.of("result", 1L, "id", messageId));
     }
 

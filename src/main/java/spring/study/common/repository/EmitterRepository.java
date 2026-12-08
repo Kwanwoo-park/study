@@ -32,38 +32,52 @@ public class EmitterRepository {
 
     public synchronized Object saveEventCache(String memberId, Object event) {
         cleanupExpired();
-        String eventId = memberId + ":" + System.currentTimeMillis() + ":" + UUID.randomUUID();
+        String eventId;
         if (event instanceof NotificationRealtimeEvent notification) {
-            if (!memberId.equals(String.valueOf(notification.memberId())) || notification.id() == null) return null;
-            LocalDateTime revision = notification.revisionTime();
-            if (revision != null && revision.isBefore(expirationCutoff())) return null;
-            if ("READ".equals(notification.readStatus()) && revision != null) {
-                remember(new NotificationReadState(notification.memberId(), notification.id(), null, null, revision));
-            }
-            for (NotificationReadState read : readStates.getOrDefault(notification.memberId(), Map.of()).values()) {
-                if (read.matches(notification)) {
-                    notification = notification.asRead();
-                    break;
-                }
-            }
+            notification = applyKnownReadStates(memberId, notification);
+            if (notification == null) return null;
+
             eventId = memberId + ":notification:" + notification.id();
             Object previous = eventCache.get(eventId);
-            if (previous instanceof NotificationRealtimeEvent cached) {
-                int order = compareRevision(notification, cached);
-                if (order < 0 || (order == 0 && "READ".equals(cached.readStatus())
-                        && !"READ".equals(notification.readStatus())) || notification.equals(cached)) return null;
-            }
+            if (previous instanceof NotificationRealtimeEvent cached && shouldKeepCached(cached, notification)) return null;
             event = notification;
+        } else {
+            eventId = memberId + ":" + System.currentTimeMillis() + ":" + UUID.randomUUID();
         }
         eventCache.put(eventId, event);
+        trimMemberEvents(memberId);
+        return event;
+    }
+
+    private NotificationRealtimeEvent applyKnownReadStates(String memberId, NotificationRealtimeEvent notification) {
+        if (!memberId.equals(String.valueOf(notification.memberId())) || notification.id() == null) return null;
+        LocalDateTime revision = notification.revisionTime();
+        if (revision != null && revision.isBefore(expirationCutoff())) return null;
+        if ("READ".equals(notification.readStatus()) && revision != null) {
+            remember(new NotificationReadState(notification.memberId(), notification.id(), null, null, revision));
+        }
+        for (NotificationReadState read : readStates.getOrDefault(notification.memberId(), Map.of()).values()) {
+            if (read.matches(notification)) return notification.asRead();
+        }
+        return notification;
+    }
+
+    private boolean shouldKeepCached(NotificationRealtimeEvent cached, NotificationRealtimeEvent incoming) {
+        int order = compareRevision(incoming, cached);
+        if (order < 0 || incoming.equals(cached)) return true;
+        // A late unread event cannot reopen the same revision after it was read.
+        return order == 0 && "READ".equals(cached.readStatus()) && !"READ".equals(incoming.readStatus());
+    }
+
+    private void trimMemberEvents(String memberId) {
+        String prefix = memberId + ":";
         eventCache.entrySet().stream()
-                .filter(entry -> entry.getKey().startsWith(memberId + ":"))
+                .filter(entry -> entry.getKey().startsWith(prefix))
                 .sorted((left, right) -> compareCached(right.getValue(), left.getValue()))
                 .skip(MAX_CACHED_EVENTS_PER_MEMBER)
                 .map(Map.Entry::getKey)
                 .toList()
                 .forEach(eventCache::remove);
-        return event;
     }
 
     public synchronized boolean applyReadState(NotificationReadState read) {
@@ -110,7 +124,7 @@ public class EmitterRepository {
         return new HashMap<>(emitters);
     }
 
-    public Map<String, SseEmitter> findAllEmitterStartWithById(String memberId) {
+    public Map<String, SseEmitter> findMemberEmitters(String memberId) {
         String emitterPrefix = memberId + "_";
 
         return emitters.entrySet().stream()
@@ -118,7 +132,7 @@ public class EmitterRepository {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    public synchronized Map<String, Object> findAllEventCacheStartWithById(String memberId) {
+    public synchronized Map<String, Object> findCachedEvents(String memberId) {
         cleanupExpired();
         return eventCache.entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(memberId + ":"))
@@ -130,7 +144,7 @@ public class EmitterRepository {
         emitters.remove(emitterId);
     }
 
-    public synchronized void deleteAllEventCacheByMemberId(String memberId) {
+    public synchronized void clearMemberEvents(String memberId) {
         eventCache.keySet().removeIf(key -> key.startsWith(memberId + ":"));
     }
 }

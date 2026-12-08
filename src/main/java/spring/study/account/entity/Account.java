@@ -81,7 +81,7 @@ public class Account implements Serializable {
 
         if (openedAt == null) openedAt = LocalDateTime.now();
 
-        initializeInterestDetail();
+        ensureInterest();
     }
 
     @Builder
@@ -92,23 +92,23 @@ public class Account implements Serializable {
         this.accountType = accountType;
         this.openedAt = LocalDateTime.now();
         this.member = member;
-        initializeInterestDetail();
+        ensureInterest();
     }
 
     public boolean isInterestBearing() {
         return accountType != null && accountType.isInterestBearing();
     }
 
-    public BigDecimal calculateAccruedInterestAt(LocalDateTime calculationTime) {
+    public BigDecimal interestAt(LocalDateTime calculationTime) {
         if (!isInterestBearing()) return BigDecimal.ZERO;
 
-        initializeInterestDetail();
+        ensureInterest();
 
-        return interestDetail.calculateAccruedInterestAt(amount, accountStatus, calculationTime);
+        return interestDetail.interestAt(amount, accountStatus, calculationTime);
     }
 
     public long estimatePayableInterest(LocalDateTime calculationTime) {
-        return AccountInterest.payableInterest(calculateAccruedInterestAt(calculationTime));
+        return AccountInterest.payableInterest(interestAt(calculationTime));
     }
 
     public void accrueInterestUntil(LocalDateTime calculationTime) {
@@ -116,7 +116,7 @@ public class Account implements Serializable {
             return;
         }
 
-        initializeInterestDetail();
+        ensureInterest();
         interestDetail.accrueUntil(amount, accountStatus, calculationTime);
 
         if (!calculationTime.isBefore(interestDetail.getMaturityAt())) accountStatus = AccountStatus.MATURED;
@@ -133,7 +133,7 @@ public class Account implements Serializable {
         return payableInterest;
     }
 
-    public void configureSavingsAutoTransfer(Account sourceAccount, long monthlyAmount, int paymentDay, LocalDate configuredDate) {
+    public void configureAutoSavings(Account sourceAccount, long monthlyAmount, int paymentDay, LocalDate configuredDate) {
         savingsAutoTransfer = SavingsAutoTransfer.builder()
                 .savingsAccount(this)
                 .sourceAccount(sourceAccount)
@@ -143,10 +143,10 @@ public class Account implements Serializable {
                 .build();
     }
 
-    public void configureTimeDepositTerm(int maturityMonths) {
+    public void setDepositTerm(int maturityMonths) {
         if (accountType != AccountType.TIME_DEPOSIT) throw new IllegalStateException("예금 계좌에만 만기 기간을 설정할 수 있습니다");
 
-        initializeInterestDetail();
+        ensureInterest();
 
         interestDetail.configureTerm(openedAt, maturityMonths);
     }
@@ -155,11 +155,11 @@ public class Account implements Serializable {
         if (savingsAutoTransfer != null) savingsAutoTransfer.completePayment(getMaturityAt());
     }
 
-    public void completeInitialSavingsPayment(LocalDate paymentDate) {
+    public void completeFirstPayment(LocalDate paymentDate) {
         if (savingsAutoTransfer != null) savingsAutoTransfer.completePayment(paymentDate, getMaturityAt());
     }
 
-    public void recordSavingsFailureNotification(LocalDate notificationDate) {
+    public void markFailureNotified(LocalDate notificationDate) {
         if (savingsAutoTransfer != null) savingsAutoTransfer.recordFailureNotification(notificationDate);
     }
 
@@ -216,22 +216,22 @@ public class Account implements Serializable {
     }
 
     public void setAnnualInterestRate(BigDecimal annualInterestRate) {
-        initializeInterestDetail();
+        ensureInterest();
         interestDetail.setAnnualInterestRate(annualInterestRate);
     }
 
     public void setMaturityAt(LocalDateTime maturityAt) {
-        initializeInterestDetail();
+        ensureInterest();
         interestDetail.setMaturityAt(maturityAt);
     }
 
     public void setLastInterestCalculatedAt(LocalDateTime calculationTime) {
-        initializeInterestDetail();
+        ensureInterest();
         interestDetail.setLastCalculatedAt(calculationTime);
     }
 
     public void setAccruedInterest(BigDecimal accruedInterest) {
-        initializeInterestDetail();
+        ensureInterest();
         interestDetail.setAccruedInterest(accruedInterest);
     }
 
@@ -251,7 +251,7 @@ public class Account implements Serializable {
         this.amount = Math.subtractExact(this.amount, amount);
     }
 
-    private void initializeInterestDetail() {
+    private void ensureInterest() {
         if (isInterestBearing() && interestDetail == null && openedAt != null)
             interestDetail = AccountInterest.builder()
                     .account(this)

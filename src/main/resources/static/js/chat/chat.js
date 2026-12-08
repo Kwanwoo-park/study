@@ -30,9 +30,6 @@ const messageDateFormatter = new Intl.DateTimeFormat('ko-KR', {
 const container = document.querySelector(".container");
 let nextCursor = 1;
 let presenceRefreshInterval = null;
-let chatImageModalSources = [];
-let chatImageModalIndex = 0;
-let chatImageModalReturnFocus = null;
 let lastKnownReadAt = '';
 let lastReadMarkAt = 0;
 let client = null;
@@ -61,8 +58,6 @@ newMessageNotice.addEventListener('click', () => {
 });
 
 document.addEventListener('click', closeChatActionMenus);
-
-initChatImageModal();
 
 window.onload = async function() {
     if (!await roomMembership) return;
@@ -267,7 +262,7 @@ async function recoverMessages(after) {
             if (!response.ok) throw new Error('누락된 메시지를 불러오지 못했습니다.');
             const data = await response.json();
             for (const item of data.message) {
-                if (registerMessageForRender(item)) insertChatMessage(messages, item, data.img[item.id]);
+                if (registerRenderedMessage(item)) insertChatMessage(messages, item, data.img[item.id]);
             }
             after = data.hasMore ? data.message.at(-1)?.id : null;
         } while (after && !pageLeaving);
@@ -404,7 +399,7 @@ function setSendStatus(message, retry = false) {
 }
 
 function fnDraw(data) {
-    if (!registerMessageForRender(data)) return;
+    if (!registerRenderedMessage(data)) return;
 
     const msgArea = document.querySelector('.list-group-flush');
     const mine = isMyMessage(data);
@@ -469,7 +464,7 @@ function comesAfter(item, earlier) {
 function fnLoadDraw(json) {
     const msgArea = document.querySelector('.list-group-flush');
     json.message.forEach(data => {
-        if (!registerMessageForRender(data)) return;
+        if (!registerRenderedMessage(data)) return;
         msgArea.prepend(createChatMessage(data, json.img[data.id]));
     });
 
@@ -490,7 +485,7 @@ function createChatMessage(data, images) {
         name.innerText = data.member.name;
         appendMessageHeader(area, profile, name, data);
         if (data.replyToId && window.ChatQuotes) area.append(window.ChatQuotes.quote(data.replyToId, jumpToChatReference));
-        appendChatMessageMain(area, data, normalizeChatImageSources(images));
+        appendChatMessageMain(area, data, window.chatImagePreview.normalizeSources(images));
         appendEditedIndicator(area, data);
         appendMessageTime(area, data);
     }
@@ -500,7 +495,7 @@ function createChatMessage(data, images) {
 
 const renderedMessageIds = new Set();
 
-function registerMessageForRender(data) {
+function registerRenderedMessage(data) {
     if (!data || !data.id) return true;
     if (pendingMessage?.id === data.id && isMyMessage(data)) {
         clearTimeout(receiptTimer);
@@ -558,178 +553,6 @@ function hideNewMessageNotice() {
     newMessageNotice.classList.add('is-hidden');
 }
 
-function initChatImageModal() {
-    const modal = document.createElement('div');
-    const dialog = document.createElement('div');
-    const closeButton = document.createElement('button');
-    const image = document.createElement('img');
-    const previousButton = document.createElement('button');
-    const nextButton = document.createElement('button');
-
-    modal.id = 'chatImageModal';
-    modal.className = 'chat-image-modal is-hidden';
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
-
-    dialog.className = 'chat-image-modal-dialog';
-
-    closeButton.type = 'button';
-    closeButton.className = 'chat-image-modal-close';
-    closeButton.setAttribute('aria-label', 'close image preview');
-    closeButton.innerText = 'x';
-
-    image.id = 'chatImageModalImg';
-    image.className = 'chat-image-modal-img';
-    image.alt = 'chat image preview';
-
-    previousButton.type = 'button';
-    previousButton.id = 'chatImageModalPrev';
-    previousButton.className = 'chat-image-modal-nav chat-image-modal-prev';
-    previousButton.setAttribute('aria-label', 'previous image');
-    previousButton.innerText = '←';
-
-    nextButton.type = 'button';
-    nextButton.id = 'chatImageModalNext';
-    nextButton.className = 'chat-image-modal-nav chat-image-modal-next';
-    nextButton.setAttribute('aria-label', 'next image');
-    nextButton.innerText = '→';
-
-    closeButton.addEventListener('click', closeChatImageModal);
-    previousButton.addEventListener('click', () => showPreviousChatImage());
-    nextButton.addEventListener('click', () => showNextChatImage());
-    if (typeof initImageSwipe === 'function') {
-        initImageSwipe(image, {
-            canPrevious: () => chatImageModalIndex > 0,
-            canNext: () => chatImageModalIndex < chatImageModalSources.length - 1,
-            getPreviousSource: () => chatImageModalSources[chatImageModalIndex - 1],
-            getNextSource: () => chatImageModalSources[chatImageModalIndex + 1],
-            onPrevious: () => showPreviousChatImage(true),
-            onNext: () => showNextChatImage(true),
-        });
-    }
-    modal.addEventListener('click', (event) => {
-        if (event.target === modal) {
-            closeChatImageModal();
-        }
-    });
-
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !modal.classList.contains('is-hidden')) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            closeChatImageModal();
-        }
-
-        if (event.key === 'Tab' && !modal.classList.contains('is-hidden')) {
-            const controls = Array.from(modal.querySelectorAll('button:not(:disabled):not(.is-hidden)'));
-            const first = controls[0];
-            const last = controls[controls.length - 1];
-            if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault();
-                first.focus();
-            }
-        }
-
-        if (event.key === 'ArrowLeft' && !modal.classList.contains('is-hidden')) {
-            showPreviousChatImage();
-        }
-
-        if (event.key === 'ArrowRight' && !modal.classList.contains('is-hidden')) {
-            showNextChatImage();
-        }
-    });
-
-    dialog.append(closeButton, previousButton, image, nextButton);
-    modal.append(dialog);
-    document.body.append(modal);
-}
-
-function configureChatImagePreview(image, imageSources, initialIndex) {
-    image.tabIndex = 0;
-    image.setAttribute('role', 'button');
-    image.setAttribute('aria-label', 'open image preview');
-    image.addEventListener('click', () => openChatImageModal(imageSources, initialIndex));
-    image.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            openChatImageModal(imageSources, initialIndex);
-        }
-    });
-}
-
-function openChatImageModal(sources, initialIndex) {
-    const modal = document.getElementById('chatImageModal');
-    const normalizedSources = normalizeChatImageSources(sources);
-
-    if (normalizedSources.length === 0) return;
-
-    chatImageModalReturnFocus = document.activeElement;
-    chatImageModalSources = normalizedSources;
-    chatImageModalIndex = Math.min(Math.max(initialIndex || 0, 0), chatImageModalSources.length - 1);
-    preloadAdjacentImages(chatImageModalSources, chatImageModalIndex);
-    renderChatImageModal();
-    modal.classList.remove('is-hidden');
-    document.body.classList.add('chat-image-modal-open');
-    modal.querySelector('.chat-image-modal-close').focus();
-}
-
-function closeChatImageModal() {
-    const modal = document.getElementById('chatImageModal');
-    const image = document.getElementById('chatImageModalImg');
-
-    modal.classList.add('is-hidden');
-    image.removeAttribute('src');
-    chatImageModalSources = [];
-    chatImageModalIndex = 0;
-    document.body.classList.remove('chat-image-modal-open');
-    if (chatImageModalReturnFocus?.isConnected) chatImageModalReturnFocus.focus();
-    chatImageModalReturnFocus = null;
-    window.dispatchEvent(new Event('chat:image-preview-closed'));
-}
-
-function showPreviousChatImage(skipAnimation) {
-    if (chatImageModalSources.length <= 1 || chatImageModalIndex === 0) return;
-    const image = document.getElementById('chatImageModalImg');
-    if (!skipAnimation && animateImageSwipe(image, 'previous')) return;
-
-    chatImageModalIndex -= 1;
-    renderChatImageModal();
-}
-
-function showNextChatImage(skipAnimation) {
-    if (chatImageModalSources.length <= 1 || chatImageModalIndex >= chatImageModalSources.length - 1) return;
-    const image = document.getElementById('chatImageModalImg');
-    if (!skipAnimation && animateImageSwipe(image, 'next')) return;
-
-    chatImageModalIndex += 1;
-    renderChatImageModal();
-}
-
-function renderChatImageModal() {
-    const image = document.getElementById('chatImageModalImg');
-    const previousButton = document.getElementById('chatImageModalPrev');
-    const nextButton = document.getElementById('chatImageModalNext');
-
-    image.src = chatImageModalSources[chatImageModalIndex];
-    preloadAdjacentImages(chatImageModalSources, chatImageModalIndex);
-
-    previousButton.classList.toggle('is-hidden', chatImageModalSources.length <= 1);
-    previousButton.disabled = chatImageModalIndex === 0;
-    nextButton.classList.toggle('is-hidden', chatImageModalSources.length <= 1);
-    nextButton.disabled = chatImageModalIndex === chatImageModalSources.length - 1;
-}
-
-function normalizeChatImageSources(images) {
-    if (!Array.isArray(images)) return [];
-
-    return images
-        .map(image => typeof image === 'string' ? image : image.imgSrc)
-        .filter(src => src);
-}
-
 function appendChatImageCount(container, imageSources) {
     if (imageSources.length <= 1) return;
 
@@ -776,7 +599,7 @@ function appendChatMessageBody(messageMain, data, imageSources) {
         image.src = imageSources[0];
         image.id = 'img' + data.id;
         image.className = 'chatimg';
-        configureChatImagePreview(image, imageSources, 0);
+        window.chatImagePreview.configureThumbnail(image, imageSources, 0);
         preloadAdjacentImages(imageSources, 0);
 
         body.append(image);
@@ -814,22 +637,22 @@ function appendMessageActions(messageArea, data) {
     toggle.setAttribute('aria-expanded', 'false');
     toggle.innerText = '⋮';
     menu.className = 'chat-message-actions-menu';
-    if (window.ChatQuotes) menu.append(createMessageActionButton('답장', () => window.ChatQuotes.select(data.id)));
+    if (window.ChatQuotes) menu.append(createActionButton('답장', () => window.ChatQuotes.select(data.id)));
 
     if (canEditMessage(data)) {
-        menu.append(createMessageActionButton('수정', () => editChatMessage(data.id)));
+        menu.append(createActionButton('수정', () => editChatMessage(data.id)));
     }
 
     if (!isMyMessage(data)) {
-        menu.append(createMessageActionButton('신고', () => {
+        menu.append(createActionButton('신고', () => {
             window.location.href = `/report?targetType=CHAT_MESSAGE&targetId=${encodeURIComponent(data.id)}`;
         }));
     }
 
-    menu.append(createMessageActionButton('나만 삭제', () => deleteChatMessage(data.id, 'ME')));
+    menu.append(createActionButton('나만 삭제', () => deleteChatMessage(data.id, 'ME')));
 
     if (isAdmin || (isMyMessage(data) && canDeleteForAll(data))) {
-        menu.append(createMessageActionButton(
+        menu.append(createActionButton(
                 '모두에게 삭제',
                 () => deleteChatMessage(data.id, 'ALL'),
                 'danger'
@@ -873,7 +696,7 @@ function isCensoredMessage(data) {
     return Boolean(data && (data.censored || data.message === CENSORED_MESSAGE));
 }
 
-function createMessageActionButton(label, handler, variant) {
+function createActionButton(label, handler, variant) {
     const button = document.createElement('button');
     button.type = 'button';
     button.innerText = label;

@@ -34,7 +34,7 @@
         form.addEventListener('submit', submitAppeal);
         verificationSend.addEventListener('click', sendVerificationCode);
         verificationConfirm.addEventListener('click', confirmVerificationCode);
-        email.addEventListener('input', resetVerificationForEmailChange);
+        email.addEventListener('input', resetEmailVerification);
         verificationCode.addEventListener('input', () => {
             verificationCode.value = verificationCode.value.replace(/\D/g, '').slice(0, 6);
         });
@@ -172,7 +172,7 @@
         resendTimer = window.setInterval(update, 1000);
     }
 
-    function resetVerificationForEmailChange() {
+    function resetEmailVerification() {
         if (verificationToken || verificationCode.value) {
             verificationToken = null;
             verificationCode.value = '';
@@ -261,24 +261,24 @@
             const data = await response.json();
             if (!response.ok || data.result < 0) {
                 showMessage(data.message || '상소문을 접수할 수 없습니다.', 'error');
-                clearSubmittedVerification();
+                clearVerificationProof();
                 return;
             }
             showMessage(data.message || '상소문이 접수되었습니다.', 'success');
             title.value = '';
             content.value = '';
             contentCount.textContent = '0';
-            clearSubmittedVerification('새 상소문을 작성하려면 이메일을 다시 인증해주세요.', false);
+            clearVerificationProof('새 상소문을 작성하려면 이메일을 다시 인증해주세요.', false);
         } catch (error) {
             console.error(error);
-            clearSubmittedVerification();
+            clearVerificationProof();
             showMessage('상소문 접수 중 오류가 발생했습니다.', 'error');
         } finally {
             submit.disabled = false;
         }
     }
 
-    function clearSubmittedVerification(text = '제출에 실패하여 이메일 인증이 해제되었습니다. 다시 인증해주세요.', failed = true) {
+    function clearVerificationProof(text = '제출에 실패하여 이메일 인증이 해제되었습니다. 다시 인증해주세요.', failed = true) {
         verificationToken = null;
         updateWritingFields();
         email.readOnly = false;

@@ -1,6 +1,5 @@
 const imgDiv = document.querySelector('.imgDiv');
 let file = [], fidx = 0;
-let id;
 let img;
 let left, right, size, imageCounter;
 let isPreparingImages = false;
@@ -10,98 +9,66 @@ const upload = document.getElementById("upload");
 const btn = document.getElementById("btn");
 const previous = document.getElementById('previous');
 const submit = document.getElementById('submit');
-const content = document.getElementById('content')
+const content = document.getElementById('content');
 const visibility = document.getElementById('visibility');
+const photoHint = document.getElementById('photoHint');
 const boardDraft = window.TextDraft?.bind(document.getElementById('boardWriteForm'));
 
 const maxSize = 10;
 
 btn.addEventListener('click', () => upload.click());
+syncWriteControls();
 
-function fnSave() {
-    if (isPreparingImages || isPublishing) return;
+async function fnSave() {
+    if (isPreparingImages || isPublishing || !file.length) return;
     setPublishing(true);
-    const data = {
-        content: content.value,
-        visibility: visibility.value
-    }
-
-    return fetch(`/api/board/write`, {
-        method: 'POST',
-        headers: {
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        body: JSON.stringify(data),
-        credentials: "include",
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        id = json['result'];
-
-        if (id == -1) {
-            alert("부적절한 내용 감지되었습니다");
+    try {
+        const data = ImageUpload.buildFormData(file);
+        data.append('content', content.value);
+        data.append('visibility', visibility.value);
+        const response = await fetch('/api/board/write', {
+            method: 'POST',
+            body: data,
+            credentials: 'include',
+        });
+        const result = await response.json();
+        if (response.ok && result.result > 0) {
+            boardDraft?.clear();
+            alert('게시글이 저장되었습니다.');
+            window.location.href = '/board/main';
+            return;
         }
-        else if (id == -3) {
-            alert("금칙어를 사용하여 계정이 정지되었습니다");
+        if (result.result === -3) {
+            alert('금칙어를 사용하여 계정이 정지되었습니다');
             window.location.reload();
+            return;
         }
-        else if (id == -10) {
-            alert("다시 시도하여주십시오.");
-        }
-        else if (id > 0) {
-            if (file.length) {
-                return fnImgSave();
-            } else {
-                boardDraft?.clear();
-                alert("게시글이 저장되었습니다.");
-                window.location.href = `/board/main`;
-            }
-        } else alert(json.message || '게시글을 저장하지 못했습니다.');
-    })
-    .catch((error) => {
-        alert("다시 시도하여주십시오.");
-    }).finally(() => setPublishing(false));
+        alert(result.message || '게시글을 저장하지 못했습니다.');
+    } catch (error) {
+        alert('게시글을 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+        setPublishing(false);
+    }
 }
 
 function setPublishing(active) {
     isPublishing = active;
-    submit.disabled = btn.disabled = upload.disabled = previous.disabled = visibility.disabled = active;
-    content.readOnly = active;
+    syncWriteControls();
 }
 
-function fnImgSave() {
-    if (isPreparingImages) return;
-    if (!file.length) {
-        alert("업로드할 이미지를 다시 선택하여 주십시오.");
-        return;
-    }
+function syncWriteControls() {
+    const hasPhotos = file.length > 0;
+    const busy = isPreparingImages || isPublishing;
 
-    return fetch(`/api/boardImg/save?id=` + id, {
-        method: 'POST',
-        body: ImageUpload.buildFormData(file),
-        credentials: "include",
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        if (json['result'] > 0) {
-            boardDraft?.clear();
-            alert("게시글 사진 등록 완료");
-            window.location.href = `/board/main`;
-        } else if (json['result'] == -2) {
-            alert("게시글 사진 갯수 초과")
-            return fnDelete(id);
-        } else if (json['result'] == -99) {
-            alert(json['message']);
-            return fnDelete(id);
-        } else {
-            alert(json['message'] || "게시글 사진 등록 실패");
-            return fnDelete(id);
-        }
-    })
-    .catch((error) => {
-        alert("게시글 사진 등록 실패");
-        if (id) return fnDelete(id);
-    })
+    upload.disabled = btn.disabled = previous.disabled = busy;
+    submit.disabled = busy || !hasPhotos;
+    visibility.disabled = isPublishing;
+    content.disabled = isPreparingImages || !hasPhotos;
+    content.readOnly = isPublishing;
+    photoHint.hidden = hasPhotos && !isPreparingImages;
+    photoHint.textContent = isPreparingImages
+        ? '선택한 사진을 준비하고 있어요.'
+        : '본문을 작성하려면 먼저 사진을 선택해 주세요.';
 }
 
 function fnLeft() {
@@ -142,23 +109,18 @@ function fnPrevious() {
     btn.style.display = 'inline';
     previous.style.display = 'none';
 
-    if (left)
-        left.style.display = 'none';
-
-    if (right)
-        right.style.display = 'none';
-
-    if (imageCounter) {
-        imageCounter.remove();
-        imageCounter = null;
-    }
+    left?.remove();
+    right?.remove();
+    img?.remove();
+    imageCounter?.remove();
+    left = right = img = imageCounter = null;
 
     file = [];
     fidx = 0;
     size = 0;
     upload.value = '';
 
-    img.remove();
+    syncWriteControls();
 }
 
 async function fnLoad(input) {
@@ -173,7 +135,7 @@ async function fnLoad(input) {
     }
 
     isPreparingImages = true;
-    upload.disabled = btn.disabled = submit.disabled = previous.disabled = true;
+    syncWriteControls();
     try {
         file = await ImageUpload.snapshotFiles(selectedFiles.slice(0, maxSize));
     } catch (error) {
@@ -183,7 +145,7 @@ async function fnLoad(input) {
         return;
     } finally {
         isPreparingImages = false;
-        upload.disabled = btn.disabled = submit.disabled = previous.disabled = false;
+        syncWriteControls();
     }
 
     size = file.length;
@@ -236,27 +198,4 @@ async function fnLoad(input) {
     }
     else imgDiv.append(img);
 
-}
-
-function fnDelete(boardId) {
-    return fetch(`/api/board/view/delete?id=` + boardId, {
-        method: 'DELETE',
-        headers: {
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        credentials: "include",
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        console.log(json);
-
-        if (json['result'] != -1) {
-            window.location.reload();
-        }
-        else
-            alert("다시 시도하여주십시오");
-    })
-    .catch((error) => {
-        alert("다시 시도하여주십시오");
-    })
 }

@@ -39,7 +39,7 @@ class SystemIncidentRepositoryTest {
         repository.flush();
         entityManager.clear();
 
-        List<SystemIncident> recent = service.findRecentUnacknowledged();
+        List<SystemIncident> recent = service.recentPending();
         assertThat(recent).hasSize(30).noneMatch(SystemIncident::isAcknowledged);
         assertThat(recent).extracting(SystemIncident::getOccurredAt)
                 .isSortedAccordingTo(Comparator.reverseOrder()).doesNotContain(first, first.plusSeconds(1));
@@ -58,11 +58,11 @@ class SystemIncidentRepositoryTest {
         service.acknowledge(newestId);
         repository.flush();
         entityManager.clear();
-        assertThat(service.findRecentUnacknowledged()).extracting(SystemIncident::getId).doesNotContain(newestId);
+        assertThat(service.recentPending()).extracting(SystemIncident::getId).doesNotContain(newestId);
         assertThat(service.countUnacknowledged()).isEqualTo(31);
 
         assertThat(service.acknowledgeAll()).isEqualTo(31);
-        assertThat(service.findRecentUnacknowledged()).isEmpty();
+        assertThat(service.recentPending()).isEmpty();
         assertThat(service.countUnacknowledged()).isZero();
         assertThat(service.findHistory(0, null).getContent()).hasSize(30).allMatch(SystemIncident::isAcknowledged);
         assertThat(service.findHistory(1, null).getContent()).hasSize(3).allMatch(SystemIncident::isAcknowledged);
@@ -100,19 +100,19 @@ class SystemIncidentRepositoryTest {
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(recorder.findRecentUnacknowledged())
+        assertThat(recorder.recentPending())
                 .extracting(SystemIncident::getHttpStatus, SystemIncident::getOccurrenceCount, SystemIncident::getErrorMessage)
                 .containsExactlyInAnyOrder(
                         tuple(500, 1L, "dependency unavailable"),
                         tuple(503, 2L, "dependency unavailable"),
                         tuple(400, 1L, "Bad Request"),
                         tuple(499, 1L, "HTTP 499"));
-        Long acknowledgedId = recorder.findRecentUnacknowledged().stream()
+        Long acknowledgedId = recorder.recentPending().stream()
                 .filter(incident -> incident.getHttpStatus() == 503).findFirst().orElseThrow().getId();
         recorder.acknowledge(acknowledgedId);
         entityManager.flush();
         recorder.record(request, 503, unavailable);
-        assertThat(recorder.findRecentUnacknowledged()).filteredOn(incident -> incident.getHttpStatus() == 503)
+        assertThat(recorder.recentPending()).filteredOn(incident -> incident.getHttpStatus() == 503)
                 .singleElement().satisfies(incident -> assertThat(incident.getOccurrenceCount()).isEqualTo(1));
     }
 

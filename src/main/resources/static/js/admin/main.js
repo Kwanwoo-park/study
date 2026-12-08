@@ -9,7 +9,7 @@ window.onload = async function() {
     incidentRefresh.addEventListener('click', loadSystemIncidents);
 
     const incidentAcknowledgeAll = document.getElementById('incident-acknowledge-all');
-    incidentAcknowledgeAll.addEventListener('click', acknowledgeAllSystemIncidents);
+    incidentAcknowledgeAll.addEventListener('click', acknowledgeAllIncidents);
     const tokenSessionRefresh = document.getElementById('token-session-refresh');
     tokenSessionRefresh.addEventListener('click', loadTokenSessions);
 }
@@ -96,7 +96,7 @@ function createIncidentCard(incident, deployment) {
     acknowledge.type = 'button';
     acknowledge.className = 'btn btn-sm btn-outline-danger';
     acknowledge.innerText = '확인 처리';
-    acknowledge.addEventListener('click', () => acknowledgeSystemIncident(incident.id));
+    acknowledge.addEventListener('click', () => acknowledgeIncident(incident.id));
 
     header.append(status, time);
     card.append(header, route, ip, type, message, acknowledge);
@@ -121,11 +121,11 @@ async function acknowledgeIncidents(path, failureMessage) {
     }
 }
 
-function acknowledgeSystemIncident(incidentId) {
+function acknowledgeIncident(incidentId) {
     return acknowledgeIncidents(`/${encodeURIComponent(incidentId)}/acknowledge`, '장애 기록을 확인 처리하지 못했습니다.');
 }
 
-async function acknowledgeAllSystemIncidents() {
+async function acknowledgeAllIncidents() {
     const button = document.getElementById('incident-acknowledge-all');
     const unacknowledgedCount = Number(button.dataset.unacknowledgedCount || 0);
     if (unacknowledgedCount === 0) return;

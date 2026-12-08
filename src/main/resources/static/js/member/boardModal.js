@@ -113,62 +113,27 @@
                 ? board.img
                 : [{ imgSrc: "/img/IMG_0111.jpeg" }];
             const canEdit = board.member.email === data.email;
-            const currentImage = imageList[currentImageIndex];
             const liked = data.like;
             const saved = data.bookmarked === true;
             const hasMultipleImages = imageList.length > 1;
             global.preloadAdjacentImages(imageList, currentImageIndex);
 
             modalBody.innerHTML = `
-                ${canEdit ? `
-                <div class="editDiv">
-                    <span onclick="fnEditModal()">Edit</span>
-                    <span onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">Complete</span>
-                    <br>
-                    <span onclick="fnDeleteModal(${board.id})" id="modalDelete">Delete</span>
-                    <button type="button"
-                            id="modalVisibilityEditButton"
-                            class="btn btn-outline-primary btn-sm"
-                            onclick="fnModalVisibilityEdit()">
-                        공개 설정: ${board.visibility === 'PRIVATE' ? '비공개' : '공개'}
-                    </button>
-                    <div id="modalVisibilityEditPanel" class="modal-visibility-panel is-hidden">
-                        <label for="modalEditVisibility">공개 설정</label>
-                        <select id="modalEditVisibility" class="form-control">
-                            <option value="PRIVATE" ${board.visibility === 'PRIVATE' ? 'selected' : ''}>비공개</option>
-                            <option value="PUBLIC" ${board.visibility !== 'PRIVATE' ? 'selected' : ''}>공개</option>
-                        </select>
-                        <div class="modal-visibility-actions">
-                            <button type="button"
-                                    id="modalVisibilitySaveButton"
-                                    class="btn btn-primary btn-sm"
-                                    onclick="fnModalVisibilityComplete(${board.id})">저장</button>
-                            <button type="button"
-                                    id="modalVisibilityCancelButton"
-                                    class="btn btn-outline-secondary btn-sm"
-                                    onclick="fnModalVisibilityCancel()">취소</button>
-                        </div>
-                    </div>
-                </div>
-                ` : ''}
+                ${canEdit ? renderBoardEditor(board) : ''}
                 <div class="modal-profile" onclick="fnProfile('${escapeHtml(board.member.email)}')">
                     <img class="modal-profile-img" src="${board.member.profile}">
                     <span>${escapeHtml(board.member.name)}</span>
                 </div>
 
-                <div class="modal-image-box board-gallery">
-                    ${hasMultipleImages ? `<button type="button" id="modalImageLeftBtn" class="modal-image-arrow left ${currentImageIndex === 0 ? 'is-disabled' : ''}" onclick="modalImageLeft(event)" aria-label="이전 이미지">‹</button>` : ''}
-                    <img class="board-gallery-image" id="modalMainImage" src="${currentImage.imgSrc}" alt="board image" ondblclick="fnOnlyLike(${board.id})">
-                    ${hasMultipleImages ? `<button type="button" id="modalImageRightBtn" class="modal-image-arrow right ${currentImageIndex === imageList.length - 1 ? 'is-disabled' : ''}" onclick="modalImageRight(event)" aria-label="다음 이미지">›</button>` : ''}
-                    ${hasMultipleImages ? `<span id="modalImageCounter" class="modal-image-counter">${currentImageIndex + 1} / ${imageList.length}</span>` : ''}
-                </div>
+                ${renderBoardGallery(board.id, imageList)}
 
                 <div class="modal-info">
                     <div class="icon-box">
                         <img id="like${board.id}" src="/img/${liked ? 'ic_favorite.png' : 'ic_favorite_border.png'}" class="icon" onclick="fnLike(${board.id})">
                         <img id="comment${board.id}" src="/img/ic_chat_black.png" class="icon" onclick="fnComment(${board.id})">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" data-board-bookmark="${board.id}"
-                                data-saved="${saved}" aria-pressed="${saved}">${saved ? '저장 취소' : '나만 저장'}</button>
+                        <button type="button" class="board-bookmark-icon" data-board-bookmark="${board.id}"
+                                data-saved="${saved}" aria-label="나만 저장" aria-pressed="${saved}"
+                                title="${saved ? '저장 취소' : '나만 저장'}"></button>
                         ${!canEdit ? `<a class="btn btn-outline-danger btn-sm report-button" href="/report?targetType=BOARD&targetId=${encodeURIComponent(board.id)}&returnUrl=${encodeURIComponent(basePageUrl)}">신고</a>` : ''}
                     </div>
 
@@ -205,25 +170,72 @@
             }
         }
 
+        function renderBoardEditor(board) {
+            const isPrivate = board.visibility === 'PRIVATE';
+            return `
+                <div class="editDiv">
+                    <span onclick="fnEditModal()">Edit</span>
+                    <span onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">Complete</span>
+                    <br>
+                    <span onclick="fnDeleteModal(${board.id})" id="modalDelete">Delete</span>
+                    <button type="button"
+                            id="modalVisibilityEditButton"
+                            class="btn btn-outline-primary btn-sm"
+                            onclick="fnModalVisibilityEdit()">
+                        공개 설정: ${isPrivate ? '비공개' : '공개'}
+                    </button>
+                    <div id="modalVisibilityEditPanel" class="modal-visibility-panel is-hidden">
+                        <label for="modalEditVisibility">공개 설정</label>
+                        <select id="modalEditVisibility" class="form-control">
+                            <option value="PRIVATE" ${isPrivate ? 'selected' : ''}>비공개</option>
+                            <option value="PUBLIC" ${!isPrivate ? 'selected' : ''}>공개</option>
+                        </select>
+                        <div class="modal-visibility-actions">
+                            <button type="button"
+                                    id="modalVisibilitySaveButton"
+                                    class="btn btn-primary btn-sm"
+                                    onclick="fnSaveModalVisibility(${board.id})">저장</button>
+                            <button type="button"
+                                    id="modalVisibilityCancelButton"
+                                    class="btn btn-outline-secondary btn-sm"
+                                    onclick="fnModalVisibilityCancel()">취소</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderBoardGallery(boardId, images) {
+            const currentImage = images[currentImageIndex];
+            const hasMultipleImages = images.length > 1;
+            const lastIndex = images.length - 1;
+            return `
+                <div class="modal-image-box board-gallery">
+                    ${hasMultipleImages ? `<button type="button" id="modalImageLeftBtn" class="modal-image-arrow left ${currentImageIndex === 0 ? 'is-disabled' : ''}" onclick="modalImageLeft(event)" aria-label="이전 이미지">‹</button>` : ''}
+                    <img class="board-gallery-image" id="modalMainImage" src="${currentImage.imgSrc}" alt="board image" ondblclick="fnOnlyLike(${boardId})">
+                    ${hasMultipleImages ? `<button type="button" id="modalImageRightBtn" class="modal-image-arrow right ${currentImageIndex === lastIndex ? 'is-disabled' : ''}" onclick="modalImageRight(event)" aria-label="다음 이미지">›</button>` : ''}
+                    ${hasMultipleImages ? `<span id="modalImageCounter" class="modal-image-counter">${currentImageIndex + 1} / ${images.length}</span>` : ''}
+                </div>
+            `;
+        }
+
         function modalImageLeft(event, skipAnimation) {
-            if (event) event.stopPropagation();
-
-            if (!currentBoardData || currentImageIndex === 0) return;
-            const modalMainImage = document.getElementById('modalMainImage');
-            if (!skipAnimation && global.animateImageSwipe(modalMainImage, 'previous')) return;
-
-            currentImageIndex -= 1;
-            redrawModalImage();
+            moveModalImage(event, -1, skipAnimation);
         }
 
         function modalImageRight(event, skipAnimation) {
-            if (event) event.stopPropagation();
+            moveModalImage(event, 1, skipAnimation);
+        }
 
-            if (!currentBoardData || currentImageIndex >= currentBoardData.img.length - 1) return;
-            const modalMainImage = document.getElementById('modalMainImage');
-            if (!skipAnimation && global.animateImageSwipe(modalMainImage, 'next')) return;
+        function moveModalImage(event, offset, skipAnimation) {
+            event?.stopPropagation();
+            if (!currentBoardData) return;
+            const nextIndex = currentImageIndex + offset;
+            if (nextIndex < 0 || nextIndex >= currentBoardData.img.length) return;
 
-            currentImageIndex += 1;
+            const image = document.getElementById('modalMainImage');
+            if (!skipAnimation && global.animateImageSwipe(image, offset < 0 ? 'previous' : 'next')) return;
+            currentImageIndex = nextIndex;
             redrawModalImage();
         }
 
@@ -349,7 +361,7 @@
             visibilityEditButton.style.display = 'inline-block';
         }
 
-        function fnModalVisibilityComplete(boardId) {
+        function fnSaveModalVisibility(boardId) {
             const content = document.getElementById('modalContent');
             const editVisibility = document.getElementById('modalEditVisibility');
             fnUpdateBoardModal(boardId, content.textContent, editVisibility.value);
@@ -429,7 +441,7 @@
         global.fnEditCompleteModal = fnEditCompleteModal;
         global.fnModalVisibilityEdit = fnModalVisibilityEdit;
         global.fnModalVisibilityCancel = fnModalVisibilityCancel;
-        global.fnModalVisibilityComplete = fnModalVisibilityComplete;
+        global.fnSaveModalVisibility = fnSaveModalVisibility;
         global.fnDeleteModal = fnDeleteModal;
 
         window.addEventListener('popstate', event => restoreBoardModal(event.state));

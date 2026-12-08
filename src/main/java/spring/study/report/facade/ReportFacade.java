@@ -75,7 +75,7 @@ public class ReportFacade {
             Member target = resolveTargetMember(report);
             memberSanctionService.apply(report, requestDto, admin, target);
             if (requestDto.getAction() != ReportAction.WARNING) {
-                notificationService.createNotification(target, createSanctionNotificationMessage(requestDto), Group.ADMIN);
+                notificationService.createNotification(target, sanctionMessage(requestDto), Group.ADMIN);
             }
         }
         return reportResponse(new ReportResponseDto(report));
@@ -130,7 +130,7 @@ public class ReportFacade {
                 || action == ReportAction.PERMANENT_BAN;
     }
 
-    private String createSanctionNotificationMessage(ReportProcessRequestDto requestDto) {
+    private String sanctionMessage(ReportProcessRequestDto requestDto) {
         String startedAt = LocalDateTime.now().format(SANCTION_DATE_FORMAT);
         String sanctionPeriod = requestDto.getAction() == ReportAction.TEMPORARY_SUSPEND
                 ? startedAt + " ~ " + requestDto.getSuspendedUntil().format(SANCTION_DATE_FORMAT)

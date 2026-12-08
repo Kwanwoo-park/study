@@ -41,7 +41,7 @@
         <a th:if="${bookmarks.hasNext()}" class="btn btn-outline-secondary" th:href="@{/board/bookmarks(page=${bookmarks.number + 1})}">다음</a>
     </nav>
 </main>
-<script src="/js/board/bookmarks.js"></script>
+<script src="/js/board/bookmarks.js?v=20261208-icon"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

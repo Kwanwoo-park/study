@@ -75,7 +75,7 @@ public class AccountInterest implements Serializable {
         this.lastCalculatedAt = openedAt;
     }
 
-    BigDecimal calculateAccruedInterestAt(long principal, AccountStatus accountStatus, LocalDateTime calculationTime) {
+    BigDecimal interestAt(long principal, AccountStatus accountStatus, LocalDateTime calculationTime) {
         BigDecimal accumulated = accruedInterest == null ? BigDecimal.ZERO : accruedInterest;
 
         if (accountStatus == AccountStatus.TERMINATED) return accumulated;
@@ -92,7 +92,7 @@ public class AccountInterest implements Serializable {
 
     void accrueUntil(long principal, AccountStatus accountStatus, LocalDateTime calculationTime) {
         LocalDateTime end = calculationTime.isAfter(maturityAt) ? maturityAt : calculationTime;
-        accruedInterest = calculateAccruedInterestAt(principal, accountStatus, calculationTime);
+        accruedInterest = interestAt(principal, accountStatus, calculationTime);
 
         if (end.isAfter(lastCalculatedAt))
             lastCalculatedAt = end;

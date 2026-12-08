@@ -45,7 +45,7 @@ public class AccountResponseDto {
         this.maturityAt = entity.getMaturityAt();
         this.estimatedInterest = entity.getAccountStatus() == AccountStatus.TERMINATED
                 ? entity.getInterestPaidAmount()
-                : entity.calculateAccruedInterestAt(LocalDateTime.now()).setScale(0, RoundingMode.DOWN).longValue();
+                : entity.interestAt(LocalDateTime.now()).setScale(0, RoundingMode.DOWN).longValue();
         this.interestPaidAmount = entity.getInterestPaidAmount();
         this.savingsSourceAccount = entity.getSavingsSourceAccount() == null
                 ? null

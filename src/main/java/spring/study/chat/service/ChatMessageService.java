@@ -49,7 +49,6 @@ public class ChatMessageService {
     public List<ChatMessageRequestDto> saveBatch(Map<String, ChatRoom> rooms, Map<String, Member> members, Map<String, ChatMessage> existing, List<ChatMessageRequestDto> messages) {
         List<ChatMessageRequestDto> validMessages = new ArrayList<>();
         List<ChatMessage> newMessages = new ArrayList<>();
-        Set<String> scheduledIds = new HashSet<>(existing.keySet());
         Set<String> deliveredIds = new HashSet<>();
 
         for (ChatMessageRequestDto message : messages) {
@@ -57,17 +56,7 @@ public class ChatMessageService {
                 continue;
 
             ChatMessage saved = existing.get(message.getId());
-            // Old/replayed creation events must not reveal a subsequently deleted or edited message.
-            if (saved != null && (saved.isEdited() || saved.getStatus() == ChatMessageStatus.DELETED_FOR_ALL))
-                continue;
-
-            if (saved != null) {
-                if (!saved.getRoom().getRoomId().equals(message.getRoomId()) || !saved.getMember().getEmail().equals(message.getEmail()))
-                    continue;
-                message.setMessage(saved.getMessage());
-                message.setRegisterTime(saved.getRegisterTime());
-                message.setReplyToId(saved.getReplyToId());
-            }
+            if (saved != null && !restoreStoredMessage(message, saved)) continue;
 
             ChatRoom room = rooms.get(message.getRoomId());
             Member member = members.get(message.getEmail());
@@ -82,7 +71,7 @@ public class ChatMessageService {
             message.setMember(member);
             validMessages.add(message);
 
-            if (scheduledIds.add(message.getId())) {
+            if (!existing.containsKey(message.getId())) {
                 newMessages.add(message.toEntity());
             }
         }
@@ -95,6 +84,18 @@ public class ChatMessageService {
         updateRoomSummaries(validMessages, rooms);
 
         return validMessages;
+    }
+
+    private boolean restoreStoredMessage(ChatMessageRequestDto event, ChatMessage stored) {
+        // A replay of the creation event must not reveal deleted or edited text.
+        if (stored.isEdited() || stored.getStatus() == ChatMessageStatus.DELETED_FOR_ALL) return false;
+        if (!stored.getRoom().getRoomId().equals(event.getRoomId())) return false;
+        if (!stored.getMember().getEmail().equals(event.getEmail())) return false;
+
+        event.setMessage(stored.getMessage());
+        event.setRegisterTime(stored.getRegisterTime());
+        event.setReplyToId(stored.getReplyToId());
+        return true;
     }
 
     @Transactional(readOnly = true)

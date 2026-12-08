@@ -30,6 +30,9 @@ import java.util.concurrent.locks.ReentrantLock;
 @Slf4j
 @RequiredArgsConstructor
 public class PortfolioPdfService {
+    private static final int MAX_PDF_BYTES = 20 * 1024 * 1024;
+    private static final String PDF_FILENAME = "portfolio.pdf";
+
     private final PortfolioPdfRenderer renderer;
     private final ReentrantLock generationLock = new ReentrantLock();
     private Path cacheDirectory;
@@ -39,29 +42,19 @@ public class PortfolioPdfService {
 
     public byte[] download() {
         boolean locked = false;
-        Path workDirectory = null;
         try {
             locked = generationLock.tryLock(50, TimeUnit.SECONDS);
             if (!locked || closed) throw unavailable();
+
             Map<String, byte[]> sources = loadSources();
             String version = fingerprint(sources, renderer.version());
-            Path cachedFile = cacheDirectory == null ? null : cacheDirectory.resolve("portfolio.pdf");
-            if (version.equals(cachedVersion) && cachedFile != null && Files.isRegularFile(cachedFile)) return Files.readAllBytes(cachedFile);
+            if (version.equals(cachedVersion) && cacheDirectory != null) {
+                Path cachedFile = cacheDirectory.resolve(PDF_FILENAME);
+                if (Files.isRegularFile(cachedFile)) return Files.readAllBytes(cachedFile);
+            }
             // Failed requests must not repeatedly launch Chromium or serve an outdated PDF.
             if (Instant.now().isBefore(retryAfter)) throw unavailable();
-            if (cacheDirectory == null) cacheDirectory = Files.createTempDirectory("study-portfolio-pdf-");
-            workDirectory = Files.createTempDirectory(cacheDirectory, "render-");
-            Path output = workDirectory.resolve("portfolio.pdf");
-            renderer.render(sources, output);
-            if (!Files.isRegularFile(output) || Files.size(output) > 20 * 1024 * 1024) throw new IOException("Invalid portfolio PDF output");
-            byte[] bytes = Files.readAllBytes(output);
-            if (bytes.length < 5 || !new String(bytes, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")) throw new IOException("Renderer did not produce a PDF");
-            // Same filesystem, atomic publish: failed/partial output never replaces the cache.
-            Files.move(output, cacheDirectory.resolve("portfolio.pdf"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            cachedVersion = version;
-            retryAfter = Instant.MIN;
-            log.info("Portfolio PDF generated and cached ({} bytes)", bytes.length);
-            return bytes;
+            return renderAndCache(sources, version);
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw unavailable();
@@ -70,9 +63,37 @@ public class PortfolioPdfService {
             log.warn("Portfolio PDF generation unavailable", error);
             throw unavailable();
         } finally {
-            cleanup(workDirectory);
             if (locked) generationLock.unlock();
         }
+    }
+
+    private byte[] renderAndCache(Map<String, byte[]> sources, String version) throws IOException, InterruptedException {
+        if (cacheDirectory == null) cacheDirectory = Files.createTempDirectory("study-portfolio-pdf-");
+        Path workDirectory = Files.createTempDirectory(cacheDirectory, "render-");
+        try {
+            Path output = workDirectory.resolve(PDF_FILENAME);
+            renderer.render(sources, output);
+            byte[] bytes = readRenderedPdf(output);
+            // Publish only a validated PDF. The temporary output and cache are on the same filesystem.
+            Files.move(output, cacheDirectory.resolve(PDF_FILENAME), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            cachedVersion = version;
+            retryAfter = Instant.MIN;
+            log.info("Portfolio PDF generated and cached ({} bytes)", bytes.length);
+            return bytes;
+        } finally {
+            cleanup(workDirectory);
+        }
+    }
+
+    private byte[] readRenderedPdf(Path output) throws IOException {
+        if (!Files.isRegularFile(output) || Files.size(output) > MAX_PDF_BYTES) {
+            throw new IOException("Invalid portfolio PDF output");
+        }
+        byte[] bytes = Files.readAllBytes(output);
+        if (bytes.length < 5 || !new String(bytes, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")) {
+            throw new IOException("Renderer did not produce a PDF");
+        }
+        return bytes;
     }
 
     Map<String, byte[]> loadSources() throws IOException {

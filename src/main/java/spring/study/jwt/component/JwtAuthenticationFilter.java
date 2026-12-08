@@ -98,16 +98,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Member member = loadActiveMember(claims);
 
             if (member == null) {
-                RefreshToken oldToken = refreshTokenService.findOldToken(claims.jti());
-
-                if (oldToken != null) {
-                    refreshTokenService.deleteOldToken(oldToken);
-
-                    if (!refreshTokenService.existsByMemberIdAndExpiresAtAfter(oldToken.getMemberId(), Instant.now()))
-                        memberTokenCacheService.delete(oldToken.getMemberId());
-                }
-
-                cookieService.clearAuthenticationCookies(response);
+                revokeInactiveToken(claims);
+                cookieService.clearAuthCookies(response);
 
                 return null;
             }
@@ -120,31 +112,50 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             IssuedToken accessToken = tokenProvider.createAccessToken(member);
 
-            if (tokenProvider.shouldRotateRefreshToken(claims.expiresAt())) {
-                IssuedToken refreshToken = tokenProvider.createRefreshToken(member);
-
-                if (!rotation.rotate(claims.jti(), refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ClientIpResolver.resolve(request))) {
-                    // An overlapping request may already have installed the replacement cookies.
-                    return null;
-                }
-
-                cookieService.writeRefreshToken(response, refreshToken.value(), tokenProvider.refreshTokenDuration());
-                cookieService.rememberRefreshToken(request, refreshToken.value());
+            if (tokenProvider.shouldRotateRefresh(claims.expiresAt())) {
+                if (!rotateRefreshCookie(claims, member, request, response)) return null;
             } else {
-                if (member.getLastLoginTime() == null || !member.getLastLoginTime().isAfter(LocalDateTime.now().minusDays(1))) {
-                    memberService.updateLastLoginTime(member.getId());
-                    memberTokenCacheService.save(member, Duration.between(Instant.now(), claims.expiresAt()));
-                }
+                refreshLastLoginIfDue(member, claims.expiresAt());
             }
 
             cookieService.writeAccessToken(response, accessToken.value(), tokenProvider.accessTokenDuration());
 
             return member;
         } catch (JwtValidationException ignored) {
-            cookieService.clearAuthenticationCookies(response);
+            cookieService.clearAuthCookies(response);
 
             return null;
         }
+    }
+
+    private void revokeInactiveToken(TokenClaims claims) {
+        RefreshToken oldToken = refreshTokenService.findOldToken(claims.jti());
+        if (oldToken == null) return;
+
+        refreshTokenService.deleteOldToken(oldToken);
+        if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now())) {
+            memberTokenCacheService.delete(oldToken.getMemberId());
+        }
+    }
+
+    private boolean rotateRefreshCookie(TokenClaims claims, Member member, HttpServletRequest request, HttpServletResponse response) {
+        IssuedToken refreshToken = tokenProvider.createRefreshToken(member);
+        boolean rotated = rotation.rotate(claims.jti(), refreshToken.jti(), member,
+                tokenProvider.refreshTokenDuration(), ClientIpResolver.resolve(request));
+        // An overlapping request may already have installed the replacement cookies.
+        if (!rotated) return false;
+
+        cookieService.writeRefreshToken(response, refreshToken.value(), tokenProvider.refreshTokenDuration());
+        cookieService.rememberRefreshToken(request, refreshToken.value());
+        return true;
+    }
+
+    private void refreshLastLoginIfDue(Member member, Instant expiration) {
+        LocalDateTime previous = member.getLastLoginTime();
+        if (previous != null && previous.isAfter(LocalDateTime.now().minusDays(1))) return;
+
+        memberService.updateLastLoginTime(member.getId());
+        memberTokenCacheService.save(member, Duration.between(Instant.now(), expiration));
     }
 
     private Member loadActiveMember(TokenClaims claims) {

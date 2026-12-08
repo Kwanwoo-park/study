@@ -89,7 +89,7 @@ public class MemberService implements UserDetailsService {
         return memberRepository.findByEmail(email).orElse(null);
     }
 
-    public Member findMemberByEmailForUpdate(String email) {
+    public Member lockMemberByEmail(String email) {
         return memberRepository.findByEmailForUpdate(email).orElse(null);
     }
 

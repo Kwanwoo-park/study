@@ -109,7 +109,7 @@ test('profile visibility highlights the saved choice and waits for confirmation 
         return new Promise(resolve => { finishSave = resolve; });
     };
     vm.runInContext(source('common/common.js'), context);
-    context.fnInitNavigationSettings();
+    context.fnInitSettingsMenu();
     toggle.listeners.click({stopPropagation() {}});
     await flush();
     const pressed = () => choices.map(choice => choice.attributes['aria-pressed']);

@@ -146,17 +146,27 @@
         </aside>
     </div>
 
+    <div id="chatImageModal" class="chat-image-modal is-hidden" role="dialog" aria-modal="true">
+        <div class="chat-image-modal-dialog">
+            <button type="button" class="chat-image-modal-close" aria-label="close image preview">x</button>
+            <button type="button" id="chatImageModalPrev" class="chat-image-modal-nav chat-image-modal-prev" aria-label="previous image">←</button>
+            <img id="chatImageModalImg" class="chat-image-modal-img" alt="chat image preview">
+            <button type="button" id="chatImageModalNext" class="chat-image-modal-nav chat-image-modal-next" aria-label="next image">→</button>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
     <script src="/js/lib/jquery.min.js"></script>
     <script src="/js/lib/bootstrap.min.js"></script>
     <script src="/js/common/image-swipe.js"></script>
+    <script src="/js/chat/image-preview.js"></script>
     <script src="/js/common/image-upload.js?v=20261116"></script>
     <script src="/js/chat/quotes.js"></script>
-    <script src="/js/chat/chat.js?v=replies-polls"></script>
+    <script src="/js/chat/chat.js?v=20261208-names"></script>
     <script src="/js/chat/room-details.js?v=20261116"></script>
     <script src="/js/chat/polls.js"></script>
-    <script src="/js/chat/audio-call.js?v=video-call"></script>
+    <script src="/js/chat/audio-call.js?v=20261208-names"></script>
 </body>
 <footer>
     <div class="card">

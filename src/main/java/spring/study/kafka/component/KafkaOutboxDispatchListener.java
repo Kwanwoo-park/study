@@ -15,6 +15,6 @@ public class KafkaOutboxDispatchListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void requestDispatch(KafkaOutboxDispatchRequestedEvent event) {
-        coordinator.requestImmediateDispatch();
+        coordinator.requestDispatch();
     }
 }

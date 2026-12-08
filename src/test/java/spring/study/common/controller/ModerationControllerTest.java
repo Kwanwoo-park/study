@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import spring.study.board.controller.BoardApiController;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.facade.BoardFacade;
@@ -22,6 +23,7 @@ import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,7 +54,8 @@ class ModerationControllerTest {
         when(jwtManager.getLoginMember(request)).thenReturn(member);
         when(moderationFacade.validate(dto.getContent(), member, response)).thenReturn(3);
 
-        ResponseEntity<?> result = boardController.boardWriteAction(dto, request, response);
+        var photo = new MockMultipartFile("file", "photo.png", "image/png", new byte[]{1});
+        ResponseEntity<?> result = boardController.boardWriteAction(dto.getContent(), null, List.of(photo), request, response);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(result.getBody()).isEqualTo(Map.of("result", -3, "message", "금칙어를 사용하였습니다"));

@@ -20,7 +20,7 @@ public class SavingsAutoTransferScheduler {
         LocalDateTime processingTime = LocalDateTime.now();
         LocalDate processingDate = processingTime.toLocalDate();
 
-        savingsAutoTransferFacade.findDueSavingsAccountNumbers(processingDate).forEach(accountNumber -> {
+        savingsAutoTransferFacade.findDueSavingsNumbers(processingDate).forEach(accountNumber -> {
             try {
                 savingsAutoTransferFacade.processDuePayment(accountNumber, processingDate, processingTime);
             } catch (RuntimeException e) {

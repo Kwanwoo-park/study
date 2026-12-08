@@ -74,7 +74,7 @@
                 distance *= 0.25;
                 removeDragIncomingImage();
             } else {
-                prepareDragIncomingImage(direction, distance);
+                prepareAdjacentImage(direction, distance);
             }
 
             element.style.transform = `translate3d(${distance}px, 0, 0)`;
@@ -163,7 +163,7 @@
             }, SWIPE_DURATION_MS);
         }
 
-        function prepareDragIncomingImage(direction, distance) {
+        function prepareAdjacentImage(direction, distance) {
             if (dragDirection !== direction) {
                 removeDragIncomingImage();
                 const sourceProvider = direction === 'next' ? settings.getNextSource : settings.getPreviousSource;

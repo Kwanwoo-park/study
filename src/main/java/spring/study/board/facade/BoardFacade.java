@@ -5,15 +5,19 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 import spring.study.aws.service.ImageS3Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.entity.Board;
+import spring.study.board.entity.BoardImg;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardImgService;
 import spring.study.board.service.BoardService;
 import spring.study.comment.service.CommentService;
+import spring.study.common.component.TransactionRunner;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
@@ -22,9 +26,17 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 import spring.study.reply.service.ReplyService;
 
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -40,6 +52,7 @@ public class BoardFacade {
     private final ImageS3Service imageS3Service;
     private final VisibilityAccessPolicy visibilityAccessPolicy;
     private final BoardBookmarkService bookmarkService;
+    private final TransactionRunner transactions;
 
     public ResponseEntity<?> load(int cursor, int limit, Member member) {
         List<Member> memberList = followService.getMemberList(member);
@@ -114,14 +127,73 @@ public class BoardFacade {
         ));
     }
 
-    public ResponseEntity<?> write(BoardRequestDto dto, Member member) {
+    public ResponseEntity<?> write(BoardRequestDto dto, List<MultipartFile> files, Member member) {
+        if (files == null || files.isEmpty() || files.stream().anyMatch(MultipartFile::isEmpty)) {
+            return photoError("사진을 한 장 이상 첨부해 주세요.");
+        }
+        if (imageS3Service.fileSizeCheck(files) == -2) return photoError("사진은 최대 10장까지 첨부할 수 있습니다.");
+        if (imageS3Service.findFormatCheck(files) || !files.stream().allMatch(this::isPhoto)) {
+            return photoError("읽을 수 있는 JPG, JPEG, PNG 또는 GIF 사진을 첨부해 주세요.");
+        }
+
+        List<String> keys = new ArrayList<>(files.size());
+        List<String> urls = new ArrayList<>(files.size());
+        Long boardId;
+        try {
+            for (MultipartFile file : files) {
+                String key = "board-" + UUID.randomUUID() + "." + StringUtils.getFilenameExtension(file.getOriginalFilename());
+                keys.add(key);
+                urls.add(imageS3Service.uploadImageToS3(file, key));
+            }
+            boardId = transactions.write(() -> saveWithPhotos(dto, member, urls));
+        } catch (IOException | RuntimeException failure) {
+            for (String key : keys) {
+                try {
+                    imageS3Service.deleteImage(key);
+                } catch (RuntimeException cleanupFailure) {
+                    if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+                }
+            }
+            log.error("게시글과 사진을 저장하지 못했습니다", failure);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                    "result", -500, "message", "게시글을 저장하지 못했습니다. 다시 시도해 주세요."
+            ));
+        }
+        return ResponseEntity.ok(Map.of("result", boardId));
+    }
+
+    private Long saveWithPhotos(BoardRequestDto dto, Member member, List<String> urls) {
         dto.setMember(member);
-
         Board saved = boardService.save(dto);
+        List<BoardImg> images = urls.stream()
+                .map(url -> BoardImg.builder().board(saved).imgSrc(url).build())
+                .toList();
+        boardImgService.saveAll(images);
+        return saved.getId();
+    }
 
-        return ResponseEntity.ok(Map.of(
-                "result", saved.getId()
-        ));
+    private boolean isPhoto(MultipartFile file) {
+        try (InputStream bytes = file.getInputStream(); var stream = new MemoryCacheImageInputStream(bytes)) {
+            var readers = ImageIO.getImageReaders(stream);
+            if (!readers.hasNext()) return false;
+            ImageReader reader = readers.next();
+            try {
+                String extension = StringUtils.getFilenameExtension(file.getOriginalFilename()).toLowerCase(Locale.ROOT);
+                String format = reader.getFormatName().toLowerCase(Locale.ROOT);
+                if (extension.equals("jpg")) extension = "jpeg";
+                if (!format.equals(extension)) return false;
+                reader.setInput(stream, true, true);
+                return reader.getWidth(0) > 0 && reader.getHeight(0) > 0;
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException invalidPhoto) {
+            return false;
+        }
+    }
+
+    private ResponseEntity<?> photoError(String message) {
+        return ResponseEntity.badRequest().body(Map.of("result", -99, "message", message));
     }
 
     public ResponseEntity<?> validateUpdate(Long id, Member member) {

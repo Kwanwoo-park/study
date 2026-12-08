@@ -83,7 +83,7 @@ test('acknowledging incidents refreshes the pending list and all-read leaves an 
     assert.equal(list.children[0].children[1].innerText, 'GET /incident/2');
     assert.equal(count.innerText, '1건 미확인');
 
-    await context.acknowledgeAllSystemIncidents();
+    await context.acknowledgeAllIncidents();
     assert.equal(list.children.length, 1);
     assert.equal(list.children[0].innerText, '미확인된 서버 장애가 없습니다.');
     assert.equal(count.innerText, '0건 미확인');

@@ -42,7 +42,7 @@ public class KafkaOutboxEventService {
     }
 
     @Transactional(readOnly = true)
-    public Long countByDeadLetteredFalse() {
+    public Long countPendingEvents() {
         return outboxEventRepository.countByDeadLetteredFalse();
     }
 

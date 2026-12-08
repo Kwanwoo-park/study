@@ -18,6 +18,7 @@
     const deviceControls = document.getElementById('audio-call-devices');
     const inputSelect = document.getElementById('audio-call-input');
     const outputSelect = document.getElementById('audio-call-output');
+    const signalsRequiringJoinedCall = new Set(['ACCEPT', 'ACCEPTED', 'OFFER', 'ANSWER', 'ICE_CANDIDATE']);
 
     let rtcConfig = null;
     let stompClient = null;
@@ -124,7 +125,7 @@
             rejectButton.classList.add('is-hidden');
             hangupButton.classList.remove('is-hidden');
             statusText.innerText = `${video ? '영상 통화' : '그룹 통화'}에 연결하는 중입니다.`;
-            clearIncomingCallTimeout();
+            clearInviteTimeout();
             setConnectionStatus('연결 중', 'connecting');
             joinedCall = true;
             participantStates.set(email, {name: '나', state: 'connected'});
@@ -147,41 +148,24 @@
     async function onSignalReceived(frame) {
         const signal = JSON.parse(frame.body);
         if (signal.roomId !== roomId) return;
-        if (signal.error) {
-            if (signal.callId !== activeCallId) return;
-            if (signal.targetEmail) {
-                if (peerConnections.has(signal.targetEmail)) {
-                    removePeer(signal.targetEmail, 'failed');
-                }
-                statusText.innerText = signal.error;
-                return;
-            }
-            endCallWithMessage(signal.error);
-            return;
-        }
+        if (signal.error) return handleSignalError(signal);
 
         if (signal.type === 'CALL') {
             displayIncomingCall(signal);
             return;
         }
         if (signal.callId !== activeCallId) return;
-        if (!joinedCall && ['ACCEPT', 'ACCEPTED', 'OFFER', 'ANSWER', 'ICE_CANDIDATE'].includes(signal.type)) return;
+        if (!joinedCall && signalsRequiringJoinedCall.has(signal.type)) return;
+
+        const senderName = signal.senderName || signal.senderEmail;
 
         switch (signal.type) {
             case 'ACCEPT':
-                clearCallTimeout();
-                statusText.innerText = `${signal.senderName || signal.senderEmail}님을 연결하는 중입니다.`;
-                setConnectionStatus('연결 중', 'connecting');
-                participantStates.set(signal.senderEmail, {
-                    name: signal.senderName || signal.senderEmail,
-                    state: 'connecting'
-                });
-                renderParticipants();
-                await createAndSendOffer(signal.senderEmail, signal.senderName);
+                await connectAcceptedPeer(signal.senderEmail, signal.senderName);
                 break;
             case 'ACCEPTED':
                 joinedCall = true;
-                notifyCallAcceptedInThisTab();
+                broadcastAcceptance();
                 startKeepAlive();
                 startDurationTimer();
                 requestWakeLock();
@@ -191,11 +175,11 @@
                 break;
             case 'PARTICIPANT_REJECTED':
                 participantStates.set(signal.senderEmail, {
-                    name: signal.senderName || signal.senderEmail,
+                    name: senderName,
                     state: 'rejected'
                 });
                 renderParticipants();
-                statusText.innerText = `${signal.senderName || signal.senderEmail}님이 통화에 참여하지 않았습니다.`;
+                statusText.innerText = `${senderName}님이 통화에 참여하지 않았습니다.`;
                 break;
             case 'OFFER':
                 await receiveOffer(signal.senderEmail, signal.senderName, signal.sdp);
@@ -208,7 +192,7 @@
                 break;
             case 'PARTICIPANT_LEFT':
                 removePeer(signal.senderEmail, 'left');
-                statusText.innerText = `${signal.senderName || signal.senderEmail}님이 그룹 통화에서 나갔습니다.`;
+                statusText.innerText = `${senderName}님이 그룹 통화에서 나갔습니다.`;
                 updateGroupCallStatus();
                 break;
             case 'HANGUP':
@@ -221,6 +205,26 @@
                 endCallWithMessage('관리자가 통화를 종료했습니다.');
                 break;
         }
+    }
+
+    function handleSignalError(signal) {
+        if (signal.callId !== activeCallId) return;
+        if (!signal.targetEmail) {
+            endCallWithMessage(signal.error);
+            return;
+        }
+        if (peerConnections.has(signal.targetEmail)) removePeer(signal.targetEmail, 'failed');
+        statusText.innerText = signal.error;
+    }
+
+    function connectAcceptedPeer(peerEmail, peerName) {
+        const name = peerName || peerEmail;
+        clearCallTimeout();
+        statusText.innerText = `${name}님을 연결하는 중입니다.`;
+        setConnectionStatus('연결 중', 'connecting');
+        participantStates.set(peerEmail, {name, state: 'connecting'});
+        renderParticipants();
+        return createAndSendOffer(peerEmail, peerName);
     }
 
     async function prepareLocalMedia(callId) {
@@ -278,7 +282,7 @@
         acceptButton.classList.remove('is-hidden');
         rejectButton.classList.remove('is-hidden');
         startRingtone();
-        startIncomingCallTimeout();
+        startInviteTimeout();
         if (autoAcceptCallId === signal.callId) {
             autoAcceptCallId = null;
             const url = new URL(window.location.href);
@@ -350,7 +354,7 @@
         connection.onconnectionstatechange = () => {
             if (peerConnections.get(peerEmail) !== metadata) return;
             if (connection.connectionState === 'connected') {
-                clearPeerConnectionFailureTimeout(peerEmail);
+                clearPeerTimeout(peerEmail);
                 participantStates.set(peerEmail, {name: metadata.name, state: 'connected'});
                 renderParticipants();
                 updateGroupCallStatus();
@@ -463,7 +467,7 @@
 
     function cleanupCall() {
         clearCallTimeout();
-        clearIncomingCallTimeout();
+        clearInviteTimeout();
         stopKeepAlive();
         stopDurationTimer();
         stopRingtone();
@@ -565,7 +569,7 @@
         }, 10000);
     }
 
-    function clearPeerConnectionFailureTimeout(peerEmail) {
+    function clearPeerTimeout(peerEmail) {
         const metadata = peerConnections.get(peerEmail);
         if (!metadata || !metadata.failureTimeout) return;
         window.clearTimeout(metadata.failureTimeout);
@@ -590,13 +594,13 @@
         endCallWithMessage('연결 오류로 통화가 종료되었습니다.');
     }
 
-    function notifyCallAcceptedInThisTab() {
+    function broadcastAcceptance() {
         if (!callChannel || !activeCallId) return;
         callChannel.postMessage({type: 'ACCEPTED', callId: activeCallId, tabId: tabId});
     }
 
-    function startIncomingCallTimeout() {
-        clearIncomingCallTimeout();
+    function startInviteTimeout() {
+        clearInviteTimeout();
         incomingCallTimeout = window.setTimeout(() => {
             if (!activeCallId || joinedCall) return;
             sendSignal('REJECT');
@@ -604,7 +608,7 @@
         }, 30000);
     }
 
-    function clearIncomingCallTimeout() {
+    function clearInviteTimeout() {
         window.clearTimeout(incomingCallTimeout);
         incomingCallTimeout = null;
     }

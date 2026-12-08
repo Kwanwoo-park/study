@@ -24,7 +24,7 @@ public class RegistrationEmailFacade {
 
     public String registration(Model model, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        String email = emailVerificationService.verifiedRegistrationEmail(currentAttempt(request));
+        String email = emailVerificationService.verifiedSignupEmail(currentAttempt(request));
         if (email == null) return VERIFY_REDIRECT;
 
         model.addAttribute("email", email);
@@ -34,9 +34,9 @@ public class RegistrationEmailFacade {
     public String verification(Model model, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         String attempt = currentAttempt(request);
-        if (emailVerificationService.verifiedRegistrationEmail(attempt) != null) return REGISTER_REDIRECT;
+        if (emailVerificationService.verifiedSignupEmail(attempt) != null) return REGISTER_REDIRECT;
 
-        model.addAttribute("pendingEmail", emailVerificationService.pendingRegistrationEmail(attempt));
+        model.addAttribute("pendingEmail", emailVerificationService.pendingSignupEmail(attempt));
         return "member/register-email";
     }
 
