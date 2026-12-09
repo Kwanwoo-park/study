@@ -76,6 +76,32 @@ test('bottom navigation replaces history while profile menus and notification ta
         '/chat/chatRoom?roomId=room-1', '/board/view?id=12', '/account/transactions?account=9191000']);
 });
 
+test('a successful detail-page deletion replaces the deleted post in history', async () => {
+    const {context, replaced, navigated} = environment();
+    const messages = [];
+    context.alert = message => messages.push(message);
+    context.document.getElementById = () => null;
+    context.initBoardContent = context.initCommentModal = context.initFavoriteModal = () => {};
+    vm.runInContext(source('board/view.js'), context);
+    vm.runInContext(source('common/common.js'), context);
+
+    context.fetch = async () => ({ok: false, json: async () => ({result: -404})});
+    await context.fnDelete(42);
+    assert.deepEqual(replaced, []);
+    assert.deepEqual(navigated, []);
+    assert.deepEqual(messages, ['다시 시도하여주십시오']);
+
+    context.fetch = async (path, request) => {
+        assert.equal(path, '/api/board/view/delete?id=42');
+        assert.equal(request.method, 'DELETE');
+        return {ok: true, json: async () => ({result: 1, email: 'owner+tag@example.test'})};
+    };
+    await context.fnDelete(42);
+    assert.deepEqual(replaced, ['/member/detail?email=owner%2Btag%40example.test']);
+    assert.deepEqual(navigated, []);
+    assert.equal(messages.at(-1), '삭제가 완료되었습니다');
+});
+
 test('profile visibility highlights the saved choice and waits for confirmation before switching', async () => {
     const {context} = environment();
     function control() {

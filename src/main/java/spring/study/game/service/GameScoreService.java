@@ -6,7 +6,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import spring.study.common.entity.CommonVisibility;
 import spring.study.game.dto.GameLeaderboard;
 import spring.study.game.entity.GameScore;
 import spring.study.game.entity.MiniGame;
@@ -40,7 +39,7 @@ public class GameScoreService {
         for (int i = 0; i < top.size(); i++) {
             GameScore row = top.get(i);
             long rank = i > 0 && top.get(i - 1).getScore() == row.getScore() ? leaders.get(i - 1).rank() : i + 1L;
-            leaders.add(new GameLeaderboard.Entry(rank, publicName(row.getMember()), row.getScore()));
+            leaders.add(new GameLeaderboard.Entry(rank, GameLeaderboard.visibleName(row.getMember()), row.getScore()));
         }
 
         GameLeaderboard.PersonalRecord personal = memberId == null ? null : scores.findByMemberIdAndGame(memberId, game)
@@ -55,9 +54,4 @@ public class GameScoreService {
         return new GameLeaderboard.PersonalRecord(better + 1, score);
     }
 
-    private String publicName(Member member) {
-        if (member.getVisibility() != CommonVisibility.PUBLIC || member.isAccessBlocked()) return "비공개 회원";
-        String name = member.getName();
-        return name == null || name.isBlank() ? "이름 없는 회원" : name;
-    }
 }

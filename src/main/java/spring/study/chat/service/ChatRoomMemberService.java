@@ -47,6 +47,14 @@ public class ChatRoomMemberService {
     }
 
     @Transactional
+    public boolean updatePushMute(Member member, ChatRoom room, boolean muted) {
+        ChatRoomMember participant = find(member, room);
+        if (participant == null) throw new spring.study.common.exception.ResourceNotFoundException("채팅방을 찾을 수 없습니다");
+        participant.setPushMuted(muted);
+        return muted;
+    }
+
+    @Transactional
     public void markRead(Member member, ChatRoom room) {
         ChatRoomMember roomMember = find(member, room);
 

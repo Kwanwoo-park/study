@@ -19,6 +19,7 @@ public class RefreshTokenRotation {
 
     @Transactional
     public boolean rotate(String oldJti, String newJti, Member member, Duration ttl, String ipAddress) {
+        members.findByIdForUpdate(member.getId());
         if (!refreshTokens.replace(oldJti, newJti, member, ttl, ipAddress)) return false;
 
         members.updateLastLoginTime(member.getId());

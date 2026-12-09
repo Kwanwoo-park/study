@@ -1,0 +1,1 @@
+ALTER TABLE todo ADD COLUMN source_url VARCHAR(500) NULL;

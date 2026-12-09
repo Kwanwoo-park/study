@@ -36,14 +36,30 @@ public class RefreshToken {
     @Column(name = "ip_address", length = 45)
     private String ipAddress;
 
+    @Column(name = "session_id", length = 36, unique = true)
+    private String sessionId;
+
+    @Column(length = 16)
+    private String client;
+
+    @Column(name = "last_seen_at")
+    private Instant lastSeenAt;
+
     public RefreshToken(String jti, Long memberId, Duration ttl) {
         this(jti, memberId, ttl, null);
     }
 
     public RefreshToken(String jti, Long memberId, Duration ttl, String ipAddress) {
+        this(jti, memberId, ttl, ipAddress, null, null);
+    }
+
+    public RefreshToken(String jti, Long memberId, Duration ttl, String ipAddress, String sessionId, String client) {
         this.jti = jti;
         this.memberId = memberId;
         this.expiresAt = Instant.now().plus(ttl);
         this.ipAddress = ipAddress;
+        this.sessionId = sessionId;
+        this.client = client;
+        this.lastSeenAt = Instant.now();
     }
 }

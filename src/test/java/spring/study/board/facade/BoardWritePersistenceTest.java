@@ -16,8 +16,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.board.controller.BoardApiController;
+import spring.study.board.entity.Board;
+import spring.study.board.entity.BoardBookmark;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.repository.BoardRepository;
+import spring.study.board.repository.BoardBookmarkRepository;
 import spring.study.board.service.BoardImgService;
 import spring.study.board.service.BoardService;
 import spring.study.common.component.GlobalExceptionHandler;
@@ -60,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BoardWritePersistenceTest {
     @Autowired BoardRepository boards;
+    @Autowired BoardBookmarkRepository bookmarks;
     @Autowired MemberRepository members;
     @Autowired BoardService boardService;
     @Autowired BoardImgService boardImgs;
@@ -111,6 +115,44 @@ class BoardWritePersistenceTest {
             assertThat(board.getImg()).extracting(BoardImg::getImgSrc).hasSize(2).allSatisfy(url ->
                     assertThat(url).startsWith("https://example.test/board-"));
         });
+    }
+
+    @Test
+    void repeatedPublishReturnsOriginalPostWithoutUploadingAgain() throws Exception {
+        doAnswer(call -> "https://example.test/" + call.getArgument(1, String.class))
+                .when(storage).uploadImageToS3(any(), anyString());
+        MockMvc mvc = mvc(boardImgs);
+        String requestId = UUID.randomUUID().toString();
+
+        String first = mvc.perform(multipart("/api/board/write").file(photo("first.png"))
+                        .param("content", "본문").param("publishId", requestId))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        mvc.perform(multipart("/api/board/write").file(photo("again.png"))
+                        .param("content", "본문").param("publishId", requestId))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).isEqualTo(first));
+
+        assertThat(boardService.findByMember(member)).hasSize(1);
+        verify(storage).uploadImageToS3(any(), anyString());
+    }
+
+    @Test
+    void searchesVisiblePostsAcrossKeyboardLayoutsAndFiltersBookmarks() {
+        String unique = UUID.randomUUID().toString();
+        Member outsider = members.save(Member.builder().email(unique + "@example.test").name("다른 회원").pwd("test")
+                .phone(unique).birth("2000-01-01").profile("profile.png").role(Role.USER).build());
+        String suffix = Integer.toUnsignedString(unique.hashCode());
+        String text = "안녕 " + suffix;
+        Board saved = boards.save(Board.builder().content(text).member(outsider).build());
+        Board privateBoard = boards.save(Board.builder().content(text).member(outsider).visibility(CommonVisibility.PRIVATE).build());
+        Board own = boards.save(Board.builder().content(text).member(member).visibility(CommonVisibility.PRIVATE).build());
+        bookmarks.save(new BoardBookmark(member, saved));
+        bookmarks.save(new BoardBookmark(member, privateBoard));
+
+        assertThat(boardService.search(member, "dkssud " + suffix, false, 0, 20))
+                .extracting(Board::getId).containsExactlyInAnyOrder(saved.getId(), own.getId());
+        assertThat(boardService.search(member, "dkssud " + suffix, true, 0, 20))
+                .extracting(Board::getId).containsExactly(saved.getId());
     }
 
     @Test

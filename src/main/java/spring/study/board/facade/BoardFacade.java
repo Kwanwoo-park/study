@@ -2,6 +2,7 @@ package spring.study.board.facade;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -61,10 +62,21 @@ public class BoardFacade {
         long totalCount = boardService.countByMembers(memberList);
         int nextCursor = (long) (cursor + 1) * limit >= totalCount ? 0 : cursor + 2;
 
-        return ResponseEntity.ok(Map.of(
+        return feed(list, nextCursor, totalCount, member);
+    }
+
+    public ResponseEntity<?> search(int page, int limit, String query, boolean savedOnly, Member member) {
+        String keyword = query.strip();
+        if (keyword.length() > 255) return photoError("검색어는 255자 이내로 입력해 주세요.");
+        int size = Math.max(1, Math.min(limit, 50));
+        var results = boardService.search(member, keyword, savedOnly, Math.max(0, page), size);
+        return feed(results.getContent(), results.hasNext() ? results.getNumber() + 2 : 0, null, member);
+    }
+
+    private ResponseEntity<?> feed(List<Board> list, int nextCursor, Long totalCount, Member member) {
+        Map<String, Object> data = new HashMap<>(Map.of(
                 "boards", list.stream().map(BoardResponseDto::new).toList(),
                 "nextCursor", nextCursor,
-                "totalCount", totalCount,
                 "like", checkFavorite(list, member),
                 "bookmarkedIds", bookmarkService.findSavedIds(member, list.stream().map(Board::getId).toList()),
                 "like_count", favoriteService.countFavorites(list),
@@ -72,6 +84,8 @@ public class BoardFacade {
                 "email", member.getEmail(),
                 "result", 10L
         ));
+        if (totalCount != null) data.put("totalCount", totalCount);
+        return ResponseEntity.ok(data);
     }
 
     public ResponseEntity<?> loadMemberBoards(int cursor, int limit, String email, Member loginMember) {
@@ -127,7 +141,13 @@ public class BoardFacade {
         ));
     }
 
+    public Long publishedId(Member member, String publishId) {
+        return boardService.publishedId(member, publishId);
+    }
+
     public ResponseEntity<?> write(BoardRequestDto dto, List<MultipartFile> files, Member member) {
+        Long existing = publishedId(member, dto.getPublishId());
+        if (existing != null) return ResponseEntity.ok(Map.of("result", existing));
         if (files == null || files.isEmpty() || files.stream().anyMatch(MultipartFile::isEmpty)) {
             return photoError("사진을 한 장 이상 첨부해 주세요.");
         }
@@ -153,6 +173,10 @@ public class BoardFacade {
                 } catch (RuntimeException cleanupFailure) {
                     if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
                 }
+            }
+            if (failure instanceof DataIntegrityViolationException && dto.getPublishId() != null) {
+                Long winner = publishedId(member, dto.getPublishId());
+                if (winner != null) return ResponseEntity.ok(Map.of("result", winner));
             }
             log.error("게시글과 사진을 저장하지 못했습니다", failure);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(

@@ -19,6 +19,7 @@ import java.util.List;
 @Getter
 @Setter
 @Entity(name = "board")
+@Table(uniqueConstraints = @UniqueConstraint(name = "uk_board_member_publish_id", columnNames = {"member_id", "publish_id"}))
 public class Board extends BasetimeEntity implements Serializable {
     @Serial
     private static final long serialVersionUID = 2L;
@@ -26,6 +27,10 @@ public class Board extends BasetimeEntity implements Serializable {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "board_id")
     private Long id;
+
+    @JsonIgnore
+    @Column(name = "publish_id", length = 36)
+    private String publishId;
 
     @Column(name = "content")
     @NotNull

@@ -50,11 +50,12 @@ public class JwtAuthenticationFacade {
     }
 
     private AuthenticationTokens issue(Member member, String ipAddress) {
-        IssuedToken accessToken = tokenProvider.createAccessToken(member);
-        IssuedToken refreshToken = tokenProvider.createRefreshToken(member);
+        String sessionId = java.util.UUID.randomUUID().toString();
+        IssuedToken accessToken = tokenProvider.createAccessToken(member, sessionId);
+        IssuedToken refreshToken = tokenProvider.createRefreshToken(member, sessionId);
 
         memberService.updateLastLoginTime(member.getId());
-        refreshTokenService.save(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress);
+        refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "WEB");
         memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
 
         return toAuthenticationTokens(accessToken, refreshToken);

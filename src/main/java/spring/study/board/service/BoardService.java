@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Slice;
+import spring.study.common.search.KeyboardSearch;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.dto.BoardRequestDto;
@@ -32,6 +34,18 @@ public class BoardService {
     @Transactional
     public Board save(Board board) {
         return boardRepository.save(board);
+    }
+
+    @Transactional(readOnly = true)
+    public Long publishedId(Member member, String publishId) {
+        if (publishId == null) return null;
+        return boardRepository.findByMemberAndPublishId(member, publishId).map(Board::getId).orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public Slice<Board> search(Member viewer, String keyword, boolean savedOnly, int page, int limit) {
+        return boardRepository.search(viewer, CommonVisibility.PUBLIC, savedOnly,
+                KeyboardSearch.containsPatterns(keyword), PageRequest.of(page, limit));
     }
 
     @Transactional(readOnly = true)

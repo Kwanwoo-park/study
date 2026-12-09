@@ -23,6 +23,10 @@ public class ClientErrorIpBlocker {
     private final TransactionRunner transactions;
 
     public void record(String address, Instant occurredAt) {
+        record(address, occurredAt, null, null);
+    }
+
+    public void record(String address, Instant occurredAt, String path, Integer status) {
         if (blocks.isBlocked(address)) return;
 
         try {
@@ -31,7 +35,7 @@ public class ClientErrorIpBlocker {
                 var attempt = attempts.findAttemptForUpdate(address);
                 Instant previous = attempt.getLastErrorAt();
                 if (previous != null && Duration.between(previous, occurredAt).abs().compareTo(WINDOW) <= 0) {
-                    blocks.block(address, null);
+                    blocks.blockForClientErrors(address, path, status);
                 } else {
                     attempt.record(occurredAt);
                 }

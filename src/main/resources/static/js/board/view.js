@@ -80,26 +80,23 @@ function fnUpdateBoard(boardId, content, visibility) {
     })
 }
 
-function fnDelete(boardId) {
-    fetch(`/api/board/view/delete?id=` + boardId, {
-        method: 'DELETE',
-        headers: {
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        credentials: "include",
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        if (json['result'] != -1) {
-            alert("삭제가 완료되었습니다");
-            window.location.href = `/member/detail?email=`+json['email'];
-        }
-        else
+async function fnDelete(boardId) {
+    try {
+        const response = await fetch(`/api/board/view/delete?id=${boardId}`, {
+            method: 'DELETE',
+            credentials: 'include',
+        });
+        const result = response.ok ? await response.json() : null;
+        if (result?.result !== 1) {
             alert("다시 시도하여주십시오");
-    })
-    .catch((error) => {
+            return;
+        }
+
+        alert("삭제가 완료되었습니다");
+        fnDetail(encodeURIComponent(result.email));
+    } catch (error) {
         alert("다시 시도하여주십시오");
-    })
+    }
 }
 
 function fnPrevious(previous) {

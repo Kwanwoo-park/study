@@ -23,7 +23,9 @@
         </div>
     </header>
 
-    <form id="todoCreateForm" class="todo-create-form">
+    <p id="todoSourceHint" th:if="${sourceBoardId != null || sourceMessageId != null}">추가할 할 일을 입력하면 원문 링크가 저장됩니다.</p>
+    <form id="todoCreateForm" class="todo-create-form"
+          th:attr="data-board-id=${sourceBoardId},data-room-id=${sourceRoomId},data-message-id=${sourceMessageId}">
         <label for="todoContent">새로운 할 일</label>
         <div class="todo-create-fields">
             <input id="todoContent" class="form-control" type="text" maxlength="255"
@@ -78,7 +80,7 @@
     </section>
     <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
 </main>
-<script src="/js/todo/list.js?v=due-date"></script>
+<script src="/js/todo/list.js?v=20261209-source"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>

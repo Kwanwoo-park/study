@@ -21,6 +21,8 @@ import spring.study.admin.service.IpBlockService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.member.entity.Member;
+import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.jwt.service.RefreshTokenService;
 
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +41,7 @@ public class ChatChannelAuthorization {
     private final ChatRoomMemberService memberships;
     private final IpBlockClientAddress clientAddress;
     private final IpBlockService blocks;
+    private final RefreshTokenService tokens;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
     public HandshakeInterceptor handshake() {
@@ -49,6 +52,8 @@ public class ChatChannelAuthorization {
                 if (request instanceof ServletServerHttpRequest servletRequest) {
                     String address = clientAddress.resolve(servletRequest.getServletRequest());
                     if (address != null) attributes.put(CLIENT_IP, address);
+                    Object login = servletRequest.getServletRequest().getAttribute(JwtAuthenticationFilter.SESSION_ID);
+                    if (login != null) attributes.put(JwtAuthenticationFilter.SESSION_ID, login);
                 }
                 return true;
             }
@@ -77,7 +82,7 @@ public class ChatChannelAuthorization {
 
                 String sessionId = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
                 ClientSession session = sessionId == null ? null : sessions.get(sessionId);
-                if (session == null || !blocks.permits(session.ipAddress())) return null;
+                if (session == null || !blocks.permits(session.ipAddress()) || !validLogin(session)) return null;
 
                 String destination = SimpMessageHeaderAccessor.getDestination(message.getHeaders());
                 if (destination != null && destination.startsWith(ROOM_PREFIX)
@@ -104,6 +109,7 @@ public class ChatChannelAuthorization {
 
         ClientSession session = sessionId == null ? null : sessions.get(sessionId);
         if (session == null) throw new AccessDeniedException("채팅 연결에는 로그인이 필요합니다");
+        if (!validLogin(session)) throw new AccessDeniedException("로그인 기기에서 로그아웃되었습니다");
         requirePermittedAddress(session.ipAddress());
         String destination = frame.getDestination();
         if (command == StompCommand.SUBSCRIBE && !canSubscribe(session, destination)) {
@@ -123,8 +129,15 @@ public class ChatChannelAuthorization {
         }
         Map<String, Object> attributes = frame.getSessionAttributes();
         String address = attributes == null ? null : (String) attributes.get(CLIENT_IP);
+        String login = attributes == null ? null : (String) attributes.get(JwtAuthenticationFilter.SESSION_ID);
         requirePermittedAddress(address);
-        sessions.put(sessionId, new ClientSession(member.getEmail(), address));
+        ClientSession session = new ClientSession(member.getEmail(), address, member.getId(), login);
+        if (!validLogin(session)) throw new AccessDeniedException("로그인 기기에서 로그아웃되었습니다");
+        sessions.put(sessionId, session);
+    }
+
+    private boolean validLogin(ClientSession session) {
+        return session.loginId() == null || tokens.isSessionValid(session.loginId(), session.memberId());
     }
 
     private boolean canSubscribe(ClientSession session, String destination) {
@@ -144,5 +157,5 @@ public class ChatChannelAuthorization {
         return ROOM_ID.matcher(roomId).matches() && memberships.canReceive(email, roomId);
     }
 
-    private record ClientSession(String email, String ipAddress) {}
+    private record ClientSession(String email, String ipAddress, Long memberId, String loginId) {}
 }

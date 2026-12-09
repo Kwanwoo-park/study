@@ -90,11 +90,12 @@ public class MobileAuthFacade {
     }
 
     public AuthenticationTokens issue(Member member, String ipAddress) {
-        IssuedToken accessToken = tokenProvider.createAccessToken(member);
-        IssuedToken refreshToken = tokenProvider.createRefreshToken(member);
+        String sessionId = java.util.UUID.randomUUID().toString();
+        IssuedToken accessToken = tokenProvider.createAccessToken(member, sessionId);
+        IssuedToken refreshToken = tokenProvider.createRefreshToken(member, sessionId);
 
         memberService.updateLastLoginTime(member.getId());
-        refreshTokenService.save(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress);
+        refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "MOBILE");
         memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
 
         return toAuthenticationTokens(accessToken, refreshToken);
@@ -151,8 +152,10 @@ public class MobileAuthFacade {
             throw new JwtValidationException("Member access blocked");
         }
 
-        IssuedToken accessToken = tokenProvider.createAccessToken(member);
+        IssuedToken accessToken = claims.sessionId() == null ? tokenProvider.createAccessToken(member)
+                : tokenProvider.createAccessToken(member, claims.sessionId());
         if (!tokenProvider.shouldRotateRefresh(claims.expiresAt())) {
+            refreshTokenService.touchSession(claims.sessionId(), member.getId());
             if (member.getLastLoginTime() == null || !member.getLastLoginTime().isAfter(LocalDateTime.now().minusDays(1))) {
                 memberService.updateLastLoginTime(member.getId());
                 memberTokenCacheService.save(member, Duration.between(Instant.now(), claims.expiresAt()));
@@ -160,7 +163,8 @@ public class MobileAuthFacade {
 
             return new AuthenticationTokens(accessToken.value(), refreshTokenValue, accessToken.expiresAt(), claims.expiresAt());
         }
-        IssuedToken refreshToken = tokenProvider.createRefreshToken(member);
+        IssuedToken refreshToken = claims.sessionId() == null ? tokenProvider.createRefreshToken(member)
+                : tokenProvider.createRefreshToken(member, claims.sessionId());
         if (!rotation.rotate(
                 claims.jti(), refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress)) {
             throw new JwtValidationException("Could not rotate refresh token");

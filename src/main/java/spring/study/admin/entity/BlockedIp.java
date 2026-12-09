@@ -25,9 +25,25 @@ public class BlockedIp {
     @Column(name = "blocked_by_member_id", updatable = false)
     private Long blockedByMemberId;
 
+    @Column(length = 32, updatable = false)
+    private String rule;
+
+    @Column(length = 500, updatable = false)
+    private String requestPath;
+
+    @Column(updatable = false)
+    private Integer httpStatus;
+
     public BlockedIp(String ipAddress, Long blockedByMemberId) {
+        this(ipAddress, blockedByMemberId, "MANUAL", null, null);
+    }
+
+    public BlockedIp(String ipAddress, Long blockedByMemberId, String rule, String requestPath, Integer httpStatus) {
         this.ipAddress = ipAddress;
         this.blockedAt = LocalDateTime.now();
         this.blockedByMemberId = blockedByMemberId;
+        this.rule = rule;
+        this.requestPath = requestPath;
+        this.httpStatus = httpStatus;
     }
 }

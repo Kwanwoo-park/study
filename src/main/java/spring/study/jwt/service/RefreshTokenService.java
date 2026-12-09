@@ -27,6 +27,30 @@ public class RefreshTokenService {
         refreshTokenRepository.save(new RefreshToken(jti, member.getId(), ttl, ipAddress));
     }
 
+    public void saveSession(String jti, Member member, Duration ttl, String ipAddress, String sessionId, String client) {
+        refreshTokenRepository.save(new RefreshToken(jti, member.getId(), ttl, ipAddress, sessionId, client));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isSessionValid(String sessionId, Long memberId) {
+        return sessionId == null || refreshTokenRepository.existsBySessionIdAndMemberIdAndExpiresAtAfter(sessionId, memberId, Instant.now());
+    }
+
+    @Transactional(readOnly = true)
+    public List<RefreshToken> sessions(Long memberId) {
+        return refreshTokenRepository.findTop50ByMemberIdAndSessionIdIsNotNullAndExpiresAtAfterOrderByLastSeenAtDesc(memberId, Instant.now());
+    }
+
+    public boolean revokeSession(String sessionId, Long memberId) {
+        return refreshTokenRepository.revokeSession(sessionId, memberId) > 0;
+    }
+
+    public void touchSession(String sessionId, Long memberId) {
+        if (sessionId == null) return;
+        Instant now = Instant.now();
+        refreshTokenRepository.touchSession(sessionId, memberId, now, now.minus(Duration.ofMinutes(15)));
+    }
+
     @Transactional(readOnly = true)
     public RefreshToken findOldToken(String oldJti) {
         return refreshTokenRepository.findById(oldJti).orElse(null);
@@ -53,7 +77,9 @@ public class RefreshTokenService {
         if (current == null || !current.getExpiresAt().isAfter(Instant.now())) return false;
 
         refreshTokenRepository.delete(current);
-        refreshTokenRepository.saveAndFlush(new RefreshToken(newJti, member.getId(), ttl, ipAddress));
+        if (current.getSessionId() != null) refreshTokenRepository.flush();
+        refreshTokenRepository.saveAndFlush(new RefreshToken(newJti, member.getId(), ttl, ipAddress,
+                current.getSessionId(), current.getClient()));
         return true;
     }
 

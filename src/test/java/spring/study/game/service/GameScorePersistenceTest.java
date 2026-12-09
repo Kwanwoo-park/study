@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
-@Import({GameScoreFacade.class, GameScoreService.class, MemberService.class})
+@Import({GameScoreFacade.class, GameScoreService.class, WeeklyGameScoreService.class, MemberService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class GameScorePersistenceTest {
     @Autowired GameScoreFacade games;
@@ -56,6 +56,8 @@ class GameScorePersistenceTest {
         GameLeaderboard pairs = games.leaderboard("pairs", first);
         assertThat(pairs.leaders()).extracting(GameLeaderboard.Entry::score).containsExactly(6200, 6400);
         assertThat(pairs.personal()).isEqualTo(new GameLeaderboard.PersonalRecord(2, 6400));
+        assertThat(pairs.weekly().leaders()).extracting(GameLeaderboard.Entry::score).containsExactly(6200, 6400);
+        assertThat(pairs.weekly().personal()).isEqualTo(pairs.personal());
         assertThat(games.leaderboard("pairs", null).personal()).isNull();
         assertThatThrownBy(() -> games.saveBest("pairs", first, 0)).isInstanceOf(ResponseStatusException.class);
 

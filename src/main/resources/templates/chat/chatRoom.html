@@ -22,6 +22,7 @@
                       th:text="${name + (stat.last ? '' : ', ')}">참여자</span>
         </div>
         <div class="chat-room-header-actions">
+            <button type="button" id="chat-search-open" class="btn btn-outline-secondary btn-sm">대화 검색</button>
             <button th:if="${audioCallAvailable}" type="button" id="audio-call-start"
                     class="btn btn-success btn-sm">음성 통화</button>
             <button th:if="${audioCallAvailable}" type="button" id="video-call-start"
@@ -32,6 +33,20 @@
             </button>
         </div>
     </header>
+    <dialog id="chat-search-dialog" aria-labelledby="chat-search-title">
+        <h2 id="chat-search-title" class="h5">채팅방 검색</h2>
+        <label><input id="chat-push-muted" type="checkbox" disabled> 이 채팅방 푸시 음소거</label>
+        <p id="chat-push-status" role="status"></p>
+        <form id="chat-search-form" class="d-flex flex-wrap gap-2">
+            <input name="query" type="search" class="form-control" aria-label="검색어" maxlength="80" required>
+            <label>시작일 <input name="from" type="date"></label>
+            <label>종료일 <input name="to" type="date"></label>
+            <button class="btn btn-primary btn-sm" type="submit">검색</button>
+            <button id="chat-search-close" class="btn btn-outline-secondary btn-sm" type="button">닫기</button>
+        </form>
+        <p id="chat-search-status" role="status"></p>
+        <ol id="chat-search-results"></ol>
+    </dialog>
     <div class="container chat-room-container">
         <form method="dialog" enctype="multipart/form-data">
         <div class="msgArea">
@@ -163,7 +178,8 @@
     <script src="/js/chat/image-preview.js"></script>
     <script src="/js/common/image-upload.js?v=20261116"></script>
     <script src="/js/chat/quotes.js"></script>
-    <script src="/js/chat/chat.js?v=20261208-names"></script>
+    <script src="/js/chat/chat.js?v=20261209-source"></script>
+    <script src="/js/chat/search.js"></script>
     <script src="/js/chat/room-details.js?v=20261116"></script>
     <script src="/js/chat/polls.js"></script>
     <script src="/js/chat/audio-call.js?v=20261208-names"></script>

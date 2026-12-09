@@ -29,6 +29,8 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
 import java.util.*;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +47,16 @@ public class ChatFacade {
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatImageUploadService imageUploads;
     private final TransactionRunner transactions;
+
+    public ResponseEntity<?> search(String roomId, Member member, String query, LocalDate from, LocalDate to) {
+        ChatRoom room = requireAccessibleRoom(roomId, member);
+        String keyword = query.strip();
+        if (keyword.isEmpty() || keyword.length() > 80 || (from != null && to != null && from.isAfter(to))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어 또는 조회 기간을 확인해 주세요");
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(messageService.search(room, member, keyword,
+                from == null ? null : from.atStartOfDay(), to == null ? null : to.atTime(LocalTime.MAX)));
+    }
 
     public ResponseEntity<?> loadChatting(String roomId, Member member, int cursor, int limit) {
         ChatRoom room = roomService.find(roomId);

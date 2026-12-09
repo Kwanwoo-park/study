@@ -92,6 +92,9 @@ public class Member extends BasetimeEntity implements UserDetails {
     )
     private boolean audioCallEnabled = true;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean pushPreview;
+
     @Column(name = "last_login_time")
     private LocalDateTime lastLoginTime;
 

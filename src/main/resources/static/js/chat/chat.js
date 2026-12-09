@@ -64,6 +64,8 @@ window.onload = async function() {
     loadMoreChat().then(() => {
         activateChatPresence();
         presenceRefreshInterval = setInterval(activateChatPresence, PRESENCE_REFRESH_INTERVAL_MS);
+        const messageId = new URLSearchParams(window.location.search).get('messageId');
+        if (messageId) jumpToChatReference(messageId);
     });
 }
 
@@ -436,7 +438,7 @@ async function jumpToChatReference(id) {
         const response = await fetch(`/api/chat/message/${encodeURIComponent(id)}/reference?roomId=${encodeURIComponent(roomId)}`,
             {credentials: 'include', cache: 'no-store'});
         if (response.status === 404 || response.status === 403) {
-            window.ChatQuotes.invalidate(id);
+            window.ChatQuotes?.invalidate(id);
             return;
         }
         if (!response.ok) throw new Error('메시지를 불러오지 못했습니다.');
@@ -638,6 +640,10 @@ function appendMessageActions(messageArea, data) {
     toggle.innerText = '⋮';
     menu.className = 'chat-message-actions-menu';
     if (window.ChatQuotes) menu.append(createActionButton('답장', () => window.ChatQuotes.select(data.id)));
+    menu.append(createActionButton('할 일로 저장', () => {
+        const source = new URLSearchParams({roomId, messageId: data.id});
+        window.location.href = `/todo?${source}`;
+    }));
 
     if (canEditMessage(data)) {
         menu.append(createActionButton('수정', () => editChatMessage(data.id)));

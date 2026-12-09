@@ -54,6 +54,16 @@ public class BoardApiController {
         return boardFacade.load(cursor, limit, member);
     }
 
+    @GetMapping("/search")
+    public ResponseEntity<?> search(@RequestParam(defaultValue = "") String query,
+                                    @RequestParam(defaultValue = "false") boolean savedOnly,
+                                    @RequestParam(defaultValue = "0") int cursor,
+                                    @RequestParam(defaultValue = "20") int limit, HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        if (member == null) return commonFacade.unauthorized();
+        return boardFacade.search(cursor, limit, query, savedOnly, member);
+    }
+
     @GetMapping("/member/detail")
     public ResponseEntity<?> loadMemberBoards(@RequestParam String email, @RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "10", name = "limit") int limit, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
@@ -74,14 +84,24 @@ public class BoardApiController {
     public ResponseEntity<?> boardWriteAction(@RequestParam String content,
                                               @RequestParam(required = false) CommonVisibility visibility,
                                               @RequestPart("file") List<MultipartFile> files,
+                                              @RequestParam(required = false) String publishId,
                                               HttpServletRequest request, HttpServletResponse response) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
+
+        if (publishId != null) {
+            if (!publishId.matches("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
+                return ResponseEntity.badRequest().body(Map.of("message", "게시 요청 ID가 올바르지 않습니다"));
+            }
+            Long existing = boardFacade.publishedId(member, publishId);
+            if (existing != null) return ResponseEntity.ok(Map.of("result", existing));
+        }
 
         ResponseEntity<?> validation = validateContent(content, member, response);
         if (validation != null) return validation;
 
         BoardRequestDto post = BoardRequestDto.builder().content(content).visibility(visibility).build();
+        post.setPublishId(publishId);
         return boardFacade.write(post, files, member);
     }
 

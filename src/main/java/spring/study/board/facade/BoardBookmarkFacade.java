@@ -3,6 +3,7 @@ package spring.study.board.facade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
@@ -40,6 +41,12 @@ public class BoardBookmarkFacade {
             if (!bookmarks.contains(member, boardId)) throw exception;
         }
         return ResponseEntity.ok(Map.of("saved", true));
+    }
+
+    public ResponseEntity<?> list(Member member, int page) {
+        var saved = bookmarks.list(member, page);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Map.of("entries", saved.getContent(), "hasNext", saved.hasNext()));
     }
 
     public ResponseEntity<?> delete(Long boardId, Member member) {

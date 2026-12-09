@@ -8,19 +8,22 @@ import org.springframework.web.server.ResponseStatusException;
 import spring.study.game.dto.GameLeaderboard;
 import spring.study.game.entity.MiniGame;
 import spring.study.game.service.GameScoreService;
+import spring.study.game.service.WeeklyGameScoreService;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 
 import java.util.Locale;
+import java.time.LocalDate;
 
 @Service
 @RequiredArgsConstructor
 public class GameScoreFacade {
     private final GameScoreService scores;
     private final MemberService members;
+    private final WeeklyGameScoreService weekly;
 
     public GameLeaderboard leaderboard(String game, Member member) {
-        return scores.leaderboard(parseGame(game), member == null ? null : member.getId());
+        return standings(parseGame(game), member == null ? null : member.getId(), weekly.weekStart());
     }
 
     @Transactional
@@ -35,7 +38,14 @@ public class GameScoreFacade {
                 .filter(account -> !account.isAccessBlocked())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         scores.saveBest(miniGame, locked, score);
-        return scores.leaderboard(miniGame, locked.getId());
+        LocalDate week = weekly.weekStart();
+        weekly.record(week, miniGame, locked, score);
+        return standings(miniGame, locked.getId(), week);
+    }
+
+    private GameLeaderboard standings(MiniGame game, Long memberId, LocalDate week) {
+        var allTime = scores.leaderboard(game, memberId);
+        return new GameLeaderboard(allTime.leaders(), allTime.personal(), weekly.standings(week, game, memberId));
     }
 
     private MiniGame parseGame(String game) {

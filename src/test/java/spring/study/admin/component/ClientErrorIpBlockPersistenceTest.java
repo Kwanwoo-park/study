@@ -76,7 +76,11 @@ class ClientErrorIpBlockPersistenceTest {
         assertThat(blocked.existsById("203.0.113.30")).isFalse();
 
         incidents.record(request, 499, null);
-        assertThat(blocked.findById("203.0.113.30").orElseThrow().getBlockedByMemberId()).isNull();
+        var entry = blocked.findById("203.0.113.30").orElseThrow();
+        assertThat(entry.getBlockedByMemberId()).isNull();
+        assertThat(entry.getRule()).isEqualTo("REPEATED_4XX");
+        assertThat(entry.getRequestPath()).isEqualTo("/fixture");
+        assertThat(entry.getHttpStatus()).isEqualTo(499);
         assertThat(blocked.existsById("192.0.2.10")).isFalse();
 
         var response = new MockHttpServletResponse();
@@ -86,6 +90,25 @@ class ClientErrorIpBlockPersistenceTest {
         new IpBlockFilter(clientAddress, blocks, new ObjectMapper(), new BlockedIpMessage(locations)).doFilter(request, response, chain);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void missingAssetsAndDeletedPostsAreLoggedWithoutCountingTowardBlocking() {
+        String address = "203.0.113.35";
+        for (String path : new String[]{"/img/missing-photo.jpeg", "/api/board/detail"}) {
+            var request = new MockHttpServletRequest("GET", path);
+            request.setRemoteAddr(address);
+            incidents.record(request, 404, null);
+        }
+
+        var other = new MockHttpServletRequest("GET", "/unknown-fixture");
+        other.setRemoteAddr(address);
+        incidents.record(other, 404, null);
+        assertThat(blocked.existsById(address)).isFalse();
+        assertThat(incidentService.recentPending()).anyMatch(item -> item.getHttpStatus() == 404
+                && "/api/board/detail".equals(item.getRequestPath()));
+        incidents.record(other, 404, null);
+        assertThat(blocked.existsById(address)).isTrue();
     }
 
     @Test

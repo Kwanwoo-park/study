@@ -132,6 +132,7 @@
                         <button type="button" class="board-bookmark-icon" data-board-bookmark="${board.id}"
                                 data-saved="${saved}" aria-label="나만 저장" aria-pressed="${saved}"
                                 title="${saved ? '저장 취소' : '나만 저장'}"></button>
+                        <a class="btn btn-outline-secondary btn-sm" href="/todo?boardId=${board.id}">할 일로 저장</a>
                         ${!canEdit ? `<a class="btn btn-outline-danger btn-sm report-button" href="/report?targetType=BOARD&targetId=${encodeURIComponent(board.id)}&returnUrl=${encodeURIComponent(basePageUrl)}">신고</a>` : ''}
                     </div>
 
@@ -395,26 +396,26 @@
             });
         }
 
-        function fnDeleteModal(boardId) {
-            fetch(`/api/board/view/delete?id=` + boardId, {
-                method: 'DELETE',
-                headers: {
-                    "Content-Type": "application/json; charset=utf-8",
-                },
-                credentials: "include",
-            })
-            .then((response) => response.json())
-            .then((json) => {
-                if (json.result != -1) {
-                    alert("삭제가 완료되었습니다");
-                    window.location.href = `/member/detail?email=` + json.email;
-                } else {
+        async function fnDeleteModal(boardId) {
+            try {
+                const response = await fetch(`/api/board/view/delete?id=${boardId}`, {
+                    method: 'DELETE',
+                    credentials: 'include',
+                });
+                const result = response.ok ? await response.json() : null;
+                if (result?.result !== 1) {
                     alert("다시 시도하여주십시오");
+                    return;
                 }
-            })
-            .catch(() => {
+
+                alert("삭제가 완료되었습니다");
+                closeBoardModal(true);
+                // A reload would otherwise restore the deleted post from this entry.
+                history.replaceState(null, '', basePageUrl);
+                window.location.reload();
+            } catch (error) {
                 alert("다시 시도하여주십시오");
-            });
+            }
         }
 
         function escapeHtml(str) {

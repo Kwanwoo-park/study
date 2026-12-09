@@ -47,6 +47,9 @@ public class Todo extends BasetimeEntity {
     @Column(name = "due_notified_on")
     private LocalDate dueNotifiedOn;
 
+    @Column(length = 500)
+    private String sourceUrl;
+
     @Builder
     public Todo(Long id, Member member, String content, boolean completed) {
         this.id = id;
@@ -61,6 +64,10 @@ public class Todo extends BasetimeEntity {
 
     public void changeDueDate(LocalDate dueDate) {
         this.dueDate = dueDate;
+    }
+
+    public void attachSource(String url) {
+        this.sourceUrl = url;
     }
 
     public void changeCompleted(boolean completed) {

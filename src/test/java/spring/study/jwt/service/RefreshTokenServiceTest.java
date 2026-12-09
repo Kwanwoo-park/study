@@ -179,6 +179,38 @@ class RefreshTokenServiceTest {
         }
     }
 
+    @Test
+    void managedDeviceKeepsItsIdOnRotationAndRevocationRejectsOnlyItsAccessToken() throws Exception {
+        JwtTokenProvider provider = tokenProvider();
+        Member member = member(23L);
+        String removed = "00000000-0000-0000-0000-000000000001";
+        String retained = "00000000-0000-0000-0000-000000000002";
+        Duration ttl = provider.refreshTokenDuration();
+        refreshTokenService.saveSession("device-to-revoke", member, ttl, null, removed, "MOBILE");
+        refreshTokenService.saveSession("device-to-retain", member, ttl, null, retained, "WEB");
+        assertThat(rotation.rotate("device-to-revoke", "rotated-device", member, ttl, null)).isTrue();
+        assertThat(refreshTokenService.isSessionValid(removed, member.getId())).isTrue();
+        assertThat(refreshTokenService.revokeSession(removed, 999L)).isFalse();
+        assertThat(refreshTokenService.revokeSession(removed, member.getId())).isTrue();
+        assertThat(refreshTokenService.isValid("rotated-device", member.getId())).isFalse();
+
+        when(memberTokenCacheService.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
+        var filter = new JwtAuthenticationFilter(provider, memberService, new JwtCookieService(), refreshTokenService,
+                memberTokenCacheService, mock(OnlineUserService.class), rotation);
+        for (String session : new String[]{removed, retained}) {
+            var request = new MockHttpServletRequest();
+            request.addHeader("Authorization", "Bearer " + provider.createAccessToken(member, session).value());
+            try {
+                filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+                    boolean authenticated = SecurityContextHolder.getContext().getAuthentication() != null;
+                    assertThat(authenticated).isEqualTo(session.equals(retained));
+                });
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+        }
+    }
+
     private JwtTokenProvider tokenProvider() {
         JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper());
         ReflectionTestUtils.setField(provider, "configuredSecret", "test-secret-that-is-at-least-thirty-two-bytes-long");

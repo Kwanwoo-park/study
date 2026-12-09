@@ -7,6 +7,8 @@ window.createGameRecords = function (games) {
     const personal = get('game-ranking-personal');
     const status = get('game-ranking-status');
     const retry = get('game-ranking-retry');
+    const weeklyEntries = get('game-weekly-entries');
+    const weeklyRank = get('game-weekly-rank');
     let active;
     let csrfRequest;
 
@@ -31,7 +33,7 @@ window.createGameRecords = function (games) {
         if (game !== active) return;
         const record = records[game];
         const board = record.board;
-        const rows = (board?.leaders ?? []).map(entry => {
+        const renderRows = leaders => (leaders ?? []).map(entry => {
             const row = document.createElement('li');
             for (const value of [`${entry.rank}위`, entry.name, record.format(entry.score)]) {
                 const cell = document.createElement('span');
@@ -40,7 +42,18 @@ window.createGameRecords = function (games) {
             }
             return row;
         });
+        const rows = renderRows(board?.leaders);
         entries.replaceChildren(...rows);
+        if (weeklyEntries) weeklyEntries.replaceChildren(...renderRows(board?.weekly?.leaders));
+        if (weeklyRank) {
+            const weekly = board?.weekly;
+            const rank = weekly?.personal?.rank;
+            const delta = rank && weekly.previousRank != null ? weekly.previousRank - rank : null;
+            const movement = delta == null ? '' : delta === 0 ? ' · 지난주와 동일'
+                : delta > 0 ? ` · ${delta}계단 상승` : ` · ${-delta}계단 하락`;
+            weeklyRank.textContent = rank ? `내 순위 ${rank}위${movement}`
+                : weekly ? '이번 주에 등록한 내 기록이 없어요.' : '';
+        }
 
         if (personal) {
             personal.textContent = board?.personal ? `내 순위 ${board.personal.rank}위`
@@ -107,7 +120,7 @@ window.createGameRecords = function (games) {
         if (record.saving || record.pending === null) return;
         const score = record.pending;
         record.pending = null;
-        if (record.best !== null && !record.better(score, record.best)) {
+        if (!improvesRanking(record, score)) {
             record.saveError = '';
             render(game);
             return;
@@ -130,6 +143,12 @@ window.createGameRecords = function (games) {
         if (!record.saveError) savePending(game);
     }
 
+    function improvesRanking(record, score) {
+        if (record.best === null || record.better(score, record.best)) return true;
+        const weekly = record.board?.weekly;
+        return Boolean(weekly && (!weekly.personal || record.better(score, weekly.personal.score)));
+    }
+
     retry.addEventListener('click', () => {
         if (records[active].pending !== null) savePending(active);
         else load(active);
@@ -146,7 +165,7 @@ window.createGameRecords = function (games) {
             const record = records[game];
             if (!Number.isSafeInteger(score) || score <= 0) return;
             if (member) {
-                if (record.best !== null && !record.better(score, record.best)) return;
+                if (!improvesRanking(record, score)) return;
                 if (record.pending === null || record.better(score, record.pending)) record.pending = score;
                 savePending(game);
                 return;

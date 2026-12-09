@@ -1,4 +1,12 @@
-const container = document.querySelector('.container')
+const container = document.querySelector('.container');
+const searchParams = new URLSearchParams(window.location.search);
+const query = (searchParams.get('query') || '').trim();
+const savedOnly = searchParams.get('savedOnly') === 'true';
+const searching = Boolean(query || savedOnly);
+const searchInput = document.getElementById('board-query');
+const savedFilter = document.getElementById('board-saved-only');
+if (searchInput) searchInput.value = query;
+if (savedFilter) savedFilter.checked = savedOnly;
 
 let nextCursor = 1;
 let loading = false;
@@ -19,7 +27,13 @@ async function loadMorePosts() {
     if (loading || !nextCursor) return;
     loading = true;
     try {
-        const res = await fetch(`/api/board/load?cursor=` + (nextCursor-1) + `&limit=10`, {
+        const params = new URLSearchParams({cursor: nextCursor - 1, limit: 10});
+        if (searching) {
+            params.set('query', query);
+            params.set('savedOnly', savedOnly);
+        }
+        const endpoint = searching ? '/api/board/search' : '/api/board/load';
+        const res = await fetch(`${endpoint}?${params}`, {
             credentials: "include",
         });
         const data = await res.json();
@@ -33,7 +47,7 @@ async function loadMorePosts() {
                 if (!document.getElementById('loading')) {
                     const load = document.createElement('span')
                     load.id = 'loading'
-                    load.innerText = '모든 게시물을 불러왔습니다';
+                    load.innerText = searching && data.boards.length === 0 ? '일치하는 게시글이 없습니다' : '모든 게시물을 불러왔습니다';
                     container.append(load);
                 }
             }
@@ -135,6 +149,9 @@ function createPostActions(board, viewerEmail, liked, saved) {
     comment.onclick = () => fnComment(board.id);
     actions.append(like, comment);
     if (window.BoardBookmarks) actions.append(window.BoardBookmarks.button(board.id, saved));
+    const task = postElement('a', 'btn btn-outline-secondary btn-sm', '할 일로 저장');
+    task.href = `/todo?boardId=${board.id}`;
+    actions.append(task);
 
     if (board.member.email !== viewerEmail) {
         const report = postElement('button', 'btn btn-outline-danger btn-sm report-button', '신고');

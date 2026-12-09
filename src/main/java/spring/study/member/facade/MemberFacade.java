@@ -425,10 +425,11 @@ public class MemberFacade {
     }
 
     private void establishSession(Member member, HttpServletRequest request, HttpServletResponse response, String ipAddress) {
-        IssuedToken accessToken = tokenProvider.createAccessToken(member);
-        IssuedToken refreshToken = tokenProvider.createRefreshToken(member);
+        String sessionId = java.util.UUID.randomUUID().toString();
+        IssuedToken accessToken = tokenProvider.createAccessToken(member, sessionId);
+        IssuedToken refreshToken = tokenProvider.createRefreshToken(member, sessionId);
 
-        refreshTokenService.save(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress);
+        refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "WEB");
         memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
 
         if (request != null) {

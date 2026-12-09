@@ -23,6 +23,13 @@
                     <a class="btn btn-outline-secondary btn-sm" href="/board/bookmarks">저장한 글</a>
                     <a class="btn btn-outline-primary btn-sm" href="/games">미니게임</a>
                 </nav>
+                <form id="board-search" action="/board/main" method="get">
+                    <label for="board-query">게시글 검색</label>
+                    <input class="form-control form-control-sm" id="board-query" type="search" name="query" maxlength="255">
+                    <label><input id="board-saved-only" type="checkbox" name="savedOnly" value="true"> 저장한 글만</label>
+                    <button class="btn btn-outline-secondary btn-sm" type="submit">검색</button>
+                    <a href="/board/main">초기화</a>
+                </form>
             </div>
         </header>
     </div>
@@ -39,7 +46,7 @@
         <script src="/js/favorite/modal.js?v=20261206-modal-history"></script>
         <script src="/js/board/content.js?v=20261011"></script>
         <script src="/js/board/bookmarks.js?v=20261208-icon"></script>
-	    <script src="/js/board/main.js?v=20261209-missing-photo"></script>
+	    <script src="/js/board/main.js?v=20261209-source"></script>
 	    <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

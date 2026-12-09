@@ -23,6 +23,7 @@ import spring.study.chat.service.ChatPollVoteService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.search.KeyboardSearch;
 import spring.study.chat.entity.MessageType;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -99,6 +100,26 @@ class ChatRecoveryPersistenceTest {
         rooms.deleteByRoomId(room.getRoomId());
         em.flush();
         assertThat(votes.counts(List.of(pollId))).isEmpty();
+    }
+
+    @Test
+    void messageSearchFindsKeyboardVariantsAndExcludesHiddenDeletedAndForeignMessages() {
+        Member member = em.persist(Member.builder().email("search@example.test").pwd("unused").name("tester")
+                .profile("profile.png").phone("01033337777").birth("2000-01-01").role(Role.USER).build());
+        ChatRoom room = em.persist(ChatRoom.builder().roomId("search-room").name("room").count(1L).build());
+        ChatRoom foreign = em.persist(ChatRoom.builder().roomId("foreign-room").name("room").count(1L).build());
+        LocalDateTime now = LocalDateTime.of(2026, 12, 9, 12, 0);
+        save("visible test", room, member, now);
+        var hidden = save("hidden test", room, member, now);
+        em.persist(ChatMessageHidden.builder().message(hidden).member(member).hiddenAt(now).build());
+        save("deleted test", room, member, now).deleteForAll();
+        save("foreign test", foreign, member, now);
+        save("expired test", room, member, now.minusDays(1));
+        em.flush();
+
+        assertThat(messages.searchVisible(room, member, KeyboardSearch.containsPatterns("ㅅㄷㄴㅅ"),
+                ChatMessage.CENSORED_MESSAGE, now.toLocalDate().atStartOfDay(), null, PageRequest.of(0, 20)))
+                .extracting(result -> result.id()).containsExactly("visible test");
     }
 
     private ChatMessage save(String id, ChatRoom room, Member member, LocalDateTime at) {

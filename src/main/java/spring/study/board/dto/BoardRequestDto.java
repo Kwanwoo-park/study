@@ -14,6 +14,7 @@ import spring.study.member.entity.Member;
 public class BoardRequestDto {
     private Long id;
     private String content;
+    private String publishId;
     private Member member;
     private CommonVisibility visibility;
 
@@ -26,10 +27,12 @@ public class BoardRequestDto {
     }
 
     public Board toEntity() {
-        return Board.builder()
+        Board board = Board.builder()
                 .content(content)
                 .member(member)
                 .visibility(visibility)
                 .build();
+        board.setPublishId(publishId);
+        return board;
     }
 }

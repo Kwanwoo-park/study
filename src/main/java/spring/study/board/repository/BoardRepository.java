@@ -1,6 +1,8 @@
 package spring.study.board.repository;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -15,6 +17,21 @@ import java.util.Optional;
 
 @Repository
 public interface BoardRepository extends JpaRepository<Board, Long> {
+    Optional<Board> findByMemberAndPublishId(Member member, String publishId);
+
+    @Query("""
+            select b from board b
+            where (b.visibility = :visibility or b.member = :viewer
+                or exists (select f.id from follow f where f.follower = :viewer and f.following = b.member))
+              and (:savedOnly = false or exists (select bm.id from BoardBookmark bm where bm.board = b and bm.member = :viewer))
+              and (lower(b.content) like :#{#patterns.original} escape '!'
+                or lower(b.content) like :#{#patterns.english} escape '!'
+                or lower(b.content) like :#{#patterns.korean} escape '!')
+            order by b.registerTime desc, b.id desc
+            """)
+    Slice<Board> search(Member viewer, CommonVisibility visibility, boolean savedOnly,
+                        spring.study.common.search.KeyboardSearch.LikePatterns patterns, Pageable pageable);
+
     @Transactional(readOnly = true)
     List<Board> findByMemberIn(List<Member> list, Pageable pageable);
 

@@ -11,12 +11,25 @@ import spring.study.todo.entity.TodoDueFilter;
 import spring.study.todo.service.TodoService;
 
 import java.time.LocalDate;
+import spring.study.board.service.BoardService;
+import spring.study.chat.service.ChatMessageService;
+import spring.study.chat.service.ChatRoomMemberService;
+import spring.study.chat.service.ChatRoomService;
+import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.todo.dto.TodoRequestDto;
+import org.springframework.web.util.UriComponentsBuilder;
 import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class TodoFacade {
     private final TodoService todoService;
+    private final BoardService boards;
+    private final ChatRoomService rooms;
+    private final ChatRoomMemberService participants;
+    private final ChatMessageService messages;
+    private final VisibilityAccessPolicy visibility;
 
     public ResponseEntity<?> list(Member member, Boolean completed, TodoDueFilter due, int page, int size) {
         Page<TodoResponseDto> todos = due == null || Boolean.TRUE.equals(completed)
@@ -37,8 +50,26 @@ public class TodoFacade {
         return todoResponse(todoService.findById(id, member));
     }
 
-    public ResponseEntity<?> create(String content, LocalDate dueDate, Member member) {
-        return todoResponse(todoService.create(content, dueDate, member));
+    public ResponseEntity<?> create(TodoRequestDto request, Member member) {
+        String source = null;
+        if (request.boardId() != null) {
+            if (request.roomId() != null || request.messageId() != null) throw new IllegalArgumentException("원문은 하나만 선택해 주세요");
+            if (!visibility.canViewBoard(boards.findById(request.boardId()), member)) {
+                throw new ResourceNotFoundException("게시글 원문을 열 수 없습니다");
+            }
+            source = "/board/view?id=" + request.boardId();
+        } else if (request.roomId() != null || request.messageId() != null) {
+            if (request.roomId() == null || request.messageId() == null) throw new IllegalArgumentException("채팅방과 메시지를 확인해 주세요");
+            var room = rooms.find(request.roomId());
+            if (room == null || !participants.exist(member, room)
+                    || messages.findReference(room, member, request.messageId()).isEmpty()) {
+                throw new ResourceNotFoundException("메시지 원문을 열 수 없습니다");
+            }
+            source = UriComponentsBuilder.fromPath("/chat/chatRoom").queryParam("roomId", "{room}")
+                    .queryParam("messageId", "{id}").encode().buildAndExpand(request.roomId(), request.messageId()).toUriString();
+            if (source.length() > 500) throw new IllegalArgumentException("원문 주소가 너무 깁니다");
+        }
+        return todoResponse(todoService.create(request.content(), request.dueDate(), member, source));
     }
 
     public ResponseEntity<?> updateDueDate(Long id, LocalDate dueDate, Member member) {

@@ -32,6 +32,7 @@ import java.util.Set;
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    public static final String SESSION_ID = JwtAuthenticationFilter.class.getName() + ".sessionId";
     private static final String ADMIN_REQUEST = JwtAuthenticationFilter.class.getName() + ".ADMIN_REQUEST";
     private static final Set<String> TOKEN_MANAGEMENT_PATHS = Set.of(
             "/api/member/login", "/api/member/logout",
@@ -84,7 +85,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return null;
 
         try {
-            return loadActiveMember(tokenProvider.parse(token, TokenName.ACCESS.getValue()));
+            TokenClaims claims = tokenProvider.parse(token, TokenName.ACCESS.getValue());
+            Member member = loadActiveMember(claims);
+            if (member == null || claims.sessionId() != null && !refreshTokenService.isSessionValid(claims.sessionId(), member.getId())) return null;
+            request.setAttribute(SESSION_ID, claims.sessionId());
+            return member;
         } catch (JwtValidationException ignored) {
             return null;
         }
@@ -116,16 +121,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             // These endpoints issue or revoke tokens themselves. Do not rotate immediately before them.
             String path = request.getRequestURI().substring(request.getContextPath().length());
+            request.setAttribute(SESSION_ID, claims.sessionId());
 
             if (TOKEN_MANAGEMENT_PATHS.contains(path) || path.startsWith("/login/oauth2/code/"))
                 return member;
 
-            IssuedToken accessToken = tokenProvider.createAccessToken(member);
+            IssuedToken accessToken = claims.sessionId() == null ? tokenProvider.createAccessToken(member)
+                    : tokenProvider.createAccessToken(member, claims.sessionId());
 
             if (tokenProvider.shouldRotateRefresh(claims.expiresAt())) {
                 if (!rotateRefreshCookie(claims, member, request, response)) return null;
             } else {
                 refreshLastLoginIfDue(member, claims.expiresAt());
+                refreshTokenService.touchSession(claims.sessionId(), member.getId());
             }
 
             cookieService.writeAccessToken(response, accessToken.value(), tokenProvider.accessTokenDuration());
@@ -149,7 +157,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean rotateRefreshCookie(TokenClaims claims, Member member, HttpServletRequest request, HttpServletResponse response) {
-        IssuedToken refreshToken = tokenProvider.createRefreshToken(member);
+        IssuedToken refreshToken = claims.sessionId() == null ? tokenProvider.createRefreshToken(member)
+                : tokenProvider.createRefreshToken(member, claims.sessionId());
         boolean rotated = rotation.rotate(claims.jti(), refreshToken.jti(), member,
                 tokenProvider.refreshTokenDuration(), ClientIpResolver.resolve(request));
         // An overlapping request may already have installed the replacement cookies.

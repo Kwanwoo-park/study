@@ -15,6 +15,7 @@ import spring.study.todo.dto.TodoRequestDto;
 import spring.study.todo.facade.TodoFacade;
 import spring.study.todo.entity.TodoDueFilter;
 
+
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/todo")
@@ -48,7 +49,7 @@ public class TodoApiController {
         if (member == null) return commonFacade.unauthorized();
         if (errors.hasErrors()) return commonFacade.validationFailure(errors, "할 일을 확인해주세요");
 
-        return todoFacade.create(dto.content(), dto.dueDate(), member);
+        return todoFacade.create(dto, member);
     }
 
     @PatchMapping("/{id}/due-date")

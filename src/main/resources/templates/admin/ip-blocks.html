@@ -35,7 +35,11 @@
         aria-labelledby="blocked-ip-title" role="list" tabindex="0">
       <li class="admin-token-item admin-block-ip-item" th:each="block : ${blocks}">
         <strong th:text="${block.ipAddress}"></strong>
-        <span th:text="${block.blockedByMemberId == null ? '자동 차단' : '관리자'}"></span>
+        <span th:switch="${block.rule}">
+          <span th:case="'REPEATED_4XX'" th:text="|반복 4xx · ${block.httpStatus ?: '-'} ${block.requestPath ?: ''}|"></span>
+          <span th:case="'LOGIN_FAILURES'">로그인 실패 한도 초과</span>
+          <span th:case="*" th:text="${block.blockedByMemberId == null ? '자동 차단' : '관리자'}"></span>
+        </span>
         <time th:attr="datetime=${block.blockedAt}"
               th:text="|차단 ${#temporals.format(block.blockedAt, 'yyyy-MM-dd HH:mm:ss')}|"></time>
       </li>

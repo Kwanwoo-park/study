@@ -4,6 +4,7 @@ let img;
 let left, right, size, imageCounter;
 let isPreparingImages = false;
 let isPublishing = false;
+let pendingPublish;
 
 const upload = document.getElementById("upload");
 const btn = document.getElementById("btn");
@@ -23,7 +24,12 @@ async function fnSave() {
     if (isPreparingImages || isPublishing || !file.length) return;
     setPublishing(true);
     try {
+        if (!pendingPublish || pendingPublish.files !== file || pendingPublish.content !== content.value
+            || pendingPublish.visibility !== visibility.value) {
+            pendingPublish = {id: window.crypto?.randomUUID?.(), files: file, content: content.value, visibility: visibility.value};
+        }
         const data = ImageUpload.buildFormData(file);
+        if (pendingPublish.id) data.append('publishId', pendingPublish.id);
         data.append('content', content.value);
         data.append('visibility', visibility.value);
         const response = await fetch('/api/board/write', {
@@ -33,6 +39,7 @@ async function fnSave() {
         });
         const result = await response.json();
         if (response.ok && result.result > 0) {
+            pendingPublish = null;
             boardDraft?.clear();
             alert('게시글이 저장되었습니다.');
             window.location.href = '/board/main';

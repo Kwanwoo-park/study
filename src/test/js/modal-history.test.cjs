@@ -15,12 +15,14 @@ function element(...classes) {
     return {classList, innerHTML: '', children: [], addEventListener() {}};
 }
 
-function createPage(url, state = null) {
+function createPage(url, state = null, deleteResponse) {
     const location = new URL(url, 'https://example.test');
     const entries = [{url: location.href, state}];
     const listeners = [];
     const elements = new Map();
     const requested = [];
+    const reloads = [];
+    const messages = [];
     let index = 0;
     let comment;
     let replacements = 0;
@@ -42,6 +44,7 @@ function createPage(url, state = null) {
             listeners.forEach(listener => listener({state: entry.state}));
         },
     };
+    location.reload = () => reloads.push({url: location.href, state: history.state});
     const document = {
         body: element(),
         getElementById(id) {
@@ -56,25 +59,57 @@ function createPage(url, state = null) {
         createCommentPanel() {
             return {open(boardId, returnUrl) { comment = {boardId, returnUrl}; }, close() { comment = null; }};
         },
-        fetch: async (path) => {
+        fetch: async (path, options) => {
             const request = new URL(path, location);
             requested.push(request.pathname);
+            if (request.pathname === '/api/board/view/delete') {
+                assert.equal(options.method, 'DELETE');
+                return deleteResponse;
+            }
             if (request.pathname === '/api/favorite/list') return {json: async () => ({result: 10, list: [], nextCursor: 0})};
             const board = {id: Number(request.searchParams.get('id')), img: [], registerTime: '2026-12-06',
                 member: {email: 'author@example.test', name: 'Author'}, content: 'Post'};
             return {json: async () => ({result: 10, board})};
         },
-        alert(message) { assert.fail(message); },
+        alert(message) {
+            if (!deleteResponse) assert.fail(message);
+            messages.push(message);
+        },
     });
     window.window = window;
     scripts.forEach(script => vm.runInContext(script, window));
     if (location.pathname.startsWith('/member/')) window.initMemberBoardModal();
     window.initFavoriteModal();
     window.initCommentModal();
-    return {window, history, location, requested, comment: () => comment, replacements: () => replacements,
+    return {window, history, location, requested, reloads, messages, comment: () => comment, replacements: () => replacements,
         visible: id => !document.getElementById(id).classList.contains('hidden'),
         restore: snapshot => listeners.forEach(listener => listener({state: snapshot}))};
 }
+
+test('deleting from a profile modal clears its history state before refreshing the profile', async () => {
+    const url = '/member/search/detail?email=author%40example.test#posts';
+    const result = {ok: false, json: async () => ({result: -404})};
+    const page = createPage(url, null, result);
+    await page.window.openBoardModal(8);
+
+    await page.window.fnDeleteModal(8);
+    assert.equal(page.visible('boardModal'), true);
+    assert.equal(page.history.state.boardId, 8);
+    assert.deepEqual(page.reloads, []);
+    assert.deepEqual(page.messages, ['다시 시도하여주십시오']);
+
+    result.ok = true;
+    result.json = async () => ({result: 1, email: 'author@example.test'});
+    await page.window.fnDeleteModal(8);
+    assert.equal(page.visible('boardModal'), false);
+    assert.equal(page.history.state, null);
+    assert.deepEqual(page.reloads, [{url: 'https://example.test' + url, state: null}]);
+    assert.equal(page.messages.at(-1), '삭제가 완료되었습니다');
+
+    const reopened = createPage(page.location.href, page.history.state);
+    assert.equal(reopened.visible('boardModal'), false);
+    assert.deepEqual(reopened.requested, []);
+});
 
 test('restores likes on a fresh load of the home page and closes with Back', async () => {
     const page = createPage('/board/main?tab=all#recent');

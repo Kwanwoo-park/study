@@ -540,6 +540,8 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 
 ## 운영 및 장애 대응
 
+모바일 푸시 설정, 로그인 기기 관리에 필요한 DB 변경, 별도 MySQL에서의 복원 검증은 [배포 및 복원 안내](docs/mobile-features-and-recovery.md)를 참고하세요.
+
 - Kafka의 토픽·소비 지연과 실패 재발행을 확인할 수 있습니다. [Kafka 운영 문서](docs/kafka-operations.md)
 - Kafka·Redis의 발행·수신 결과와 재시도는 최근 7일간 조회할 수 있습니다. [이벤트 로그 운영 문서](docs/integration-event-logs.md)
 - 관리자 비공개 S3 버킷과 GitHub 조회는 별도 설정을 사용합니다. [관리자 파일 스토리지](docs/admin-file-storage.md) · [GitHub 변경 이력](docs/admin-github-history.md)

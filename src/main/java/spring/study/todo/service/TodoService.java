@@ -68,9 +68,15 @@ public class TodoService {
 
     @Transactional
     public TodoResponseDto create(String content, LocalDate dueDate, Member member) {
+        return create(content, dueDate, member, null);
+    }
+
+    @Transactional
+    public TodoResponseDto create(String content, LocalDate dueDate, Member member, String sourceUrl) {
         requireMember(member);
         Todo todo = Todo.builder().member(member).content(validateContent(content)).completed(false).build();
         todo.changeDueDate(dueDate);
+        todo.attachSource(sourceUrl);
 
         return new TodoResponseDto(todoRepository.save(todo));
     }

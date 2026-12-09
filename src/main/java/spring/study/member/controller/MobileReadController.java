@@ -1,0 +1,53 @@
+package spring.study.member.controller;
+
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+
+import org.springframework.web.bind.annotation.*;
+import spring.study.board.facade.BoardBookmarkFacade;
+import spring.study.common.facade.CommonFacade;
+import spring.study.common.service.JwtManager;
+import spring.study.member.entity.Member;
+import spring.study.member.facade.MobileReadFacade;
+import spring.study.todo.facade.WeekReviewFacade;
+
+@RestController
+@RequestMapping("/api/mobile")
+@RequiredArgsConstructor
+public class MobileReadController {
+    private final JwtManager auth;
+    private final CommonFacade common;
+    private final BoardBookmarkFacade bookmarks;
+    private final WeekReviewFacade weekReview;
+    private final MobileReadFacade mobileReads;
+
+    @GetMapping("/bookmarks")
+    public ResponseEntity<?> bookmarks(@RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
+        Member member = auth.getLoginMember(request);
+        return member == null ? common.unauthorized() : bookmarks.list(member, page);
+    }
+
+    @GetMapping("/week")
+    public ResponseEntity<?> week(@RequestParam(defaultValue = "0") int weeksAgo, HttpServletRequest request) {
+        Member member = auth.getLoginMember(request);
+        return member == null ? common.unauthorized() : weekReview.api(member, weeksAgo);
+    }
+
+    @GetMapping("/collection/total")
+    public ResponseEntity<?> collectionTotal(HttpServletRequest request) {
+        Member member = auth.getLoginMember(request);
+        return member == null ? common.unauthorized() : mobileReads.collectionTotal(member);
+    }
+
+    @GetMapping("/contact")
+    public ResponseEntity<?> contact(HttpServletRequest request) {
+        Member member = auth.getLoginMember(request);
+        return member == null ? common.unauthorized() : mobileReads.contact(member);
+    }
+
+    @GetMapping("/transfer/recipients")
+    public ResponseEntity<?> recipients(@RequestParam String email, HttpServletRequest request) {
+        return auth.getLoginMember(request) == null ? common.unauthorized() : mobileReads.recipients(email);
+    }
+}

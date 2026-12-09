@@ -41,6 +41,14 @@ public class MemberService implements UserDetailsService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
+    public boolean updatePushPreview(Long memberId, boolean enabled) {
+        Member member = findByIdForUpdate(memberId).orElseThrow();
+        member.setPushPreview(enabled);
+        eventPublisher.publishEvent(new MemberChangedEvent(memberId));
+        return enabled;
+    }
+
+    @Transactional
     public Long save(MemberRequestDto memberSaveDto) {
         return memberRepository.save(memberSaveDto.toEntity()).getId();
     }

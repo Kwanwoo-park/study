@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.dto.ChatMessageResponseDto;
+import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatMessageStatus;
@@ -17,6 +18,7 @@ import spring.study.chat.entity.MessageType;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.chat.repository.ChatMessageRepository;
+import spring.study.common.search.KeyboardSearch;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -26,6 +28,12 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
+
+    @Transactional(readOnly = true)
+    public List<ChatSearchResult> search(ChatRoom room, Member member, String query, LocalDateTime start, LocalDateTime end) {
+        return chatMessageRepository.searchVisible(room, member, KeyboardSearch.containsPatterns(query),
+                ChatMessage.CENSORED_MESSAGE, start, end, PageRequest.of(0, 50));
+    }
 
     @Transactional
     public ChatMessage save(ChatMessage message) {

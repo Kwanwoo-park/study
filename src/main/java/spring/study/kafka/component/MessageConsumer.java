@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 
 import spring.study.chat.entity.ChatMessage;
@@ -24,6 +23,7 @@ import spring.study.admin.entity.IntegrationEventLogOperation;
 import spring.study.admin.entity.IntegrationEventLogOutcome;
 import spring.study.admin.entity.IntegrationEventLogRoute;
 import spring.study.notification.service.NotificationService;
+import spring.study.notification.push.PushDelivery;
 
 import java.util.List;
 import java.util.Map;
@@ -42,6 +42,7 @@ public class MessageConsumer {
     private final NotificationRealtimePublisher notificationRealtimePublisher;
     private final IntegrationEventLogService eventLogs;
     private final NotificationService notificationService;
+    private final PushDelivery pushDelivery;
 
     @KafkaListener(topics = "topic", containerFactory = "chatBatchKafkaListenerContainerFactory")
     public void consume(@Payload List<ChatMessageRequestDto> messages){
@@ -81,7 +82,6 @@ public class MessageConsumer {
     }
 
     @KafkaListener(topics = "topic2", containerFactory = "notificationKafkaListenerContainerFactory")
-    @Transactional(readOnly = true)
     public void consumeNotification(ConsumerRecord<String, Notification> record) {
         Notification notification = record.value();
         try {
@@ -93,6 +93,7 @@ public class MessageConsumer {
             }
             Header idHeader = record.headers().lastHeader(KafkaTopics.EVENT_ID_HEADER);
             notificationRealtimePublisher.publish(current, idHeader == null ? null : new String(idHeader.value(), StandardCharsets.UTF_8));
+            pushDelivery.deliver(current);
             eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SUCCESS, notification.getId(), 1, null);
         } catch (RuntimeException exception) {
             eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.FAILED, notification == null ? null : notification.getId(), 1, exception);

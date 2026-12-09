@@ -77,6 +77,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const details = document.createElement('div');
         details.className = 'todo-details';
         details.append(label);
+        if (todo.sourceUrl) {
+            const link = document.createElement('a');
+            link.href = todo.sourceUrl;
+            link.textContent = '원문 보기';
+            details.append(link);
+        }
         if (todo.dueDate) {
             const time = document.createElement('time');
             time.className = 'todo-time';
@@ -228,8 +234,19 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         const payload = {content: content.value.trim()};
+        if (form.dataset?.boardId) payload.boardId = Number(form.dataset.boardId);
+        if (form.dataset?.roomId && form.dataset.messageId) {
+            payload.roomId = form.dataset.roomId;
+            payload.messageId = form.dataset.messageId;
+        }
         if (dueDate.value) payload.dueDate = dueDate.value;
         mutate('/api/todo', 'POST', payload, '할 일을 추가했습니다.', () => {
+            if (form.dataset && (payload.boardId || payload.messageId)) {
+                delete form.dataset.boardId;
+                delete form.dataset.roomId;
+                delete form.dataset.messageId;
+                document.getElementById('todoSourceHint')?.remove();
+            }
             content.value = '';
             dueDate.value = '';
             dueFilter.value = '';

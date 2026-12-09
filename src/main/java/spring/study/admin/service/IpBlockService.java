@@ -29,8 +29,22 @@ public class IpBlockService {
 
     @Transactional
     public void block(String canonicalAddress, Long administratorId) {
-        if (repository.findById(canonicalAddress).isEmpty()) {
-            repository.saveAndFlush(new BlockedIp(canonicalAddress, administratorId));
+        save(new BlockedIp(canonicalAddress, administratorId));
+    }
+
+    @Transactional
+    public void blockForClientErrors(String address, String path, Integer status) {
+        save(new BlockedIp(address, null, "REPEATED_4XX", path, status));
+    }
+
+    @Transactional
+    public void blockForLoginFailures(String address) {
+        save(new BlockedIp(address, null, "LOGIN_FAILURES", null, null));
+    }
+
+    private void save(BlockedIp block) {
+        if (repository.findById(block.getIpAddress()).isEmpty()) {
+            repository.saveAndFlush(block);
         }
     }
 

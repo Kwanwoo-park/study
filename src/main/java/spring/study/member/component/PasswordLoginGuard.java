@@ -59,7 +59,7 @@ public class PasswordLoginGuard {
             return new Verification(Outcome.BLOCKED_IP, null, 0);
         }
         if (counter.getFailedAttempts() >= ALLOWED_FAILURES) {
-            blocks.block(address, null);
+            blocks.blockForLoginFailures(address);
             return new Verification(Outcome.BLOCKED_IP, null, 0);
         }
 

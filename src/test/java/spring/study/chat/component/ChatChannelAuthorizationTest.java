@@ -33,7 +33,7 @@ class ChatChannelAuthorizationTest {
     private final ChatRoomMemberService members = mock(ChatRoomMemberService.class);
     private final IpBlockService blocks = mock(IpBlockService.class);
     private final ChatChannelAuthorization authorization =
-            new ChatChannelAuthorization(members, new IpBlockClientAddress(List.of()), blocks);
+            new ChatChannelAuthorization(members, new IpBlockClientAddress(List.of()), blocks, null);
     private final Member member = Member.builder().id(1L).email("member@example.test").role(Role.USER).build();
 
     @BeforeEach

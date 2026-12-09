@@ -4,6 +4,8 @@ import jakarta.persistence.LockModeType;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 import spring.study.jwt.entity.RefreshToken;
 import spring.study.jwt.dto.RefreshTokenMemberIdProjection;
 
@@ -12,6 +14,18 @@ import java.util.List;
 import java.util.Optional;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, String> {
+    boolean existsBySessionIdAndMemberIdAndExpiresAtAfter(String sessionId, Long memberId, Instant now);
+
+    List<RefreshToken> findTop50ByMemberIdAndSessionIdIsNotNullAndExpiresAtAfterOrderByLastSeenAtDesc(Long memberId, Instant now);
+
+    @Modifying
+    @Query("delete from RefreshToken t where t.sessionId = :sessionId and t.memberId = :memberId")
+    int revokeSession(String sessionId, Long memberId);
+
+    @Modifying
+    @Query("update RefreshToken t set t.lastSeenAt = :now where t.sessionId = :sessionId and t.memberId = :memberId and t.lastSeenAt < :cutoff")
+    void touchSession(String sessionId, Long memberId, Instant now, Instant cutoff);
+
     @Transactional(readOnly = true)
     boolean existsByJtiAndMemberIdAndExpiresAtAfter(String jti, Long memberId, Instant now);
 

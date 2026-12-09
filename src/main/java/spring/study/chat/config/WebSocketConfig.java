@@ -6,6 +6,7 @@ import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.*;
 import spring.study.chat.component.ChatChannelAuthorization;
+import spring.study.chat.component.DeviceChatSessions;
 
 import java.util.List;
 
@@ -13,11 +14,13 @@ import java.util.List;
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final ChatChannelAuthorization authorization;
+    private final DeviceChatSessions devices;
     private final List<String> allowedOrigins;
 
-    public WebSocketConfig(ChatChannelAuthorization authorization,
+    public WebSocketConfig(ChatChannelAuthorization authorization, DeviceChatSessions devices,
                            @Value("${chat.websocket.allowed-origins:}") List<String> allowedOrigins) {
         this.authorization = authorization;
+        this.devices = devices;
         this.allowedOrigins = allowedOrigins.stream().filter(origin -> !origin.isBlank()).toList();
     }
 
@@ -32,6 +35,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(authorization.inbound());
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(devices::track);
     }
 
     @Override

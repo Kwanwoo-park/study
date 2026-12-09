@@ -70,9 +70,14 @@ class WebSocketConfigTest {
     @EnableWebMvc
     static class MvcTestConfiguration {
         @Bean
+        spring.study.chat.component.DeviceChatSessions deviceSessions() {
+            return new spring.study.chat.component.DeviceChatSessions();
+        }
+
+        @Bean
         ChatChannelAuthorization authorization() {
             return new ChatChannelAuthorization(mock(ChatRoomMemberService.class), new IpBlockClientAddress(List.of()),
-                    mock(IpBlockService.class));
+                    mock(IpBlockService.class), null);
         }
     }
 }

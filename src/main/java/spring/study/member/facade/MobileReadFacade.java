@@ -1,0 +1,45 @@
+package spring.study.member.facade;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import spring.study.account.service.AccountService;
+import spring.study.collection.service.CollectionService;
+import spring.study.member.entity.Member;
+import spring.study.member.service.MemberService;
+
+import java.util.Map;
+import java.util.Objects;
+
+@Service
+@RequiredArgsConstructor
+public class MobileReadFacade {
+    private final CollectionService collections;
+    private final MemberService members;
+    private final AccountService accounts;
+
+    public ResponseEntity<?> collectionTotal(Member member) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Map.of("total", collections.countByMember(member)));
+    }
+
+    public ResponseEntity<?> contact(Member member) {
+        Member current = members.findMember(member.getEmail());
+        String phone = Objects.toString(current.getPhone(), "").replaceAll("[^0-9]", "");
+        String birth = current.getBirth();
+        if (birth != null && (birth.isBlank() || birth.equals("1900-01-01"))) birth = null;
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Contact(phone, birth));
+    }
+
+    public ResponseEntity<?> recipients(String email) {
+        Member recipient = members.findMember(email);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(accounts.findActiveByMember(recipient).stream()
+                        .map(account -> new Recipient(account.getAccount(), account.getName(), account.getAccountType().getDisplayName()))
+                        .toList());
+    }
+
+    record Contact(String phone, String birth) {}
+    record Recipient(String account, String name, String type) {}
+}

@@ -20,12 +20,17 @@ public class TodoViewController {
     private final WeekReviewFacade weekReviewFacade;
 
     @GetMapping({"", "/list"})
-    public String list(Model model, HttpServletRequest request) {
+    public String list(Model model, HttpServletRequest request,
+                       @RequestParam(required = false) Long boardId, @RequestParam(required = false) String roomId,
+                       @RequestParam(required = false) String messageId) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/todo";
 
         model.addAttribute("email", member.getEmail());
         model.addAttribute("profile", member.getProfile());
+        model.addAttribute("sourceBoardId", boardId);
+        model.addAttribute("sourceRoomId", roomId);
+        model.addAttribute("sourceMessageId", messageId);
 
         return "todo/list";
     }

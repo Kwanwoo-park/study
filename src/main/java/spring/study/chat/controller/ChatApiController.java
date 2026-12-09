@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.chat.entity.ChatMessageDeleteScope;
@@ -25,6 +26,7 @@ import spring.study.member.entity.Role;
 
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 
 @RestController
 @Slf4j
@@ -127,6 +129,15 @@ public class ChatApiController {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
         return chatFacade.messageReference(roomId, id, member);
+    }
+
+    @GetMapping("/messages/search")
+    public ResponseEntity<?> search(@RequestParam String roomId, @RequestParam String query,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        return member == null ? commonFacade.unauthorized() : chatFacade.search(roomId, member, query, from, to);
     }
 
     @PostMapping("/createRoom")

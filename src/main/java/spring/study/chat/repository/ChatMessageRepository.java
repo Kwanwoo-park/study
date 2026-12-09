@@ -10,6 +10,7 @@ import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatMessageStatus;
 import spring.study.member.entity.Member;
+import spring.study.chat.dto.ChatSearchResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,6 +18,25 @@ import java.util.Optional;
 
 @Repository
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, String> {
+    @Query("""
+            select new spring.study.chat.dto.ChatSearchResult(m.id, m.message, m.registerTime)
+            from message m
+            where m.room = :room and m.type = spring.study.chat.entity.MessageType.TALK
+              and (m.status is null or m.status = spring.study.chat.entity.ChatMessageStatus.ACTIVE)
+              and m.message <> :censored
+              and (:start is null or m.registerTime >= :start)
+              and (:end is null or m.registerTime <= :end)
+              and not exists (select h.id from ChatMessageHidden h where h.message = m and h.member = :member)
+              and (lower(m.message) like :#{#pattern.original()} escape '!'
+                or lower(m.message) like :#{#pattern.english()} escape '!'
+                or lower(m.message) like :#{#pattern.korean()} escape '!')
+            order by m.registerTime desc, m.id desc
+            """)
+    List<ChatSearchResult> searchVisible(@Param("room") ChatRoom room, @Param("member") Member member,
+            @Param("pattern") spring.study.common.search.KeyboardSearch.LikePatterns pattern,
+            @Param("censored") String censored, @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end, Pageable pageable);
+
     @Query("""
             select m from message m
             where m.room = :room and m.id = :id

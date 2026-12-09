@@ -64,11 +64,19 @@ public class JwtTokenProvider {
     }
 
     public IssuedToken createAccessToken(Member member) {
-        return createToken(member, TokenName.ACCESS.getValue(), accessTokenDuration());
+        return createAccessToken(member, null);
     }
 
     public IssuedToken createRefreshToken(Member member) {
-        return createToken(member, TokenName.REFRESH.getValue(), refreshTokenDuration());
+        return createRefreshToken(member, null);
+    }
+
+    public IssuedToken createAccessToken(Member member, String sessionId) {
+        return createToken(member, TokenName.ACCESS.getValue(), accessTokenDuration(), sessionId);
+    }
+
+    public IssuedToken createRefreshToken(Member member, String sessionId) {
+        return createToken(member, TokenName.REFRESH.getValue(), refreshTokenDuration(), sessionId);
     }
 
     public TokenClaims parse(String token, String expectedType) {
@@ -103,7 +111,8 @@ public class JwtTokenProvider {
             if (!expiresAt.isAfter(Instant.now()))
                 throw new JwtValidationException("JWT expired");
 
-            return new TokenClaims(longClaim(payload, "uid"), stringClaim(payload, "sub"), stringClaim(payload, "role"), type, stringClaim(payload, "jti"), expiresAt);
+            return new TokenClaims(longClaim(payload, "uid"), stringClaim(payload, "sub"), stringClaim(payload, "role"),
+                    type, stringClaim(payload, "jti"), expiresAt, (String) payload.get("sid"));
         } catch (JwtValidationException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -157,7 +166,7 @@ public class JwtTokenProvider {
         return !expiresAt.isAfter(Instant.now().plus(Duration.ofDays(1)));
     }
 
-    private IssuedToken createToken(Member member, String type, Duration duration) {
+    private IssuedToken createToken(Member member, String type, Duration duration, String sessionId) {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(duration);
         String jti = UUID.randomUUID().toString();
@@ -170,6 +179,7 @@ public class JwtTokenProvider {
         payload.put("role", member.getRole().getValue());
         payload.put("type", type);
         payload.put("jti", jti);
+        if (sessionId != null) payload.put("sid", sessionId);
         payload.put("iat", now.getEpochSecond());
         payload.put("exp", expiresAt.getEpochSecond());
 

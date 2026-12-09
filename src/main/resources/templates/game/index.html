@@ -94,6 +94,9 @@
                 <p id="game-ranking-personal" aria-live="polite" th:if="${memberGames}"></p>
             </header>
             <ol id="game-ranking-entries" class="game-ranking-entries"></ol>
+            <h3>이번 주 순위</h3>
+            <p id="game-weekly-rank" aria-live="polite"></p>
+            <ol id="game-weekly-entries" class="game-ranking-entries"></ol>
             <p id="game-ranking-status" class="game-ranking-message" role="status">랭킹을 불러오는 중이에요.</p>
             <button id="game-ranking-retry" type="button" class="game-ranking-retry" hidden>다시 시도</button>
             <p class="game-ranking-message" th:unless="${memberGames}">
@@ -102,7 +105,7 @@
         </section>
     </div>
 </main>
-<script src="/js/game/game-records.js?v=rankings" defer></script>
+<script src="/js/game/game-records.js?v=20261209-weekly" defer></script>
 <script src="/js/game/games.js?v=rankings" defer></script>
 </body>
 </html>
