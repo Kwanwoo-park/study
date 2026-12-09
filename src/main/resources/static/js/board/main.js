@@ -50,7 +50,9 @@ function renderPosts(data) {
     for (const board of data.boards) {
         const post = postElement('div', 'main');
         const content = postElement('pre', '', board.content);
-        post.append(createPostProfile(board.member), createPostGallery(board), createPostInfo(board, data, content));
+        post.append(createPostProfile(board.member));
+        if (board.img.length) post.append(createPostGallery(board));
+        post.append(createPostInfo(board, data, content));
         container.append(post);
         initBoardContent(content);
         enableBoardImageSwipe(board.id, board.img);
@@ -70,7 +72,7 @@ function createPostGallery(board) {
     const gallery = postElement('div', 'main-image-wrapper board-gallery');
     const image = postElement('img', 'board-gallery-image');
     image.id = 'main_img' + board.id;
-    image.src = board.img.length ? board.img[0].imgSrc : '/img/IMG_0111.jpeg';
+    image.src = board.img[0].imgSrc;
     image.addEventListener('dblclick', () => fnOnlyLike(board.id));
 
     const index = document.createElement('input');

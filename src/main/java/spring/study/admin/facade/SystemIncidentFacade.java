@@ -10,6 +10,7 @@ import spring.study.admin.component.ClientErrorIpBlocker;
 import spring.study.admin.dto.IncidentRequestContext;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.component.IpBlockClientAddress;
+import spring.study.jwt.component.JwtAuthenticationFilter;
 
 import java.time.Instant;
 
@@ -25,7 +26,8 @@ public class SystemIncidentFacade {
         IncidentRequestContext context = request == null
                 ? new IncidentRequestContext(null, null, null)
                 : new IncidentRequestContext(request.getMethod(), request.getRequestURI(), clientAddress.resolve(request));
-        if (status >= 400 && status < 500 && clientAddress.canAutoBlock(context.ipAddress())) {
+        if (status >= 400 && status < 500 && !JwtAuthenticationFilter.isAdminRequest(request)
+                && clientAddress.canAutoBlock(context.ipAddress())) {
             try {
                 clientErrorIpBlocks.record(context.ipAddress(), Instant.now());
             } catch (RuntimeException errorRecordingAttempt) {

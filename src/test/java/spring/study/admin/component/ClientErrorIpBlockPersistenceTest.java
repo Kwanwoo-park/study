@@ -1,6 +1,7 @@
 package spring.study.admin.component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -9,6 +10,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.facade.SystemIncidentFacade;
@@ -21,14 +24,27 @@ import spring.study.common.component.IpBlockFilter;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
+import spring.study.common.service.OnlineUserService;
+import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.jwt.component.JwtTokenProvider;
+import spring.study.jwt.component.RefreshTokenRotation;
+import spring.study.jwt.service.JwtCookieService;
+import spring.study.jwt.service.MemberTokenCacheService;
+import spring.study.jwt.service.RefreshTokenService;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
+import spring.study.member.service.MemberService;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -46,6 +62,7 @@ class ClientErrorIpBlockPersistenceTest {
     @Autowired IpBlockService blocks;
     @Autowired BlockedIpRepository blocked;
     @Autowired SystemIncidentFacade incidents;
+    @Autowired SystemIncidentService incidentService;
     @Autowired IpBlockClientAddress clientAddress;
 
     @Test
@@ -69,6 +86,50 @@ class ClientErrorIpBlockPersistenceTest {
         new IpBlockFilter(clientAddress, blocks, new ObjectMapper(), new BlockedIpMessage(locations)).doFilter(request, response, chain);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void authenticatedAdminErrorsAreLoggedButDoNotCountTowardBlockingTheSharedIp() throws Exception {
+        var tokens = new JwtTokenProvider(new ObjectMapper());
+        ReflectionTestUtils.setField(tokens, "configuredSecret", "admin-incident-test-signing-key-for-jwt");
+        ReflectionTestUtils.setField(tokens, "issuer", "study-test");
+        ReflectionTestUtils.setField(tokens, "accessTokenMinutes", 15L);
+        ReflectionTestUtils.setField(tokens, "refreshTokenDays", 14L);
+        ReflectionTestUtils.invokeMethod(tokens, "initializeSecret");
+        var admin = Member.builder().id(42L).email("admin@example.test").role(Role.ADMIN).build();
+        var members = mock(MemberTokenCacheService.class);
+        when(members.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
+        var auth = new JwtAuthenticationFilter(tokens, mock(MemberService.class), new JwtCookieService(),
+                mock(RefreshTokenService.class), members, mock(OnlineUserService.class), mock(RefreshTokenRotation.class));
+        String accessToken = tokens.createAccessToken(admin).value();
+        String address = "203.0.113.33";
+        String path = "/missing-admin-fixture";
+
+        var webRequest = new MockHttpServletRequest("GET", path);
+        webRequest.setRemoteAddr(address);
+        webRequest.setCookies(new Cookie(JwtCookieService.ACCESS_COOKIE, accessToken));
+        var mobileRequest = new MockHttpServletRequest("GET", path);
+        mobileRequest.setRemoteAddr(address);
+        mobileRequest.addHeader("Authorization", "Bearer " + accessToken);
+        for (var request : new MockHttpServletRequest[]{webRequest, mobileRequest}) {
+            try {
+                auth.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+            incidents.record(request, 404, null);
+        }
+
+        assertThat(incidentService.recentPending()).filteredOn(incident -> path.equals(incident.getRequestPath()))
+                .singleElement().satisfies(incident -> assertThat(incident.getOccurrenceCount()).isEqualTo(2));
+        assertThat(blocked.existsById(address)).isFalse();
+
+        var anonymousRequest = new MockHttpServletRequest("GET", "/missing-anonymous-fixture");
+        anonymousRequest.setRemoteAddr(address);
+        incidents.record(anonymousRequest, 404, null);
+        assertThat(blocked.existsById(address)).isFalse();
+        incidents.record(anonymousRequest, 404, null);
+        assertThat(blocked.existsById(address)).isTrue();
     }
 
     @Test

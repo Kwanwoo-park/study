@@ -148,8 +148,12 @@ class StandalonePageViewTest {
                 .andExpect(content().string(containsString("id=\"like_cnt43\">3</label>")))
                 .andExpect(content().string(containsString("id=\"comment_cnt43\">7</label>")))
                 .andReturn().getResponse().getContentAsString();
-        String mainImagePath = imageCount == 0 ? "/img/IMG_0111.jpeg" : "/img/first-photo.webp";
-        assertThat(html).contains("src=\"" + mainImagePath + "\"", "data-saved=\"true\"");
+        assertThat(html).contains("data-saved=\"true\"");
+        if (imageCount == 0) {
+            assertThat(html).doesNotContain("id=\"main_img43\"", "src=\"/img/IMG_0111.jpeg\"");
+        } else {
+            assertThat(html).contains("id=\"main_img43\"", "src=\"/img/first-photo.webp\"");
+        }
         if (imageCount == 2) {
             assertThat(html).contains("id=\"left43\" onclick=\"fnLeft(43, boardImages)\"",
                     "id=\"right43\" onclick=\"fnRight(43, boardImages)\"",

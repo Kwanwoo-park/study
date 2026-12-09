@@ -109,9 +109,7 @@
             const board = data.board;
             const registeredAt = new Date(board.registerTime);
             const createdDate = `${registeredAt.getFullYear()}년 ${registeredAt.getMonth() + 1}월 ${registeredAt.getDate()}일`;
-            const imageList = board.img.length
-                ? board.img
-                : [{ imgSrc: "/img/IMG_0111.jpeg" }];
+            const imageList = board.img;
             const canEdit = board.member.email === data.email;
             const liked = data.like;
             const saved = data.bookmarked === true;
@@ -125,7 +123,7 @@
                     <span>${escapeHtml(board.member.name)}</span>
                 </div>
 
-                ${renderBoardGallery(board.id, imageList)}
+                ${imageList.length ? renderBoardGallery(board.id, imageList) : ''}
 
                 <div class="modal-info">
                     <div class="icon-box">

@@ -12,6 +12,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import spring.study.member.entity.Member;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -37,6 +38,28 @@ class StaticResourceHandlingTest {
 
         assertThat(response.getContentType()).startsWith("image/");
         assertThat(response.getContentAsByteArray()).startsWith((byte) 0, (byte) 0, (byte) 1, (byte) 0);
+    }
+
+    @Test
+    void servesTheRetirementScriptAtThePreviouslyRegisteredServiceWorkerUrl() throws Exception {
+        var response = mvc.perform(get("/service-worker.js").header("Service-Worker", "script"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+
+        assertThat(response.getContentType()).contains("javascript");
+        assertThat(response.getContentAsString()).contains("self.registration.unregister()");
+    }
+
+    @Test
+    void legacyDefaultProfileUsesTheSameAssetFromEveryPage() throws Exception {
+        var member = Member.builder().profile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg").build();
+
+        assertThat(member.getProfile()).isEqualTo(Member.DEFAULT_PROFILE);
+        var response = mvc.perform(get(member.getProfile()).accept("image/*"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+
+        assertThat(response.getContentType()).startsWith("image/");
     }
 
     @Test

@@ -43,7 +43,7 @@ public class UserService implements UserServiceRepository {
                         .phone(replacePhoneNumber(memberRequestDto.getPhone()))
                         .birth(memberRequestDto.getBirth())
                         .role(Role.USER)
-                        .profile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg")
+                        .profile(Member.DEFAULT_PROFILE)
                         .visibility(memberRequestDto.getVisibility())
                         .build());
 

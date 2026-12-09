@@ -56,7 +56,7 @@ public class OAuthAttributes {
                 .pwd(" ")
                 .name(name)
                 .role(Role.USER)
-                .profile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg")
+                .profile(Member.DEFAULT_PROFILE)
                 .phone(" ")
                 .birth("1900-01-01")
                 .build();

@@ -41,13 +41,20 @@
             for (const board of data.boards) {
                 const wrapper = document.createElement('div');
                 wrapper.className = 'imgDiv';
-                const image = document.createElement('img');
-                image.className = 'main-image';
-                image.id = `main_img${board.id}`;
-                image.src = board.img.length ? board.img[0].imgSrc : '/img/IMG_0111.jpeg';
-                image.loading = 'lazy';
-                image.addEventListener('click', () => openBoardModal(board.id));
-                wrapper.append(image);
+                const firstPhoto = board.img[0];
+                const preview = document.createElement(firstPhoto ? 'img' : 'button');
+                preview.className = 'main-image';
+                preview.id = `main_img${board.id}`;
+                if (firstPhoto) {
+                    preview.src = firstPhoto.imgSrc;
+                    preview.loading = 'lazy';
+                } else {
+                    preview.type = 'button';
+                    preview.classList.add('btn', 'btn-outline-secondary');
+                    preview.textContent = '게시글 보기';
+                }
+                preview.addEventListener('click', () => openBoardModal(board.id));
+                wrapper.append(preview);
                 grid.append(wrapper);
             }
             nextCursor = data.nextCursor;

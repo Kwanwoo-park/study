@@ -35,6 +35,8 @@ import java.util.*;
 public class Member extends BasetimeEntity implements UserDetails {
     @Serial
     private static final long serialVersionUID = 1L;
+    private static final String LEGACY_DEFAULT_PROFILE = "KakaoTalk_Photo_2023-04-14-21-36-15.jpeg";
+    public static final String DEFAULT_PROFILE = "/img/" + LEGACY_DEFAULT_PROFILE;
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "member_id")
@@ -157,6 +159,10 @@ public class Member extends BasetimeEntity implements UserDetails {
         this.warningCount = warningCount;
         this.visibility = visibility == null ? CommonVisibility.PUBLIC : visibility;
         this.audioCallEnabled = audioCallEnabled == null || audioCallEnabled;
+    }
+
+    public String getProfile() {
+        return LEGACY_DEFAULT_PROFILE.equals(profile) ? DEFAULT_PROFILE : profile;
     }
 
     @Transient

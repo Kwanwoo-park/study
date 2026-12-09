@@ -55,9 +55,9 @@
 				</div>
 			</div>
 		</header>
-		<div class="main-image-wrapper board-gallery">
+		<div th:unless="${boardImages.isEmpty()}" class="main-image-wrapper board-gallery">
 			<button th:if="${boardImages.size() > 1}" type="button" class="arrow is-invisible" th:id="'left' + ${board.id}" th:onclick="fnLeft([[${board.id}]], boardImages)">‹</button>
-			<img th:src="${boardImages.isEmpty()} ? @{/img/IMG_0111.jpeg} : ${boardImages[0].imgSrc}" class="board-gallery-image"
+			<img th:src="${boardImages[0].imgSrc}" class="board-gallery-image"
 				 th:id="'main_img' + ${board.id}" th:ondblclick="fnOnlyLike([[${board.id}]])">
 			<input type="hidden" th:id="'img' + ${board.id}" th:value="0">
 			<button th:if="${boardImages.size() > 1}" type="button" class="arrow" th:id="'right' + ${board.id}" th:onclick="fnRight([[${board.id}]], boardImages)">›</button>
