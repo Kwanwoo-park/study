@@ -48,7 +48,7 @@ class BlockedIpPersistenceTest {
 
         IpLocationService locations = mock(IpLocationService.class);
         when(locations.findForBlockedClient(address)).thenReturn(IpLocationResponse.unknown());
-        var filter = new IpBlockFilter(new IpBlockClientAddress(List.of()), new IpBlockService(repository),
+        var filter = new IpBlockFilter(new IpBlockClientAddress(List.of()), new IpBlockService(repository, event -> {}),
                 new ObjectMapper(), new BlockedIpMessage(locations));
         var request = new MockHttpServletRequest("POST", "/api/member/login");
         request.setRemoteAddr("2001:0db8:0:0:0:0:0:0004");

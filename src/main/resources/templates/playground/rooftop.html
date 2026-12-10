@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f7f4e9">
+    <title>옥상 놀이터 · Kwanwoo Study</title>
+    <link rel="stylesheet" href="/css/playground/rooftop.css">
+</head>
+<body>
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="rooftop">
+    <header class="roof-header">
+        <div class="roof-heading">
+            <a class="back" href="/board/main" aria-label="게시글 홈으로 돌아가기">←</a>
+            <h1>옥상 놀이터</h1>
+        </div>
+        <div class="header-actions">
+            <span class="presence" id="presence" role="status"><i></i><span>연결 중</span></span>
+            <button type="button" id="wardrobe-open" disabled>내 옷장</button>
+        </div>
+    </header>
+
+    <div class="roof-layout">
+        <section class="garden-panel" aria-label="3D 옥상 정원">
+            <div class="garden-view" id="garden">
+                <canvas id="world" tabindex="0" aria-label="옥상 정원. 방향키나 WASD로 이동하고 E 키로 상호작용합니다."></canvas>
+                <div id="labels" class="actor-labels" aria-hidden="true"></div>
+                <div class="light-notice" id="light-notice" role="status" hidden></div>
+                <div id="join-state" class="join-state" role="status">
+                    <strong id="join-text">옥상 문을 여는 중이에요.</strong>
+                    <button id="retry" type="button" hidden>다시 입장</button>
+                    <a id="sign-in" href="/member/login?url=/playground" hidden>다시 로그인</a>
+                </div>
+                <div id="stick" class="stick" aria-label="방향 조이스틱">
+                    <span class="stick-knob"></span>
+                </div>
+            </div>
+            <div class="garden-tools">
+                <span class="control-hint"><kbd>WASD</kbd> 또는 방향키로 이동</span>
+                <span class="touch-hint">조이스틱으로 이동</span>
+                <div class="game-actions">
+                    <button id="wave" type="button" disabled>손 흔들기</button>
+                    <button id="interact" type="button" disabled>둘러보기</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="chat-panel" aria-labelledby="chat-title">
+            <header class="chat-head"><h2 id="chat-title">옥상 대화</h2><span id="chat-count">최근 30개</span></header>
+            <ol id="chat-log" role="log" aria-live="polite" aria-relevant="additions"></ol>
+            <p id="chat-empty">먼저 인사를 건네 보세요.</p>
+            <form id="chat-form">
+                <label class="sr-only" for="message">옥상에 보낼 메시지</label>
+                <input id="message" type="text" placeholder="메시지 입력" autocomplete="off" maxlength="180" disabled>
+                <button type="submit" disabled>보내기</button>
+            </form>
+        </section>
+    </div>
+    <p id="feedback" class="feedback" role="status"></p>
+    <noscript>옥상 놀이터에 입장하려면 JavaScript를 켜 주세요.</noscript>
+</main>
+
+<dialog id="wardrobe" aria-labelledby="wardrobe-title">
+    <div class="dialog-head"><h2 id="wardrobe-title">내 옷장</h2><button type="button" data-close="wardrobe" aria-label="옷장 닫기">×</button></div>
+    <div class="fitting-room">
+        <div class="preview-area">
+            <canvas id="preview" aria-label="내 캐릭터 미리보기"></canvas>
+            <div class="preview-tools"><button type="button" id="turn">회전</button><button type="button" id="walk" aria-pressed="false">걷기</button></div>
+        </div>
+        <div id="outfit-fields"></div>
+    </div>
+    <div class="dialog-foot"><span id="save-status" role="status"></span><button id="save" type="button">이 모습 저장</button></div>
+</dialog>
+
+<dialog id="report" aria-labelledby="report-title">
+    <div class="dialog-head"><h2 id="report-title">대화 신고</h2><button type="button" data-close="report" aria-label="신고 창 닫기">×</button></div>
+    <blockquote id="reported-line"></blockquote>
+    <label class="reason-label">신고 사유
+        <select id="reason"><option value="ABUSE">욕설·괴롭힘</option><option value="SPAM">스팸·도배</option><option value="HATE">혐오 표현</option><option value="PERSONAL_INFO">개인정보 노출</option></select>
+    </label>
+    <div class="dialog-foot"><span id="report-status" role="status"></span><button type="button" id="report-send">관리자에게 신고</button></div>
+</dialog>
+<script type="module" src="/js/playground/rooftop.mjs"></script>
+</body>
+</html>

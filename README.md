@@ -337,6 +337,10 @@ Compose에서 전달하는 `SPRING_KAFKA_BOOTSTRAP_SERVERS`, `WEBRTC_TURN_URLS`,
 
 WebSocket은 기본적으로 동일 출처에서 연결합니다. 외부 웹 출처를 허용해야 하면 `chat.websocket.allowed-origins`에 HTTPS 주소를 쉼표로 구분해 지정합니다.
 
+회원은 게시글 홈의 **옥상 놀이터** 또는 `/playground`에서 3D 캐릭터로 만나 대화할 수 있습니다. PC에서는 WASD·방향키, 모바일 웹에서는 조이스틱으로 이동합니다. 벤치, 옷장 거울, 함께 순서를 맞히는 색깔 발판이 있으며 대화 신고는 기존 관리자 신고함에 접수됩니다.
+
+옥상 한 곳의 정원은 8명이며 운영 서버 한 인스턴스가 위치와 최근 대화 30개를 메모리에서 관리합니다. 마지막 회원이 나가면 대화가 비워집니다. 로그인 쿠키와 기존 채팅 출처 설정을 사용하며 리버스 프록시에서 `/ws/playground`의 WebSocket 업그레이드를 전달해야 합니다. 옷장 설정은 회원별로 DB에 보관합니다. 스키마를 수동 관리하는 환경에서는 [옥상 아바타 테이블 SQL](src/main/resources/db/mysql/V20261211_01__playground_avatar.sql)을 배포 전에 적용합니다.
+
 IP 영구 차단은 관리자 화면의 `/admin/ip-blocks`에서 등록합니다. 등록은 IPv4와 IPv6 주소 단위이며, 차단 기록은 MySQL에 만료 없이 보관합니다. 프록시의 전달 헤더를 사용해야 하는 배포에서는 신뢰할 프록시 IP 또는 CIDR만 `security.ip-block.trusted-proxies`에 쉼표로 구분해 지정하고, 프록시에서 클라이언트의 전달 헤더를 정리합니다. 스키마를 수동 관리하는 환경은 배포 전에 [IP 차단 테이블 SQL](src/main/resources/db/mysql/V20261123_02__permanent_ip_blocks.sql)을 적용합니다.
 
 웹과 모바일의 HTTP 요청은 같은 IP 기준으로 최근 1초에 최대 10회까지 허용합니다. 페이지 조회, API 호출, WebSocket 연결 요청이 한도를 공유하며, 앱에 포함된 정적 파일의 GET·HEAD 요청은 제외합니다. 서버들은 공통 Redis에서 한도를 확인합니다. 초과 요청은 `429`와 `Retry-After: 1`을 반환하며, 이 응답은 장애 내역에 기록하되 영구 차단 횟수에서는 제외합니다. Redis에서 한도를 확인할 수 없으면 해당 요청에 `503`을 반환합니다.

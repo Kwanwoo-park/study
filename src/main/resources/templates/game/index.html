@@ -13,6 +13,7 @@
     <th:block th:replace="~{fragments/common :: pageBack('/')}"></th:block>
     <header class="games-header">
         <h1>미니게임</h1>
+        <a th:if="${memberGames}" href="/playground">옥상 놀이터 입장</a>
         <p th:if="${memberGames}">게임을 골라 내 최고 기록을 갱신하고 랭킹에 도전해 보세요.</p>
         <p th:unless="${memberGames}">비회원 최고 기록은 이 브라우저에 저장돼요.</p>
     </header>

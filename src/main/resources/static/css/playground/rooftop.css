@@ -1,0 +1,120 @@
+:root {
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+    --ground: #f6f3e9; --paper: #fffdf7; --line: #d8d7c7; --ink: #293e37;
+    --muted: #59695e; --soft: #eeeee1; --accent: #276553; --on-accent: #fffef4;
+    margin: 0; background: var(--ground); color: var(--ink);
+}
+body.dark-mode {
+    color-scheme: dark;
+    --ground: #182521; --paper: #22332d; --line: #415249; --ink: #edf1e5;
+    --muted: #b7c5b6; --soft: #304139; --accent: #9bd1b3; --on-accent: #1a342a;
+}
+button, input, select { font: inherit; }
+button, .back, #sign-in {
+    border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); color: var(--ink);
+    cursor: pointer; padding: .55rem .88rem; font-size: .88rem; font-weight: 700; text-decoration: none;
+}
+button:disabled { opacity: .52; cursor: default; }
+button:not(:disabled):hover, .back:hover { border-color: var(--accent); }
+:focus-visible { outline: 3px solid #e39a48; outline-offset: 3px; }
+[hidden] { display: none !important; }
+.rooftop { max-width: 1512px; margin: auto; padding: 0 clamp(12px, 3.5vw, 62px) 20px; }
+.roof-header, .roof-heading, .header-actions, .garden-tools, .game-actions, .chat-head, .dialog-head, .dialog-foot, .preview-tools {
+    display: flex; align-items: center; gap: .65rem;
+}
+.roof-header { justify-content: space-between; padding: clamp(16px, 3vh, 36px) 0; }
+h1, h2 { margin: 0; letter-spacing: -.05em; }
+h1 { font-size: clamp(1.45rem, 3.5vw, 2.6rem); }
+h2 { font-size: 1.13rem; }
+.back { display: grid; place-items: center; font-size: 1.26rem; width: 39px; height: 39px; padding: 0; border-radius: 50%; }
+.presence { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .83rem; font-weight: 700; white-space: nowrap; }
+.presence i { width: .53rem; height: .53rem; background: #aaa897; border-radius: 50%; }
+.presence.online i { background: #52a479; }
+#wardrobe-open, #save, #report-send, #chat-form button, #interact:not(:disabled) {
+    background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+}
+.roof-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(250px, 23vw, 340px); gap: 14px; height: clamp(480px, 77dvh, 800px); }
+.garden-panel, .chat-panel { min-width: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); overflow: hidden; }
+.garden-panel { display: flex; flex-direction: column; }
+.garden-view {
+    position: relative; flex: 1; min-height: 0; isolation: isolate; overflow: hidden;
+    background: radial-gradient(ellipse at 22% 9%, #fff3c8 0%, transparent 34%), linear-gradient(160deg,#c3dcd4 0%,#f1ceaf 52%,#c3b4ac 100%);
+}
+#world, .actor-labels { display: block; width: 100%; height: 100%; position: absolute; inset: 0; }
+#world { touch-action: none; }
+.actor-labels { pointer-events: none; overflow: hidden; }
+.actor-label { position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: 3px; }
+.actor-name { white-space: nowrap; border-radius: 15px; background: #fff7e6e8; color: #34483b; padding: 2px 7px; font-size: 11px; font-weight: 700; }
+.mine .actor-name { color: #fff9e7; background: #305d50; }
+.actor-bubble { max-width: min(180px, 55vw); overflow-wrap: anywhere; color: #293e37; background: #fffdf4; padding: 6px 9px; border-radius: 10px 10px 10px 2px; font-size: .8rem; box-shadow: 0 2px 10px #523a201c; }
+.join-state {
+    position: absolute; z-index: 3; top: 50%; left: 50%; transform: translate(-50%,-50%); width: max-content;
+    max-width: 90%; border-radius: 16px; padding: 1rem; background: var(--paper); text-align: center; box-shadow: 0 8px 34px #45332124;
+}
+.join-state strong { display: block; margin: .2rem .3rem; font-size: .93rem; }
+.join-state :is(button,a):not([hidden]) { display: inline-block; margin: .6rem .2rem 0; }
+.light-notice { position: absolute; top: .75rem; left: 50%; transform: translateX(-50%); max-width: 90%; width: max-content; padding: .44rem .8rem; border-radius: 12px; background: #294a3de8; color: #fff7e5; font-size: .82rem; text-align: center; }
+.garden-tools, .chat-head, .dialog-head, .dialog-foot { justify-content: space-between; }
+.garden-tools { padding: .7rem .9rem; flex-wrap: wrap; }
+.control-hint, .touch-hint, .chat-head span, #chat-empty, .dialog-foot span { font-size: .8rem; color: var(--muted); }
+kbd { background: var(--soft); padding: .18rem .3rem; border-radius: 4px; }
+.touch-hint, .stick { display: none; }
+.chat-panel { display: flex; flex-direction: column; position: relative; }
+.chat-head { border-bottom: 1px solid var(--line); padding: 1rem; }
+#chat-log { list-style: none; padding: .8rem 1rem; margin: 0; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+#chat-log li { margin: 0 0 .9rem; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem; }
+#chat-log strong { font-size: .8rem; color: var(--accent); }
+#chat-log p { margin: 0; grid-column: 1 / -1; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.45; }
+#chat-log button { padding: .2rem; font-weight: 500; font-size: .73rem; border: 0; color: var(--muted); background: transparent; }
+#chat-empty { position: absolute; top: 3.7rem; left: 1rem; pointer-events: none; }
+#chat-form { display: flex; gap: .45rem; border-top: 1px solid var(--line); padding: .8rem; }
+input, select { min-width: 0; border: 1px solid var(--line); border-radius: .65rem; padding: .55rem; background: var(--paper); color: var(--ink); }
+#message { flex: 1; width: 0; font-size: 1rem; }
+.feedback { min-height: 1.3em; margin: .6rem .2rem; color: var(--muted); font-size: .88rem; }
+dialog { border: 1px solid var(--line); border-radius: 18px; padding: 1.15rem; width: min(570px, 94vw); max-height: 90dvh; background: var(--paper); color: var(--ink); box-shadow: 0 25px 80px #14231d3b; }
+dialog::backdrop { background: #21352b70; }
+.dialog-head { margin-bottom: .9rem; }
+.dialog-head button { border-radius: 50%; padding: 0; width: 34px; height: 34px; font-size: 1.15rem; }
+.fitting-room { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.preview-area { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at 50% 32%, #f7e5bc, #bdccad); }
+#preview { width: 100%; min-height: 180px; height: 265px; touch-action: none; flex: 1; }
+.preview-tools { justify-content: center; padding: .45rem; }
+.preview-tools button { padding: .3rem .65rem; }
+.preview-tools [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+#outfit-fields { display: grid; gap: .37rem; }
+#outfit-fields label { display: grid; grid-template-columns: 4.3rem 1fr; align-items: center; gap: .3rem; font-size: .85rem; }
+#outfit-fields select { width: 100%; min-height: 2.3rem; }
+.dialog-foot { margin-top: .95rem; }
+#report { max-width: 390px; }
+#reported-line { margin: .8rem 0; padding: .65rem .85rem; background: var(--soft); border-radius: 8px; overflow-wrap: anywhere; }
+.reason-label { display: flex; justify-content: space-between; align-items: center; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 800px) {
+    .roof-layout { grid-template-columns: 1fr; height: auto; }
+    .garden-view { min-height: clamp(310px, 55dvh, 620px); }
+    .chat-panel { height: 260px; }
+}
+@media (pointer: coarse), (max-width: 650px) {
+    .control-hint { display: none; }
+    .touch-hint { display: inline; }
+    .stick { display: grid; place-items: center; position: absolute; bottom: .8rem; left: .8rem; width: 84px; height: 84px; border-radius: 50%; touch-action: none; user-select: none; background: #f7eed757; border: 2px solid #fffbe1bb; }
+    .stick-knob { display: block; width: 38px; height: 38px; border-radius: 50%; background: #486d60c9; border: 2px solid #fff4d3; pointer-events: none; }
+}
+@media (max-width: 530px) {
+    .garden-view { min-height: clamp(265px, 46dvh, 490px); }
+    .chat-panel { height: clamp(190px, 29dvh, 260px); }
+    .roof-heading, .header-actions, .game-actions { gap: .4rem; }
+    .roof-header { gap: .3rem; }
+    .garden-tools { padding: .6rem; }
+    .garden-tools button, #wardrobe-open { padding: .48rem .64rem; }
+    .fitting-room { grid-template-columns: 1fr; gap: .65rem; }
+    #preview { height: 170px; min-height: 130px; flex: auto; }
+    .preview-area { position: relative; }
+    .preview-tools { position: absolute; bottom: 0; right: 0; }
+    #outfit-fields { grid-template-columns: 1fr 1fr; gap: .45rem; }
+    #outfit-fields label { grid-template-columns: 1fr; }
+}

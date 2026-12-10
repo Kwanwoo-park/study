@@ -39,6 +39,7 @@ import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkFacade;
 import spring.study.board.facade.BoardViewFacade;
+import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
 import spring.study.comment.controller.CommentViewController;
@@ -307,6 +308,7 @@ class StandalonePageViewTest {
             TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
             AdminViewController.class, AdminViewFacade.class})
     static class Config {
+        @Bean RooftopRoom rooftop() { return new RooftopRoom(); }
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }
         @Bean BoardService boards() { return mock(BoardService.class); }

@@ -1,11 +1,13 @@
 package spring.study.admin.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.entity.BlockedIp;
+import spring.study.admin.dto.IpBlockedEvent;
 import spring.study.admin.repository.BlockedIpRepository;
 
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class IpBlockService {
     private final BlockedIpRepository repository;
+    private final ApplicationEventPublisher events;
 
     public boolean isBlocked(String canonicalAddress) {
         return canonicalAddress != null && repository.existsById(canonicalAddress);
@@ -45,6 +48,7 @@ public class IpBlockService {
     private void save(BlockedIp block) {
         if (repository.findById(block.getIpAddress()).isEmpty()) {
             repository.saveAndFlush(block);
+            events.publishEvent(new IpBlockedEvent(block.getIpAddress()));
         }
     }
 

@@ -145,7 +145,7 @@ public class ReportFacade {
     private Member resolveTargetMember(Report report) {
         try {
             return switch (report.getTargetType()) {
-                case MEMBER -> memberService.findMember(report.getTargetId());
+                case MEMBER -> reportedMember(report.getTargetId());
                 case BOARD -> boardService.findById(Long.valueOf(report.getTargetId())).getMember();
                 case COMMENT -> commentService.findById(Long.valueOf(report.getTargetId())).getMember();
                 case CHAT_MESSAGE -> chatMessageService.findById(report.getTargetId()).getMember();
@@ -153,5 +153,10 @@ public class ReportFacade {
         } catch (NumberFormatException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 대상 식별자가 올바르지 않습니다");
         }
+    }
+
+    private Member reportedMember(String targetId) {
+        if (targetId.matches("[0-9]+")) return memberService.findById(Long.valueOf(targetId));
+        return memberService.findMember(targetId);
     }
 }

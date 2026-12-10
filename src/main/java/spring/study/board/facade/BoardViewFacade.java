@@ -15,6 +15,7 @@ import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardService;
 import spring.study.board.service.BoardBookmarkService;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class BoardViewFacade {
     private final FollowService followService;
     private final VisibilityAccessPolicy visibilityAccessPolicy;
     private final BoardBookmarkService bookmarkService;
+    private final RooftopRoom rooftop;
 
     public String getBoardListPage(Model model, Integer page, Integer size, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
@@ -75,6 +77,7 @@ public class BoardViewFacade {
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/main";
 
+        model.addAttribute("rooftopCount", rooftop.size());
         model.addAttribute("profile", member.getProfile());
         model.addAttribute("email", member.getEmail());
 

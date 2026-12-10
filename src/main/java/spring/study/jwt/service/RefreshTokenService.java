@@ -2,11 +2,13 @@ package spring.study.jwt.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.member.entity.Member;
 import spring.study.jwt.entity.RefreshToken;
 import spring.study.jwt.repository.RefreshTokenRepository;
 import spring.study.jwt.dto.RefreshTokenMemberIdProjection;
+import spring.study.jwt.dto.DeviceSessionRevoked;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +19,7 @@ import java.util.List;
 @Transactional
 public class RefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
+    private final ApplicationEventPublisher events;
 
     public void save(String jti, Member member, Duration ttl) {
         save(jti, member, ttl, null);
@@ -65,6 +68,7 @@ public class RefreshTokenService {
     public void deleteOldToken(RefreshToken oldToken) {
         refreshTokenRepository.delete(oldToken);
         refreshTokenRepository.flush();
+        if (oldToken.getSessionId() != null) events.publishEvent(new DeviceSessionRevoked(oldToken.getSessionId()));
     }
 
     @Transactional(readOnly = true)

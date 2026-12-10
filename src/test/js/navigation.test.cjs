@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync, readdirSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
+const {execFileSync} = require('node:child_process');
 const resources = join(__dirname, '../../main/resources');
 const source = name => readFileSync(join(resources, 'static/js', name), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -32,9 +33,10 @@ function environment() {
 }
 
 test('all application scripts parse and only bottom navigation uses location.replace', () => {
-    for (const path of walk(resources).filter(p => /\.(?:js|html)$/.test(p) && !p.includes('/lib/'))) {
+    for (const path of walk(resources).filter(p => /\.(?:m?js|html)$/.test(p) && !p.includes('/lib/'))) {
         let text = readFileSync(path, 'utf8');
         if (path.endsWith('.js')) assert.doesNotThrow(() => new vm.Script(text, {filename: path}));
+        if (path.endsWith('.mjs')) execFileSync(process.execPath, ['--check', path]);
         if (path.endsWith('/js/common/common.js')) {
             text = text.replace(/^function (?:followNavLink|fnDetail|fnNavigationLogout)\([^]*?^\}/gm, '');
         }
