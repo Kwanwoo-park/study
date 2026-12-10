@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.Resource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -21,6 +22,8 @@ import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.component.BlockedIpMessage;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.common.component.IpBlockFilter;
+import spring.study.common.component.IpRequestRateLimiter;
+import spring.study.common.component.RequestRateLimitFilter;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
@@ -90,6 +93,30 @@ class ClientErrorIpBlockPersistenceTest {
         new IpBlockFilter(clientAddress, blocks, new ObjectMapper(), new BlockedIpMessage(locations)).doFilter(request, response, chain);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void rateLimitRejectionsAreLoggedWithoutEscalatingToAPermanentBlock() throws Exception {
+        var filter = new RequestRateLimitFilter(clientAddress, mock(IpRequestRateLimiter.class), new ObjectMapper(),
+                new Resource[0]);
+        String address = "203.0.113.36";
+        String path = "/rate-limit-fixture";
+        for (int i = 0; i < 2; i++) {
+            var request = new MockHttpServletRequest("GET", path);
+            request.setRemoteAddr(address);
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            assertThat(response.getStatus()).isEqualTo(429);
+            incidents.record(request, response.getStatus(), null);
+        }
+        assertThat(incidentService.recentPending()).filteredOn(incident -> path.equals(incident.getRequestPath()))
+                .singleElement().satisfies(incident -> assertThat(incident.getOccurrenceCount()).isEqualTo(2));
+        var applicationError = new MockHttpServletRequest("POST", "/api/appeal/verification/send");
+        applicationError.setRemoteAddr(address);
+        incidents.record(applicationError, 429, null);
+        assertThat(blocked.existsById(address)).isFalse();
+        incidents.record(applicationError, 429, null);
+        assertThat(blocked.existsById(address)).isTrue();
     }
 
     @Test

@@ -12,7 +12,7 @@ window.addEventListener('DOMContentLoaded', () => {
 async function loadSystemStatus() {
     const errorMessage = document.getElementById('system-status-error');
     try {
-        const response = await fetch('/api/admin/system/status', {credentials: 'include'});
+        const response = await fetchAdminRead('/api/admin/system/status');
         if (!response.ok) throw new Error('서버 상태 조회 실패');
         const data = await response.json();
         if (data.result !== 1) throw new Error('서버 상태 조회 실패');

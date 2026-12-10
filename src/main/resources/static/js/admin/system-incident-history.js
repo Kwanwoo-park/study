@@ -18,7 +18,7 @@ async function loadIncidentLocations() {
             let location = '지역 확인 불가';
             try {
                 const id = encodeURIComponent(rows[0].dataset.incidentId);
-                const response = await fetch(`/api/admin/system/incidents/${id}/location`, {credentials: 'include'});
+                const response = await fetchAdminRead(`/api/admin/system/incidents/${id}/location`);
                 if (response.ok) {
                     const data = await response.json();
                     location = data.displayName || location;

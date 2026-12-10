@@ -19,9 +19,7 @@ async function loadSystemIncidents() {
     const incidentCount = document.getElementById('incident-unacknowledged-count');
     const acknowledgeAllButton = document.getElementById('incident-acknowledge-all');
     try {
-        const response = await fetch('/api/admin/system/incidents', {
-            credentials: 'include',
-        });
+        const response = await fetchAdminRead('/api/admin/system/incidents');
         const data = await response.json();
         if (!response.ok || data.result < 0) {
             throw new Error('장애 기록 조회 실패');
@@ -147,9 +145,7 @@ async function acknowledgeAllIncidents() {
 async function loadTokenSessions() {
     const tokenList = document.getElementById('token-session-list');
     try {
-        const response = await fetch('/api/admin/token/sessions', {
-            credentials: 'include',
-        });
+        const response = await fetchAdminRead('/api/admin/token/sessions');
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error('토큰 접속 정보 조회 실패');
         renderTokenSessions(data.list);
@@ -225,7 +221,7 @@ async function loadActivityCards() {
 }
 
 async function loadActivityCard(path, elementId, config, toItem) {
-    const response = await fetch('/api/admin' + path, {credentials: 'include'});
+    const response = await fetchAdminRead('/api/admin' + path);
     const data = await response.json();
     if (data.count >= 0) {
         renderActivityCard(document.getElementById(elementId), {
@@ -239,9 +235,7 @@ async function loadRecentReports() {
     reportDiv.innerHTML = '<div class="admin-report-empty">신고 목록을 불러오는 중입니다.</div>';
 
     try {
-        const res = await fetch('/api/admin/report', {
-            credentials: "include",
-        });
+        const res = await fetchAdminRead('/api/admin/report');
         const data = await res.json();
 
         if (!res.ok || data.result < 0) {

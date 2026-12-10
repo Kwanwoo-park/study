@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
+const readScript = readFileSync(join(__dirname, '../../main/resources/static/js/admin/read.js'), 'utf8');
 
 class Element {
     constructor() {
@@ -26,7 +27,7 @@ test('incident history shares each IP lookup and keeps locations readable on fai
     }));
     const requests = [];
     const script = readFileSync(join(__dirname, '../../main/resources/static/js/admin/system-incident-history.js'), 'utf8');
-    await vm.runInNewContext(script, {
+    const context = vm.createContext({
         document: {querySelectorAll: () => rows},
         fetch: async url => {
             requests.push(url);
@@ -37,6 +38,8 @@ test('incident history shares each IP lookup and keeps locations readable on fai
             };
         },
     });
+    vm.runInContext(readScript, context);
+    await vm.runInContext(script, context);
     assert.deepEqual(requests, [1, 3, 5].map(id => `/api/admin/system/incidents/${id}/location`));
     assert.deepEqual(rows.map(row => row.textContent),
         ['· 대한민국 · 서울', '· 대한민국 · 서울', '· 지역 확인 불가', '· 지역 확인 불가', '· 내부 네트워크']);
@@ -69,6 +72,7 @@ test('acknowledging incidents refreshes the pending list and all-read leaves an 
                 deployment: {commit: '123456789abcdef', startedAt: '2026-11-17T08:00:00', dirty: true}})};
         },
     });
+    vm.runInContext(readScript, context);
     vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/admin/main.js'), 'utf8'), context);
 
     await context.loadSystemIncidents();
@@ -89,4 +93,20 @@ test('acknowledging incidents refreshes the pending list and all-read leaves an 
     assert.equal(count.innerText, '0건 미확인');
     assert.equal(all.disabled, true);
     assert.equal(all.innerText, '전체 확인');
+});
+
+test('automatic admin reads wait for Retry-After and retry at most once', async () => {
+    const delays = [];
+    const limited = {status: 429, headers: new Map([['Retry-After', '1']])};
+    const unavailable = {status: 503};
+    const responses = [limited, limited, unavailable];
+    const context = vm.createContext({
+        fetch: async () => responses.shift(),
+        setTimeout(callback, delay) { delays.push(delay); callback(); }
+    });
+    vm.runInContext(readScript, context);
+    assert.equal(await context.fetchAdminRead('/api/admin/report'), limited);
+    assert.equal(await context.fetchAdminRead('/api/admin/report'), unavailable);
+    assert.deepEqual(delays, [1000]);
+    assert.equal(responses.length, 0);
 });
