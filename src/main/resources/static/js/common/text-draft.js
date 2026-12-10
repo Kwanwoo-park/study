@@ -1,9 +1,13 @@
 (function () {
+    function draftValue(field) {
+        return field.type === 'checkbox' && !field.checked ? field.dataset.offValue : field.value;
+    }
+
     function bind(form) {
         if (!form?.dataset.draftKey) return;
         const key = 'study:text-draft:' + form.dataset.draftKey;
         const fields = [...form.querySelectorAll('[data-draft-field]')];
-        const initial = Object.fromEntries(fields.map(field => [field.id, field.value]));
+        const initial = Object.fromEntries(fields.map(field => [field.id, draftValue(field)]));
         const optIn = form.querySelector('[data-draft-opt-in]');
         const clearButton = form.querySelector('[data-draft-clear]');
         const status = form.querySelector('[data-draft-status]');
@@ -24,7 +28,7 @@
         function save() {
             timer = undefined;
             if (optIn && !optIn.checked) return;
-            const values = Object.fromEntries(fields.map(field => [field.id, field.value]));
+            const values = Object.fromEntries(fields.map(field => [field.id, draftValue(field)]));
             if (fields.every(field => values[field.id] === initial[field.id])) {
                 clear();
                 return;
@@ -48,7 +52,10 @@
             const saved = JSON.parse(localStorage.getItem(key));
             if (saved) {
                 fields.forEach(field => {
-                    if (typeof saved[field.id] === 'string') field.value = saved[field.id];
+                    const value = saved[field.id];
+                    if (typeof value !== 'string') return;
+                    if (field.type === 'checkbox') field.checked = value === field.value;
+                    else field.value = value;
                 });
                 if (optIn) optIn.checked = true;
                 clearButton.hidden = false;

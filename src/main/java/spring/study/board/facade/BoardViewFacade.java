@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.dto.BoardRequestDto;
+import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.entity.Board;
 import spring.study.comment.service.CommentService;
 import spring.study.common.service.JwtManager;
@@ -47,6 +48,26 @@ public class BoardViewFacade {
         model.addAttribute("member", member);
 
         return "board/list";
+    }
+
+    public String searchPage(Model model, Member viewer, String query, boolean savedOnly, BoardSearchGroup group, int page) {
+        int index = group != null && page >= 0 && page <= Integer.MAX_VALUE / 10 ? page : 0;
+        model.addAttribute("email", viewer.getEmail());
+        model.addAttribute("profile", viewer.getProfile());
+        model.addAttribute("query", query);
+        model.addAttribute("savedOnly", savedOnly);
+        model.addAttribute("group", group);
+        model.addAttribute("page", index);
+        if (query.length() > 255) {
+            model.addAttribute("searchMessage", "검색어는 255자 이내로 입력해 주세요.");
+        } else if (query.isEmpty() && !savedOnly) {
+            model.addAttribute("searchMessage", "검색어를 입력하거나 저장한 글만 선택해 주세요.");
+        } else {
+            var cards = boardService.searchCards(viewer, query, savedOnly, group, index);
+            model.addAttribute("cards", cards);
+            if (cards.isEmpty()) model.addAttribute("searchMessage", "검색 결과가 없습니다.");
+        }
+        return "board/search";
     }
 
     public String mainPage(Model model, HttpServletRequest request) {

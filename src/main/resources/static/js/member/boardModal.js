@@ -132,7 +132,8 @@
                         <button type="button" class="board-bookmark-icon" data-board-bookmark="${board.id}"
                                 data-saved="${saved}" aria-label="나만 저장" aria-pressed="${saved}"
                                 title="${saved ? '저장 취소' : '나만 저장'}"></button>
-                        <a class="btn btn-outline-secondary btn-sm" href="/todo?boardId=${board.id}">할 일로 저장</a>
+                        <a class="board-task-icon" href="/todo?boardId=${board.id}"
+                           aria-label="할 일로 저장" title="할 일로 저장"></a>
                         ${!canEdit ? `<a class="btn btn-outline-danger btn-sm report-button" href="/report?targetType=BOARD&targetId=${encodeURIComponent(board.id)}&returnUrl=${encodeURIComponent(basePageUrl)}">신고</a>` : ''}
                     </div>
 
@@ -177,19 +178,14 @@
                     <span onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">Complete</span>
                     <br>
                     <span onclick="fnDeleteModal(${board.id})" id="modalDelete">Delete</span>
-                    <button type="button"
-                            id="modalVisibilityEditButton"
-                            class="btn btn-outline-primary btn-sm"
-                            onclick="fnModalVisibilityEdit()">
-                        공개 설정: ${isPrivate ? '비공개' : '공개'}
-                    </button>
-                    <div id="modalVisibilityEditPanel" class="modal-visibility-panel is-hidden">
-                        <label for="modalEditVisibility">공개 설정</label>
-                        <select id="modalEditVisibility" class="form-control">
-                            <option value="PRIVATE" ${isPrivate ? 'selected' : ''}>비공개</option>
-                            <option value="PUBLIC" ${!isPrivate ? 'selected' : ''}>공개</option>
-                        </select>
-                        <div class="modal-visibility-actions">
+                    <div class="visibility-editor">
+                        <label class="visibility-switch"><span>공개 설정</span>
+                            <input type="checkbox" role="switch" class="form-switch-control" aria-label="전체 공개"
+                                   id="modalEditVisibility" ${isPrivate ? '' : 'checked'}>
+                            <span class="visibility-on" aria-hidden="true">공개</span>
+                            <span class="visibility-off" aria-hidden="true">비공개</span>
+                        </label>
+                        <div class="visibility-actions">
                             <button type="button"
                                     id="modalVisibilitySaveButton"
                                     class="btn btn-primary btn-sm"
@@ -324,8 +320,6 @@
             const del = document.getElementById('modalDelete');
             const content = document.getElementById('modalContent');
             const editContent = document.getElementById('modalEditContent');
-            const visibilityEditButton = document.getElementById('modalVisibilityEditButton');
-            const visibilityEditPanel = document.getElementById('modalVisibilityEditPanel');
             const visibilitySaveButton = document.getElementById('modalVisibilitySaveButton');
             const visibilityCancelButton = document.getElementById('modalVisibilityCancelButton');
 
@@ -334,8 +328,6 @@
             content.closest('.board-content').classList.add('is-hidden');
             complete.style.display = 'inline';
             editContent.style.display = 'inline';
-            visibilityEditButton.style.display = 'none';
-            visibilityEditPanel.classList.remove('is-hidden');
             visibilitySaveButton.style.display = 'none';
             visibilityCancelButton.style.display = 'none';
         }
@@ -343,27 +335,18 @@
         function fnEditCompleteModal(boardId) {
             const editContent = document.getElementById('modalEditContent');
             const editVisibility = document.getElementById('modalEditVisibility');
-            fnUpdateBoardModal(boardId, editContent.value, editVisibility.value);
-        }
-
-        function fnModalVisibilityEdit() {
-            const visibilityEditButton = document.getElementById('modalVisibilityEditButton');
-            const visibilityEditPanel = document.getElementById('modalVisibilityEditPanel');
-            visibilityEditButton.style.display = 'none';
-            visibilityEditPanel.classList.remove('is-hidden');
+            fnUpdateBoardModal(boardId, editContent.value, editVisibility.checked ? 'PUBLIC' : 'PRIVATE');
         }
 
         function fnModalVisibilityCancel() {
-            const visibilityEditButton = document.getElementById('modalVisibilityEditButton');
-            const visibilityEditPanel = document.getElementById('modalVisibilityEditPanel');
-            visibilityEditPanel.classList.add('is-hidden');
-            visibilityEditButton.style.display = 'inline-block';
+            const control = document.getElementById('modalEditVisibility');
+            control.checked = control.defaultChecked;
         }
 
         function fnSaveModalVisibility(boardId) {
             const content = document.getElementById('modalContent');
             const editVisibility = document.getElementById('modalEditVisibility');
-            fnUpdateBoardModal(boardId, content.textContent, editVisibility.value);
+            fnUpdateBoardModal(boardId, content.textContent, editVisibility.checked ? 'PUBLIC' : 'PRIVATE');
         }
 
         function fnUpdateBoardModal(boardId, content, visibility) {
@@ -438,7 +421,6 @@
         global.fnProfile = fnProfile;
         global.fnEditModal = fnEditModal;
         global.fnEditCompleteModal = fnEditCompleteModal;
-        global.fnModalVisibilityEdit = fnModalVisibilityEdit;
         global.fnModalVisibilityCancel = fnModalVisibilityCancel;
         global.fnSaveModalVisibility = fnSaveModalVisibility;
         global.fnDeleteModal = fnDeleteModal;

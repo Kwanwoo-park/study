@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link rel="stylesheet" href="/css/common/common.css?v=20261118-standalone">
+    <link th:replace="~{fragments/common :: commonStyles}">
     <link rel="stylesheet" href="/css/follow/list.css">
 </head>
 <body class="standalone-page standalone-list-page" th:classappend="${isMobile} ? 'mobile-view' : ''">

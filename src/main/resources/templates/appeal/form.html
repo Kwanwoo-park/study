@@ -5,8 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css?v=20260830">
-  <link rel="stylesheet" href="/css/appeal/form.css?v=20260830">
+  <link th:replace="~{fragments/common :: commonStyles}">
+  <link rel="stylesheet" href="/css/appeal/form.css?v=20261210-history">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -25,7 +25,7 @@
   <section class="appeal-card appeal-guide" th:unless="${authenticated}">
     <h2>작성 안내</h2>
     <p>상소문은 관리자가 원본 신고와 제재 기록을 함께 확인하여 검토합니다. 사실관계와 재검토가 필요한 이유를 구체적으로 적어주세요.</p>
-    <p class="appeal-auth-notice">차단된 계정의 이메일을 인증하면 작성란이 열립니다. 인증번호는 5분 동안 유효하며, 5회 틀리면 이 주소의 이메일 인증이 영구 차단됩니다.</p>
+    <p class="appeal-auth-notice">차단된 계정의 이메일을 인증하면 내 상소 내역을 확인하거나 새 상소문을 작성할 수 있습니다. 인증번호는 5분 동안 유효하며, 5회 틀리면 이 주소의 이메일 인증이 영구 차단됩니다.</p>
   </section>
 
   <section id="sanctionSection" class="appeal-card" th:if="${authenticated}">
@@ -76,11 +76,11 @@
     </form>
   </section>
 
-  <section id="appealHistorySection" class="appeal-card" th:if="${authenticated}">
+  <section id="appealHistorySection" class="appeal-card" th:hidden="${!authenticated}">
     <h2>내 상소 내역</h2>
     <div id="appealHistory" class="appeal-history-list">내역을 불러오는 중입니다.</div>
   </section>
 </main>
-<script src="/js/appeal/form.js?v=20261208-names"></script>
+<script src="/js/appeal/form.js?v=20261210-history"></script>
 </body>
 </html>

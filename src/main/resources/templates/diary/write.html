@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${diary == null ? '일기 쓰기' : '일기 수정'}">일기 쓰기</title>
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link rel="stylesheet" href="/css/common/common.css">
+    <link th:replace="~{fragments/common :: commonStyles}">
     <link rel="stylesheet" href="/css/diary/write.css?v=20260914">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -38,13 +38,7 @@
         </div>
 
         <div class="form-group diary-visibility-field">
-            <label for="visibility">공개 설정</label>
-            <select id="visibility" class="form-control" th:attr="data-draft-field=${diary == null ? 'true' : null}">
-                <option value="PRIVATE"
-                        th:selected="${diary != null && diary.visibility != null && diary.visibility.name() == 'PRIVATE'}">비공개</option>
-                <option value="PUBLIC"
-                        th:selected="${diary == null || diary.visibility == null || diary.visibility.name() == 'PUBLIC'}">공개</option>
-            </select>
+            <label th:replace="~{fragments/common :: visibilitySwitch('visibility', ${diary == null || diary.visibility == null || diary.visibility.name() == 'PUBLIC'}, ${diary == null})}"></label>
             <small class="form-text text-muted">공개 여부는 언제든지 수정할 수 있습니다.</small>
         </div>
 
@@ -70,7 +64,7 @@
         </section>
 
         <div class="mb-3">
-            <label><input type="checkbox" data-draft-opt-in> 이 브라우저에만 글 임시저장</label>
+            <label><input class="form-switch-control" role="switch" type="checkbox" data-draft-opt-in> 이 브라우저에만 글 임시저장</label>
             <small class="d-block">공용 기기에서는 켜지 않는 것을 권장합니다. 사진은 임시저장되지 않습니다.</small>
             <p class="small" data-draft-status role="status"></p>
             <button class="btn btn-outline-secondary btn-sm" type="button" data-draft-clear hidden>임시저장 지우기</button>
@@ -87,8 +81,8 @@
     </form>
 </main>
 <script src="/js/common/image-upload.js?v=20261116"></script>
-<script src="/js/common/text-draft.js"></script>
-<script src="/js/diary/write.js?v=text-draft"></script>
+<script src="/js/common/text-draft.js?v=20261210-form-switch"></script>
+<script src="/js/diary/write.js?v=20261210-form-switch"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<!--부트스트랩 css 추가-->
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-	<link rel="stylesheet" href="/css/common/common.css?v=20260830">
+	<link th:replace="~{fragments/common :: commonStyles}">
     <link rel="stylesheet" href="/css/board/write.css?v=text-draft">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -23,11 +23,7 @@
             <label for="content">본문</label>
             <textarea class="form-control" rows="5" id="content" name="content" data-draft-field disabled></textarea>
             <div class="form-group" id="visibilityGroup">
-                <label for="visibility">공개 설정</label>
-                <select id="visibility" class="form-control" data-draft-field>
-                    <option value="PRIVATE">비공개</option>
-                    <option value="PUBLIC" selected>공개</option>
-                </select>
+                <label th:replace="~{fragments/common :: visibilitySwitch('visibility', true, true)}"></label>
             </div>
             <p class="small" data-draft-status role="status"></p>
             <button type="button" class="btn btn-outline-secondary btn-sm" data-draft-clear hidden>임시저장 지우기</button>
@@ -42,8 +38,8 @@
 	<script src="/js/lib/bootstrap.min.js"></script>
     <script src="/js/common/image-swipe.js"></script>
     <script src="/js/common/image-upload.js?v=20261116"></script>
-    <script src="/js/common/text-draft.js"></script>
-	<script src="/js/board/write.js?v=20261209-publish-retry"></script>
+    <script src="/js/common/text-draft.js?v=20261210-form-switch"></script>
+	<script src="/js/board/write.js?v=20261210-form-switch"></script>
 	<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

@@ -1,6 +1,6 @@
 .member-search-page {
     align-items: center;
-    padding: 32px;
+    padding: clamp(16px, 4vw, 40px);
 }
 
 .member-search-header {
@@ -10,13 +10,13 @@
 
 .member-search-header h1 {
     margin: 0;
-    font-size: 28px;
+    font-size: clamp(1.5rem, 3vw, 2rem);
     font-weight: 700;
 }
 
 .member-search-header p {
     margin: 8px 0 0;
-    color: #666;
+    color: var(--text-secondary);
 }
 
 .member-search-box {
@@ -26,6 +26,7 @@
 
 .member-search-results {
     display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
     width: 100%;
     gap: 10px;
 }
@@ -36,16 +37,16 @@
     gap: 12px;
     width: 100%;
     padding: 14px;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--panel-radius);
     color: inherit;
-    background: #fff;
+    background: var(--surface-bg);
     text-decoration: none;
 }
 
 .member-result-card:hover {
-    border-color: #b7c3d0;
-    background: #f8fafc;
+    border-color: var(--accent);
+    background: var(--accent-soft);
     text-decoration: none;
 }
 
@@ -70,7 +71,7 @@
     display: block;
     margin-top: 3px;
     overflow: hidden;
-    color: #666;
+    color: var(--text-secondary);
     font-size: 14px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -78,7 +79,7 @@
 
 .member-search-message {
     padding: 36px 0;
-    color: #777;
+    color: var(--text-secondary);
     text-align: center;
 }
 

@@ -36,7 +36,7 @@ test('all application scripts parse and only bottom navigation uses location.rep
         let text = readFileSync(path, 'utf8');
         if (path.endsWith('.js')) assert.doesNotThrow(() => new vm.Script(text, {filename: path}));
         if (path.endsWith('/js/common/common.js')) {
-            text = text.replace(/^function (?:fnMain|fnSearch|fnWrite|fnChatting|fnNotification|fnDetail|fnNavigationLogout)\([^]*?^\}/gm, '');
+            text = text.replace(/^function (?:followNavLink|fnDetail|fnNavigationLogout)\([^]*?^\}/gm, '');
         }
         if (path.endsWith('/templates/fragments/common.html')) {
             const start = text.indexOf('<nav class="navi">');
@@ -52,16 +52,19 @@ test('all application scripts parse and only bottom navigation uses location.rep
 test('bottom navigation replaces history while profile menus and notification targets preserve it', async () => {
     const {context, replaced, navigated} = environment();
     vm.runInContext(source('common/common.js'), context);
-    context.fnMain();
-    context.fnSearch();
-    context.fnWrite();
-    context.fnChatting();
-    context.fnNotification();
+    const fragment = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
+    for (const href of ['/board/main', '/member/search', '/board/write', '/chat/chatList', '/notification/list']) {
+        assert.ok(fragment.includes('data-nav-replace href="' + href + '"'));
+        const target = {closest: () => ({href})};
+        context.followNavLink({target, button: 0, preventDefault() {}});
+        context.followNavLink({target, button: 0, ctrlKey: true, preventDefault: assert.fail});
+    }
     context.fnDetail('member@example.test');
 
-    context.fnMyReports();
-    context.fnReportApply();
-    context.fnForbidden();
+    const profile = readFileSync(join(resources, 'templates/member/detail.html'), 'utf8');
+    for (const href of ['/report/my', '/admin/report', '/forbidden/list']) {
+        assert.ok(profile.includes('href="' + href + '"'));
+    }
     context.fnNotificationMove('CHAT', 'room-1');
     context.fnNotificationMove('FAVORITE', 12);
     context.fnNotificationMove('TRAN', '9191000');
@@ -72,8 +75,7 @@ test('bottom navigation replaces history while profile menus and notification ta
 
     assert.deepEqual(replaced, ['/board/main', '/member/search', '/board/write', '/chat/chatList',
         '/notification/list', '/member/detail?email=member@example.test', '/member/login']);
-    assert.deepEqual(navigated, ['/report/my', '/admin/report', '/forbidden/list',
-        '/chat/chatRoom?roomId=room-1', '/board/view?id=12', '/account/transactions?account=9191000']);
+    assert.deepEqual(navigated, ['/chat/chatRoom?roomId=room-1', '/board/view?id=12', '/account/transactions?account=9191000']);
 });
 
 test('a successful detail-page deletion replaces the deleted post in history', async () => {
@@ -102,58 +104,61 @@ test('a successful detail-page deletion replaces the deleted post in history', a
     assert.equal(messages.at(-1), '삭제가 완료되었습니다');
 });
 
-test('profile visibility highlights the saved choice and waits for confirmation before switching', async () => {
+test('settings switches show the confirmed value, block duplicate saves and preserve it on failure', async () => {
     const {context} = environment();
-    function control() {
+    function control(on, off) {
+        const state = {};
         return {
-            attributes: {}, listeners: {},
+            dataset: {on, off}, state, attributes: {}, listeners: {}, disabled: true,
+            getAttribute(name) { return this.attributes[name]; },
             setAttribute(name, value) { this.attributes[name] = value; },
             addEventListener(name, listener) { this.listeners[name] = listener; },
+            querySelector() { return state; },
         };
     }
-    const toggle = control(), menu = control();
-    const choices = ['PUBLIC', 'PRIVATE'].map(visibility => ({
-        ...control(), dataset: {visibility}, disabled: false,
-    }));
-    let open = false;
-    const settings = {classList: {toggle: () => open = !open, remove: () => open = false}};
-    context.document.querySelector = () => settings;
-    context.document.querySelectorAll = selector => {
-        assert.equal(selector, '.nav-settings-choices button[data-visibility]');
-        return choices;
-    };
-    context.document.getElementById = id => ({navSettingsToggle: toggle, navSettingsMenu: menu})[id];
-    let finishSave;
+    const menu = control(), toggle = control();
+    const profile = control('공개', '비공개'), call = control('허용', '미허용');
+    const controls = {navSettingsToggle: toggle, navSettingsMenu: menu,
+        'profile-public-switch': profile, 'call-alert-switch': call};
+    context.document.getElementById = id => controls[id];
+    context.document.querySelector = () => ({classList: {toggle: () => true}});
+    let complete, writes = 0, payload;
     context.fetch = (url, options) => {
-        assert.equal(options.credentials, 'include');
-        if (url === '/api/mobile/auth/me') {
-            assert.equal(options.cache, 'no-store');
-            return Promise.resolve({ok: true, json: async () => ({visibility: 'PRIVATE'})});
+        if (options.method === 'PATCH') {
+            writes++;
+            payload = JSON.parse(options.body);
+            return new Promise(resolve => { complete = resolve; });
         }
-        assert.equal(url, '/api/member/visibility');
-        assert.equal(options.method, 'PATCH');
-        return new Promise(resolve => { finishSave = resolve; });
+        const data = url.endsWith('/me') ? {visibility: 'PRIVATE'} : {result: 1, enabled: false};
+        return Promise.resolve({ok: true, json: async () => data});
     };
     vm.runInContext(source('common/common.js'), context);
     context.fnInitSettingsMenu();
     toggle.listeners.click({stopPropagation() {}});
     await flush();
-    const pressed = () => choices.map(choice => choice.attributes['aria-pressed']);
-    assert.deepEqual(pressed(), ['false', 'true']);
-
-    const saving = context.fnSetMemberVisibility('PUBLIC');
-    assert.ok(choices.every(choice => choice.disabled));
-    assert.deepEqual(pressed(), ['false', 'true']);
-    finishSave({ok: true, json: async () => ({result: 1, visibility: 'PUBLIC'})});
-    await saving;
-    assert.deepEqual(pressed(), ['true', 'false']);
-    assert.equal(menu.attributes['aria-hidden'], 'false');
-
-    const failed = context.fnSetMemberVisibility('PRIVATE');
-    finishSave({ok: false, json: async () => ({result: -1})});
-    await failed;
-    assert.deepEqual(pressed(), ['true', 'false']);
-    assert.ok(choices.every(choice => !choice.disabled));
+    for (const [item, expected, data] of [
+        [profile, {visibility: 'PUBLIC'}, {visibility: 'PUBLIC'}],
+        [call, {enabled: true}, {enabled: true}],
+    ]) {
+        assert.equal(item.disabled, false);
+        assert.equal(item.state.textContent, item.dataset.off);
+        const before = writes;
+        const saving = item.listeners.click({currentTarget: item});
+        await item.listeners.click({currentTarget: item});
+        assert.equal(writes, before + 1);
+        assert.deepEqual(payload, expected);
+        assert.equal(item.disabled, true);
+        assert.equal(item.getAttribute('aria-checked'), 'false');
+        complete({ok: true, json: async () => ({result: 1, ...data})});
+        await saving;
+        assert.equal(item.getAttribute('aria-checked'), 'true');
+        assert.equal(item.state.textContent, item.dataset.on);
+        const failed = item.listeners.click({currentTarget: item});
+        complete({ok: false, json: async () => ({result: -1})});
+        await failed;
+        assert.equal(item.getAttribute('aria-checked'), 'true');
+        assert.equal(item.disabled, false);
+    }
 });
 
 test('password recovery navigates only after server email verification and stores the proof', async () => {

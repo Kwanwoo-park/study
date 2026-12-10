@@ -79,7 +79,7 @@ html {
 }
 
 .chat-last-message {
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 14px;
 }
 
@@ -248,7 +248,7 @@ html {
     padding: 8px 14px;
     border-radius: 999px;
     background: var(--surface-muted);
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     text-align: center;
 }
@@ -306,14 +306,14 @@ html {
 }
 
 .chat-message-time {
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     line-height: 1;
     opacity: 0.72;
 }
 
 .chat-message-edited {
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 11px;
     line-height: 1;
     opacity: 0.72;
@@ -398,7 +398,7 @@ html {
     justify-content: center;
     width: 100%;
     margin: 14px 0;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     font-weight: 700;
     list-style: none;
@@ -471,8 +471,9 @@ html {
 }
 
 .chat-message-row.mine .chat-message-content pre {
-    background: #dbeafe;
-    color: #111827;
+    background: var(--accent-soft);
+    color: var(--text-primary);
+    border-bottom-right-radius: 4px;
 }
 
 .chat-room-container .profile {
@@ -493,7 +494,7 @@ html {
 .chat-image-count {
     display: block;
     margin-top: 4px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     font-weight: 700;
     line-height: 1;
@@ -597,10 +598,6 @@ body.dark-mode .chat-message-content pre {
     color: var(--text-primary);
 }
 
-body.dark-mode .chat-message-row.mine .chat-message-content pre {
-    background: #1d4ed8;
-    color: #eff6ff;
-}
 
 body.dark-mode .chat-message-row.other .chat-message-content pre {
     background: var(--surface-muted);

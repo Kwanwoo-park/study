@@ -210,7 +210,7 @@ test('failed settings save restores controls and keeps the text draft', async ()
 
     assert.equal(ui.writes().length, 1);
     assert.equal(ui.stored().pinned, false);
-    assert.equal(ui.node('pin').attributes['aria-pressed'], 'false');
+    assert.equal(ui.node('pin').attributes['aria-checked'], 'false');
     assert.equal(ui.node('content').value, '보존할 본문');
     assert.equal(ui.node('save').disabled, true);
     assert.equal(ui.node('reload').hidden, false);

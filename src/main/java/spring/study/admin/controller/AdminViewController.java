@@ -30,6 +30,22 @@ public class AdminViewController {
         return facade.admin(request);
     }
 
+    @GetMapping("/account/transactions")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String accountTransactions(@RequestParam(defaultValue = "7") int days,
+                                      @RequestParam(defaultValue = "") String type,
+                                      @RequestParam(defaultValue = "0") int page,
+                                      Model model, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return facade.accountTransactions(model, days, type, page);
+    }
+
+    @GetMapping("/menu")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String menu() {
+        return "admin/menu";
+    }
+
     @GetMapping("/system/incidents")
     @PreAuthorize("hasRole('ADMIN')")
     public String systemIncidentHistory(Model model, HttpServletResponse response,

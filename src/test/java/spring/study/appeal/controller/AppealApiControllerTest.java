@@ -5,10 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.appeal.entity.Appeal;
+import spring.study.appeal.entity.AppealStatus;
+import spring.study.appeal.dto.AppealResponseDto;
 import spring.study.appeal.facade.AppealFacade;
 import spring.study.appeal.service.AppealService;
 import spring.study.mail.entity.EmailVerificationPurpose;
@@ -18,6 +22,7 @@ import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.sanction.service.MemberSanctionService;
 
+import java.util.List;
 import java.time.Duration;
 import java.time.LocalDateTime;
 
@@ -57,9 +62,14 @@ class AppealApiControllerTest {
         when(service.create(any(), eq(member), isNull())).thenReturn(Appeal.builder()
                 .id(19L).member(member).title("상소").content("상소 내용").build());
 
-        sendCode().andExpect(status().isOk());
+        Appeal previous = Appeal.builder().id(12L).member(member).title("이전 상소").content("기존 본문")
+                .status(AppealStatus.REJECTED).build();
+        when(service.findByMember(member)).thenReturn(List.of(new AppealResponseDto(previous)));
+        sendCode().andExpect(status().isOk()).andExpect(jsonPath("appeals").doesNotExist());
         verify(verificationService).send(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), anyString());
-        verifyCode().andExpect(status().isOk()).andExpect(jsonPath("verificationToken").value("proof"));
+        verifyCode().andExpect(status().isOk()).andExpect(jsonPath("verificationToken").value("proof"))
+                .andExpect(jsonPath("appeals[0].status").value("REJECTED"))
+                .andExpect(jsonPath("appeals[0].content").value("기존 본문"));
         submit()
                 .andExpect(status().isOk()).andExpect(jsonPath("result").value(19))
                 .andExpect(jsonPath("appeal.memberEmail").value(member.getEmail()));
@@ -83,6 +93,17 @@ class AppealApiControllerTest {
     }
 
     @Test
+    void incorrectProofCannotReadAppealsEvenForABlockedAddress() throws Exception {
+        member.ban();
+        when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
+        when(verificationService.verify(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), anyString(), anyString()))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST));
+
+        verifyCode().andExpect(status().isBadRequest()).andExpect(jsonPath("appeals").doesNotExist());
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void previouslyVerifiedGuestCannotSubmitAfterUnblock() throws Exception {
         member.ban();
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
@@ -94,7 +115,8 @@ class AppealApiControllerTest {
         member.activate();
         submit().andExpect(status().isForbidden());
         verify(verificationService, never()).consume(any(), anyString(), anyString(), anyString());
-        verifyNoInteractions(service);
+        verify(service).findByMember(member);
+        verifyNoMoreInteractions(service);
     }
 
     @Test

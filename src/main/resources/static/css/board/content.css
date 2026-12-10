@@ -61,7 +61,8 @@ body.dark-mode .board-gallery {
     object-fit: scale-down;
 }
 
-.board-bookmark-icon {
+.board-bookmark-icon,
+.board-task-icon {
     display: inline-grid;
     place-items: center;
     flex: 0 0 36px;
@@ -90,11 +91,39 @@ body.dark-mode .board-gallery {
     clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
 }
 
-.board-bookmark-icon:hover:not(:disabled) {
+.board-task-icon:any-link {
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
+.board-task-icon::before,
+.board-task-icon::after {
+    content: '';
+    grid-area: 1 / 1;
+}
+
+.board-task-icon::before {
+    width: 20px;
+    height: 20px;
+    border: 2px solid currentColor;
+    border-radius: 4px;
+}
+
+.board-task-icon::after {
+    width: 10px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+}
+
+.board-bookmark-icon:hover:not(:disabled),
+.board-task-icon:hover {
     background: var(--surface-muted);
 }
 
-.board-bookmark-icon:focus-visible {
+.board-bookmark-icon:focus-visible,
+.board-task-icon:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
 }

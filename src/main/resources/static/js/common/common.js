@@ -4,7 +4,7 @@ let incomingAudioRingtoneContext = null;
 let incomingAudioRingtoneInterval = null;
 let audioCallNotificationPreference = null;
 let audioCallNotificationPreferenceRequest = null;
-const memberVisibilityChoiceSelector = '.nav-settings-choices button[data-visibility]';
+let loadingVisibility = false;
 const incomingAudioSystemNotifications = new Map();
 const notificationReadWatermarks = new Map();
 const notificationLatestEvents = new Map();
@@ -77,6 +77,15 @@ function fnHandleReadEvent(read) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    const nav = document.querySelector('.navi');
+    if (nav) {
+        nav.addEventListener('click', followNavLink);
+        for (const link of nav.querySelectorAll('a[data-nav-replace]')) {
+            if (link.pathname === location.pathname && (!link.search || link.search === location.search)) {
+                link.setAttribute('aria-current', 'page');
+            }
+        }
+    }
     fnInitSettingsMenu();
     fnLoadCallPreference().catch(() => {});
     fnUpdateUnreadDot();
@@ -409,12 +418,11 @@ function fnEnsureBanner() {
     return banner;
 }
 
-async function fnLoadCallPreference(forceRefresh = false) {
-    if (!forceRefresh && audioCallNotificationPreference !== null) {
-        fnRenderCallPreference(audioCallNotificationPreference);
+async function fnLoadCallPreference() {
+    if (audioCallNotificationPreference !== null) {
         return audioCallNotificationPreference;
     }
-    if (!forceRefresh && audioCallNotificationPreferenceRequest) {
+    if (audioCallNotificationPreferenceRequest) {
         return audioCallNotificationPreferenceRequest;
     }
 
@@ -422,11 +430,17 @@ async function fnLoadCallPreference(forceRefresh = false) {
         credentials: 'include',
     }).then(async response => {
         const data = await response.json();
-        if (!response.ok || data.result < 0) throw new Error(data.message || '통화 알림 설정 조회 실패');
-        audioCallNotificationPreference = data.enabled !== false;
-        fnRenderCallPreference(audioCallNotificationPreference);
+        if (!response.ok || data.result < 0 || typeof data.enabled !== 'boolean') throw new Error(data.message || '통화 알림 설정 조회 실패');
+        audioCallNotificationPreference = data.enabled;
+        const control = document.getElementById('call-alert-switch');
+        if (control) {
+            renderSettingSwitch(control, data.enabled);
+            control.disabled = false;
+        }
         return audioCallNotificationPreference;
     }).catch(error => {
+        const control = document.getElementById('call-alert-switch');
+        if (control) control.querySelector('[data-switch-state]').textContent = '조회 실패';
         console.error('통화 알림 설정 조회 오류:', error);
         return true;
     }).finally(() => {
@@ -436,9 +450,11 @@ async function fnLoadCallPreference(forceRefresh = false) {
     return audioCallNotificationPreferenceRequest;
 }
 
-async function fnSetCallPreference(enabled) {
-    const choices = document.querySelectorAll('.audioCallPreferenceChoice[data-enabled]');
-    choices.forEach(choice => choice.disabled = true);
+async function fnSetCallPreference(event) {
+    const control = event.currentTarget;
+    if (control.disabled || audioCallNotificationPreference === null) return;
+    const enabled = !audioCallNotificationPreference;
+    control.disabled = true;
 
     try {
         const response = await fetch('/api/chat/audio/preference', {
@@ -447,15 +463,15 @@ async function fnSetCallPreference(enabled) {
                 'Content-Type': 'application/json; charset=utf-8',
             },
             credentials: 'include',
-            body: JSON.stringify({enabled: Boolean(enabled)}),
+            body: JSON.stringify({enabled}),
         });
         const data = await response.json();
-        if (!response.ok || data.result < 0) {
+        if (!response.ok || data.result < 0 || typeof data.enabled !== 'boolean') {
             throw new Error(data.message || '통화 알림 설정 변경 실패');
         }
 
-        audioCallNotificationPreference = data.enabled !== false;
-        fnRenderCallPreference(audioCallNotificationPreference);
+        audioCallNotificationPreference = data.enabled;
+        renderSettingSwitch(control, data.enabled);
 
         if (!audioCallNotificationPreference) {
             fnCloseIncomingCall();
@@ -470,16 +486,13 @@ async function fnSetCallPreference(enabled) {
         console.error('통화 알림 설정 변경 오류:', error);
         alert(error.message || '통화 알림 설정을 변경하지 못했습니다.');
     } finally {
-        choices.forEach(choice => choice.disabled = false);
+        control.disabled = false;
     }
 }
 
-function fnRenderCallPreference(enabled) {
-    document.querySelectorAll('.audioCallPreferenceChoice[data-enabled]').forEach(choice => {
-        const selected = choice.dataset.enabled === String(Boolean(enabled));
-        choice.classList.toggle('active', selected);
-        choice.setAttribute('aria-pressed', String(selected));
-    });
+function renderSettingSwitch(control, enabled) {
+    control.setAttribute('aria-checked', String(enabled));
+    control.querySelector('[data-switch-state]').textContent = enabled ? control.dataset.on : control.dataset.off;
 }
 
 async function fnRequestCallAlertPermission() {
@@ -503,13 +516,18 @@ function fnInitSettingsMenu() {
 
     if (!settings || !toggle || !menu) return;
 
+    document.getElementById('call-alert-switch')?.addEventListener('click', fnSetCallPreference);
+    document.getElementById('profile-public-switch')?.addEventListener('click', fnSetMemberVisibility);
     toggle.addEventListener('click', function(event) {
         event.stopPropagation();
         const isOpen = settings.classList.toggle('open');
         toggle.setAttribute('aria-expanded', String(isOpen));
         toggle.setAttribute('aria-label', isOpen ? '개인 설정 닫기' : '개인 설정 열기');
         menu.setAttribute('aria-hidden', String(!isOpen));
-        if (isOpen) fnLoadMemberVisibility();
+        if (isOpen) {
+            fnLoadMemberVisibility();
+            fnLoadCallPreference();
+        }
     });
 
     menu.addEventListener('click', function(event) {
@@ -604,79 +622,57 @@ function fnOpenAfterRead(id, group, url) {
     });
 }
 
-function fnMain() {
-    location.replace(`/board/main`);
-}
-
-function fnSearch() {
-    location.replace(`/member/search`);
-}
-
-function fnWrite() {
-    location.replace(`/board/write`);
-}
-
-function fnChatting() {
-    location.replace(`/chat/chatList`);
-}
-
-function fnNotification() {
-    location.replace(`/notification/list`);
+function followNavLink(event) {
+    const link = event.target.closest('.navi a[data-nav-replace]');
+    if (!link || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    location.replace(link.href);
 }
 
 async function fnLoadMemberVisibility() {
-    const choices = [...document.querySelectorAll(memberVisibilityChoiceSelector)];
-    if (!choices.length || choices.some(choice => choice.disabled)) return;
-
-    choices.forEach(choice => choice.disabled = true);
+    const control = document.getElementById('profile-public-switch');
+    if (!control || loadingVisibility || control.dataset.saving) return;
+    loadingVisibility = true;
+    control.disabled = true;
     try {
-        const response = await fetch('/api/mobile/auth/me', {
-            credentials: 'include',
-            cache: 'no-store',
-        });
-        if (!response.ok) throw new Error('프로필 공개 설정 조회 실패');
+        const response = await fetch('/api/mobile/auth/me', {credentials: 'include', cache: 'no-store'});
         const {visibility} = await response.json();
-        fnRenderVisibility(choices, visibility);
+        if (!response.ok || !['PRIVATE', 'PUBLIC'].includes(visibility)) throw new Error('프로필 공개 설정 조회 실패');
+        renderSettingSwitch(control, visibility === 'PUBLIC');
+        control.disabled = false;
     } catch (error) {
+        control.querySelector('[data-switch-state]').textContent = '조회 실패';
         console.error('프로필 공개 설정 조회 오류:', error);
     } finally {
-        choices.forEach(choice => choice.disabled = false);
+        loadingVisibility = false;
     }
 }
 
-async function fnSetMemberVisibility(visibility) {
-    const choices = [...document.querySelectorAll(memberVisibilityChoiceSelector)];
-    if (!choices.length || choices.some(choice => choice.disabled)) return;
-
-    choices.forEach(choice => choice.disabled = true);
+async function fnSetMemberVisibility(event) {
+    const control = event.currentTarget;
+    if (control.disabled) return;
+    const visibility = control.getAttribute('aria-checked') === 'true' ? 'PRIVATE' : 'PUBLIC';
+    control.disabled = true;
+    control.dataset.saving = 'true';
     try {
         const response = await fetch('/api/member/visibility', {
             method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json; charset=utf-8',
-            },
-            body: JSON.stringify({visibility}),
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
             credentials: 'include',
+            body: JSON.stringify({visibility}),
         });
         const data = await response.json();
-        if (!response.ok || data.result < 0 || !choices.some(choice => choice.dataset.visibility === data.visibility)) {
-            alert(data.message || '공개 설정 저장에 실패했습니다.');
-            return;
+        if (!response.ok || data.result < 0 || !['PRIVATE', 'PUBLIC'].includes(data.visibility)) {
+            throw new Error(data.message || '공개 설정 저장에 실패했습니다.');
         }
-
-        fnRenderVisibility(choices, data.visibility);
-        alert(data.visibility === 'PRIVATE' ? '프로필이 비공개로 설정되었습니다.' : '프로필이 공개로 설정되었습니다.');
+        renderSettingSwitch(control, data.visibility === 'PUBLIC');
     } catch (error) {
-        alert('공개 설정 저장에 실패했습니다.');
+        alert(error.message || '공개 설정 저장에 실패했습니다.');
     } finally {
-        choices.forEach(choice => choice.disabled = false);
+        delete control.dataset.saving;
+        control.disabled = false;
     }
-}
-
-function fnRenderVisibility(choices, visibility) {
-    choices.forEach(choice => {
-        choice.setAttribute('aria-pressed', String(choice.dataset.visibility === visibility));
-    });
 }
 
 function fnNavigationLogout() {
@@ -697,20 +693,8 @@ function fnNavigationLogout() {
     });
 }
 
-function fnMyReports() {
-    window.location.href = `/report/my`;
-}
-
-function fnReportApply() {
-    window.location.href = `/admin/report`;
-}
-
 function fnDetail(email) {
     location.replace(`/member/detail?email=` + email);
-}
-
-function fnForbidden() {
-    window.location.href = `/forbidden/list`;
 }
 
 function fnNotificationMove(group, url) {

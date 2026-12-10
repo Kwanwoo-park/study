@@ -16,6 +16,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.board.controller.BoardApiController;
+import spring.study.board.dto.BoardSearchGroup;
+import spring.study.board.dto.BoardSearchCard;
+import spring.study.comment.entity.Comment;
+import spring.study.reply.entity.Reply;
+import spring.study.comment.repository.CommentRepository;
+import spring.study.reply.repository.ReplyRepository;
 import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardBookmark;
 import spring.study.board.entity.BoardImg;
@@ -63,6 +69,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BoardWritePersistenceTest {
     @Autowired BoardRepository boards;
+    @Autowired CommentRepository comments;
+    @Autowired ReplyRepository replies;
     @Autowired BoardBookmarkRepository bookmarks;
     @Autowired MemberRepository members;
     @Autowired BoardService boardService;
@@ -153,6 +161,34 @@ class BoardWritePersistenceTest {
                 .extracting(Board::getId).containsExactlyInAnyOrder(saved.getId(), own.getId());
         assertThat(boardService.search(member, "dkssud " + suffix, true, 0, 20))
                 .extracting(Board::getId).containsExactly(saved.getId());
+    }
+
+    @Test
+    void matchesAreGroupedWithoutLeakingPrivateDiscussionsOrDuplicatingPosts() {
+        String key = "검색" + Integer.toUnsignedString(UUID.randomUUID().hashCode());
+        Member author = members.save(Member.builder().email(key + "@example.test").name(key).pwd("test")
+                .phone(key).birth("2000-01-01").profile("profile.png").role(Role.USER).build());
+        Board visible = boards.save(Board.builder().member(author).content("다른 본문").build());
+        Board hidden = boards.save(Board.builder().member(author).content(key).visibility(CommonVisibility.PRIVATE).build());
+        Board bodyHit = boards.save(Board.builder().member(member).content(key).build());
+        for (Board board : java.util.List.of(visible, hidden)) {
+            Comment comment = comments.save(Comment.builder().board(board).member(member).comments(key + " 댓글").build());
+            replies.save(Reply.builder().comment(comment).member(author).reply(key + " 답글").build());
+        }
+        bookmarks.save(new BoardBookmark(member, hidden));
+        bookmarks.save(new BoardBookmark(member, visible));
+        var groups = boardService.searchCards(member, key, false, null, 0);
+        assertThat(groups).extracting(BoardSearchCard::group).containsExactly(BoardSearchGroup.values());
+        for (var card : groups) {
+            assertThat(card.hits().getContent()).singleElement().satisfies(hit ->
+                    assertThat(hit.boardId()).isEqualTo(card.group() == BoardSearchGroup.CONTENT ? bodyHit.getId() : visible.getId()));
+        }
+        assertThat(boardService.searchCards(member, key, true, null, 0)).extracting(BoardSearchCard::group)
+                .containsExactly(BoardSearchGroup.AUTHOR, BoardSearchGroup.COMMENT, BoardSearchGroup.REPLY);
+        assertThat(boardService.search(member, key, false, 0, 10)).extracting(Board::getId)
+                .containsExactlyInAnyOrder(visible.getId(), bodyHit.getId());
+        assertThat(boardService.searchCards(member, "", true, null, 0)).extracting(BoardSearchCard::group)
+                .containsExactly(BoardSearchGroup.CONTENT);
     }
 
     @Test

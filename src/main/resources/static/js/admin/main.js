@@ -173,16 +173,26 @@ function renderTokenSessions(sessions) {
 
     sessions.forEach(session => {
         const item = document.createElement('article');
+        const identity = document.createElement('div');
+        const client = document.createElement('span');
         const member = document.createElement('strong');
         const ip = document.createElement('span');
         const expiry = document.createElement('time');
         const location = session.ipLocation?.displayName || '지역 확인 불가';
 
         item.className = 'admin-token-item';
+        identity.className = 'admin-token-identity';
+        client.className = 'admin-token-client';
+        switch (session.client) {
+            case 'WEB': client.textContent = '웹 브라우저'; break;
+            case 'MOBILE': client.textContent = '모바일 앱'; break;
+            default: client.textContent = '접속 환경 미상';
+        }
         member.innerText = session.memberEmail || `회원 ${session.memberId || '-'}`;
         ip.innerText = `IP ${session.ipAddress || 'UNKNOWN'} · ${location}`;
         expiry.innerText = `만료 ${formatDateTime(session.expiresAt)}`;
-        item.append(member, ip, expiry);
+        identity.append(client, member);
+        item.append(identity, ip, expiry);
         tokenList.append(item);
     });
 }

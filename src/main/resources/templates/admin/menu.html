@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>관리 메뉴</title>
+  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+  <link th:replace="~{fragments/common :: commonStyles}">
+  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="container">
+  <h1 class="simple-page-title">관리 메뉴</h1>
+  <section class="admin-menu-group">
+    <h2>회원·콘텐츠</h2>
+    <a href="/admin/memberCheck">회원 목록</a>
+    <a href="/board/all">게시글 목록</a>
+    <a href="/admin/report">신고 접수</a>
+    <a href="/admin/appeal">상소문 확인</a>
+    <a href="/admin/forbidden/word/apply">금칙어 신청</a>
+    <a href="/admin/forbidden/word/list">금칙어 목록</a>
+    <a href="/admin/ip-blocks">IP·이메일 영구 차단</a>
+  </section>
+  <section class="admin-menu-group">
+    <h2>운영 도구</h2>
+    <a href="/admin/files">파일 보관함</a>
+    <a href="/admin/github">GitHub 내역</a>
+    <a href="/admin/kafka">Kafka 운영</a>
+    <a href="/admin/event-logs">이벤트 로그</a>
+  </section>
+  <section class="admin-menu-group">
+    <h2>서비스 바로가기</h2>
+    <a href="/board/main">게시글 메인</a>
+    <a href="/portfolio">포트폴리오</a>
+    <a href="/memos">메모장</a>
+  </section>
+</main>
+<nav th:replace="~{fragments/admin-navigation :: bottom('menu')}"></nav>
+</body>
+</html>

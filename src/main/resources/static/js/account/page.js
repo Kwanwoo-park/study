@@ -1,5 +1,5 @@
 (function () {
-    const amountFormatter = new Intl.NumberFormat('ko-KR');
+    const {formatAmount, formatAccountNumber, escapeHtml} = window.AccountFormat;
     const page = document.querySelector('.account-page');
     const title = document.getElementById('accountPageTitle');
     const description = document.getElementById('accountPageDescription');
@@ -267,7 +267,7 @@
         );
 
         accounts.forEach((account) => {
-            const accountId = escapeAttribute(account.account);
+            const accountId = escapeHtml(account.account);
             const canTransfer = account.accountStatus === 'ACTIVE'
                 && account.outgoingTransferAllowed === true
                 && account.amount >= 10000;
@@ -303,7 +303,7 @@
             </div>
             <div class="account-transfer-form hidden" id="transferForm${accountId}">
                 <input type="number" class="form-control account-transfer-input" id="transferAmount${accountId}" min="10000" step="10000" placeholder="이체 금액">
-                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-tran-account="${escapeAttribute(transferTarget.account)}">이체</button>
+                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-tran-account="${escapeHtml(transferTarget.account)}">이체</button>
             </div>`;
     }
 
@@ -350,7 +350,7 @@
         }
 
         const settlementAccount = checkingAccounts.length === 1
-            ? ` data-settlement-account="${escapeAttribute(checkingAccounts[0].account)}"`
+            ? ` data-settlement-account="${escapeHtml(checkingAccounts[0].account)}"`
             : '';
         const label = accountStatus === 'MATURED' ? '만기 해지' : '중도 해지';
 
@@ -359,7 +359,7 @@
 
     function renderTerminationForm(accountId, checkingAccounts, accountStatus) {
         const options = checkingAccounts.map((checkingAccount) => `
-            <option value="${escapeAttribute(checkingAccount.account)}">
+            <option value="${escapeHtml(checkingAccount.account)}">
                 ${escapeHtml(checkingAccount.name)} (${escapeHtml(formatAccountNumber(checkingAccount.account))})
             </option>`).join('');
         const label = accountStatus === 'MATURED' ? '만기 해지' : '중도 해지';
@@ -434,7 +434,7 @@
     function configureSourceSelect(checkingAccounts, select, label, autoInfo) {
         select.innerHTML = checkingAccounts.length === 0
             ? '<option value="">활성 입출금 계좌가 없습니다</option>'
-            : checkingAccounts.map((account) => `<option value="${escapeAttribute(account.account)}">${escapeHtml(account.name)} (${escapeHtml(formatAccountNumber(account.account))})</option>`).join('');
+            : checkingAccounts.map((account) => `<option value="${escapeHtml(account.account)}">${escapeHtml(account.name)} (${escapeHtml(formatAccountNumber(account.account))})</option>`).join('');
         const isSingleAccount = checkingAccounts.length === 1;
         select.disabled = checkingAccounts.length <= 1;
         select.classList.toggle('hidden', isSingleAccount);
@@ -626,10 +626,6 @@
         }
     }
 
-    function formatAmount(value) {
-        return amountFormatter.format(value);
-    }
-
     function getAccountTypeName(account) {
         const names = {
             DEPOSIT_WITHDRAWAL: '입출금',
@@ -661,30 +657,4 @@
         }).format(date);
     }
 
-    function formatAccountNumber(value) {
-        const accountNumber = String(value || '').replace(/\D/g, '');
-
-        if (accountNumber.length <= 3) {
-            return accountNumber;
-        }
-
-        if (accountNumber.length <= 8) {
-            return `${accountNumber.slice(0, 3)}-${accountNumber.slice(3)}`;
-        }
-
-        return `${accountNumber.slice(0, 3)}-${accountNumber.slice(3, 8)}-${accountNumber.slice(8)}`;
-    }
-
-    function escapeHtml(value) {
-        return String(value)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
-
-    function escapeAttribute(value) {
-        return String(value).replaceAll('"', '&quot;');
-    }
 })();

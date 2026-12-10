@@ -1,4 +1,44 @@
-body {
-    background-image: url('/img/KakaoTalk_Photo_2023-04-14-21-36-15.jpeg');
-    background-size: contain;
+.login-page {
+    display: grid;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: radial-gradient(ellipse at top, var(--accent-soft), var(--page-bg) 65%);
 }
+.login-shell { width: min(26rem, calc(100% - 2rem)); margin: 2rem auto; }
+.login-brand {
+    display: inline-block;
+    margin-bottom: 1rem;
+    color: var(--text-primary);
+    font-size: 1.25rem;
+    font-weight: 750;
+}
+.login-brand span, .login-links a { color: var(--accent); }
+.login-card {
+    padding: clamp(20px, 5vw, 36px);
+    background: var(--surface-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--nav-shadow);
+}
+.login-card h1 { margin: 0 0 24px; }
+.login-card form { display: grid; }
+.login-card label { margin-bottom: 6px; font-size: .9rem; font-weight: 600; }
+.login-card input { margin-bottom: 16px; min-height: 44px; }
+.login-card button { min-height: 44px; font-weight: 600; }
+#login-error { color: #ad2638; }
+.dark-mode #login-error { color: #ffa2af; }
+#login-error:empty { margin: 0; }
+.login-links, .login-providers { display: flex; flex-wrap: wrap; gap: 12px; }
+.login-links { justify-content: space-between; margin-top: 16px; font-size: .875rem; }
+.login-providers { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-color); }
+.login-providers a {
+    flex: 1 0 8rem;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    color: var(--text-primary);
+    text-align: center;
+}
+.login-providers a:hover { background: var(--surface-muted); }
+.login-footer { justify-content: center; }

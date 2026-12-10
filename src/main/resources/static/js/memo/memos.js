@@ -86,7 +86,7 @@
         byId('save-label').textContent = busy || saving ? '처리 중…' : '지금 저장';
         byId('delete').disabled = busy || saving || !active?.id;
         byId('pin').disabled = locked || Boolean(retryRequest);
-        byId('pin').setAttribute('aria-pressed', String(Boolean(active?.pinned)));
+        byId('pin').setAttribute('aria-checked', String(Boolean(active?.pinned)));
         byId('pin-label').textContent = active?.pinned ? '고정됨' : '상단 고정';
         byId('new').disabled = busy || saving;
         byId('welcome-new').disabled = busy || saving;

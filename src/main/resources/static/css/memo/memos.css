@@ -1,25 +1,16 @@
 .memo-page {
-    --memo-accent: #6b55c6;
-    --memo-accent-soft: #f0ecfc;
-    --memo-canvas: #f6f5f9;
-    --memo-panel: #fff;
-    --memo-line: #e9e6ef;
-    --memo-ink: #292637;
-    --memo-muted: #85808f;
+    --memo-accent: var(--accent);
+    --memo-accent-soft: var(--accent-soft);
+    --memo-canvas: var(--page-bg);
+    --memo-panel: var(--surface-bg);
+    --memo-line: var(--border-color);
+    --memo-ink: var(--text-primary);
+    --memo-muted: var(--text-secondary);
     margin: 0;
     background: var(--memo-canvas);
     color: var(--memo-ink);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
     overflow: hidden;
-}
-.memo-page.dark-mode {
-    --memo-accent: #b6a0ff;
-    --memo-accent-soft: #30283f;
-    --memo-canvas: #17161c;
-    --memo-panel: #201e27;
-    --memo-line: #36313f;
-    --memo-ink: #eeebf5;
-    --memo-muted: #aaa3b8;
 }
 .memo-page *, .memo-page *::before, .memo-page *::after { box-sizing: border-box; }
 .memo-page [hidden] { display: none !important; }
@@ -110,7 +101,7 @@
 .memo-edit-dot.is-dirty { background: #d7a952; }
 .memo-tool-button { min-height: 34px; justify-content: center; border: 0; border-radius: 7px; padding: 5px 9px; background: transparent; color: var(--memo-muted); font-size: 11px; }
 .memo-tool-button svg { width: 15px; height: 15px; }
-.memo-tool-button[aria-pressed="true"] { color: var(--memo-accent); background: var(--memo-accent-soft); }
+.memo-tool-button[aria-checked="true"] { color: var(--memo-accent); background: var(--memo-accent-soft); }
 .memo-danger:not(:disabled):hover { color: #c36071; background: #c3607115; }
 .memo-writing-area { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 25px 36px 12px; }
 .memo-colors { display: flex; align-items: center; gap: 10px; margin: 0 0 21px; padding: 0; border: 0; }

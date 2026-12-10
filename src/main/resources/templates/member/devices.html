@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>내 로그인 기기</title>
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link rel="stylesheet" href="/css/common/common.css">
+    <link th:replace="~{fragments/common :: commonStyles}">
 </head>
 <body>
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -14,7 +14,7 @@
     <h1 class="simple-page-title">내 로그인 기기</h1>
     <p id="device-status" role="status"></p>
     <ul id="device-list" class="list-group mb-3"></ul>
-    <label><input type="checkbox" id="push-preview" disabled> 잠금화면에 알림 내용 표시</label>
+    <label><input class="form-switch-control" role="switch" type="checkbox" id="push-preview" disabled> 잠금화면에 알림 내용 표시</label>
     <p id="push-preview-status" role="status"></p>
 </main>
 <script src="/js/member/devices.js" defer></script>

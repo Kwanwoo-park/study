@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
+import spring.study.board.dto.BoardSearchHit;
+import spring.study.common.search.KeyboardSearch.LikePatterns;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.member.entity.Member;
 
@@ -19,18 +21,55 @@ import java.util.Optional;
 public interface BoardRepository extends JpaRepository<Board, Long> {
     Optional<Board> findByMemberAndPublishId(Member member, String publishId);
 
-    @Query("""
-            select b from board b
-            where (b.visibility = :visibility or b.member = :viewer
-                or exists (select f.id from follow f where f.follower = :viewer and f.following = b.member))
-              and (:savedOnly = false or exists (select bm.id from BoardBookmark bm where bm.board = b and bm.member = :viewer))
-              and (lower(b.content) like :#{#patterns.original} escape '!'
-                or lower(b.content) like :#{#patterns.english} escape '!'
-                or lower(b.content) like :#{#patterns.korean} escape '!')
-            order by b.registerTime desc, b.id desc
-            """)
-    Slice<Board> search(Member viewer, CommonVisibility visibility, boolean savedOnly,
-                        spring.study.common.search.KeyboardSearch.LikePatterns patterns, Pageable pageable);
+    String VISIBLE_POSTS = """
+             where (b.visibility = PUBLIC or b.member = :viewer
+                 or exists (select f.id from follow f where f.follower = :viewer and f.following = b.member))
+               and (:savedOnly = false or exists (select bm.id from BoardBookmark bm where bm.board = b and bm.member = :viewer))
+               and
+            """;
+    String BODY_MATCH = """
+            (lower(b.content) like :#{#patterns.original} escape '!'
+             or lower(b.content) like :#{#patterns.english} escape '!'
+             or lower(b.content) like :#{#patterns.korean} escape '!')
+            """;
+    String NAME_MATCH = """
+            (lower(writer.name) like :#{#patterns.original} escape '!'
+             or lower(writer.name) like :#{#patterns.english} escape '!'
+             or lower(writer.name) like :#{#patterns.korean} escape '!')
+            """;
+    String COMMENT_MATCH = """
+            (lower(c.comments) like :#{#patterns.original} escape '!'
+             or lower(c.comments) like :#{#patterns.english} escape '!'
+             or lower(c.comments) like :#{#patterns.korean} escape '!')
+            """;
+    String REPLY_MATCH = """
+            (lower(r.reply) like :#{#patterns.original} escape '!'
+             or lower(r.reply) like :#{#patterns.english} escape '!'
+             or lower(r.reply) like :#{#patterns.korean} escape '!')
+            """;
+    String POST_ORDER = " order by b.registerTime desc, b.id desc";
+    String POST_HIT = "select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, b.content) from board b join b.member writer";
+
+    @Query("select b from board b join b.member writer" + VISIBLE_POSTS + "(" + BODY_MATCH + " or " + NAME_MATCH
+            + " or exists (select c.id from comment c where c.board = b and " + COMMENT_MATCH + ")"
+            + " or exists (select r.id from reply r where r.comment.board = b and " + REPLY_MATCH + "))" + POST_ORDER)
+    Slice<Board> search(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
+
+    @Query(POST_HIT + VISIBLE_POSTS + BODY_MATCH + POST_ORDER)
+    Slice<BoardSearchHit> searchContent(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
+
+    @Query(POST_HIT + VISIBLE_POSTS + NAME_MATCH + POST_ORDER)
+    Slice<BoardSearchHit> searchAuthors(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
+
+    @Query("select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, c.comments)"
+            + " from comment c join c.board b left join c.member writer" + VISIBLE_POSTS + COMMENT_MATCH
+            + " order by c.registerTime desc, c.id desc")
+    Slice<BoardSearchHit> searchComments(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
+
+    @Query("select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, r.reply)"
+            + " from reply r join r.comment c join c.board b left join r.member writer" + VISIBLE_POSTS + REPLY_MATCH
+            + " order by r.registerTime desc, r.id desc")
+    Slice<BoardSearchHit> searchReplies(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
     @Transactional(readOnly = true)
     List<Board> findByMemberIn(List<Member> list, Pageable pageable);

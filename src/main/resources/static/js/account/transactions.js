@@ -1,6 +1,6 @@
 (function () {
     const pageSize = 20;
-    const amountFormatter = new Intl.NumberFormat('ko-KR');
+    const {formatAmount, formatAccountNumber, escapeHtml} = window.AccountFormat;
     const dateFormatter = new Intl.DateTimeFormat('ko-KR', {
         year: 'numeric',
         month: '2-digit',
@@ -226,34 +226,8 @@
         return dateFormatter.format(new Date(value));
     }
 
-    function formatAmount(value) {
-        return amountFormatter.format(value);
-    }
-
     function formatOptionalAccount(value) {
         return value ? formatAccountNumber(value) : '-';
     }
 
-    function formatAccountNumber(value) {
-        const accountNumber = String(value || '').replace(/\D/g, '');
-
-        if (accountNumber.length <= 3) {
-            return accountNumber;
-        }
-
-        if (accountNumber.length <= 8) {
-            return `${accountNumber.slice(0, 3)}-${accountNumber.slice(3)}`;
-        }
-
-        return `${accountNumber.slice(0, 3)}-${accountNumber.slice(3, 8)}-${accountNumber.slice(8)}`;
-    }
-
-    function escapeHtml(value) {
-        return String(value)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
 })();

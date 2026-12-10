@@ -10,6 +10,8 @@ test('local drafts restore only the same member and diary saving is opt-in', () 
     function open(key, optIn = false) {
         const events = {};
         const input = {id: 'content', value: '', addEventListener: (name, callback) => { input[name] = callback; }};
+        const visibility = {id: 'visibility', type: 'checkbox', checked: true, value: 'PUBLIC',
+            dataset: {offValue: 'PRIVATE'}, addEventListener(name, handler) { this[name] = handler; }};
         const option = optIn ? {checked: false, addEventListener: (name, callback) => { option[name] = callback; }} : null;
         const clear = {hidden: true, addEventListener() {}};
         const status = {};
@@ -22,9 +24,9 @@ test('local drafts restore only the same member and diary saving is opt-in', () 
         };
         context.window = context;
         vm.runInNewContext(script, context);
-        const draft = context.TextDraft.bind({dataset: {draftKey: key}, querySelectorAll: () => [input],
+        const draft = context.TextDraft.bind({dataset: {draftKey: key}, querySelectorAll: () => [input, visibility],
             querySelector: selector => selectors[selector]});
-        return {draft, input, option, leave: events.pagehide};
+        return {draft, input, visibility, option, leave: events.pagehide};
     }
 
     const board = open('board:1');
@@ -33,6 +35,18 @@ test('local drafts restore only the same member and diary saving is opt-in', () 
     board.leave();
     assert.equal(open('board:1').input.value, '쓰다 만 게시글');
     assert.equal(open('board:2').input.value, '');
+
+    storage.set('study:text-draft:board:1', JSON.stringify({content: '기존 임시글', visibility: 'PRIVATE'}));
+    const restored = open('board:1');
+    assert.equal(restored.visibility.checked, false);
+    restored.input.input();
+    restored.leave();
+    assert.equal(JSON.parse(storage.get('study:text-draft:board:1')).visibility, 'PRIVATE');
+    restored.visibility.checked = true;
+    restored.visibility.input();
+    restored.leave();
+    assert.equal(JSON.parse(storage.get('study:text-draft:board:1')).visibility, 'PUBLIC');
+    assert.equal(open('board:1').visibility.checked, true);
 
     const diary = open('diary:1:new', true);
     diary.input.value = '개인 일기';

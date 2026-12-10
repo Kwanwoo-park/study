@@ -5,8 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css?v=20260830">
-  <link rel="stylesheet" href="/css/account/page.css?v=20260830">
+  <link th:replace="~{fragments/common :: commonStyles}">
+  <link rel="stylesheet" href="/css/account/page.css?v=20261210-ui">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -28,7 +28,8 @@
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 <script src="/js/lib/jquery.min.js"></script>
 <script src="/js/lib/bootstrap.min.js"></script>
-<script src="/js/account/transactions.js?v=20261116"></script>
+<script src="/js/account/format.js"></script>
+<script src="/js/account/transactions.js?v=20261210-ui"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

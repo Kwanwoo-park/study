@@ -28,9 +28,13 @@ import spring.study.admin.controller.AdminViewController;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.facade.AdminViewFacade;
 import spring.study.admin.service.SystemIncidentService;
+import spring.study.admin.service.AccountFlowService;
 import spring.study.appeal.controller.AppealViewController;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardBookmarkDto;
+import spring.study.board.dto.BoardSearchCard;
+import spring.study.board.dto.BoardSearchGroup;
+import spring.study.board.dto.BoardSearchHit;
 import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkFacade;
@@ -58,6 +62,13 @@ import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.facade.WeekReviewFacade;
 import spring.study.todo.service.TodoService;
 
+import spring.study.account.entity.AccountTransactionType;
+import spring.study.account.entity.AccountTransactionStatus;
+import spring.study.admin.dto.AccountFlowRow;
+import spring.study.admin.dto.AccountFlowTotals;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -86,6 +97,7 @@ class StandalonePageViewTest {
     @Autowired TodoService todos;
     @Autowired DiaryService diaries;
     @Autowired SystemIncidentService incidents;
+    @Autowired AccountFlowService flow;
 
     @Test
     void directPagesRenderTheViewersNavigationThemeAndContentEvenForAnotherMembersPage() throws Exception {
@@ -164,6 +176,44 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void boardSearchRendersSeparatelyAndAcceptsLinksFromTheOldFeed() throws Exception {
+        Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").build();
+        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+
+        String feed = mvc.perform(get("/board/main")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(feed).contains("href=\"/board/search\"", "href=\"/board/bookmarks\"")
+                .doesNotContain("id=\"board-query\"");
+
+        mvc.perform(get("/board/main").param("query", "C++ & Java").param("savedOnly", "true"))
+                .andExpect(redirectedUrl("/board/search?query=C%2B%2B+%26+Java&savedOnly=true"));
+
+        var hit = new BoardSearchHit(42L, "작성자", "C++ & Java 댓글");
+        var matches = new org.springframework.data.domain.SliceImpl<>(List.of(hit), PageRequest.of(0, 10), true);
+        when(boards.searchCards(viewer, "C++ & Java", true, null, 0))
+                .thenReturn(List.of(new BoardSearchCard(BoardSearchGroup.COMMENT, matches)));
+        String search = mvc.perform(get("/board/search").param("query", "C++ & Java").param("savedOnly", "true")
+                        .header("User-Agent", "iPhone Mobile"))
+                .andExpect(status().isOk()).andExpect(model().attribute("email", viewer.getEmail()))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(search).contains("action=\"/board/search\"", "value=\"C++ &amp; Java\"", "href=\"/board/main\"",
+                        "id=\"board-search-results\"", "mobile-view")
+                .containsPattern("<input id=\"board-saved-only\"[^>]*checked=\"checked\"")
+                .containsOnlyOnce("class=\"board-match-card\"")
+                .contains(">댓글</h2>", "href=\"/board/view?id=42\"", "group=COMMENT&amp;page=1")
+                .doesNotContain(">답글</h2>");
+    }
+
+    @Test
+    void boardSearchRemembersFiltersAfterLogin() throws Exception {
+        when(jwtManager.getLoginMember(any())).thenReturn(null);
+        MockMvcBuilders.webAppContextSetup(context).build()
+                .perform(get("/board/search?query=coffee&savedOnly=true"))
+                .andExpect(redirectedUrl("/member/login?url=%2Fboard%2Fsearch%3Fquery%3Dcoffee%26savedOnly%3Dtrue"));
+    }
+
+    @Test
     void bookmarkAndWeekViewsRenderForTheViewerAndDraftsUseTheViewersId() throws Exception {
         Member viewer = Member.builder().id(7L).email("weekly@example.test").profile("/img/viewer.png").role(Role.USER).build();
         when(jwtManager.getLoginMember(any())).thenReturn(viewer);
@@ -213,6 +263,27 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void accountFlowShowsMaskedAccountsAndKeepsFiltersAcrossPages() throws Exception {
+        LocalDate date = LocalDate.of(2026, 12, 10);
+        var row = new AccountFlowRow(7L, date.atStartOfDay(), AccountTransactionType.TRANSFER,
+                AccountTransactionStatus.COMPLETED, "9191234", "9195678", 1000, 0);
+        var report = new AccountFlowService.Report(date.minusDays(29), date,
+                new PageImpl<>(List.of(row), PageRequest.of(1, 30), 61),
+                new AccountFlowTotals(BigDecimal.valueOf(1000), BigDecimal.ZERO, BigDecimal.ZERO));
+        when(flow.report(30, AccountTransactionType.TRANSFER, 1)).thenReturn(report);
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        String html = mvc.perform(get("/admin/account/transactions").param("days", "30")
+                        .param("type", "TRANSFER").param("page", "1").header("User-Agent", "iPhone Mobile"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("1,000원", "이체 · 완료", "•••• 1234", "•••• 5678",
+                        "days=30&amp;type=TRANSFER&amp;page=2", "aria-current=\"page\">계좌 거래")
+                .doesNotContain("9191234", "9195678");
+        mvc.perform(get("/admin/menu")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("/admin/ip-blocks")));
+    }
+
+    @Test
     void incidentHistoryKeepsTheSelectedStatusInItsNavigationLinks() throws Exception {
         var incident = SystemIncident.builder().httpStatus(503).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
                 .requestMethod("GET").requestPath("/test").exceptionType("HTTP").errorMessage("Unavailable").build();
@@ -236,6 +307,7 @@ class StandalonePageViewTest {
             TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
             AdminViewController.class, AdminViewFacade.class})
     static class Config {
+        @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }
         @Bean BoardService boards() { return mock(BoardService.class); }
         @Bean BoardBookmarkService bookmarks() { return mock(BoardBookmarkService.class); }

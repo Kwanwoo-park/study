@@ -4,9 +4,10 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kafka 운영 · 관리자</title>
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css">
+  <link th:replace="~{fragments/common :: commonStyles}">
   <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
   <link rel="stylesheet" href="/css/admin/kafka-operations.css?v=20261027">
+  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -22,7 +23,7 @@
   <div class="event-log-tools kafka-toolbar">
     <p id="kafka-status" role="status" aria-live="polite">불러오는 중…</p>
     <div class="kafka-refresh-tools">
-      <label><input id="kafka-auto-refresh" type="checkbox" checked> 15초마다 갱신</label>
+      <label><input class="form-switch-control" role="switch" id="kafka-auto-refresh" type="checkbox" checked> 15초마다 갱신</label>
       <button id="kafka-refresh" type="button" class="btn btn-primary">새로고침</button>
     </div>
   </div>
@@ -103,5 +104,6 @@
 </main>
 <script src="/js/common/keyboard-search.js?v=20261206"></script>
 <script src="/js/admin/kafka-operations.js?v=20261206-keyboard-search"></script>
+<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

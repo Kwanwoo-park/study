@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.amazonaws.services.s3.model.S3ObjectInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +38,7 @@ import spring.study.admin.entity.AdminFile;
 import spring.study.admin.facade.AdminFileFacade;
 import spring.study.admin.service.AdminFileService;
 import spring.study.admin.service.SystemIncidentService;
+import spring.study.admin.service.AccountFlowService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
@@ -55,6 +59,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.mockito.InOrder;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -81,6 +86,15 @@ class AdminFileSecurityTest {
         service = AopTestUtils.getUltimateTargetObject(securedService);
         reset(service);
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    void regularMembersCannotOpenTheAdminAccountFlow() {
+        AdminViewController controller = context.getBean(AdminViewController.class);
+        assertThatThrownBy(() -> controller.accountTransactions(7, "", 0,
+                new ExtendedModelMap(), new MockHttpServletResponse()))
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -129,6 +143,7 @@ class AdminFileSecurityTest {
     @EnableMethodSecurity
     @Import({AdminFileSecurityConfig.class, AdminFileController.class, AdminFileFacade.class, AdminViewController.class, spring.study.admin.facade.AdminViewFacade.class})
     static class Config {
+        @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean
         MemberService memberService() { return mock(MemberService.class); }
 

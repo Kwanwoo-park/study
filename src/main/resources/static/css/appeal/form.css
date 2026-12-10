@@ -140,6 +140,9 @@ body {
     background: var(--surface-muted);
 }
 
+.appeal-history-item summary { cursor: pointer; }
+.appeal-history-content { white-space: pre-wrap; overflow-wrap: anywhere; margin: 12px 0 0; }
+
 .appeal-history-item strong,
 .appeal-history-item span {
     display: block;
@@ -259,7 +262,20 @@ body.dark-mode .appeal-card {
     margin-top: 18px;
 }
 
+.admin-appeal-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.admin-appeal-filters [aria-pressed="true"] {
+    background: var(--action-bg);
+    color: var(--action-text, white);
+}
+
 .admin-appeal-actions {
+    gap: 8px;
     display: flex;
     justify-content: flex-end;
     margin-top: 14px;

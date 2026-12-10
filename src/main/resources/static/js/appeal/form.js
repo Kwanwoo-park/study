@@ -16,6 +16,8 @@
     const back = document.getElementById('appealBack');
     const sanctionList = document.getElementById('sanctionList');
     const appealHistory = document.getElementById('appealHistory');
+    const historySection = document.getElementById('appealHistorySection');
+    let verifiedAppeals = [];
     let verificationToken = null;
     let verificationTimer = null;
     let resendTimer = null;
@@ -105,6 +107,9 @@
                 return;
             }
 
+            verifiedAppeals = data.appeals || [];
+            renderAppeals(verifiedAppeals);
+            historySection.hidden = false;
             verificationToken = data.verificationToken;
             updateWritingFields();
             email.readOnly = true;
@@ -173,6 +178,9 @@
     }
 
     function resetEmailVerification() {
+        verifiedAppeals = [];
+        historySection.hidden = true;
+        appealHistory.replaceChildren();
         if (verificationToken || verificationCode.value) {
             verificationToken = null;
             verificationCode.value = '';
@@ -228,9 +236,12 @@
         }
         appealHistory.innerHTML = appeals.map(item => `
             <article class="appeal-history-item">
-                <strong>${escapeHtml(item.title)}</strong>
-                <span>상태: ${escapeHtml(statusLabel(item.status))}</span>
-                <span>접수일: ${escapeHtml(formatDate(item.registerTime))}</span>
+                <details>
+                    <summary><b>${escapeHtml(item.title)}</b> · ${escapeHtml(statusLabel(item.status))}
+                        <span>접수일 · ${escapeHtml(formatDate(item.registerTime))}</span>
+                    </summary>
+                    <p class="appeal-history-content">${escapeHtml(item.content)}</p>
+                </details>
             </article>`).join('');
     }
 
@@ -265,6 +276,10 @@
                 return;
             }
             showMessage(data.message || '상소문이 접수되었습니다.', 'success');
+            if (data.appeal) {
+                verifiedAppeals.unshift(data.appeal);
+                renderAppeals(verifiedAppeals);
+            }
             title.value = '';
             content.value = '';
             contentCount.textContent = '0';
@@ -317,7 +332,7 @@
     }
 
     function statusLabel(value) {
-        return { PENDING: '검토 대기', REVIEWING: '검토 중', ACCEPTED: '인용', REJECTED: '기각' }[value] || value || '-';
+        return { PENDING: '검토 대기', REVIEWING: '검토 중', ACCEPTED: '승인', REJECTED: '반려' }[value] || value || '-';
     }
 
     function formatDate(value) {

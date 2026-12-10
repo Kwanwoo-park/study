@@ -9,6 +9,10 @@ import spring.study.common.search.KeyboardSearch;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.dto.BoardRequestDto;
+import spring.study.board.dto.BoardSearchCard;
+import spring.study.board.dto.BoardSearchGroup;
+import spring.study.board.dto.BoardSearchHit;
+import java.util.ArrayList;
 import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.entity.Board;
 import spring.study.common.entity.CommonVisibility;
@@ -44,8 +48,27 @@ public class BoardService {
 
     @Transactional(readOnly = true)
     public Slice<Board> search(Member viewer, String keyword, boolean savedOnly, int page, int limit) {
-        return boardRepository.search(viewer, CommonVisibility.PUBLIC, savedOnly,
+        return boardRepository.search(viewer, savedOnly,
                 KeyboardSearch.containsPatterns(keyword), PageRequest.of(page, limit));
+    }
+
+    @Transactional(readOnly = true)
+    public List<BoardSearchCard> searchCards(Member viewer, String keyword, boolean savedOnly, BoardSearchGroup selected, int page) {
+        var patterns = KeyboardSearch.containsPatterns(keyword);
+        var pageable = PageRequest.of(page, 10);
+        List<BoardSearchCard> cards = new ArrayList<>();
+        for (BoardSearchGroup group : BoardSearchGroup.values()) {
+            if (selected != null && selected != group) continue;
+            if (keyword.isEmpty() && group != BoardSearchGroup.CONTENT) continue;
+            Slice<BoardSearchHit> hits = switch (group) {
+                case CONTENT -> boardRepository.searchContent(viewer, savedOnly, patterns, pageable);
+                case AUTHOR -> boardRepository.searchAuthors(viewer, savedOnly, patterns, pageable);
+                case COMMENT -> boardRepository.searchComments(viewer, savedOnly, patterns, pageable);
+                case REPLY -> boardRepository.searchReplies(viewer, savedOnly, patterns, pageable);
+            };
+            if (hits.hasContent()) cards.add(new BoardSearchCard(group, hits));
+        }
+        return cards;
     }
 
     @Transactional(readOnly = true)

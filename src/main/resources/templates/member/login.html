@@ -1,61 +1,41 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout" layout:decorator="layout/default_layout">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>Login</title>
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css">
-  <link rel="stylesheet" href="/css/member/login.css">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>로그인 · Kwanwoo Study</title>
+    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+    <link th:replace="~{fragments/common :: commonStyles}">
+    <link rel="stylesheet" href="/css/member/login.css?v=20261210-ui">
 </head>
-<!-- layout Content -->
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="login-page">
 <script th:replace="~{fragments/common :: themeScript}"></script>
-<th:block layout:fragment="content">
-  <div class="container">
-    <th:block th:replace="~{fragments/common :: pageBack('/')}"></th:block>
-    <div class="row justify-content-center">
-      <div class="col-lg-5">
-        <div class="card shadow-lg border-0 rounded-lg mt-5">
-          <div class="card-header"><h3 class="text-center font-weight-bold my-4">Login</h3></div>
-          <div class="card-body">
-            <form method="post">
-<!--              <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">-->
-                <div th:if="${param.error}">
-                    <p th:text="${exception}" class="alert alert-danger"></p>
-                </div>
-                <div class="form-floating mb-3">
-                    <input class="form-control" id="email" name="email" type="email" placeholder="name@example.com" required />
-                </div>
-                <div class="form-floating mb-3">
-                    <input class="form-control" id="password" name="password" type="password"
-                           placeholder="Password" lang="en" inputmode="text" autocapitalize="none"
-                           autocomplete="current-password" spellcheck="false" required />
-                </div>
-                <div class="d-flex align-items-center justify-content-between mt-4 mb-0">
-                <!-- <a class="small" href="javascript:">Forgot Password?</a> -->
-                  <button id="login" type="button" class="btn btn-primary">Login</button>
-                  <a class="btn btn-primary" href="/member/find">아이디/비밀번호 찾기</a>
-                  <a class="btn btn-primary" href="/member/register">회원가입</a>
-                </div>
-                <div class="d-flex align-items-center justify-content-between mt-4 mb-0">
-                    <a href="/oauth2/authorization/google" class="btn btn-secondary active" role="button">Google Login</a>
-                    <a href="/oauth2/authorization/naver" class="btn btn-success active" role="button">Naver Login</a>
-                </div>
-                <div class="d-flex align-items-center justify-content-center mt-4 mb-0">
-                    <a href="/portfolio/" class="btn btn-outline-dark" role="button">개발 포트폴리오 · PDF</a>
-                </div>
-                <div class="d-flex align-items-center justify-content-center mt-3 mb-0">
-                    <a id="appealLink" href="/appeal" class="btn btn-outline-danger" role="button">계정 차단 상소</a>
-                </div>
-            </form>
-          </div>
+<main class="login-shell">
+    <a class="login-brand" href="/">Kwanwoo <span>Study</span></a>
+    <section class="login-card" aria-labelledby="login-title">
+        <h1 class="simple-page-title" id="login-title">로그인</h1>
+        <form id="login-form" method="post">
+            <label for="email">이메일</label>
+            <input class="form-control" id="email" name="email" type="email" autocomplete="username" required>
+            <label for="password">비밀번호</label>
+            <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+            <p id="login-error" role="alert" th:text="${param.error != null ? exception : ''}"></p>
+            <button id="login" type="submit" class="btn btn-primary">로그인</button>
+        </form>
+        <div class="login-links">
+            <a href="/member/find">아이디·비밀번호 찾기</a>
+            <a href="/member/register">회원가입</a>
         </div>
-      </div>
+        <div class="login-providers">
+            <a href="/oauth2/authorization/google">Google로 로그인</a>
+            <a href="/oauth2/authorization/naver">네이버로 로그인</a>
+        </div>
+    </section>
+    <div class="login-links login-footer">
+        <a href="/portfolio/">개발 포트폴리오 · PDF</a>
+        <a id="appealLink" href="/appeal">계정 차단 상소</a>
     </div>
-  </div>
-  <script src="/js/lib/jquery.min.js"></script>
-  <script src="/js/lib/bootstrap.min.js"></script>
-  <script src="/js/member/login.js?v=ip-attempt-limit"></script>
-</th:block>
+</main>
+<script src="/js/member/login.js?v=20261210-ui"></script>
 </body>
 </html>

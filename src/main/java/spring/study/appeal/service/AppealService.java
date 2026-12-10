@@ -21,11 +21,12 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class AppealService {
+    private static final List<AppealStatus> OPEN_STATUSES = List.of(AppealStatus.PENDING, AppealStatus.REVIEWING);
     private final AppealRepository appealRepository;
 
     @Transactional
     public Appeal create(AppealRequestDto requestDto, Member member, MemberSanction sanction) {
-        if (appealRepository.existsByMemberAndStatus(member, AppealStatus.PENDING)) {
+        if (appealRepository.existsByMemberAndStatusIn(member, OPEN_STATUSES)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 검토 대기 중인 상소문이 있습니다");
         }
 
@@ -37,7 +38,6 @@ public class AppealService {
                 .build());
     }
 
-
     @Transactional(readOnly = true)
     public List<AppealResponseDto> findByMember(Member member) {
         return appealRepository.findByMemberOrderByRegisterTimeDesc(member).stream().map(AppealResponseDto::new).toList();
@@ -45,27 +45,24 @@ public class AppealService {
 
     @Transactional(readOnly = true)
     public Page<AppealResponseDto> findAll(AppealStatus status, int page, int size) {
-        AppealStatus resolvedStatus = status == null ? AppealStatus.PENDING : status;
-
         PageRequest pageable = PageRequest.of(
                 Math.max(page, 0),
                 Math.min(Math.max(size, 1), 100),
                 Sort.by(Sort.Order.desc("registerTime"), Sort.Order.desc("id"))
         );
 
-        return appealRepository.findByStatus(resolvedStatus, pageable).map(AppealResponseDto::new);
+        Page<Appeal> appeals = status == null ? appealRepository.findAll(pageable) : appealRepository.findByStatus(status, pageable);
+        return appeals.map(AppealResponseDto::new);
     }
 
     @Transactional
     public Appeal changeStatus(Long appealId, AppealStatus status) {
-        Appeal appeal = appealRepository.findById(appealId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "상소문을 찾을 수 없습니다"));
-
-        if (appeal.getStatus() != AppealStatus.PENDING) {
+        Appeal appeal = appealRepository.findForDecision(appealId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "상소문을 찾을 수 없습니다"));
+        if (!OPEN_STATUSES.contains(appeal.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리가 완료된 상소문입니다");
         }
-
         appeal.changeStatus(status);
-
         return appeal;
     }
 
@@ -78,10 +75,4 @@ public class AppealService {
     public void detachSanctions(Member member) {
         appealRepository.updateRelatedSanction(member);
     }
-
-
-
-
-
-
 }

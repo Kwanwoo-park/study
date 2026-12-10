@@ -40,7 +40,7 @@
     margin: 24px 0;
     padding: 18px;
     border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border-radius: var(--panel-radius);
     background: var(--surface-muted);
 }
 
@@ -78,7 +78,7 @@
 
 .todo-section-header {
     padding-bottom: 12px;
-    border-bottom: 2px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
 }
 
 .todo-section-header h2 {
@@ -96,7 +96,7 @@
 .todo-completed-section {
     padding: 18px;
     border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border-radius: var(--panel-radius);
     background: var(--surface-muted);
 }
 

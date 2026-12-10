@@ -2,7 +2,6 @@ package spring.study.admin.facade;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -12,10 +11,6 @@ import spring.study.admin.dto.AdminNewBoardResponseDto;
 import spring.study.admin.dto.SystemIncidentResponseDto;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.admin.service.SystemDiagnosticsService;
-import spring.study.appeal.dto.AppealResponseDto;
-import spring.study.appeal.entity.Appeal;
-import spring.study.appeal.entity.AppealStatus;
-import spring.study.appeal.service.AppealService;
 import spring.study.board.service.BoardService;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatRoom;
@@ -28,13 +23,10 @@ import spring.study.kafka.service.KafkaOutboxEventService;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.sanction.service.MemberSanctionService;
 import spring.study.member.service.MemberService;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.kafka.dto.KafkaQueueCounts;
-import spring.study.notification.entity.Group;
-import spring.study.notification.service.NotificationService;
 
 import java.io.File;
 import java.lang.management.ManagementFactory;
@@ -49,10 +41,8 @@ import java.util.Map;
 @Slf4j
 public class AdminFacade {
     private final MemberService memberService;
-    private final MemberSanctionService memberSanctionService;
     private final BoardService boardService;
     private final IpLocationService ipLocationService;
-    private final AppealService appealService;
     private final ChatMessageService chatMessageService;
     private final SystemIncidentService systemIncidentService;
     private final OnlineUserService onlineUserService;
@@ -62,7 +52,6 @@ public class AdminFacade {
     private final SystemDiagnosticsService systemDiagnosticsService;
     private final SystemResourceMonitor systemResourceMonitor;
     private final DeploymentMetadata deploymentMetadata;
-    private final NotificationService notificationService;
 
     public ResponseEntity<?> memberOnline() {
         List<Long> userIds = onlineUserService.findOnlineMemberIds().stream().toList();
@@ -234,30 +223,6 @@ public class AdminFacade {
 
         return ResponseEntity.ok(Map.of(
                 "result", memberService.updateRole(targetMemberId, Role.DENIED)
-        ));
-    }
-
-    public ResponseEntity<?> findAppeals(AppealStatus status, int page, int size) {
-        Page<AppealResponseDto> appeals = appealService.findAll(status, page, size);
-
-        return ResponseEntity.ok(Map.of(
-                "result", appeals.getTotalElements(),
-                "list", appeals.getContent(),
-                "page", appeals.getNumber(),
-                "totalPages", appeals.getTotalPages(),
-                "totalElements", appeals.getTotalElements()
-        ));
-    }
-
-    public ResponseEntity<?> acceptAppeal(Long appealId) {
-        Appeal appeal = appealService.changeStatus(appealId, AppealStatus.ACCEPTED);
-
-        memberSanctionService.unblock(appeal.getMember(), appeal.getRelatedSanction());
-        notificationService.createNotification(appeal.getMember(), "상소가 받아들여져 계정 차단이 해제되었습니다", Group.ADMIN);
-
-        return ResponseEntity.ok(Map.of(
-                "result", appeal.getId(),
-                "message", "회원 차단을 해제하고 상소를 승인했습니다"
         ));
     }
 

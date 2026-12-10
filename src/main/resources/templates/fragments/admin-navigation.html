@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<nav class="admin-bottom-nav" aria-label="관리자 메뉴" th:fragment="bottom(section)">
+  <a href="/admin/administrator" th:attr="aria-current=${section == 'dashboard' ? 'page' : null}">대시보드</a>
+  <a href="/admin/account/transactions" th:attr="aria-current=${section == 'accounts' ? 'page' : null}">계좌 거래</a>
+  <a href="/admin/system/incidents" th:attr="aria-current=${section == 'incidents' ? 'page' : null}">장애 로그</a>
+  <a href="/admin/menu" th:attr="aria-current=${section == 'menu' ? 'page' : (section == 'tools' ? 'location' : null)}">관리 메뉴</a>
+</nav>
+</body>
+</html>

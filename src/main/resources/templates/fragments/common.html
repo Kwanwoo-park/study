@@ -4,22 +4,30 @@
 <th:block th:fragment="memberNavi(email, profile)">
   <script th:replace="~{fragments/common :: themeScript}"></script>
   <nav class="navi">
-    <div onclick="fnMain()"><img th:src="@{/img/} + 'ic_home.png'" class="nav-icon"></div>
-    <div onclick="fnSearch()"><img th:src="@{/img/} + 'ic_search.png'" class="nav-icon"></div>
-    <div onclick="fnWrite()"><img th:src="@{/img/} + 'ic_add_a_photo.png'" class="nav-icon"></div>
-    <div onclick="fnChatting()"><img th:src="@{/img/} + 'ic_chatting.png'" class="nav-icon"></div>
-    <div id="notification-nav-icon" class="notification-dot" onclick="fnNotification()">
-      <img th:src="@{/img/} + 'ic_favorite_border.png'" class="nav-icon">
+    <a class="nav-item-link" data-nav-replace href="/board/main">
+      <img src="/img/ic_home.png" class="nav-icon" alt=""><span>홈</span>
+    </a>
+    <a class="nav-item-link" data-nav-replace href="/member/search">
+      <img src="/img/ic_search.png" class="nav-icon" alt=""><span>회원 검색</span>
+    </a>
+    <a class="nav-item-link" data-nav-replace href="/board/write">
+      <img src="/img/ic_add_a_photo.png" class="nav-icon" alt=""><span>글쓰기</span>
+    </a>
+    <a class="nav-item-link" data-nav-replace href="/chat/chatList">
+      <img src="/img/ic_chatting.png" class="nav-icon" alt=""><span>채팅</span>
+    </a>
+    <a id="notification-nav-icon" class="nav-item-link notification-dot" data-nav-replace href="/notification/list">
+      <img src="/img/ic_favorite_border.png" class="nav-icon" alt=""><span>알림</span>
       <span id="notification-unread-count" class="notification-count-badge" aria-hidden="true"></span>
-    </div>
+    </a>
     <div class="nav-settings">
       <button type="button"
               id="navSettingsToggle"
-              class="nav-settings-toggle"
+              class="nav-settings-toggle nav-item-link"
               aria-label="개인 설정 열기"
               aria-expanded="false"
               aria-controls="navSettingsMenu">
-        <img th:src="@{/img/} + 'ic_settings.png'" class="nav-icon" alt="">
+        <img th:src="@{/img/} + 'ic_settings.png'" class="nav-icon" alt=""><span>설정</span>
       </button>
       <div id="navSettingsMenu" class="nav-settings-menu" aria-hidden="true">
         <span class="nav-settings-title">개인 설정</span>
@@ -32,30 +40,8 @@
                 class="nav-settings-item"
                 onclick="location.replace('/member/updatePassword')">비밀번호 변경</button>
         <a class="nav-settings-item" href="/member/devices">내 로그인 기기</a>
-        <div class="nav-settings-section">
-          <span class="nav-settings-label">통화 알림 설정</span>
-          <div class="nav-settings-choices">
-            <button type="button"
-                    class="audioCallPreferenceChoice"
-                    data-enabled="true"
-                    aria-pressed="false"
-                    onclick="fnSetCallPreference(true)">허용</button>
-            <button type="button"
-                    class="audioCallPreferenceChoice"
-                    data-enabled="false"
-                    aria-pressed="false"
-                    onclick="fnSetCallPreference(false)">미허용</button>
-          </div>
-        </div>
-        <div class="nav-settings-section">
-          <span class="nav-settings-label">프로필 공개 설정</span>
-          <div class="nav-settings-choices">
-            <button type="button" data-visibility="PUBLIC" aria-pressed="false"
-                    onclick="fnSetMemberVisibility('PUBLIC')">공개</button>
-            <button type="button" data-visibility="PRIVATE" aria-pressed="false"
-                    onclick="fnSetMemberVisibility('PRIVATE')">비공개</button>
-          </div>
-        </div>
+        <button th:replace="~{fragments/common :: settingSwitch('call-alert-switch', '통화 알림', '허용', '미허용')}"></button>
+        <button th:replace="~{fragments/common :: settingSwitch('profile-public-switch', '프로필 공개', '공개', '비공개')}"></button>
         <div class="nav-settings-section">
           <span class="nav-settings-label">화면 테마</span>
           <div class="nav-settings-choices nav-theme-choices">
@@ -70,12 +56,31 @@
                 onclick="location.replace('/member/withdrawal')">회원 탈퇴</button>
       </div>
     </div>
-    <div th:onclick="fnDetail([[${email}]])"><img th:src="${profile}" class="profile-icon"></div>
+    <a class="nav-item-link" data-nav-replace th:href="@{/member/detail(email=${email})}">
+      <img th:src="${profile}" class="profile-icon" alt=""><span>내 정보</span>
+    </a>
   </nav>
 </th:block>
 
+<label th:fragment="visibilitySwitch(id, isPublic, draft)" class="visibility-switch">
+  <span>공개 설정</span>
+  <input class="form-switch-control" type="checkbox" role="switch" aria-label="전체 공개"
+         value="PUBLIC" data-off-value="PRIVATE" th:id="${id}" th:checked="${isPublic}"
+         th:attr="data-draft-field=${draft ? 'true' : null}">
+  <span class="visibility-on" aria-hidden="true">공개</span>
+  <span class="visibility-off" aria-hidden="true">비공개</span>
+</label>
+
+<button th:fragment="settingSwitch(id, label, onLabel, offLabel)" class="settings-switch" type="button"
+        role="switch" aria-checked="false" disabled th:id="${id}"
+        th:attr="aria-label=${label}, data-on=${onLabel}, data-off=${offLabel}">
+  <span class="switch-caption" aria-hidden="true"><strong th:text="${label}"></strong><small data-switch-state>확인 중</small></span>
+  <span class="switch-track" aria-hidden="true"></span>
+</button>
+
+<link th:fragment="commonStyles" rel="stylesheet" href="/css/common/common.css?v=20261210-form-switch">
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261202-system"></script>
-<script th:fragment="commonScript" src="/js/common/common.js?v=20261208-names"></script>
+<script th:fragment="commonScript" src="/js/common/common.js?v=20261210-switch"></script>
 
 <th:block th:fragment="pageBack(fallback)">
   <link rel="stylesheet" href="/css/common/page-back.css?v=20260916">

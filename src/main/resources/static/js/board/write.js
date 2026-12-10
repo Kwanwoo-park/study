@@ -24,14 +24,15 @@ async function fnSave() {
     if (isPreparingImages || isPublishing || !file.length) return;
     setPublishing(true);
     try {
+        const selectedVisibility = visibility.checked ? 'PUBLIC' : 'PRIVATE';
         if (!pendingPublish || pendingPublish.files !== file || pendingPublish.content !== content.value
-            || pendingPublish.visibility !== visibility.value) {
-            pendingPublish = {id: window.crypto?.randomUUID?.(), files: file, content: content.value, visibility: visibility.value};
+            || pendingPublish.visibility !== selectedVisibility) {
+            pendingPublish = {id: window.crypto?.randomUUID?.(), files: file, content: content.value, visibility: selectedVisibility};
         }
         const data = ImageUpload.buildFormData(file);
         if (pendingPublish.id) data.append('publishId', pendingPublish.id);
         data.append('content', content.value);
-        data.append('visibility', visibility.value);
+        data.append('visibility', selectedVisibility);
         const response = await fetch('/api/board/write', {
             method: 'POST',
             body: data,

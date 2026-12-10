@@ -25,44 +25,33 @@ const updateAppealLink = () => {
 email.addEventListener('input', updateAppealLink);
 updateAppealLink();
 
-button.addEventListener('click', (event) => {
+const loginForm = document.getElementById('login-form');
+const loginError = document.getElementById('login-error');
+
+loginForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    loginError.textContent = '';
 
-    if (email.value != '' && password.value != '' && !button.disabled) {
-        button.disabled = true;
-        fetch(`/api/member/login`, {
+    try {
+        const response = await fetch('/api/member/login', {
             method: 'PATCH',
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                email: email.value,
-                password: password.value,
-            }),
-            credentials: "include",
-        })
-        .then((response) => response.json())
-        .then((json) => {
-            if (json['result'] > 0) {
-                if (!requestedUrl) alert(json.member.name + "님 환영합니다!");
-                window.location.href = loginDestination();
-            } else if (json['result'] == -10) {
-                alert('Login error occurred. Please try again later');
-            }
-            else
-                alert(json.message || '이메일이나 비밀번호를 확인해 주세요.');
-        })
-        .catch((error) => {
-            console.error('Error during login:', error);
-            alert('Login error occurred. Please try again later');
-        })
-        .finally(() => {
-            button.disabled = false;
+            headers: {'Content-Type': 'application/json'},
+            credentials: 'include',
+            body: JSON.stringify({email: email.value, password: password.value}),
         });
+        const result = await response.json();
+        if (response.ok && result.result > 0) {
+            if (!requestedUrl) alert(result.member.name + '님 환영합니다!');
+            window.location.href = loginDestination();
+        } else {
+            loginError.textContent = result.message || '이메일이나 비밀번호를 확인해 주세요.';
+        }
+    } catch (error) {
+        console.error('로그인 요청 오류', error);
+        loginError.textContent = '로그인 요청을 완료하지 못했어요. 다시 시도해 주세요.';
+    } finally {
+        button.disabled = false;
     }
-});
-
-password.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing)
-        button.click();
 });

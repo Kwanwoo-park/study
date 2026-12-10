@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const payload = {
                 title: titleField.value.trim(),
                 content: contentField.value,
-                visibility: visibilityField.value,
+                visibility: visibilityField.checked ? 'PUBLIC' : 'PRIVATE',
                 images: existingImageUrls.concat(uploadedImageUrls)
                         .map(imageUrl => ({ imageUrl }))
             };

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--부트스트랩 css 추가-->
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link rel="stylesheet" href="/css/common/common.css?v=20260830">
+    <link th:replace="~{fragments/common :: commonStyles}">
     <link rel="stylesheet" href="/css/notification/list.css?v=20261117-history">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>내가 저장한 게시글</title>
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link rel="stylesheet" href="/css/common/common.css">
+    <link th:replace="~{fragments/common :: commonStyles}">
     <link rel="stylesheet" href="/css/board/content.css?v=bookmark-thumbnail-link">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">

@@ -466,6 +466,23 @@
     white-space: nowrap;
 }
 
+.admin-token-identity {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.admin-token-item .admin-token-client {
+    padding: 2px 7px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+    font-family: inherit;
+    white-space: nowrap;
+}
+
 .admin-token-empty {
     padding: 24px 12px;
     border: 1px dashed var(--border-color);

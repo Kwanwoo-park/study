@@ -5,8 +5,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css">
+  <link th:replace="~{fragments/common :: commonStyles}">
   <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
+  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -27,7 +28,7 @@
       <label>기간<select id="event-hours"><option value="1">최근 1시간</option><option value="24" selected>최근 24시간</option><option value="72">최근 3일</option><option value="168">최근 7일</option><option value="720">보관 기간 전체</option></select></label>
     </div>
     <div class="event-log-tools">
-      <label><input id="event-auto" type="checkbox"> 10초마다 최신 기록 갱신</label>
+      <label><input class="form-switch-control" role="switch" id="event-auto" type="checkbox"> 10초마다 최신 기록 갱신</label>
       <button id="event-refresh" type="button" class="btn btn-primary">새로고침</button>
     </div>
     <p class="event-log-note">메시지 본문·토큰·이메일·예외 원문은 저장하지 않습니다. 성공은 해당 단계의 처리 완료이며, 사용자의 실제 수신·읽음을 보장하지 않습니다.</p>
@@ -55,5 +56,6 @@
   </div>
 </dialog>
 <script src="/js/admin/event-logs.js?v=20261116-navigation"></script>
+<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

@@ -5,30 +5,39 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css?v=20260830">
+  <link th:replace="~{fragments/common :: commonStyles}">
   <link rel="stylesheet" href="/css/admin/admin.css">
-  <link rel="stylesheet" href="/css/appeal/form.css?v=20260830">
+  <link rel="stylesheet" href="/css/appeal/form.css?v=20261210-decisions">
+  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container admin-appeal-page">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <header class="admin-appeal-header">
     <div>
       <span class="appeal-eyebrow">MEMBER APPEALS</span>
       <h1>상소문 접수 내역</h1>
-      <p>회원의 이메일과 상소 내용을 확인하고 계정 차단을 해제할 수 있습니다.</p>
+      <p>상소를 승인하면 계정 차단이 해제됩니다. 반려하면 현재 계정 상태가 유지됩니다.</p>
     </div>
     <div>
       <button type="button" class="btn btn-outline-primary" onclick="window.location.href = '/admin/report'">신고 접수</button>
       <button type="button" class="btn btn-secondary" onclick="window.location.href = '/admin/administrator'">관리자 홈</button>
     </div>
   </header>
+  <div id="adminAppealFilters" class="admin-appeal-filters" role="group" aria-label="상소 처리 상태">
+    <button type="button" class="btn btn-outline-primary" data-status="ALL" aria-pressed="false">전체 내역</button>
+    <button type="button" class="btn btn-outline-primary" data-status="PENDING" aria-pressed="true">검토 대기</button>
+    <button type="button" class="btn btn-outline-primary" data-status="REVIEWING" aria-pressed="false">검토 중</button>
+    <button type="button" class="btn btn-outline-primary" data-status="ACCEPTED" aria-pressed="false">승인</button>
+    <button type="button" class="btn btn-outline-primary" data-status="REJECTED" aria-pressed="false">반려</button>
+  </div>
   <div id="adminAppealList" class="admin-appeal-list">상소문을 불러오는 중입니다.</div>
   <nav id="adminAppealPagination" class="admin-appeal-pagination" aria-label="상소문 페이지"></nav>
 </main>
-<script src="/js/admin/appeal.js?v=20261116"></script>
+<script src="/js/admin/appeal.js?v=20261210-history"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
+<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </html>

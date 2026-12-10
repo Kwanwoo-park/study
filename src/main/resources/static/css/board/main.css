@@ -4,6 +4,7 @@ html {
 
 .container {
     align-items: center;
+    padding-bottom: calc(86px + env(safe-area-inset-bottom));
 }
 
 .board-page-header {
@@ -22,7 +23,7 @@ html {
 
 .board-page-header-content {
     display: grid;
-    width: min(250px, 100%);
+    width: min(34rem, 100%);
     gap: 8px;
 }
 
@@ -32,6 +33,14 @@ body.mobile-view .board-page-header-content {
 
 .board-page-header .simple-page-title {
     margin: 0;
+}
+
+.board-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
 }
 
 .board-page-actions {
@@ -44,10 +53,81 @@ body.mobile-view .board-page-header-content {
     white-space: nowrap;
 }
 
+.board-search-header {
+    position: static;
+}
+
+.board-search-header .board-page-header-content {
+    width: min(420px, 100%);
+    gap: 16px;
+}
+
+.board-search-form {
+    display: grid;
+    gap: 8px;
+}
+
+.board-search-field,
+.board-search-options {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.board-search-field input {
+    min-width: 0;
+}
+
+.board-search-field .btn {
+    flex-shrink: 0;
+}
+
+.board-search-options {
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.board-search-results {
+    display: grid;
+    width: min(34rem, 100%);
+    gap: 16px;
+    margin: 16px 0;
+}
+
+.board-match-card {
+    padding: clamp(14px, 3vw, 20px);
+    border: 1px solid var(--border-color);
+    border-radius: var(--panel-radius);
+    background: var(--surface-bg);
+    min-width: 0;
+}
+
+.board-match-card h2 { font-size: 1.1rem; }
+.board-match-card ul { list-style: none; padding: 0; margin: 0; }
+.board-match-card li + li { border-top: 1px solid var(--border-color); }
+.board-match-card li a {
+    display: grid;
+    gap: 4px;
+    padding: 10px 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+.board-match-card li span {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.board-search-status { color: var(--text-secondary); }
+
 .main {
-    width: 250px;
-    border-bottom: 1px solid;
-    margin-bottom: 10px;
+    flex: none;
+    width: min(34rem, 100%);
+    margin: 16px 0 0;
+    padding: clamp(12px, 2vw, 20px);
+    border: 1px solid var(--border-color);
+    border-radius: var(--panel-radius);
+    background: var(--surface-bg);
 }
 
 .profile {
@@ -57,8 +137,9 @@ body.mobile-view .board-page-header-content {
 }
 
 .profile-img {
-    width: 50px;
-    height: 50px;
+    width: 38px;
+    height: 38px;
+    object-fit: cover;
     border-radius: 50%;
     margin-right: 10px;
 }
@@ -84,7 +165,8 @@ body.mobile-view .board-page-header-content {
 }
 
 .main-image-wrapper {
-    max-width: 250px;
+    margin: 12px auto 0;
+    max-width: 375px;
 }
 
 .arrow {
@@ -164,6 +246,8 @@ body.mobile-view .board-page-header-content {
 
 .icon-box {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     font-size: 20px;
     gap: 10px;
 }

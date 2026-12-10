@@ -5,8 +5,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css">
+  <link th:replace="~{fragments/common :: commonStyles}">
   <link rel="stylesheet" href="/css/admin/github.css?v=20260912">
+  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -41,5 +42,6 @@
   </section>
 </main>
 <script src="/js/admin/github.js?v=20260912"></script>
+<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

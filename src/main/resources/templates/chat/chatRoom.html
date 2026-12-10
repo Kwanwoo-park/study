@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link rel="stylesheet" href="/css/common/common.css?v=20260830">
-    <link rel="stylesheet" href="/css/chat/chat.css?v=video-call">
+    <link th:replace="~{fragments/common :: commonStyles}">
+    <link rel="stylesheet" href="/css/chat/chat.css?v=20261210-ui">
     <link rel="stylesheet" href="/css/chat/room-details.css?v=room-polls">
     <title>Chatting Room</title>
 </head>
@@ -35,7 +35,7 @@
     </header>
     <dialog id="chat-search-dialog" aria-labelledby="chat-search-title">
         <h2 id="chat-search-title" class="h5">채팅방 검색</h2>
-        <label><input id="chat-push-muted" type="checkbox" disabled> 이 채팅방 푸시 음소거</label>
+        <label><input class="form-switch-control" role="switch" id="chat-push-muted" type="checkbox" disabled> 이 채팅방 푸시 음소거</label>
         <p id="chat-push-status" role="status"></p>
         <form id="chat-search-form" class="d-flex flex-wrap gap-2">
             <input name="query" type="search" class="form-control" aria-label="검색어" maxlength="80" required>

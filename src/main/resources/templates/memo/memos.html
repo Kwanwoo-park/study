@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
     <title>내 메모 · Kwanwoo</title>
-    <link rel="stylesheet" href="/css/common/common.css">
-    <link rel="stylesheet" href="/css/memo/memos.css?v=20261118-todo-link">
+    <link th:replace="~{fragments/common :: commonStyles}">
+    <link rel="stylesheet" href="/css/memo/memos.css?v=20261210-form-switch">
 </head>
 <body class="memo-page">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -84,7 +84,7 @@
             <form class="memo-editor" id="memo-form" hidden autocomplete="off">
                 <div class="memo-editor-toolbar">
                     <div class="memo-editor-state"><button type="button" class="memo-icon-button memo-mobile-back" id="memo-editor-back" aria-label="메모 목록으로"><svg aria-hidden="true"><use href="#memo-icon-arrow"/></svg></button><span class="memo-edit-dot" id="memo-edit-dot"></span><span id="memo-save-state">새 메모</span></div>
-                    <div class="memo-editor-tools"><button type="button" class="memo-tool-button" id="memo-pin" aria-pressed="false"><svg aria-hidden="true"><use href="#memo-icon-pin"/></svg><span id="memo-pin-label">상단 고정</span></button><button type="button" class="memo-icon-button memo-danger" id="memo-delete" aria-label="메모 삭제" disabled><svg aria-hidden="true"><use href="#memo-icon-trash"/></svg></button></div>
+                    <div class="memo-editor-tools"><button type="button" class="memo-tool-button" id="memo-pin" role="switch" aria-label="상단 고정" aria-checked="false"><span class="switch-track" aria-hidden="true"></span><span id="memo-pin-label">상단 고정</span></button><button type="button" class="memo-icon-button memo-danger" id="memo-delete" aria-label="메모 삭제" disabled><svg aria-hidden="true"><use href="#memo-icon-trash"/></svg></button></div>
                 </div>
                 <div class="memo-writing-area">
                     <fieldset class="memo-colors"><legend>메모 색상</legend><button type="button" class="memo-color" data-color="LAVENDER" aria-label="라벤더" aria-pressed="true"></button><button type="button" class="memo-color" data-color="MINT" aria-label="민트" aria-pressed="false"></button><button type="button" class="memo-color" data-color="AMBER" aria-label="앰버" aria-pressed="false"></button><button type="button" class="memo-color" data-color="ROSE" aria-label="로즈" aria-pressed="false"></button></fieldset>
@@ -98,6 +98,6 @@
     </div>
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
-<script src="/js/memo/memos.js?v=20261208-refactor" defer></script>
+<script src="/js/memo/memos.js?v=20261210-form-switch" defer></script>
 </body>
 </html>

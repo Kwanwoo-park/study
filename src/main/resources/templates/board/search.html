@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>게시글 검색</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+    <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+    <main class="container">
+        <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+        <header class="board-page-header board-search-header">
+            <div class="board-page-header-content">
+                <div class="board-heading">
+                    <h1 class="simple-page-title">게시글 검색</h1>
+                    <a class="btn btn-outline-secondary btn-sm" href="/board/main">게시글 메인</a>
+                </div>
+                <form class="board-search-form" action="/board/search" method="get" role="search">
+                    <label for="board-query">본문·작성자·댓글·답글 검색</label>
+                    <div class="board-search-field">
+                        <input class="form-control" id="board-query" type="search" name="query"
+                               maxlength="255" th:value="${query}">
+                        <button class="btn btn-primary" type="submit">검색</button>
+                    </div>
+                    <div class="board-search-options">
+                        <label><input id="board-saved-only" type="checkbox" name="savedOnly" value="true"
+                                      th:checked="${savedOnly}"> 저장한 글만</label>
+                        <a href="/board/search">초기화</a>
+                    </div>
+                </form>
+            </div>
+        </header>
+        <section class="board-search-results" id="board-search-results" aria-label="검색 결과">
+            <a th:if="${group != null}" th:href="@{/board/search(query=${query},savedOnly=${savedOnly})}">전체 검색 결과</a>
+            <p th:if="${searchMessage}" class="board-search-status" th:text="${searchMessage}"></p>
+            <article class="board-match-card" th:each="card : ${cards}">
+                <h2 th:text="${query.isEmpty() ? '저장한 글' : card.group.label}"></h2>
+                <ul>
+                    <li th:each="hit : ${card.hits.content}">
+                        <a th:href="@{/board/view(id=${hit.boardId})}">
+                            <strong th:text="${hit.author ?: '작성자 미상'}"></strong>
+                            <span th:text="${hit.text}"></span>
+                        </a>
+                    </li>
+                </ul>
+                <a th:if="${card.hits.hasNext()}" rel="next"
+                   th:href="@{/board/search(query=${query},savedOnly=${savedOnly},group=${card.group.name()},page=${page + 1})}"
+                   th:text="|${query.isEmpty() ? '저장한 글' : card.group.label} 더 보기|"></a>
+            </article>
+            <a th:if="${group != null and page > 0}" rel="prev"
+               th:href="@{/board/search(query=${query},savedOnly=${savedOnly},group=${group.name()},page=${page - 1})}">이전 결과</a>
+        </section>
+    </main>
+    <script th:replace="~{fragments/common :: commonScript}"></script>
+    <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
+</html>

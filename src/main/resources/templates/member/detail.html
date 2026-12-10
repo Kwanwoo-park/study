@@ -6,11 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <!--부트스트랩 css 추가-->
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/common/common.css?v=20260830">
+  <link th:replace="~{fragments/common :: commonStyles}">
   <link rel="stylesheet" href="/css/follow/follower-modal.css">
   <link rel="stylesheet" href="/css/follow/following-modal.css">
-  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261206-gallery">
-  <link rel="stylesheet" href="/css/board/content.css?v=20261208-icon">
+  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261210-form-switch">
+  <link rel="stylesheet" href="/css/board/content.css?v=20261210-task-icon">
   <link rel="stylesheet" href="/css/comment/modal.css?v=20261118-thread">
   <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -29,15 +29,15 @@
             <button type="button" class="btn btn-primary is-hidden" id="save" onclick="fnSave()">사진 변경</button>
             <button type="button" class="btn btn-outline-secondary profileMenuToggle" aria-label="메뉴 열기" aria-expanded="false">☰</button>
             <div class="profileActionMenu">
-              <button type="button" class="btn btn-primary" onclick="window.location.href = '/diary/list'">내 일기</button>
-              <button type="button" class="btn btn-primary" onclick="window.location.href = '/todo'">To-do list</button>
-              <button type="button" class="btn btn-primary" onclick="window.location.href = '/memos'">내 메모</button>
-              <button type="button" class="btn btn-primary" onclick="window.location.href = '/account'">계좌 조회</button>
-              <button type="button" class="btn btn-primary" onclick="window.location.href = '/collection'">Secret</button>
-              <button type="button" class="btn btn-primary" onclick="fnForbidden()">금칙어 확인</button>
-              <button th:unless="${#strings.equals(member.role, 'ADMIN')}" type="button" class="btn btn-primary" onclick="fnMyReports()">내 신고 내역</button>
-              <button th:if="${#strings.equals(member.role, 'ADMIN')}" type="button" class="btn btn-primary" onclick="fnReportApply()">신고 접수 내역</button>
-              <button type="button" class="btn btn-outline-secondary" onclick="window.location.href = '/appeal'">내 상소 내역</button>
+              <a class="btn btn-primary" href="/diary/list">내 일기</a>
+              <a class="btn btn-primary" href="/todo">To-do list</a>
+              <a class="btn btn-primary" href="/memos">내 메모</a>
+              <a class="btn btn-primary" href="/account">계좌 조회</a>
+              <a class="btn btn-primary" href="/collection">Secret</a>
+              <a class="btn btn-primary" href="/forbidden/list">금칙어 확인</a>
+              <a th:unless="${#strings.equals(member.role, 'ADMIN')}" class="btn btn-primary" href="/report/my">내 신고 내역</a>
+              <a th:if="${#strings.equals(member.role, 'ADMIN')}" class="btn btn-primary" href="/admin/report">신고 접수 내역</a>
+              <a class="btn btn-outline-secondary" href="/appeal">내 상소 내역</a>
             </div>
           </div>
         </div>
@@ -71,7 +71,7 @@
 <script src="/js/common/image-swipe.js"></script>
 <script src="/js/board/content.js?v=20261011"></script>
 <script src="/js/board/bookmarks.js?v=20261208-icon"></script>
-<script src="/js/member/boardModal.js?v=20261209-source"></script>
+<script src="/js/member/boardModal.js?v=20261210-form-switch"></script>
 <script src="/js/member/profile.js?v=20261209-missing-photo"></script>
 <script src="/js/common/image-upload.js?v=20261116"></script>
 <script src="/js/member/detail.js?v=20261116"></script>

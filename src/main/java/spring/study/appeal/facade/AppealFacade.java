@@ -1,6 +1,7 @@
 package spring.study.appeal.facade;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,7 +37,7 @@ public class AppealFacade {
 
     @Transactional(readOnly = true)
     public ResponseEntity<?> context(Member member) {
-        return ResponseEntity.ok(Map.of(
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
                 "result", 10L,
                 "memberName", member.getName() == null ? "" : member.getName(),
                 "memberEmail", member.getEmail(),
@@ -71,10 +72,11 @@ public class AppealFacade {
             String verificationToken = verificationService.verify(
                     EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), request.code(), browserSessionId);
 
-            return ResponseEntity.ok(Map.of(
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
                     "result", 1L,
                     "verificationToken", verificationToken,
-                    "message", "이메일 인증이 완료되었습니다. 상소문을 작성해주세요"
+                    "appeals", appealService.findByMember(member),
+                    "message", "이메일 인증이 완료되었습니다"
             ));
         } catch (ResponseStatusException exception) {
             return statusFailure(exception, "이메일 인증에 실패했습니다");

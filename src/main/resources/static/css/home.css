@@ -1,12 +1,11 @@
 .study-home {
-    --home-accent: #5741b4;
-    --home-soft: #ede9ff;
+    --home-accent: var(--accent);
+    --home-soft: var(--accent-soft);
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     line-height: 1.65;
 }
 
-.study-home.dark-mode { --home-accent: #c5b5ff; --home-soft: #352b50; }
 .study-home *, .study-home *::before { box-sizing: border-box; }
 .study-home a { color: var(--home-accent); }
 .study-home :focus-visible { outline: 3px solid var(--home-accent); outline-offset: 4px; }

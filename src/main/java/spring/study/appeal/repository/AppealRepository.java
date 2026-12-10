@@ -1,5 +1,7 @@
 package spring.study.appeal.repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,7 @@ import spring.study.appeal.entity.AppealStatus;
 import spring.study.member.entity.Member;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface AppealRepository extends JpaRepository<Appeal, Long> {
     @Modifying(flushAutomatically = true)
@@ -21,7 +24,11 @@ public interface AppealRepository extends JpaRepository<Appeal, Long> {
     void updateRelatedSanction(@Param("member") Member member);
 
     @Transactional(readOnly = true)
-    boolean existsByMemberAndStatus(Member member, AppealStatus status);
+    boolean existsByMemberAndStatusIn(Member member, List<AppealStatus> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Appeal a where a.id = :id")
+    Optional<Appeal> findForDecision(@Param("id") Long id);
 
     @EntityGraph(attributePaths = {"member", "relatedSanction", "relatedSanction.report"})
     @Transactional(readOnly = true)
@@ -30,6 +37,10 @@ public interface AppealRepository extends JpaRepository<Appeal, Long> {
     @EntityGraph(attributePaths = {"member", "relatedSanction", "relatedSanction.report"})
     @Transactional(readOnly = true)
     Page<Appeal> findByStatus(AppealStatus status, Pageable pageable);
+
+    @Override
+    @EntityGraph(attributePaths = {"member", "relatedSanction", "relatedSanction.report"})
+    Page<Appeal> findAll(Pageable pageable);
 
     @Transactional
     void deleteByMember(Member member);

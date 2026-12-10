@@ -5,6 +5,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
 import spring.study.admin.service.SystemIncidentService;
+import spring.study.admin.service.AccountFlowService;
+import spring.study.account.entity.AccountTransactionType;
+import java.util.Arrays;
 import spring.study.common.service.JwtManager;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.forbidden.entity.Status;
@@ -23,6 +26,20 @@ public class AdminViewFacade {
     private final JwtManager jwtManager;
     private final ForbiddenService forbiddenService;
     private final SystemIncidentService systemIncidentService;
+
+    private final AccountFlowService flow;
+
+    public String accountTransactions(Model model, int days, String type, int page) {
+        int period = days == 0 || days == 30 || days == 90 ? days : 7;
+        AccountTransactionType[] types = AccountTransactionType.values();
+        AccountTransactionType selected = Arrays.stream(types).filter(candidate -> candidate.name().equals(type))
+                .findFirst().orElse(null);
+        model.addAttribute("report", flow.report(period, selected, page));
+        model.addAttribute("days", period);
+        model.addAttribute("types", types);
+        model.addAttribute("selectedType", selected == null ? "" : selected.name());
+        return "admin/account_transactions";
+    }
 
     public String accessDenied() {
         return "error/404";

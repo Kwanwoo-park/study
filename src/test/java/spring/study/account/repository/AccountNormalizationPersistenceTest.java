@@ -13,6 +13,8 @@ import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransactionStatus;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.account.service.AccountService;
+import spring.study.admin.service.AccountFlowService;
+import static org.assertj.core.api.Assertions.assertThat;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import org.springframework.context.annotation.Import;
@@ -33,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
         replace = AutoConfigureTestDatabase.Replace.ANY,
         connection = EmbeddedDatabaseConnection.H2
 )
-@Import(AccountService.class)
+@Import({AccountService.class, AccountFlowService.class})
 class AccountNormalizationPersistenceTest {
     @Autowired private AccountService accountService;
     @Autowired private AccountTransactionRepository transactions;
@@ -42,6 +44,41 @@ class AccountNormalizationPersistenceTest {
 
     @Autowired
     private TestEntityManager entityManager;
+
+    @Autowired private AccountFlowService flow;
+
+    @Test
+    void transactionFlowCountsPostedMovementsAndTheirReversalsInEachDirection() {
+        Account a = accountRepository.save(account("9191234", AccountType.DEPOSIT_WITHDRAWAL));
+        Account b = accountRepository.save(account("9195678", AccountType.DEPOSIT_WITHDRAWAL));
+        LocalDateTime now = LocalDateTime.now();
+        movement(null, a, AccountTransactionType.DEPOSIT, AccountTransactionStatus.CANCELED, 150, now);
+        movement(a, null, AccountTransactionType.CANCEL, AccountTransactionStatus.COMPLETED, 150, now);
+        movement(a, b, AccountTransactionType.TRANSFER, AccountTransactionStatus.COMPLETED, 75, now);
+        movement(a, b, AccountTransactionType.TRANSFER, AccountTransactionStatus.FAILED, 30, now);
+        movement(null, a, AccountTransactionType.DEPOSIT, AccountTransactionStatus.COMPLETED, 25, now.minusDays(10));
+        entityManager.flush();
+        entityManager.clear();
+
+        var report = flow.report(7, null, 0);
+        assertThat(report.totals().inflow()).isEqualByComparingTo("150");
+        assertThat(report.totals().outflow()).isEqualByComparingTo("150");
+        assertThat(report.totals().betweenAccounts()).isEqualByComparingTo("75");
+        assertThat(report.rows().getTotalElements()).isEqualTo(4);
+        var row = report.rows().getContent().get(0);
+        assertThat(row.status()).isEqualTo(AccountTransactionStatus.FAILED);
+        assertThat(row.withdrawalAccount()).isEqualTo("•••• 1234");
+        assertThat(row.depositAccount()).isEqualTo("•••• 5678");
+        assertThat(flow.report(0, null, 0).rows().getTotalElements()).isEqualTo(5);
+        assertThat(flow.report(30, AccountTransactionType.DEPOSIT, 0).totals().inflow()).isEqualByComparingTo("175");
+        assertThat(flow.report(7, AccountTransactionType.FEE, 0).totals().inflow()).isEqualByComparingTo("0");
+    }
+
+    private void movement(Account from, Account to, AccountTransactionType type, AccountTransactionStatus status,
+                          long amount, LocalDateTime time) {
+        transactions.save(AccountTransaction.builder().withdrawalAccount(from).depositAccount(to)
+                .transactionType(type).transactionStatus(status).amount(amount).transactionTime(time).build());
+    }
 
     @Test
     void deletionAndWithdrawalKeepAccountTransactionHistory() {

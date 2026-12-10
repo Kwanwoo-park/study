@@ -162,34 +162,6 @@ body.dark-mode .right {
     text-decoration: underline;
 }
 
-#visibilityEditButton,
-.board-visibility-panel {
-    margin-top: 8px;
-}
-
-.board-visibility-panel {
-    width: 180px;
-    padding: 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: var(--surface-bg);
-}
-
-.board-visibility-panel label {
-    display: block;
-    margin-bottom: 6px;
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.board-visibility-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-    margin-top: 8px;
-}
-
 .info {
     display: flex;
     flex-direction: column;

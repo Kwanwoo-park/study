@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>계좌 거래 흐름 · 관리자</title>
+  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+  <link th:replace="~{fragments/common :: commonStyles}">
+  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
+  <link rel="stylesheet" href="/css/admin/account-flow.css">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="container account-flow">
+  <h1 class="simple-page-title">계좌 거래 흐름</h1>
+  <form action="/admin/account/transactions" method="get">
+    <label>조회 기간
+      <select class="form-control" name="days">
+        <option th:each="period : ${ {7, 30, 90} }" th:value="${period}" th:selected="${period == days}" th:text="|최근 ${period}일|"></option>
+        <option value="0" th:selected="${days == 0}">전체 기간</option>
+      </select>
+    </label>
+    <label>거래 유형
+      <select class="form-control" name="type">
+        <option value="">전체</option>
+        <option th:each="type : ${types}" th:value="${type.name()}" th:selected="${type.name() == selectedType}" th:text="${type.label}"></option>
+      </select>
+    </label>
+    <button class="btn btn-primary" type="submit">조회</button>
+  </form>
+  <p th:text="${days == 0} ? |${report.lastDay}까지 전체 기간| : |${report.firstDay} ~ ${report.lastDay}|"></p>
+  <dl class="flow-totals">
+    <div><dt>계좌 간 이동</dt><dd th:text="|${#numbers.formatInteger(report.totals.betweenAccounts, 1, 'COMMA')}원|"></dd></div>
+    <div><dt>계좌로 유입</dt><dd th:text="|${#numbers.formatInteger(report.totals.inflow, 1, 'COMMA')}원|"></dd></div>
+    <div><dt>계좌에서 유출</dt><dd th:text="|${#numbers.formatInteger(report.totals.outflow, 1, 'COMMA')}원|"></dd></div>
+  </dl>
+  <p class="flow-note">합계는 실제 이동한 거래금액 기준입니다. 취소된 원거래와 이를 되돌린 거래는 각각의 방향으로 집계합니다.</p>
+  <h2 class="h5" th:text="|거래 내역 · ${report.rows.totalElements}건|"></h2>
+  <p th:if="${report.rows.empty}">선택한 조건에 해당하는 거래가 없습니다.</p>
+  <ol class="flow-list">
+    <li th:each="row : ${report.rows.content}">
+      <div>
+        <strong th:text="|${row.type.label} · ${row.status.label}|"></strong>
+        <small th:text="|${#temporals.format(row.time, 'yyyy-MM-dd HH:mm:ss')} · #${row.id}|"></small>
+      </div>
+      <div class="flow-direction">
+        <span><small>출금 계좌</small><b th:text="${row.withdrawalAccount}"></b></span>
+        <span aria-hidden="true">→</span>
+        <span><small>입금 계좌</small><b th:text="${row.depositAccount}"></b></span>
+      </div>
+      <div class="flow-amount">
+        <strong th:text="|${#numbers.formatInteger(row.amount, 1, 'COMMA')}원|"></strong>
+        <small th:if="${row.fee != 0}" th:text="|수수료 ${#numbers.formatInteger(row.fee, 1, 'COMMA')}원|"></small>
+      </div>
+    </li>
+  </ol>
+  <nav class="flow-paging" aria-label="거래 목록 페이지" th:if="${report.rows.totalPages > 1}">
+    <a th:if="${report.rows.hasPrevious()}" rel="prev" th:href="@{/admin/account/transactions(days=${days},type=${selectedType},page=${report.rows.number - 1})}">이전</a>
+    <span th:text="|${report.rows.number + 1} / ${report.rows.totalPages}|"></span>
+    <a th:if="${report.rows.hasNext()}" rel="next" th:href="@{/admin/account/transactions(days=${days},type=${selectedType},page=${report.rows.number + 1})}">다음</a>
+  </nav>
+</main>
+<nav th:replace="~{fragments/admin-navigation :: bottom('accounts')}"></nav>
+</body>
+</html>

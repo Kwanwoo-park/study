@@ -8,19 +8,15 @@ function fnEdit() {
     const del = document.getElementById('delete');
     const content = document.getElementById('content');
     const editContent = document.getElementById('editContent');
-    const visibilityEditButton = document.getElementById('visibilityEditButton');
-    const visibilityEditPanel = document.getElementById('visibilityEditPanel');
     const visibilitySaveButton = document.getElementById('visibilitySaveButton');
     const visibilityCancelButton = document.getElementById('visibilityCancelButton');
 
     edit.style.display = 'none';
     del.style.display = 'none';
     content.closest('.board-content').classList.add('is-hidden');
-    visibilityEditButton.style.display = 'none';
 
     complete.style.display = 'inline';
     editContent.style.display = 'inline';
-    visibilityEditPanel.classList.remove('is-hidden');
     visibilitySaveButton.style.display = 'none';
     visibilityCancelButton.style.display = 'none';
 }
@@ -29,23 +25,18 @@ function fnEditComplete(boardId) {
     const editContent = document.getElementById('editContent');
     const editVisibility = document.getElementById('editVisibility');
 
-    fnUpdateBoard(boardId, editContent.value, editVisibility.value);
-}
-
-function fnVisibilityEdit() {
-    document.getElementById('visibilityEditButton').style.display = 'none';
-    document.getElementById('visibilityEditPanel').classList.remove('is-hidden');
+    fnUpdateBoard(boardId, editContent.value, editVisibility.checked ? 'PUBLIC' : 'PRIVATE');
 }
 
 function fnVisibilityCancel() {
-    document.getElementById('visibilityEditPanel').classList.add('is-hidden');
-    document.getElementById('visibilityEditButton').style.display = 'inline-block';
+    const control = document.getElementById('editVisibility');
+    control.checked = control.defaultChecked;
 }
 
 function fnVisibilityComplete(boardId) {
     const content = document.getElementById('content');
     const editVisibility = document.getElementById('editVisibility');
-    fnUpdateBoard(boardId, content.textContent, editVisibility.value);
+    fnUpdateBoard(boardId, content.textContent, editVisibility.checked ? 'PUBLIC' : 'PRIVATE');
 }
 
 function fnUpdateBoard(boardId, content, visibility) {

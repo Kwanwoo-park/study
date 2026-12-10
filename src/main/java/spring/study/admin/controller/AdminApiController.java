@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.admin.facade.AdminFacade;
+import spring.study.admin.facade.AdminAppealFacade;
 import spring.study.chat.facade.AudioCallFacade;
 import spring.study.appeal.entity.AppealStatus;
 import spring.study.common.facade.CommonFacade;
@@ -31,6 +32,7 @@ public class AdminApiController {
     private final JwtManager jwtManager;
     private final CommonFacade commonFacade;
     private final AdminFacade adminFacade;
+    private final AdminAppealFacade appeals;
     private final AudioCallFacade audioCallFacade;
     private final MemberFacade memberFacade;
     private final ForbiddenFacade forbiddenFacade;
@@ -195,7 +197,8 @@ public class AdminApiController {
     }
 
     @GetMapping("/appeal")
-    public ResponseEntity<?> findAppeals(@RequestParam(required = false) AppealStatus status,
+    public ResponseEntity<?> findAppeals(@RequestParam(defaultValue = "PENDING") AppealStatus status,
+                                         @RequestParam(defaultValue = "false") boolean history,
                                          @RequestParam(defaultValue = "0") int page,
                                          @RequestParam(defaultValue = "20") int size,
                                          HttpServletRequest request) {
@@ -207,7 +210,7 @@ public class AdminApiController {
             return commonFacade.wrongAccess();
         }
 
-        return adminFacade.findAppeals(status, page, size);
+        return appeals.findAppeals(history ? null : status, page, size);
     }
 
     @PatchMapping("/appeal/{appealId}/unblock")
@@ -220,7 +223,20 @@ public class AdminApiController {
             return commonFacade.wrongAccess();
         }
 
-        return adminFacade.acceptAppeal(appealId);
+        return appeals.acceptAppeal(appealId);
+    }
+
+    @PatchMapping("/appeal/{appealId}/reject")
+    public ResponseEntity<?> rejectAppeal(@PathVariable Long appealId, HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        if (member == null) return commonFacade.unauthorized();
+
+        if (member.getRole() != Role.ADMIN) {
+            jwtManager.logout(request);
+            return commonFacade.wrongAccess();
+        }
+
+        return appeals.rejectAppeal(appealId);
     }
 
     @GetMapping("/member/online")

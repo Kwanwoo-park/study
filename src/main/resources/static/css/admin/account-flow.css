@@ -1,0 +1,41 @@
+.account-flow form, .flow-paging, .flow-direction {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.account-flow form { align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+.account-flow form label { margin: 0; }
+.flow-totals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+}
+.flow-totals div {
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--surface-muted);
+}
+.flow-totals dd { margin: 4px 0 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+.flow-note, .flow-list small { color: var(--text-secondary); }
+.flow-note { margin: 8px 0 24px; font-size: .9rem; }
+.flow-list { list-style: none; padding: 0; font-variant-numeric: tabular-nums; }
+.flow-list li {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+.flow-list small { display: block; }
+.flow-amount { text-align: end; overflow-wrap: anywhere; }
+.flow-paging { justify-content: center; }
+@media (max-width: 600px) {
+    .flow-totals { grid-template-columns: 1fr; }
+    .flow-totals div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+    .flow-totals dd { margin: 0; }
+    .flow-list li { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+    .flow-direction { grid-row: 2; grid-column: 1 / -1; }
+}
