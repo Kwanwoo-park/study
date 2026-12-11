@@ -34,6 +34,18 @@ h2 { font-size: 1.13rem; }
 .presence { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .83rem; font-weight: 700; white-space: nowrap; }
 .presence i { width: .53rem; height: .53rem; background: #aaa897; border-radius: 50%; }
 .presence.online i { background: #52a479; }
+.roof-voice, .voice-info, .voice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .8rem; }
+.roof-voice {
+    justify-content: space-between; margin: 0 0 14px; padding: .65rem 1rem;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+}
+.roof-voice h2 { font-size: 1rem; }
+#voice-status { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.voice-actions { gap: .4rem; }
+.voice-actions button { min-height: 40px; }
+#voice-join:not(:disabled):not(.in-voice), #voice-mute[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+}
 #wardrobe-open, #save, #report-send, #chat-form button, #interact:not(:disabled) {
     background: var(--accent); color: var(--on-accent); border-color: var(--accent);
 }
@@ -48,8 +60,9 @@ h2 { font-size: 1.13rem; }
 #world { touch-action: none; }
 .actor-labels { pointer-events: none; overflow: hidden; }
 .actor-label { position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: 3px; }
-.actor-name { white-space: nowrap; border-radius: 15px; background: #fff7e6e8; color: #34483b; padding: 2px 7px; font-size: 11px; font-weight: 700; }
+.actor-name { max-width: min(180px, 48vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 15px; background: #fff7e6e8; color: #34483b; padding: 2px 7px; font-size: 11px; font-weight: 700; }
 .mine .actor-name { color: #fff9e7; background: #305d50; }
+.actor-name.in-voice::before { content: "음성"; margin-inline-end: .35em; padding-inline-end: .35em; border-inline-end: 1px solid currentColor; }
 .actor-bubble { max-width: min(180px, 55vw); overflow-wrap: anywhere; color: #293e37; background: #fffdf4; padding: 6px 9px; border-radius: 10px 10px 10px 2px; font-size: .8rem; box-shadow: 0 2px 10px #523a201c; }
 .join-state {
     position: absolute; z-index: 3; top: 50%; left: 50%; transform: translate(-50%,-50%); width: max-content;
@@ -65,9 +78,12 @@ kbd { background: var(--soft); padding: .18rem .3rem; border-radius: 4px; }
 .touch-hint, .stick { display: none; }
 .chat-panel { display: flex; flex-direction: column; position: relative; }
 .chat-head { border-bottom: 1px solid var(--line); padding: 1rem; }
-#chat-log { list-style: none; padding: .8rem 1rem; margin: 0; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.chat-head h2, #history-retry { flex-shrink: 0; }
+#history-status { margin-left: auto; text-align: right; }
+#history-retry { font-size: .78rem; padding: .3rem .5rem; }
+#chat-log { list-style: none; padding: .8rem 1rem; margin: 0; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; }
 #chat-log li { margin: 0 0 .9rem; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem; }
-#chat-log strong { font-size: .8rem; color: var(--accent); }
+#chat-log strong { min-width: 0; overflow-wrap: anywhere; font-size: .8rem; color: var(--accent); }
 #chat-log p { margin: 0; grid-column: 1 / -1; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.45; }
 #chat-log button { padding: .2rem; font-weight: 500; font-size: .73rem; border: 0; color: var(--muted); background: transparent; }
 #chat-empty { position: absolute; top: 3.7rem; left: 1rem; pointer-events: none; }
@@ -78,6 +94,9 @@ input, select { min-width: 0; border: 1px solid var(--line); border-radius: .65r
 dialog { border: 1px solid var(--line); border-radius: 18px; padding: 1.15rem; width: min(570px, 94vw); max-height: 90dvh; background: var(--paper); color: var(--ink); box-shadow: 0 25px 80px #14231d3b; }
 dialog::backdrop { background: #21352b70; }
 .dialog-head { margin-bottom: .9rem; }
+.name-field { display: grid; gap: .3rem; margin-bottom: .9rem; }
+.name-field label { font-size: .9rem; font-weight: 700; }
+.name-field small { color: var(--muted); font-size: .8rem; }
 .dialog-head button { border-radius: 50%; padding: 0; width: 34px; height: 34px; font-size: 1.15rem; }
 .fitting-room { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .preview-area { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at 50% 32%, #f7e5bc, #bdccad); }
@@ -88,6 +107,14 @@ dialog::backdrop { background: #21352b70; }
 #outfit-fields { display: grid; gap: .37rem; }
 #outfit-fields label { display: grid; grid-template-columns: 4.3rem 1fr; align-items: center; gap: .3rem; font-size: .85rem; }
 #outfit-fields select { width: 100%; min-height: 2.3rem; }
+.outfit-options { min-width: 0; }
+#accessory-options { min-width: 0; margin: .8rem 0 0; padding: 0; border: 0; }
+#accessory-options legend { padding: 0; margin-bottom: .35rem; font-size: .85rem; }
+#accessory-options small { margin-left: .2rem; color: var(--muted); }
+.accessory-choices { display: flex; flex-wrap: wrap; gap: .35rem; }
+.accessory-choices label { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.15rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: .65rem; cursor: pointer; font-size: .8rem; }
+.accessory-choices label:has(:checked) { border-color: var(--accent); background: var(--soft); }
+.accessory-choices input { margin: 0; padding: 0; accent-color: var(--accent); }
 .dialog-foot { margin-top: .95rem; }
 #report { max-width: 390px; }
 #reported-line { margin: .8rem 0; padding: .65rem .85rem; background: var(--soft); border-radius: 8px; overflow-wrap: anywhere; }

@@ -1,0 +1,31 @@
+package spring.study.common.config;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.header.HeaderWriterFilter;
+import spring.study.common.component.RequestRateLimitFilter;
+import spring.study.jwt.component.JwtAuthenticationFilter;
+
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication
+@RequiredArgsConstructor
+public class MemberRequestFilters {
+    private final JwtAuthenticationFilter jwt;
+    private final RequestRateLimitFilter rate;
+
+    public HttpSecurity apply(HttpSecurity http) {
+        // Restore the verified identity before counting, including requests rejected by CSRF or authorization.
+        return http.addFilterAfter(jwt, HeaderWriterFilter.class).addFilterAfter(rate, JwtAuthenticationFilter.class);
+    }
+
+    @Bean
+    static FilterRegistrationBean<RequestRateLimitFilter> rateFilterRegistration(RequestRateLimitFilter filter) {
+        var registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+}

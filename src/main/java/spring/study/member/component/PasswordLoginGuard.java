@@ -10,10 +10,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.admin.service.IpBlockService;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.service.ClientIpResolver;
 import spring.study.member.entity.Member;
 import spring.study.member.repository.LoginIpAttemptRepository;
 import spring.study.member.service.MemberService;
+
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -25,6 +29,7 @@ public class PasswordLoginGuard {
     private final BCryptPasswordEncoder encoder;
     private final IpBlockService blocks;
     private final TransactionRunner transactions;
+    private final RequestRateLimiter limits;
 
     public Member authenticate(String email, String password, String ipAddress) {
         String address = ClientIpResolver.canonicalAddress(ipAddress);
@@ -63,6 +68,8 @@ public class PasswordLoginGuard {
             return new Verification(Outcome.BLOCKED_IP, null, 0);
         }
 
+        limits.check(List.of(RateLimit.LOGIN.forSubject(RateLimit.ip(address)),
+                RateLimit.LOGIN.forSubject(RateLimit.email(email))));
         Member member = members.findMemberOrNull(email);
         if (member == null || !encoder.matches(password, member.getPassword())) {
             return new Verification(Outcome.INVALID_CREDENTIALS, null, counter.recordFailure());

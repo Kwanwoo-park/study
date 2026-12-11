@@ -1,11 +1,13 @@
 package spring.study.chat.component;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
@@ -15,6 +17,9 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import spring.study.admin.service.IpBlockService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.common.component.IpBlockClientAddress;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.RateLimitExceeded;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
@@ -24,16 +29,18 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 class ChatChannelAuthorizationTest {
     private static final String DESTINATION = "/sub/chat/room/room-1";
     private static final String IP_ADDRESS = "203.0.113.12";
     private final ChatRoomMemberService members = mock(ChatRoomMemberService.class);
     private final IpBlockService blocks = mock(IpBlockService.class);
+    private final RequestRateLimiter limits = mock(RequestRateLimiter.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<SimpMessagingTemplate> broker = mock(ObjectProvider.class);
     private final ChatChannelAuthorization authorization =
-            new ChatChannelAuthorization(members, new IpBlockClientAddress(List.of()), blocks, null);
+            new ChatChannelAuthorization(members, new IpBlockClientAddress(List.of()), blocks, null, limits, broker);
     private final Member member = Member.builder().id(1L).email("member@example.test").role(Role.USER).build();
 
     @BeforeEach
@@ -69,6 +76,24 @@ class ChatChannelAuthorizationTest {
         assertThat(authorization.inbound().preSend(send, null)).isSameAs(send);
         assertThatThrownBy(() -> authorization.inbound().preSend(frame(StompCommand.SEND, DESTINATION, null), null))
                 .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void rejectedSendNotifiesOnlyTheSendingSession() throws Exception {
+        var template = mock(SimpMessagingTemplate.class);
+        when(broker.getObject()).thenReturn(template);
+        var inbound = authorization.inbound();
+        inbound.preSend(frame(StompCommand.CONNECT, null, member), null);
+        inbound.preSend(frame(StompCommand.SUBSCRIBE, "/user/queue/request-limit", null), null);
+        verifyNoInteractions(limits);
+
+        doThrow(new RateLimitExceeded(18)).doNothing().when(limits).check(RateLimit.WS_MESSAGE, RateLimit.member(1));
+        var send = frame(StompCommand.SEND, "/api/chat/message/send", null);
+        assertThat(inbound.preSend(send, null)).isNull();
+        verify(template).convertAndSendToUser(eq(member.getEmail()), eq("/queue/request-limit"),
+                eq(Map.of("destination", "/api/chat/message/send", "message", new RateLimitExceeded(18).getMessage(), "retryAfter", "18")),
+                argThat((Map<String, Object> headers) -> "session-1".equals(headers.get("simpSessionId"))));
+        assertThat(inbound.preSend(send, null)).isSameAs(send);
     }
 
     @Test

@@ -9,9 +9,8 @@ import org.springframework.security.config.annotation.web.configurers.ExceptionH
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.common.config.MemberRequestFilters;
 
 @Configuration @ConditionalOnWebApplication
 public class KafkaOperationsSecurityConfig {
@@ -22,18 +21,17 @@ public class KafkaOperationsSecurityConfig {
     }
 
     @Bean @Order(4)
-    public SecurityFilterChain kafkaOperationsFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
+    public SecurityFilterChain kafkaOperationsFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
         CookieCsrfTokenRepository csrf = new CookieCsrfTokenRepository();
         
         csrf.setCookieName("KAFKA-ADMIN-CSRF");
         csrf.setCookiePath("/api/admin/kafka");
         
-        return http.securityMatcher("/admin/kafka", "/admin/kafka/**", "/api/admin/kafka", "/api/admin/kafka/**")
+        return filters.apply(http).securityMatcher("/admin/kafka", "/admin/kafka/**", "/api/admin/kafka", "/api/admin/kafka/**")
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("ADMIN"))
                 .csrf(config -> config.csrfTokenRepository(csrf))
                 .exceptionHandling(KafkaOperationsSecurityConfig::customize)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .requestCache(RequestCacheConfigurer::disable)
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class).build();
+                .requestCache(RequestCacheConfigurer::disable).build();
     }
 }

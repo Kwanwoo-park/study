@@ -1,5 +1,8 @@
 package spring.study.member.facade;
 
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +72,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class MemberFacade {
+    private final RequestRateLimiter limits;
     private final MemberService memberService;
     private final VisibilityAccessPolicy visibilityAccessPolicy;
     private final BoardService boardService;
@@ -386,6 +390,7 @@ public class MemberFacade {
     }
 
     public ResponseEntity<?> sendPasswordCode(Member member) {
+        limits.check(RateLimit.SEND_CODE, RateLimit.email(member.getEmail()));
         emailVerificationService.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), null);
 
         return ResponseEntity.ok(Map.of(
@@ -395,6 +400,7 @@ public class MemberFacade {
     }
 
     public ResponseEntity<?> verifyPasswordChange(String code, Member member) {
+        limits.check(RateLimit.VERIFY_CODE, RateLimit.email(member.getEmail()));
         emailVerificationService.verifyPasswordChange(member.getId().toString(), member.getEmail(), code);
 
         return ResponseEntity.ok(Map.of(

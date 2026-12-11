@@ -75,3 +75,23 @@ test('reconnect follows the server cursor and renders each stored message once',
     ]);
     assert.deepEqual(rendered, ['a', 'b']);
 });
+
+test('chat and call signals share a send window and reopen one slot at its deadline', () => {
+    const app = setup();
+    app.context.clock = 100_000;
+    vm.runInContext('Date.now = () => clock', app.context);
+    function send(i) {
+        return app.context.sendChatFrame(i % 2 ? '/api/audio/signal' : '/api/chat/message/send', {id: i});
+    }
+    for (let batch = 0; batch < 24; batch++) {
+        for (let i = 0; i < 5; i++) assert.equal(send(5 * batch + i), 0);
+        assert.ok(send(120) >= 1010);
+        app.context.clock += 1010;
+    }
+    assert.equal(app.messages.length, 120);
+    const wait = send(120);
+    assert.ok(wait > 30000);
+    app.context.clock += wait;
+    assert.equal(send(120), 0);
+    assert.equal(app.messages.length, 121);
+});

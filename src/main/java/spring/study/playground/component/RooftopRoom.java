@@ -2,6 +2,8 @@ package spring.study.playground.component;
 
 import org.springframework.stereotype.Component;
 import spring.study.playground.entity.AvatarLook;
+import spring.study.playground.entity.AvatarPosition;
+import spring.study.playground.entity.AvatarProfile;
 
 import java.util.*;
 
@@ -10,61 +12,109 @@ import static spring.study.playground.component.RooftopMap.GARDEN;
 @Component
 public class RooftopRoom {
     public static final int CAPACITY = 8;
-    private static final int HISTORY_SIZE = 30;
     private static final double WALK_SPEED = 4.4;
+    private static final double BENCH_EXIT = .85;
     private final Map<String, Player> players = new LinkedHashMap<>();
-    private final Deque<ChatEntry> history = new ArrayDeque<>();
+    private final Map<Long, AvatarPosition> pendingPositions = new HashMap<>();
+    private final List<Line> pendingChat = new ArrayList<>();
     private RooftopLights lights = new RooftopLights();
     private boolean rosterChanged;
-    private boolean chatChanged;
     private long revision;
     private long lastTick;
     private RooftopLights.View lastLights = lights.view();
 
     public record Pose(String id, String name, AvatarLook look, double x, double z, double angle,
-                       boolean walking, boolean seated, boolean waving) {}
+                       boolean walking, boolean seated, boolean waving, String voiceId) {}
     public record Line(String id, String from, String name, String text) {}
-    record ChatEntry(long author, Line line) {}
+    record Speaker(String id, String name) {}
+    record VoiceRoute(String connection, String from) {}
     record Frame(long revision, List<Pose> players, List<Line> chat, RooftopLights.View lights) {}
-    record Admission(String self, int capacity, RooftopMap map, Frame state) {}
+    record Admission(String self, int capacity, RooftopMap map, Frame state, String characterName) {}
 
     public synchronized int size() {
         return players.size();
     }
 
-    synchronized Admission enter(String connection, long member, String name, AvatarLook look) {
+    synchronized Admission enter(String connection, long member, String defaultName, AvatarProfile avatar) {
         if (players.values().stream().anyMatch(p -> p.member == member)) {
             throw new AdmissionDenied(4009, "Already joined");
         }
         if (size() >= CAPACITY) throw new AdmissionDenied(4008, "Rooftop full");
-        Player player = new Player(member, name, look);
-        for (int slot = 0; slot < CAPACITY; slot++) {
-            double x = -8.7 + (slot % 4) * 1.1;
-            double z = -2.6 + (slot / 4) * 1.1;
-            if (players.values().stream().noneMatch(p -> Math.hypot(p.x - x, p.z - z) < .6)) {
-                player.x = x;
-                player.z = z;
+        Player player = new Player(member, defaultName, avatar);
+        player.lastCaptured = pendingPositions.getOrDefault(member, avatar.position());
+        if (!restore(player, player.lastCaptured)) placeAtEntrance(player);
+        player.pad = GARDEN.padAt(player.x, player.z);
+        players.put(connection, player);
+        refresh();
+        return new Admission(player.id, CAPACITY, GARDEN, frame(true, null), avatar.characterName());
+    }
+
+    private boolean restore(Player player, AvatarPosition position) {
+        if (position == null || !position.isValid()) return false;
+        double x = position.x();
+        double z = position.z();
+        // A bench centre can only be reached by sitting. Reclaim it if it is still free.
+        for (var bench : GARDEN.benches()) {
+            if (bench.x() == x && bench.z() == z) {
+                if (seatTaken(bench)) z += BENCH_EXIT;
+                else player.seat = bench;
                 break;
             }
         }
-        players.put(connection, player);
-        refresh();
-        return new Admission(player.id, CAPACITY, GARDEN, frame(true, true));
+        if (player.seat == null && !GARDEN.walkable(x, z)) return false;
+        player.x = x;
+        player.z = z;
+        player.angle = position.angle();
+        return true;
+    }
+
+    private void placeAtEntrance(Player player) {
+        for (int slot = 0; slot < CAPACITY; slot++) {
+            double x = -8.7 + (slot % 4) * 1.1;
+            double z = -2.6 + (slot / 4) * 1.1;
+            if (slot == CAPACITY - 1 || players.values().stream().noneMatch(p -> Math.hypot(p.x - x, p.z - z) < .6)) {
+                player.x = x;
+                player.z = z;
+                return;
+            }
+        }
     }
 
     synchronized void refresh() {
         rosterChanged = true;
-        chatChanged = true;
     }
 
-    synchronized void leave(String connection) {
-        if (players.remove(connection) == null) return;
+    synchronized Long leave(String connection) {
+        Player player = players.remove(connection);
+        if (player == null) return null;
         rosterChanged = true;
         if (players.isEmpty()) {
-            history.clear();
+            pendingChat.clear();
             lights = new RooftopLights();
             lastTick = 0;
         }
+        pendingPositions.put(player.member, player.position());
+        return player.member;
+    }
+
+    synchronized Map<Long, AvatarPosition> positionsToSave() {
+        for (Player player : players.values()) {
+            var current = player.position();
+            if (!current.equals(player.lastCaptured)) {
+                player.lastCaptured = current;
+                pendingPositions.put(player.member, current);
+            }
+        }
+        return Map.copyOf(pendingPositions);
+    }
+
+    synchronized AvatarPosition pendingPosition(long member) {
+        return pendingPositions.get(member);
+    }
+
+    synchronized void positionSaved(long member, AvatarPosition position) {
+        // The player may have left at a newer position while this write was in progress.
+        pendingPositions.remove(member, position);
     }
 
     synchronized void move(String connection, double dx, double dz, long now) {
@@ -73,7 +123,7 @@ public class RooftopRoom {
         double magnitude = Math.max(1, Math.hypot(dx, dz));
         p.dx = dx / magnitude;
         p.dz = dz / magnitude;
-        p.inputUntil = now + 650;
+        p.inputUntil = now + 1250;
         if ((p.dx != 0 || p.dz != 0) && p.seat != null) stand(p);
     }
 
@@ -86,7 +136,7 @@ public class RooftopRoom {
         }
         for (var bench : GARDEN.benches()) {
             if (!bench.near(p.x, p.z, 2.3)) continue;
-            if (players.values().stream().anyMatch(other -> bench.equals(other.seat))) {
+            if (seatTaken(bench)) {
                 throw new IllegalArgumentException("이미 다른 회원이 앉아 있어요.");
             }
             p.seat = bench;
@@ -100,8 +150,12 @@ public class RooftopRoom {
         throw new IllegalArgumentException("벤치 가까이 다가가 주세요.");
     }
 
+    private boolean seatTaken(RooftopMap.Point bench) {
+        return players.values().stream().anyMatch(other -> bench.equals(other.seat));
+    }
+
     private void stand(Player p) {
-        p.z = p.seat.z() + .85;
+        p.z = p.seat.z() + BENCH_EXIT;
         p.seat = null;
         rosterChanged = true;
     }
@@ -115,19 +169,19 @@ public class RooftopRoom {
         }
     }
 
-    synchronized void wear(String connection, AvatarLook look) {
+    synchronized void customize(String connection, AvatarProfile avatar) {
         Player p = players.get(connection);
         if (p != null) {
-            p.look = look;
+            p.avatar = avatar;
             rosterChanged = true;
         }
     }
 
-    synchronized void rename(String connection, String name) {
+    synchronized void updateDefaultName(String connection, String name) {
         Player p = players.get(connection);
-        if (p != null && !p.name.equals(name)) {
-            p.name = name;
-            rosterChanged = true;
+        if (p != null && !p.defaultName.equals(name)) {
+            p.defaultName = name;
+            if (p.avatar.characterName() == null) rosterChanged = true;
         }
     }
 
@@ -140,20 +194,42 @@ public class RooftopRoom {
         lights.start(now);
     }
 
-    synchronized void say(String connection, String text) {
+    synchronized Speaker speaker(String connection, long memberId) {
         Player p = players.get(connection);
-        if (p == null) return;
-        var line = new Line(UUID.randomUUID().toString(), p.id, p.name, text);
-        history.addLast(new ChatEntry(p.member, line));
-        if (history.size() > HISTORY_SIZE) history.removeFirst();
-        chatChanged = true;
+        if (p == null || p.member != memberId) throw new IllegalStateException("옥상에 다시 입장해 주세요.");
+        return new Speaker(p.id, p.displayName());
     }
 
-    synchronized ChatEntry reported(String connection, String id) {
-        Player p = players.get(connection);
-        if (p == null) throw new IllegalStateException("옥상에 다시 입장해 주세요.");
-        return history.stream().filter(entry -> entry.author() != p.member && entry.line().id().equals(id))
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("최근 대화에서 다른 회원의 메시지를 선택해 주세요."));
+    synchronized void joinVoice(String connection, int round) {
+        Player player = players.get(connection);
+        if (player == null) throw new IllegalStateException("옥상에 다시 입장해 주세요.");
+        if (round <= player.voiceRound) return;
+        player.voiceRound = round;
+        // A new enrollment on the same rooftop socket gets a different signaling address.
+        player.voiceId = player.id + "." + round;
+        rosterChanged = true;
+    }
+
+    synchronized void leaveVoice(String connection, int round) {
+        Player player = players.get(connection);
+        if (player != null && player.voiceId != null && player.voiceRound == round) {
+            player.voiceId = null;
+            rosterChanged = true;
+        }
+    }
+
+    synchronized VoiceRoute voiceRoute(String connection, int round, String target) {
+        Player sender = players.get(connection);
+        if (sender == null || sender.voiceId == null || sender.voiceRound != round) return null;
+        for (var entry : players.entrySet()) {
+            Player peer = entry.getValue();
+            if (peer != sender && target.equals(peer.voiceId)) return new VoiceRoute(entry.getKey(), sender.voiceId);
+        }
+        return null;
+    }
+
+    synchronized void publish(Line line) {
+        if (!players.isEmpty()) pendingChat.add(line);
     }
 
     synchronized Frame tick(long now) {
@@ -162,9 +238,10 @@ public class RooftopRoom {
         lastTick = now;
         lights.advance(now);
         for (Player p : players.values()) advance(p, now, dt);
-        if (!rosterChanged && !chatChanged && lastLights.equals(lights.view())) return null;
-        Frame result = frame(rosterChanged, chatChanged);
-        rosterChanged = chatChanged = false;
+        if (!rosterChanged && pendingChat.isEmpty() && lastLights.equals(lights.view())) return null;
+        Frame result = frame(rosterChanged, pendingChat.isEmpty() ? null : List.copyOf(pendingChat));
+        rosterChanged = false;
+        pendingChat.clear();
         lastLights = result.lights();
         return result;
     }
@@ -193,9 +270,9 @@ public class RooftopRoom {
         p.pad = pad;
     }
 
-    private Frame frame(boolean withPlayers, boolean withChat) {
+    private Frame frame(boolean withPlayers, List<Line> chat) {
         return new Frame(++revision, withPlayers ? players.values().stream().map(Player::pose).toList() : null,
-                withChat ? history.stream().map(ChatEntry::line).toList() : null, lights.view());
+                chat, lights.view());
     }
 
     static class AdmissionDenied extends RuntimeException {
@@ -210,22 +287,33 @@ public class RooftopRoom {
     private static class Player {
         final String id = UUID.randomUUID().toString();
         final long member;
-        String name;
-        AvatarLook look;
+        String defaultName;
+        AvatarProfile avatar;
+        AvatarPosition lastCaptured;
+        int voiceRound;
+        String voiceId;
         double x, z, angle, dx, dz;
         boolean walking, waving;
         long inputUntil, waveUntil;
         int pad = -1;
         RooftopMap.Point seat;
 
-        Player(long member, String name, AvatarLook look) {
+        Player(long member, String defaultName, AvatarProfile avatar) {
             this.member = member;
-            this.name = name;
-            this.look = look;
+            this.defaultName = defaultName;
+            this.avatar = avatar;
+        }
+
+        AvatarPosition position() {
+            return new AvatarPosition(x, z, angle);
         }
 
         Pose pose() {
-            return new Pose(id, name, look, x, z, angle, walking, seat != null, waving);
+            return new Pose(id, displayName(), avatar.look(), x, z, angle, walking, seat != null, waving, voiceId);
+        }
+
+        String displayName() {
+            return avatar.displayName(defaultName);
         }
     }
 }

@@ -1,5 +1,8 @@
 package spring.study.appeal.facade;
 
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +31,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class AppealFacade {
+    private final RequestRateLimiter limits;
     private final AppealService appealService;
     private final EmailVerificationService verificationService;
     private final MemberService memberService;
@@ -47,6 +51,7 @@ public class AppealFacade {
     }
 
     public ResponseEntity<?> sendVerificationCode(String email, String browserSessionId) {
+        limits.check(RateLimit.SEND_CODE, RateLimit.email(email));
         try {
             Member member = findBlockedMemberOrNull(email);
             if (member != null) {
@@ -64,6 +69,7 @@ public class AppealFacade {
     }
 
     public ResponseEntity<?> verifyEmail(AppealVerificationConfirmRequest request, String browserSessionId) {
+        limits.check(RateLimit.VERIFY_CODE, RateLimit.email(request.email()));
         try {
             Member member = findBlockedMemberOrNull(request.email());
             if (member == null) {

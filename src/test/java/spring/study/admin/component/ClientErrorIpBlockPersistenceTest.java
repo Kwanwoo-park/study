@@ -22,7 +22,8 @@ import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.component.BlockedIpMessage;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.common.component.IpBlockFilter;
-import spring.study.common.component.IpRequestRateLimiter;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.component.RequestRateLimitFilter;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.dto.IpLocationResponse;
@@ -47,6 +48,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -97,7 +100,9 @@ class ClientErrorIpBlockPersistenceTest {
 
     @Test
     void rateLimitRejectionsAreLoggedWithoutEscalatingToAPermanentBlock() throws Exception {
-        var filter = new RequestRateLimitFilter(clientAddress, mock(IpRequestRateLimiter.class), new ObjectMapper(),
+        var limiter = mock(RequestRateLimiter.class);
+        doThrow(new RateLimitExceeded(12)).when(limiter).check(anyList());
+        var filter = new RequestRateLimitFilter(clientAddress, limiter, new ObjectMapper(),
                 new Resource[0]);
         String address = "203.0.113.36";
         String path = "/rate-limit-fixture";

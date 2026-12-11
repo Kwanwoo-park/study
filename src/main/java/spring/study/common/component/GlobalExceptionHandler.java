@@ -1,10 +1,12 @@
 package spring.study.common.component;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -19,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.common.exception.RateLimitExceeded;
 
 import java.io.IOException;
 import java.util.Map;
@@ -26,6 +29,14 @@ import java.util.Map;
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(RateLimitExceeded.class)
+    public ResponseEntity<?> rateLimited(RateLimitExceeded exceeded, HttpServletRequest request) {
+        exceeded.mark(request);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.RETRY_AFTER, exceeded.retryAfter())
+                .body(Map.of("result", -429, "message", exceeded.getMessage()));
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<?> handleBadRequest(IllegalArgumentException e) {

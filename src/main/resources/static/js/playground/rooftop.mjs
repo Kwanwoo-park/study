@@ -1,35 +1,47 @@
-import {createWorld, walkingDirection} from './scene.mjs';
+import {createWorld, walkingDirection} from './scene.mjs?v=20261212-voice';
 import {movement} from './controls.mjs';
-import {wardrobe} from './wardrobe.mjs';
+import {wardrobe} from './wardrobe.mjs?v=20261211-accessories';
+import {chatHistory} from './chat-history.mjs';
+import {rooftopVoice} from './voice.mjs?v=20261212';
 
 const el = id => document.getElementById(id);
 const canvas = el('world'), feedback = el('feedback'), joinState = el('join-state');
 const form = el('chat-form'), input = el('message'), log = el('chat-log'), report = el('report');
 const action = el('interact'), wave = el('wave'), wardrobeButton = el('wardrobe-open');
 let world, socket, online = false, self, mine, map, capacity, revision = 0, currentAction, gamePhase;
-let previousChat = new Set(), selectedLine, draftInFlight, heartbeat, leaving = false;
+let selectedLine, draftInFlight, heartbeat, leaving = false;
+let characterName;
 let frameTimes = [];
 const closet = wardrobe(send);
+const voice = rooftopVoice((type, data) => send(type, data, true));
+const history = chatHistory(log, chatRow, before => send('history', before ? {before} : {}), chatStatus);
 const clearInput = movement(el('stick'), () => online && !document.querySelector('dialog[open]'),
     (dx, dz) => send('move', walkingDirection(dx, dz)), interact);
 
 function info(text) { feedback.textContent = text; }
-function send(type, data = {}) {
+function send(type, data = {}, quiet = false) {
     if (!online || socket?.readyState !== WebSocket.OPEN) return false;
     const now = performance.now();
-    frameTimes = frameTimes.filter(t => now - t < 1010);
-    if (frameTimes.length >= 10 || (type === 'move' && frameTimes.length >= 7)) {
-        if (type !== 'move' && type !== 'ping') info('잠시 후 다시 시도해 주세요.');
-        return false;
+    if (type !== 'ping') {
+        frameTimes = frameTimes.filter(t => now - t < 60050);
+        const recent = frameTimes.filter(t => now - t < 1010).length;
+        const moving = type === 'move' && (data.dx !== 0 || data.dz !== 0);
+        if (recent >= 5 || frameTimes.length >= 120 || (moving && (recent >= 3 || frameTimes.length >= 100))) {
+            if (!quiet && type !== 'move') info('잠시 후 다시 시도해 주세요.');
+            return false;
+        }
+        frameTimes.push(now);
     }
     socket.send(JSON.stringify({type, ...data}));
-    frameTimes.push(now);
     return true;
 }
 function controls(enabled) {
     online = enabled;
     wardrobeButton.disabled = wave.disabled = input.disabled = form.querySelector('button').disabled = !enabled;
-    if (!enabled) action.disabled = true;
+    if (!enabled) {
+        action.disabled = true;
+        voice.disconnect();
+    }
     el('presence').classList.toggle('online', enabled);
 }
 function joinMessage(text, retry, login) {
@@ -52,7 +64,7 @@ function context() {
     action.textContent = title;
     action.disabled = !currentAction;
 }
-function openCloset() { if (online && mine) { clearInput(); closet.open(mine.look); } }
+function openCloset() { if (online && mine) { clearInput(); closet.open(mine, characterName); } }
 function interact() {
     if (currentAction === 'wear') openCloset();
     else if (currentAction) send(currentAction);
@@ -71,15 +83,20 @@ function lightState(game) {
     if (notice.textContent !== text) notice.textContent = text;
     notice.hidden = !text;
 }
-function appendLine(line) {
-    const row = document.createElement('li');
-    row.dataset.id = line.id;
+function chatStatus(message, retry = false, empty = false) {
+    el('history-status').textContent = message;
+    el('history-retry').hidden = !retry;
+    el('chat-empty').hidden = !empty;
+}
+function chatRow(line, row = document.createElement('li')) {
+    row.replaceChildren();
+    const own = line.mine || line.from === self;
     const name = document.createElement('strong');
-    name.textContent = line.name + (line.from === self ? ' · 나' : '');
+    name.textContent = line.name + (own ? ' · 나' : '');
     const text = document.createElement('p');
     text.textContent = line.text;
     row.append(name);
-    if (line.from !== self) {
+    if (!own) {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = '신고';
@@ -93,44 +110,56 @@ function appendLine(line) {
         row.append(button);
     }
     row.append(text);
-    log.append(row);
+    return row;
 }
-function chatLines(lines, initial) {
-    const scroll = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    const retained = new Set(lines.map(line => line.id));
-    for (const row of Array.from(log.children)) if (!retained.has(row.dataset.id)) row.remove();
-    for (const line of lines) {
-        if (previousChat.has(line.id)) continue;
-        appendLine(line);
-        if (!initial) world?.say(line);
-    }
-    previousChat = retained;
-    el('chat-empty').hidden = lines.length > 0;
-    if (scroll || initial) log.scrollTop = log.scrollHeight;
-}
-function frame(state, initial = false) {
+function frame(state) {
     if (state.revision <= revision) return;
     revision = state.revision;
     if (state.players) {
         mine = state.players.find(p => p.id === self);
         world?.setPlayers(state.players);
+        voice.roster(state.players);
         el('presence').querySelector('span').textContent = state.players.length + ' / ' + capacity + '명';
     }
-    if (state.chat) chatLines(state.chat, initial);
+    if (state.chat?.length) {
+        history.live(state.chat);
+        for (const line of state.chat) world?.say(line);
+        el('chat-empty').hidden = true;
+        el('chat-live').textContent = state.chat.map(line => line.name + ' · ' + line.text).join('\n');
+    }
     lightState(state.lights);
     context();
 }
 function receive({type, data}) {
     if (type === 'welcome') {
         self = data.self; map = data.map; capacity = data.capacity;
-        log.replaceChildren(); previousChat.clear(); revision = 0;
+        characterName = data.characterName;
+        history.reset();
+        el('chat-live').textContent = '';
+        revision = 0;
         world?.enter(map, self);
         controls(true);
+        voice.connect(self);
         joinState.hidden = true;
-        frame(data.state, true);
+        frame(data.state);
         if (!world) info('이 기기에서 3D 화면을 열 수 없어요. 옥상 대화는 이용할 수 있어요.');
-    } else if (type === 'frame') frame(data);
-    else if (type === 'saved') {
+    } else if (type === 'frame') {
+        frame(data);
+    } else if (type === 'history') {
+        history.page(data);
+    } else if (type === 'historyError') {
+        history.failed(data);
+    } else if (type === 'voiceSignal') {
+        voice.signal(data);
+    } else if (type === 'voiceRetry') {
+        voice.retry(data);
+    } else if (type === 'voiceError') {
+        voice.error(data);
+    } else if (type === 'avatarSaved') {
+        characterName = data.characterName;
+        if (mine) mine.look = data.look;
+        closet.saved(); info('캐릭터 설정을 저장했어요.');
+    } else if (type === 'saved') {
         if (mine) mine.look = data;
         closet.saved(); info('내 모습을 저장했어요.');
     } else if (type === 'sent') {
@@ -167,6 +196,7 @@ function connect() {
     connection.onclose = event => {
         if (socket !== connection) return;
         controls(false);
+        history.close();
         draftInFlight = undefined;
         clearInterval(heartbeat);
         if (leaving) return;
@@ -182,6 +212,7 @@ wardrobeButton.addEventListener('click', openCloset);
 wave.addEventListener('click', () => send('wave'));
 action.addEventListener('click', interact);
 el('retry').addEventListener('click', connect);
+el('history-retry').addEventListener('click', history.load);
 canvas.addEventListener('click', event => { if (online && world?.nearMirrorClick(event, map)) openCloset(); });
 form.addEventListener('submit', event => {
     event.preventDefault();

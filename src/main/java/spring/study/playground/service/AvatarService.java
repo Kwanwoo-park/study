@@ -2,9 +2,13 @@ package spring.study.playground.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.member.entity.Member;
+import spring.study.playground.component.AvatarNamePolicy;
 import spring.study.playground.entity.AvatarLook;
+import spring.study.playground.entity.AvatarPosition;
+import spring.study.playground.entity.AvatarProfile;
 import spring.study.playground.entity.PlaygroundAvatar;
 import spring.study.playground.repository.PlaygroundAvatarRepository;
 
@@ -12,17 +16,35 @@ import spring.study.playground.repository.PlaygroundAvatarRepository;
 @RequiredArgsConstructor
 public class AvatarService {
     private final PlaygroundAvatarRepository avatars;
+    private final AvatarNamePolicy names;
 
     @Transactional(readOnly = true)
-    public AvatarLook load(Long id) {
-        return avatars.findById(id).map(PlaygroundAvatar::getLook).orElse(AvatarLook.DEFAULT);
+    public AvatarProfile load(Long id) {
+        return avatars.findById(id).map(PlaygroundAvatar::profile).orElse(AvatarProfile.DEFAULT);
     }
 
     @Transactional
-    public void save(Long id, AvatarLook look) {
+    public AvatarProfile save(Long id, AvatarLook look, String requestedName) {
         Member owner = avatars.lockOwner(id).orElseThrow();
         if (owner.isAccessBlocked()) throw new IllegalStateException("이용이 제한된 회원입니다.");
-        avatars.findById(id).ifPresentOrElse(avatar -> avatar.wear(look),
-                () -> avatars.save(new PlaygroundAvatar(owner, look)));
+        PlaygroundAvatar avatar = avatarOf(owner);
+        // An outfit-only save, including from an older open tab, keeps the current name.
+        if (requestedName != null) avatar.rename(names.validate(requestedName));
+        avatar.wear(look);
+        return avatars.save(avatar).profile();
+    }
+
+    // A socket can also close in an after-commit listener for a revoked session.
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void savePosition(long id, AvatarPosition position) {
+        avatars.lockOwner(id).ifPresent(owner -> {
+            PlaygroundAvatar avatar = avatarOf(owner);
+            avatar.moveTo(position);
+            avatars.save(avatar);
+        });
+    }
+
+    private PlaygroundAvatar avatarOf(Member owner) {
+        return avatars.findById(owner.getId()).orElseGet(() -> new PlaygroundAvatar(owner));
     }
 }

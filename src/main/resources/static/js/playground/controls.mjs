@@ -7,6 +7,7 @@ export function movement(stick, canMove, move, interact) {
     const pressed = new Set();
     const knob = stick.querySelector('.stick-knob');
     let touchX = 0, touchZ = 0, pointer = null, lastSent = -Infinity, moving = false;
+    let sentX = 0, sentZ = 0;
     function update() {
         if (!canMove()) return;
         let dx = touchX, dz = touchZ;
@@ -21,9 +22,12 @@ export function movement(stick, canMove, move, interact) {
         const active = dx !== 0 || dz !== 0;
         if (!active && !moving) return;
         const now = performance.now();
-        if (now - lastSent < 165) return;
+        const changed = Math.hypot(dx - sentX, dz - sentZ) > .04;
+        if (active && now - lastSent < (changed ? 250 : 800)) return;
         if (move(dx, dz)) {
             lastSent = now;
+            sentX = dx;
+            sentZ = dz;
             moving = active;
         }
     }
@@ -34,11 +38,11 @@ export function movement(stick, canMove, move, interact) {
         knob.style.transform = '';
         update();
     }
-    function isEditing(target) {
-        return target instanceof Element && !!target.closest('input, textarea, select, dialog, [contenteditable=true]');
+    function usesOwnKeys(target) {
+        return target instanceof Element && !!target.closest('input, textarea, select, dialog, [contenteditable=true], #chat-log');
     }
     window.addEventListener('keydown', event => {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || isEditing(event.target) || !canMove()) return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || usesOwnKeys(event.target) || !canMove()) return;
         if (event.code === 'KeyE' && !event.repeat) { interact(); return; }
         if (!keys.has(event.code)) return;
         event.preventDefault();
@@ -68,7 +72,7 @@ export function movement(stick, canMove, move, interact) {
     stick.addEventListener('lostpointercapture', clear);
     window.addEventListener('blur', clear);
     document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
-    document.addEventListener('focusin', event => { if (isEditing(event.target)) clear(); });
+    document.addEventListener('focusin', event => { if (usesOwnKeys(event.target)) clear(); });
     // A held direction is a short lease on the server. Dropped or backgrounded clients stop walking.
     setInterval(update, 80);
     return clear;

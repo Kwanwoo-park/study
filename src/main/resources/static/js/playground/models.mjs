@@ -6,9 +6,12 @@ export const outfits = {
     hairColor: ['다크 브라운', '밤색', '금발', '애쉬', '로즈'],
     top: ['민트 스웨터', '귤색 줄무늬', '크림 셔츠', '라일락 후드', '네이비 재킷'],
     bottom: ['인디고 데님', '모래색 반바지', '올리브 팬츠', '자두색 반바지'],
-    shoes: ['크림', '토마토', '청록', '차콜'],
-    accessory: ['없음', '야구 모자', '동그란 안경', '미니 백팩']
+    shoes: ['크림', '토마토', '청록', '차콜']
 };
+
+export function wornAccessories(look) {
+    return look.accessories ?? (look.accessory ? [look.accessory] : []);
+}
 const skin = [0xffe1c9, 0xf2bc96, 0xd59a69, 0xa76949, 0x724636];
 const hair = [0x392e38, 0x94583e, 0xefc37d, 0x969aaa, 0xc77987];
 const tops = [0x4baf94, 0xe78b56, 0xf5dfb7, 0x9487c1, 0x344865];
@@ -74,13 +77,16 @@ export function makeAvatar(look) {
         part(head, 'ball', locks, 0, .52, -.16, .44, .42, .43);
         part(head, 'cylinder', 0xe7ac64, 0, .39, -.16, .32, .08, .32);
     }
-    if (look.accessory === 1) {
+    const accessories = wornAccessories(look);
+    if (accessories.includes(1)) {
         part(head, 'ball', 0x496e80, 0, .33, -.015, .92, .48, .82);
         part(head, 'ball', 0x36596d, 0, .236, .35, .83, .075, .53);
-    } else if (look.accessory === 2) {
+    }
+    if (accessories.includes(2)) {
         for (const side of [-1, 1]) part(head, 'ring', 0x49434b, .163 * side, .055, .373, .3, .3, .3);
         part(head, 'box', 0x49434b, 0, .066, .377, .095, .031, .034);
-    } else if (look.accessory === 3) {
+    }
+    if (accessories.includes(3)) {
         part(body, 'box', 0xba7148, 0, 1.02, -.255, .52, .55, .26);
         for (const side of [-1, 1]) part(body, 'box', 0xae6d49, .21 * side, 1.06, .17, .06, .43, .04);
     }

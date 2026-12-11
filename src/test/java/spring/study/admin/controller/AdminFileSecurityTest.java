@@ -14,6 +14,7 @@ import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import spring.study.common.component.RateLimitTestConfig;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.domain.Page;
@@ -141,7 +142,7 @@ class AdminFileSecurityTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({AdminFileSecurityConfig.class, AdminFileController.class, AdminFileFacade.class, AdminViewController.class, spring.study.admin.facade.AdminViewFacade.class})
+    @Import({RateLimitTestConfig.class, AdminFileSecurityConfig.class, AdminFileController.class, AdminFileFacade.class, AdminViewController.class, spring.study.admin.facade.AdminViewFacade.class})
     static class Config {
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean

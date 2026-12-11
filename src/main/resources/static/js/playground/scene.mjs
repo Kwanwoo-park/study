@@ -1,6 +1,6 @@
 import * as THREE from '../../lib/three-r180/three.module.min.js';
-import {makeAvatar, shapes} from './models.mjs';
-import {buildGarden} from './garden.mjs';
+import {makeAvatar, shapes} from './models.mjs?v=20261211-accessories';
+import {buildGarden} from './garden.mjs?v=20261211-accessories';
 
 const yaw = .26;
 const east = Math.cos(yaw), south = Math.sin(yaw);
@@ -81,18 +81,23 @@ export function createWorld(canvas, labels) {
                 label.className = 'actor-label' + (p.id === self ? ' mine' : '');
                 const name = document.createElement('span');
                 name.className = 'actor-name';
-                name.textContent = p.name;
                 const bubble = document.createElement('span');
                 bubble.className = 'actor-bubble';
                 bubble.hidden = true;
                 label.append(bubble, name);
                 labels.append(label);
-                actor = {group, label, bubble, expires: 0};
+                actor = {group, label, name, bubble, expires: 0};
                 actors.set(p.id, actor);
             }
+            if (actor.name.textContent !== p.name) {
+                actor.name.textContent = p.name;
+                actor.name.title = p.name;
+            }
+            actor.name.classList.toggle('in-voice', Boolean(p.voiceId));
             if (actor.look !== look) {
                 if (actor.avatar) actor.group.remove(actor.avatar.root);
                 actor.avatar = makeAvatar(p.look);
+                actor.avatar.root.rotation.y = p.angle;
                 actor.group.add(actor.avatar.root);
                 actor.look = look;
             }

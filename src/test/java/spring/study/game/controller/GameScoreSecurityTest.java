@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import spring.study.common.component.RateLimitTestConfig;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
@@ -66,7 +67,7 @@ class GameScoreSecurityTest {
     @Configuration
     @EnableWebMvc
     @EnableWebSecurity
-    @Import({GameSecurityConfig.class, GameScoreController.class})
+    @Import({RateLimitTestConfig.class, GameSecurityConfig.class, GameScoreController.class})
     static class Config {
         @Bean GameScoreFacade scores() { return mock(GameScoreFacade.class); }
 

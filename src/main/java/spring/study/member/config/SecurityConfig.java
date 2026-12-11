@@ -12,14 +12,13 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import spring.study.member.component.CustomAuthenticationProvider;
 import spring.study.member.component.AuthFailureHandler;
 import spring.study.member.component.AuthSuccessHandler;
 import spring.study.member.service.MemberService;
 import spring.study.oauth.service.CustomOAuth2UserService;
 import spring.study.jwt.component.CookieOAuth2AuthorizationRequestComponent;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.common.config.MemberRequestFilters;
 
 @RequiredArgsConstructor
 @EnableWebSecurity
@@ -32,7 +31,7 @@ public class SecurityConfig{
     private final CustomOAuth2UserService customOAuth2UserService;
     private final AuthSuccessHandler authSuccessHandler;
     private final AuthFailureHandler authFailureHandler;
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final MemberRequestFilters filters;
     private final CookieOAuth2AuthorizationRequestComponent authorizationRequestComponent;
 
     @Bean
@@ -42,7 +41,7 @@ public class SecurityConfig{
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http
+        filters.apply(http)
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/js/**", "/css/**").permitAll()
@@ -56,12 +55,12 @@ public class SecurityConfig{
                 .oauth2Login(oauth -> oauth
                         .authorizationEndpoint(endpoint -> endpoint
                                 .authorizationRequestRepository(authorizationRequestComponent))
-                        .userInfoEndpoint(endpoint -> endpoint.userService(customOAuth2UserService))
+                        .userInfoEndpoint(endpoint -> endpoint.userService(customOAuth2UserService)
+                                .oidcUserService(customOAuth2UserService::loadOidcUser))
                         .loginPage("/member/login")
                         .successHandler(authSuccessHandler)
                         .failureHandler(authFailureHandler))
-                .logout(logout -> logout.disable())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .logout(logout -> logout.disable());
 
         return http.build();
     }

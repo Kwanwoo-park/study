@@ -59,7 +59,7 @@ public class RooftopAccess implements HandshakeInterceptor {
             return "옥상 주민";
         }
         String trimmed = name.strip();
-        int length = Math.min(24, trimmed.codePointCount(0, trimmed.length()));
+        int length = Math.min(AvatarNamePolicy.MAX_LENGTH, trimmed.codePointCount(0, trimmed.length()));
         return trimmed.substring(0, trimmed.offsetByCodePoints(0, length));
     }
 

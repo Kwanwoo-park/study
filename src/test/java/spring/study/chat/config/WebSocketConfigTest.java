@@ -15,10 +15,14 @@ import spring.study.admin.service.IpBlockService;
 import spring.study.chat.component.ChatChannelAuthorization;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.common.component.IpBlockClientAddress;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.component.SocketConnectionLimit;
 
 import java.util.List;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -42,6 +46,7 @@ class WebSocketConfigTest {
                             .content("[]"))
                     .andExpect(status().isNoContent())
                     .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, CHAT_ORIGIN));
+            verify(context.getBean(RequestRateLimiter.class)).check(RateLimit.WS_CONNECT, RateLimit.ip("127.0.0.1"));
         }
     }
 
@@ -70,6 +75,14 @@ class WebSocketConfigTest {
     @EnableWebMvc
     static class MvcTestConfiguration {
         @Bean
+        RequestRateLimiter rateLimiter() { return mock(RequestRateLimiter.class); }
+
+        @Bean
+        SocketConnectionLimit socketConnectionLimit(RequestRateLimiter limits) {
+            return new SocketConnectionLimit(limits, new IpBlockClientAddress(List.of()));
+        }
+
+        @Bean
         spring.study.chat.component.DeviceChatSessions deviceSessions() {
             return new spring.study.chat.component.DeviceChatSessions();
         }
@@ -77,7 +90,7 @@ class WebSocketConfigTest {
         @Bean
         ChatChannelAuthorization authorization() {
             return new ChatChannelAuthorization(mock(ChatRoomMemberService.class), new IpBlockClientAddress(List.of()),
-                    mock(IpBlockService.class), null);
+                    mock(IpBlockService.class), null, mock(RequestRateLimiter.class), null);
         }
     }
 }

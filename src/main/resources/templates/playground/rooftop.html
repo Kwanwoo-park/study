@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f7f4e9">
     <title>옥상 놀이터 · Kwanwoo Study</title>
-    <link rel="stylesheet" href="/css/playground/rooftop.css">
+    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261212-voice">
 </head>
 <body>
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -20,6 +20,19 @@
             <button type="button" id="wardrobe-open" disabled>내 옷장</button>
         </div>
     </header>
+
+    <section class="roof-voice" aria-labelledby="voice-title">
+        <div class="voice-info">
+            <h2 id="voice-title">음성 채팅</h2>
+            <span id="voice-status" role="status"></span>
+        </div>
+        <div class="voice-actions">
+            <button id="voice-play" type="button" hidden>소리 재생</button>
+            <button id="voice-mute" type="button" aria-pressed="false" hidden>마이크 음소거</button>
+            <button id="voice-join" type="button" disabled>음성 참여</button>
+        </div>
+        <div id="voice-audio" hidden></div>
+    </section>
 
     <div class="roof-layout">
         <section class="garden-panel" aria-label="3D 옥상 정원">
@@ -47,9 +60,14 @@
         </section>
 
         <section class="chat-panel" aria-labelledby="chat-title">
-            <header class="chat-head"><h2 id="chat-title">옥상 대화</h2><span id="chat-count">최근 30개</span></header>
-            <ol id="chat-log" role="log" aria-live="polite" aria-relevant="additions"></ol>
-            <p id="chat-empty">먼저 인사를 건네 보세요.</p>
+            <header class="chat-head">
+                <h2 id="chat-title">옥상 대화</h2>
+                <span id="history-status" role="status"></span>
+                <button id="history-retry" type="button" hidden>다시 불러오기</button>
+            </header>
+            <ol id="chat-log" aria-label="옥상 대화 내역" tabindex="0"></ol>
+            <span id="chat-live" class="sr-only" aria-live="polite"></span>
+            <p id="chat-empty" hidden>먼저 인사를 건네 보세요.</p>
             <form id="chat-form">
                 <label class="sr-only" for="message">옥상에 보낼 메시지</label>
                 <input id="message" type="text" placeholder="메시지 입력" autocomplete="off" maxlength="180" disabled>
@@ -63,14 +81,31 @@
 
 <dialog id="wardrobe" aria-labelledby="wardrobe-title">
     <div class="dialog-head"><h2 id="wardrobe-title">내 옷장</h2><button type="button" data-close="wardrobe" aria-label="옷장 닫기">×</button></div>
-    <div class="fitting-room">
-        <div class="preview-area">
-            <canvas id="preview" aria-label="내 캐릭터 미리보기"></canvas>
-            <div class="preview-tools"><button type="button" id="turn">회전</button><button type="button" id="walk" aria-pressed="false">걷기</button></div>
+    <form id="avatar-form">
+        <div class="name-field">
+            <label for="character-name">캐릭터 이름</label>
+            <input id="character-name" name="characterName" type="text" autocomplete="off" aria-describedby="name-hint">
+            <small id="name-hint">옥상에서 보이는 이름이에요. 24자까지 입력할 수 있고, 비우면 기본 이름을 사용해요.</small>
         </div>
-        <div id="outfit-fields"></div>
-    </div>
-    <div class="dialog-foot"><span id="save-status" role="status"></span><button id="save" type="button">이 모습 저장</button></div>
+        <div class="fitting-room">
+            <div class="preview-area">
+                <canvas id="preview" aria-label="내 캐릭터 미리보기"></canvas>
+                <div class="preview-tools"><button type="button" id="turn">회전</button><button type="button" id="walk" aria-pressed="false">걷기</button></div>
+            </div>
+            <div class="outfit-options">
+                <div id="outfit-fields"></div>
+                <fieldset id="accessory-options">
+                    <legend>액세서리 <small>여러 개 선택</small></legend>
+                    <div class="accessory-choices">
+                        <label><input type="checkbox" name="accessories" value="1">야구 모자</label>
+                        <label><input type="checkbox" name="accessories" value="2">동그란 안경</label>
+                        <label><input type="checkbox" name="accessories" value="3">미니 백팩</label>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+        <div class="dialog-foot"><span id="save-status" role="status"></span><button id="save" type="submit">캐릭터 저장</button></div>
+    </form>
 </dialog>
 
 <dialog id="report" aria-labelledby="report-title">
@@ -81,6 +116,6 @@
     </label>
     <div class="dialog-foot"><span id="report-status" role="status"></span><button type="button" id="report-send">관리자에게 신고</button></div>
 </dialog>
-<script type="module" src="/js/playground/rooftop.mjs"></script>
+<script type="module" src="/js/playground/rooftop.mjs?v=20261212-voice"></script>
 </body>
 </html>

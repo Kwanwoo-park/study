@@ -1,5 +1,6 @@
 package spring.study.member.component;
 
+import spring.study.common.component.RequestRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +55,7 @@ class PasswordLoginGuardPersistenceTest {
     @Autowired BlockedIpRepository blocks;
     @Autowired BCryptPasswordEncoder encoder;
     @MockitoBean MemberService members;
+    @MockitoBean RequestRateLimiter limits;
     private Member member;
 
     @BeforeEach

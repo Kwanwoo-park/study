@@ -17,6 +17,9 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.mail.component.EmailVerificationGuard;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.component.RateLimit;
+import spring.study.common.exception.RateLimitExceeded;
 import spring.study.mail.component.Pop3BounceMailbox;
 import spring.study.mail.entity.EmailVerificationAttempt;
 import spring.study.mail.entity.EmailVerificationPurpose;
@@ -33,6 +36,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -76,6 +80,7 @@ public class EmailVerificationService {
     private final JavaMailSender emailSender;
     private final Pop3BounceMailbox bounceMailbox;
     private final EmailVerificationGuard verificationGuard;
+    private final RequestRateLimiter limits;
     private final SecureRandom random = new SecureRandom();
 
     @Value("${naver.id}")
@@ -144,7 +149,9 @@ public class EmailVerificationService {
         String codeKey = key(purpose, attemptId, "code");
         String saved = redisTemplate.opsForValue().get(codeKey);
         RegistrationEmail registration = RegistrationEmail.decode(saved);
-        if (registration == null || registration.verified() || code == null || code.isBlank()) throw invalidCode();
+        if (registration == null || registration.verified()) throw invalidCode();
+        limits.check(RateLimit.VERIFY_CODE, RateLimit.email(registration.address()));
+        if (code == null || code.isBlank()) throw invalidCode();
         verificationGuard.requireAllowed(emailDigest(registration.address()));
 
         if (!matchesCode(registration.codeDigest(), code.trim())) {
@@ -211,7 +218,8 @@ public class EmailVerificationService {
 
     private void reserveCooldown(String cooldownKey) {
         if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", RESEND_COOLDOWN))) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "인증번호는 1분 후 다시 요청해 주세요");
+            Long ttl = redisTemplate.getExpire(cooldownKey, TimeUnit.MILLISECONDS);
+            throw new RateLimitExceeded(ttl == null ? RESEND_COOLDOWN.toSeconds() : Math.max(1, (ttl + 999) / 1000));
         }
     }
 

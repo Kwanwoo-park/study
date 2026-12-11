@@ -8,6 +8,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.socket.*;
@@ -20,6 +21,10 @@ import spring.study.member.dto.MemberDeletedEvent;
 import spring.study.member.entity.Member;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.service.AvatarService;
+import spring.study.playground.service.RooftopHistoryService;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.RateLimitExceeded;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -32,13 +37,18 @@ import java.util.concurrent.*;
 public class RooftopSocket extends TextWebSocketHandler {
     private static final CloseStatus SIGN_IN = new CloseStatus(4003, "Sign in again");
     private static final CloseStatus IP_BLOCKED = new CloseStatus(4004, "IP blocked");
+    private static final int ACTION_BYTES = 2048;
+    private static final int SIGNAL_BYTES = 32 * 1024;
     private final RooftopAccess access;
     private final RooftopRoom room;
+    private final RooftopVisits visits;
     private final RooftopChat chat;
+    private final RooftopHistoryService history;
     private final AvatarService avatars;
     private final ObjectMapper mapper;
+    private final RequestRateLimiter limits;
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService clock = Executors.newScheduledThreadPool(2, task -> {
+    private final ScheduledExecutorService clock = Executors.newScheduledThreadPool(3, task -> {
         Thread thread = new Thread(task, "rooftop");
         thread.setDaemon(true);
         return thread;
@@ -48,6 +58,7 @@ public class RooftopSocket extends TextWebSocketHandler {
     void start() {
         // Movement never waits for the application's scheduled database jobs.
         clock.scheduleWithFixedDelay(this::broadcast, 100, 100, TimeUnit.MILLISECONDS);
+        clock.scheduleWithFixedDelay(visits::checkpoint, 3, 3, TimeUnit.SECONDS);
         clock.scheduleWithFixedDelay(this::checkConnections, 5, 5, TimeUnit.SECONDS);
     }
 
@@ -55,6 +66,7 @@ public class RooftopSocket extends TextWebSocketHandler {
     void stop() {
         clock.shutdownNow();
         clients.values().forEach(client -> close(client, CloseStatus.GOING_AWAY));
+        visits.checkpoint();
     }
 
     @Override
@@ -65,21 +77,27 @@ public class RooftopSocket extends TextWebSocketHandler {
             session.close(SIGN_IN);
             return;
         }
-        session.setTextMessageSizeLimit(2048);
+        session.setTextMessageSizeLimit(SIGNAL_BYTES);
         Client client = new Client(session, login);
         clients.put(session.getId(), client);
         try {
-            var admission = room.enter(session.getId(), member.getId(), RooftopAccess.publicName(member), avatars.load(member.getId()));
+            var admission = visits.enter(session.getId(), member.getId(), RooftopAccess.publicName(member));
             send(client, "welcome", admission);
             client.ready = true;
             room.refresh();
+            // Live delivery must start before taking the first history snapshot.
+            try {
+                send(client, "history", history.page(member.getId(), null));
+            } catch (DataAccessException unavailable) {
+                send(client, "historyError", "대화를 불러오지 못했어요.");
+            }
         } catch (RooftopRoom.AdmissionDenied denied) {
             close(client, new CloseStatus(denied.code, denied.getMessage()));
         } catch (RuntimeException | IOException failure) {
             close(client, CloseStatus.SERVER_ERROR);
             throw failure;
         } finally {
-            if (!session.isOpen() || clients.get(session.getId()) != client) room.leave(session.getId());
+            if (!session.isOpen() || clients.get(session.getId()) != client) visits.leave(session.getId());
         }
     }
 
@@ -93,29 +111,97 @@ public class RooftopSocket extends TextWebSocketHandler {
             close(client, new CloseStatus(4010, "Too many messages"));
             return;
         }
+        String errorType = "error";
         try {
             JsonNode data = mapper.readTree(message.getPayload());
             String type = field(data, "type");
+            if (!"voiceSignal".equals(type) && message.getPayloadLength() > ACTION_BYTES) {
+                close(client, CloseStatus.TOO_BIG_TO_PROCESS);
+                return;
+            }
+            if (type.equals("voiceJoin") || type.equals("voiceLeave") || type.equals("voiceSignal")) {
+                handleVoice(client, type, data);
+                return;
+            }
+            if ("history".equals(type)) errorType = "historyError";
+            if (!"ping".equals(type)) limits.check(RateLimit.WS_MESSAGE, RateLimit.member(client.login.memberId()));
             switch (type) {
                 case "ping" -> send(client, "pong", true);
                 case "move" -> room.move(id, axis(data, "dx"), axis(data, "dz"), now);
                 case "wave" -> room.wave(id, now);
                 case "sit" -> room.sit(id);
                 case "lights" -> room.startLights(id, now);
-                case "chat", "wear", "report" -> handleAction(client, type, data, now);
+                case "chat", "wear", "report", "history" -> handleAction(client, type, data, now);
                 default -> throw new IllegalArgumentException("지원하지 않는 동작입니다.");
             }
+        } catch (RateLimitExceeded exceeded) {
+            send(client, errorType, exceeded.getMessage());
+        } catch (DataAccessException unavailable) {
+            send(client, errorType, "요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.");
         } catch (JsonProcessingException invalid) {
-            send(client, "error", "요청 형식을 확인해 주세요.");
+            send(client, errorType, "요청 형식을 확인해 주세요.");
         } catch (IllegalArgumentException | IllegalStateException invalid) {
-            send(client, "error", invalid.getMessage());
+            send(client, errorType, invalid.getMessage());
         } catch (ResponseStatusException invalid) {
-            send(client, "error", invalid.getReason() == null ? "요청을 처리하지 못했습니다." : invalid.getReason());
+            send(client, errorType, invalid.getReason() == null ? "요청을 처리하지 못했습니다." : invalid.getReason());
+        }
+    }
+
+    private void handleVoice(Client client, String type, JsonNode data) throws IOException {
+        JsonNode value = data.path("round");
+        if (!value.isInt() || value.intValue() <= 0) throw new IllegalArgumentException("음성 참여 정보를 확인해 주세요.");
+        int round = value.intValue();
+        String id = client.socket.getId();
+        try {
+            limits.check(RateLimit.WS_MESSAGE, RateLimit.member(client.login.memberId()));
+            switch (type) {
+                case "voiceJoin" -> {
+                    if (access.current(client.login) == null) close(client, SIGN_IN);
+                    else room.joinVoice(id, round);
+                }
+                case "voiceLeave" -> room.leaveVoice(id, round);
+                case "voiceSignal" -> relayVoice(id, round, data);
+            }
+        } catch (RateLimitExceeded limited) {
+            if (type.equals("voiceLeave")) room.leaveVoice(id, round);
+            else send(client, "voiceRetry", Map.of("round", round, "action", type, "to", data.path("to").asText(),
+                    "retryAfter", limited.retryAfter()));
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            voiceError(client, round, failure.getMessage());
+        } catch (DataAccessException unavailable) {
+            voiceError(client, round, "음성 채팅에 연결하지 못했어요. 잠시 후 다시 참여해 주세요.");
+        }
+    }
+
+    private void voiceError(Client client, int round, String message) throws IOException {
+        room.leaveVoice(client.socket.getId(), round);
+        send(client, "voiceError", Map.of("round", round, "message", message));
+    }
+
+    private void relayVoice(String connection, int round, JsonNode data) {
+        String to = field(data, "to");
+        var route = room.voiceRoute(connection, round, to);
+        if (route == null) return; // The peer may have left while ICE candidates were being gathered.
+        String kind = field(data, "kind");
+        String sdp = field(data, "sdp");
+        var media = sdp.lines().filter(line -> line.startsWith("m=")).toList();
+        if (!(kind.equals("offer") || kind.equals("answer")) || sdp.length() > 24 * 1024
+                || !sdp.startsWith("v=0") || media.size() != 1 || !media.get(0).startsWith("m=audio ")) {
+            throw new IllegalArgumentException("음성 연결 정보를 확인해 주세요.");
+        }
+        Client peer = clients.get(route.connection());
+        if (peer == null || !peer.ready) return;
+        try {
+            send(peer, "voiceSignal", Map.of("from", route.from(), "to", to, "kind", kind, "sdp", sdp));
+        } catch (IOException | IllegalStateException disconnected) {
+            close(peer, CloseStatus.SERVER_ERROR);
         }
     }
 
     private void handleAction(Client client, String type, JsonNode data, long now) throws IOException {
-        if (!client.allowAction(type, now)) throw new IllegalArgumentException("잠시 후 다시 시도해 주세요.");
+        if (("wear".equals(type) || "report".equals(type)) && !client.allowAction(type, now)) {
+            throw new IllegalArgumentException("잠시 후 다시 시도해 주세요.");
+        }
         Member member = access.current(client.login);
         if (member == null) {
             close(client, SIGN_IN);
@@ -123,23 +209,42 @@ public class RooftopSocket extends TextWebSocketHandler {
         }
         String id = client.socket.getId();
         switch (type) {
+            case "history" -> send(client, "history", history.page(member.getId(),
+                    data.has("before") ? field(data, "before") : null));
             case "chat" -> {
                 if (chat.say(id, member, field(data, "text"))) send(client, "sent", true);
                 else close(client, SIGN_IN);
             }
             case "wear" -> {
-                JsonNode look = data.path("look");
-                AvatarLook outfit = new AvatarLook(option(look, "skin"), option(look, "hair"), option(look, "hairColor"),
-                        option(look, "top"), option(look, "bottom"), option(look, "shoes"), option(look, "accessory"));
-                avatars.save(member.getId(), outfit);
-                room.wear(id, outfit);
-                send(client, "saved", outfit);
+                AvatarLook outfit = readLook(data.path("look"));
+                String name = data.has("characterName") ? field(data, "characterName") : null;
+                var avatar = avatars.save(member.getId(), outfit, name);
+                room.customize(id, avatar);
+                if (name == null) send(client, "saved", avatar.look());
+                else send(client, "avatarSaved", avatar);
             }
             case "report" -> {
-                chat.report(id, member, field(data, "id"), field(data, "reason"));
+                chat.report(member, field(data, "id"), field(data, "reason"));
                 send(client, "reported", true);
             }
         }
+    }
+
+    static AvatarLook readLook(JsonNode look) {
+        Integer mask = null;
+        if (look.has("accessories")) {
+            JsonNode selected = look.get("accessories");
+            if (!selected.isArray()) throw new IllegalArgumentException("액세서리 선택 목록을 확인해 주세요.");
+            int bits = 0;
+            for (JsonNode item : selected) {
+                if (!item.isInt()) throw new IllegalArgumentException("액세서리 번호를 확인해 주세요.");
+                bits |= AvatarLook.accessoryBit(item.intValue());
+            }
+            mask = bits;
+        }
+        int primary = mask == null || look.has("accessory") ? option(look, "accessory") : AvatarLook.firstAccessory(mask);
+        return new AvatarLook(option(look, "skin"), option(look, "hair"), option(look, "hairColor"),
+                option(look, "top"), option(look, "bottom"), option(look, "shoes"), primary, mask);
     }
 
     private static double axis(JsonNode data, String key) {
@@ -198,7 +303,7 @@ public class RooftopSocket extends TextWebSocketHandler {
         try {
             Member member = access.current(client.login);
             if (member == null) close(client, SIGN_IN);
-            else room.rename(client.socket.getId(), RooftopAccess.publicName(member));
+            else room.updateDefaultName(client.socket.getId(), RooftopAccess.publicName(member));
         } catch (RuntimeException unavailable) {
             close(client, CloseStatus.SERVER_ERROR);
         }
@@ -233,13 +338,13 @@ public class RooftopSocket extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         clients.remove(session.getId());
-        room.leave(session.getId());
+        visits.leave(session.getId());
     }
 
     private void close(Client client, CloseStatus status) {
         if (!clients.remove(client.socket.getId(), client)) return;
         client.ready = false;
-        room.leave(client.socket.getId());
+        visits.leave(client.socket.getId());
         try {
             client.socket.close(status);
         } catch (IOException ignored) {

@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import spring.study.common.component.RateLimitTestConfig;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -169,7 +170,7 @@ class MemoSecurityTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({MemoSecurityConfig.class, MemoApiController.class, MemoFacade.class, MemoViewController.class, GlobalExceptionHandler.class})
+    @Import({RateLimitTestConfig.class, MemoSecurityConfig.class, MemoApiController.class, MemoFacade.class, MemoViewController.class, GlobalExceptionHandler.class})
     static class Config {
         @Bean MemoService memos() { return mock(MemoService.class); }
         @Bean MemoDraftService drafts() { return mock(MemoDraftService.class); }

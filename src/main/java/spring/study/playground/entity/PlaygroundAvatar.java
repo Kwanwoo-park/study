@@ -2,7 +2,6 @@ package spring.study.playground.entity;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
-import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -23,15 +22,32 @@ public class PlaygroundAvatar {
     private Member member;
 
     @Embedded
-    @Getter
-    private AvatarLook look;
+    private AvatarLook look = AvatarLook.DEFAULT;
 
-    public PlaygroundAvatar(Member member, AvatarLook look) {
+    @Embedded
+    private AvatarPosition position;
+
+    // A 24-code-point name can occupy 48 UTF-16 units.
+    @Column(name = "character_name", length = 48)
+    private String characterName;
+
+    public PlaygroundAvatar(Member member) {
         this.member = member;
-        this.look = look;
     }
 
     public void wear(AvatarLook look) {
-        this.look = look;
+        this.look = look.resolveAccessories(this.look);
+    }
+
+    public void rename(String name) {
+        characterName = name;
+    }
+
+    public void moveTo(AvatarPosition position) {
+        this.position = position;
+    }
+
+    public AvatarProfile profile() {
+        return new AvatarProfile(look, characterName, position);
     }
 }

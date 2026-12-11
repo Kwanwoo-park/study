@@ -8,8 +8,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.common.config.MemberRequestFilters;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -20,15 +19,14 @@ import java.io.IOException;
 public class IntegrationEventLogSecurityConfig {
     @Bean
     @Order(3)
-    public SecurityFilterChain integrationEventLogFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
-        return http.securityMatcher("/admin/event-logs", "/admin/event-logs/**", "/api/admin/event-logs", "/api/admin/event-logs/**")
+    public SecurityFilterChain integrationEventLogFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
+        return filters.apply(http).securityMatcher("/admin/event-logs", "/admin/event-logs/**", "/api/admin/event-logs", "/api/admin/event-logs/**")
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("ADMIN"))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> deny(request, response, 401))
                         .accessDeniedHandler((request, response, error) -> deny(request, response, 403)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .requestCache(RequestCacheConfigurer::disable)
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class).build();
+                .requestCache(RequestCacheConfigurer::disable).build();
     }
 
     private static void deny(HttpServletRequest request, HttpServletResponse response, int status) throws IOException {

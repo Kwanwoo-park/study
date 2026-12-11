@@ -10,28 +10,26 @@ import org.springframework.security.config.annotation.web.configurers.RequestCac
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.common.config.MemberRequestFilters;
 
 @Configuration
 @ConditionalOnWebApplication
 public class IpBlockSecurityConfig {
     @Bean
     @Order(6)
-    public SecurityFilterChain ipBlockSecurity(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
+    public SecurityFilterChain ipBlockSecurity(HttpSecurity http, MemberRequestFilters filters) throws Exception {
         CookieCsrfTokenRepository csrf = new CookieCsrfTokenRepository();
         csrf.setCookieName("ADMIN-IP-BLOCK-CSRF");
         csrf.setCookiePath("/admin/ip-blocks");
 
-        return http.securityMatcher("/admin/ip-blocks", "/admin/ip-blocks/**")
+        return filters.apply(http).securityMatcher("/admin/ip-blocks", "/admin/ip-blocks/**")
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().hasRole("ADMIN"))
                 .csrf(config -> config.csrfTokenRepository(csrf))
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(RequestCacheConfigurer::disable)
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 }

@@ -1,5 +1,6 @@
 package spring.study.appeal.controller;
 
+import spring.study.common.component.RequestRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,7 +44,7 @@ class AppealApiControllerTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new AppealApiController(
-                new AppealFacade(service, verificationService, memberService, sanctions,
+                new AppealFacade(mock(RequestRateLimiter.class), service, verificationService, memberService, sanctions,
                         mock(spring.study.notification.service.NotificationService.class),
                         new spring.study.common.component.TransactionRunner(mock(org.springframework.transaction.PlatformTransactionManager.class))),
                 jwtManager, new CommonFacade())).build();

@@ -13,11 +13,10 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.common.config.MemberRequestFilters;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,13 +26,13 @@ import java.nio.charset.StandardCharsets;
 public class MemoSecurityConfig {
     @Bean
     @Order(5)
-    public SecurityFilterChain memoFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
+    public SecurityFilterChain memoFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
         CookieCsrfTokenRepository csrf = new CookieCsrfTokenRepository();
 
         csrf.setCookieName("MEMOS-CSRF");
         csrf.setCookiePath("/api");
 
-        return http.securityMatcher("/memos", "/memos/**", "/api/memos", "/api/memos/**")
+        return filters.apply(http).securityMatcher("/memos", "/memos/**", "/api/memos", "/api/memos/**")
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().hasAnyRole("USER", "ADMIN"))
                 // JWT restores authentication on every request; retain CSRF verification without login-time token removal.
                 .csrf(config -> config.csrfTokenRepository(csrf).sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
@@ -41,8 +40,7 @@ public class MemoSecurityConfig {
                         .authenticationEntryPoint((request, response, error) -> response.sendError(request.getRequestURI().contains("/api/") ? 401 : 404))
                         .accessDeniedHandler(MemoSecurityConfig::handleAccessDenied))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .requestCache(RequestCacheConfigurer::disable)
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class).build();
+                .requestCache(RequestCacheConfigurer::disable).build();
     }
 
     private static void handleAccessDenied(HttpServletRequest request, HttpServletResponse response, AccessDeniedException error) throws IOException {

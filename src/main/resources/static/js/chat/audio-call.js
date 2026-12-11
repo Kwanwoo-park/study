@@ -39,6 +39,8 @@
     let joinedCall = false;
     let autoAcceptCallId = new URLSearchParams(window.location.search).get('acceptAudioCall');
     const peerConnections = new Map();
+    let pendingSignals = [];
+    let signalTimer = null;
     const participantStates = new Map();
     const tabId = createCallId();
     const callChannel = typeof BroadcastChannel !== 'undefined'
@@ -59,6 +61,9 @@
     }
 
     function onStompDisconnected() {
+        clearTimeout(signalTimer);
+        signalTimer = null;
+        pendingSignals = [];
         stompClient = null;
         subscription = null;
         if (activeCallId) {
@@ -68,13 +73,21 @@
 
     function sendSignal(type, extra) {
         if (!stompClient || !stompClient.connected) return false;
-        stompClient.send('/api/audio/signal', {}, JSON.stringify({
-            callId: activeCallId,
-            roomId: roomId,
-            type: type,
-            ...extra,
-        }));
+        pendingSignals.push({callId: activeCallId, roomId, type, ...extra});
+        if (signalTimer === null) flushSignals();
         return true;
+    }
+
+    function flushSignals() {
+        signalTimer = null;
+        while (pendingSignals.length && stompClient?.connected) {
+            const wait = sendChatFrame('/api/audio/signal', pendingSignals[0]);
+            if (wait > 0) {
+                signalTimer = setTimeout(flushSignals, wait);
+                return;
+            }
+            pendingSignals.shift();
+        }
     }
 
     async function startCall(video) {
@@ -466,6 +479,7 @@
     }
 
     function cleanupCall() {
+        pendingSignals = pendingSignals.filter(signal => signal.callId !== activeCallId || ['HANGUP', 'REJECT'].includes(signal.type));
         clearCallTimeout();
         clearInviteTimeout();
         stopKeepAlive();
@@ -848,7 +862,8 @@
 
     window.audioCallClient = {
         onStompConnected: onStompConnected,
-        onStompDisconnected: onStompDisconnected
+        onStompDisconnected: onStompDisconnected,
+        onRateLimit: message => setConnectionStatus(message, 'error')
     };
     if (typeof client !== 'undefined' && client.connected) onStompConnected(client);
 })();

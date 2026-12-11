@@ -1,5 +1,6 @@
 package spring.study.member.controller;
 
+import spring.study.common.component.RequestRateLimiter;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpSession;
@@ -17,7 +18,7 @@ class RegistrationEmailControllerTest {
     @Test
     void registrationPageRequiresVerificationInTheSameBrowserSession() throws Exception {
         EmailVerificationService verification = mock(EmailVerificationService.class);
-        var controller = new RegistrationEmailController(new RegistrationEmailFacade(verification, mock(MemberService.class)));
+        var controller = new RegistrationEmailController(new RegistrationEmailFacade(verification, mock(MemberService.class), mock(RequestRateLimiter.class)));
         var mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setViewResolvers(new InternalResourceViewResolver("/templates/", ".html"))
                 .build();

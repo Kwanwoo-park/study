@@ -43,6 +43,8 @@ let recoveringMessages = false;
 let checkingText = false;
 let pendingMessage = null;
 let receiptTimer = null;
+let sentFrames = [];
+let socketBlockedUntil = 0;
 
 btn.addEventListener('click', () => upload.click());
 chatSendRetry.addEventListener('click', sendPendingMessage);
@@ -128,6 +130,16 @@ function onConnected() {
     reconnectAttempt = 0;
     reconnectTimer = null;
     client.subscribe("/sub/chat/room/" + roomId, onMessageReceived);
+    client.subscribe('/user/queue/request-limit', frame => {
+        const notice = JSON.parse(frame.body);
+        socketBlockedUntil = Math.max(socketBlockedUntil, Date.now() + Number(notice.retryAfter) * 1000);
+        if (notice.destination === '/api/audio/signal') {
+            window.audioCallClient?.onRateLimit?.(notice.message);
+        } else {
+            clearTimeout(receiptTimer);
+            setSendStatus(notice.message, !!pendingMessage);
+        }
+    });
 
     if (window.audioCallClient) {
         window.audioCallClient.onStompConnected(client);
@@ -306,8 +318,16 @@ async function quit() {
     if (await updateMembership('DELETE')) history.back();
 }
 
-function msgSend(msg) {
-    client.send("/api/chat/message/send", {}, JSON.stringify(msg));
+function sendChatFrame(destination, payload) {
+    const now = Date.now();
+    sentFrames = sentFrames.filter(time => now - time < 60050);
+    const burstReady = sentFrames.length >= 5 ? sentFrames.at(-5) + 1010 : 0;
+    const minuteReady = sentFrames.length >= 120 ? sentFrames.at(-120) + 60050 : 0;
+    const wait = Math.max(burstReady, minuteReady, socketBlockedUntil) - now;
+    if (wait > 0) return wait;
+    client.send(destination, {}, JSON.stringify(payload));
+    sentFrames.push(now);
+    return 0;
 }
 
 async function sendMsg() {
@@ -361,8 +381,12 @@ function sendPendingMessage() {
     try {
         const message = pendingMessage;
         setSendStatus('전송 중…');
-        msgSend(message);
         clearTimeout(receiptTimer);
+        const wait = sendChatFrame('/api/chat/message/send', message);
+        if (wait > 0) {
+            setSendStatus(Math.ceil(wait / 1000) + '초 후 다시 전송해 주세요.', true);
+            return;
+        }
         receiptTimer = setTimeout(() => checkMessageReceipt(message), 8000);
     } catch (error) {
         setSendStatus('전송에 실패했어요. 다시 시도해 주세요.', true);

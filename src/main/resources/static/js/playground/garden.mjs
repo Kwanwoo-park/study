@@ -1,5 +1,5 @@
 import * as THREE from '../../lib/three-r180/three.module.min.js';
-import {shapes} from './models.mjs';
+import {shapes} from './models.mjs?v=20261211-accessories';
 
 const paint = [0xe99472, 0x65a994, 0x91a9d6, 0xc1a0ca];
 

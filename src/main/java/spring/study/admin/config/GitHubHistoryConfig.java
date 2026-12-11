@@ -9,9 +9,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.client.RestTemplate;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.common.config.MemberRequestFilters;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,8 +37,8 @@ public class GitHubHistoryConfig {
     @Bean
     @Order(2)
     @ConditionalOnWebApplication
-    public SecurityFilterChain gitHubHistoryFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter) throws Exception {
-        return http
+    public SecurityFilterChain gitHubHistoryFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
+        return filters.apply(http)
                 .securityMatcher("/admin/github", "/admin/github/**", "/api/admin/github", "/api/admin/github/**")
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().hasRole("ADMIN"))
                 .exceptionHandling(exception -> exception
@@ -47,7 +46,6 @@ public class GitHubHistoryConfig {
                         .accessDeniedHandler((request, response, error) -> deny(request, response, 403)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(RequestCacheConfigurer::disable)
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 

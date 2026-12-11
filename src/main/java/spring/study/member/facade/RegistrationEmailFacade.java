@@ -10,6 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.mail.service.EmailVerificationService;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.RateLimitExceeded;
 import spring.study.member.service.MemberService;
 
 @Service
@@ -21,6 +24,7 @@ public class RegistrationEmailFacade {
 
     private final EmailVerificationService emailVerificationService;
     private final MemberService memberService;
+    private final RequestRateLimiter limits;
 
     public String registration(Model model, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
@@ -42,6 +46,7 @@ public class RegistrationEmailFacade {
 
     public String send(String email, Model model, HttpServletRequest request, HttpServletResponse response) {
         try {
+            limits.check(RateLimit.SEND_CODE, RateLimit.email(email));
             if (memberService.existEmail(email.trim())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 존재하는 이메일입니다");
             }
@@ -50,6 +55,8 @@ public class RegistrationEmailFacade {
             request.getSession().setAttribute(ATTEMPT_ATTRIBUTE, attempt);
             emailVerificationService.clearRegistration(previous);
             return VERIFY_REDIRECT;
+        } catch (RateLimitExceeded exceeded) {
+            return limited(exceeded, model, request, response);
         } catch (ResponseStatusException exception) {
             return verificationError(exception, model, request, response);
         } catch (IllegalArgumentException exception) {
@@ -65,6 +72,8 @@ public class RegistrationEmailFacade {
         try {
             emailVerificationService.verifyRegistrationCode(currentAttempt(request), code);
             return REGISTER_REDIRECT;
+        } catch (RateLimitExceeded exceeded) {
+            return limited(exceeded, model, request, response);
         } catch (ResponseStatusException exception) {
             return verificationError(exception, model, request, response);
         }
@@ -82,6 +91,12 @@ public class RegistrationEmailFacade {
     public static String currentAttempt(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         return session == null ? null : (String) session.getAttribute(ATTEMPT_ATTRIBUTE);
+    }
+
+    private String limited(RateLimitExceeded exceeded, Model model, HttpServletRequest request, HttpServletResponse response) {
+        exceeded.mark(request);
+        response.setHeader(HttpHeaders.RETRY_AFTER, exceeded.retryAfter());
+        return verificationError(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, exceeded.getMessage()), model, request, response);
     }
 
     private String verificationError(ResponseStatusException exception, Model model,

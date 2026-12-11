@@ -10,21 +10,20 @@ import org.springframework.security.config.annotation.web.configurers.RequestCac
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.common.config.MemberRequestFilters;
 
 @Configuration
 @ConditionalOnWebApplication
 public class AdminFileSecurityConfig {
     @Bean
     @Order(1)
-    public SecurityFilterChain adminFileFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
+    public SecurityFilterChain adminFileFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
         CookieCsrfTokenRepository csrfRepository = new CookieCsrfTokenRepository();
         csrfRepository.setCookieName("ADMIN-FILES-CSRF");
         csrfRepository.setCookiePath("/api/admin/files");
 
-        return http
+        return filters.apply(http)
                 .securityMatcher("/admin/files", "/api/admin/files", "/api/admin/files/**")
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().hasRole("ADMIN"))
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository))
@@ -33,7 +32,6 @@ public class AdminFileSecurityConfig {
                         .accessDeniedHandler((request, response, error) -> response.setStatus(403)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(RequestCacheConfigurer::disable)
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 }

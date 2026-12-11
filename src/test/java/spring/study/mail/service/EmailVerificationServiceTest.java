@@ -1,5 +1,6 @@
 package spring.study.mail.service;
 
+import spring.study.common.component.RequestRateLimiter;
 import jakarta.mail.Address;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.Session;
@@ -44,7 +45,7 @@ class EmailVerificationServiceTest {
     private final JavaMailSender sender = mock(JavaMailSender.class);
     private final Pop3BounceMailbox bounce = mock(Pop3BounceMailbox.class);
     private final EmailVerificationGuard guard = mock(EmailVerificationGuard.class);
-    private final EmailVerificationService service = new EmailVerificationService(redis, sender, bounce, guard);
+    private final EmailVerificationService service = new EmailVerificationService(redis, sender, bounce, guard, mock(RequestRateLimiter.class));
     private MimeMessage message;
 
     @BeforeEach
@@ -204,8 +205,7 @@ class EmailVerificationServiceTest {
 
         service.sendRegistrationCode(" Member@Example.Test ");
         assertThatThrownBy(() -> service.send(EmailVerificationPurpose.EMAIL, EMAIL, EMAIL, SESSION))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+                .isInstanceOf(spring.study.common.exception.RateLimitExceeded.class);
         service.send(EmailVerificationPurpose.EMAIL, EMAIL, EMAIL, SESSION);
         service.sendRegistrationCode(EMAIL);
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(guard).requireAllowedForSend(emailDigest, EMAIL);

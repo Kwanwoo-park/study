@@ -7,6 +7,7 @@ import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.*;
 import spring.study.chat.component.ChatChannelAuthorization;
 import spring.study.chat.component.DeviceChatSessions;
+import spring.study.common.component.SocketConnectionLimit;
 
 import java.util.List;
 
@@ -15,19 +16,21 @@ import java.util.List;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final ChatChannelAuthorization authorization;
     private final DeviceChatSessions devices;
+    private final SocketConnectionLimit connections;
     private final List<String> allowedOrigins;
 
-    public WebSocketConfig(ChatChannelAuthorization authorization, DeviceChatSessions devices,
+    public WebSocketConfig(ChatChannelAuthorization authorization, DeviceChatSessions devices, SocketConnectionLimit connections,
                            @Value("${chat.websocket.allowed-origins:}") List<String> allowedOrigins) {
         this.authorization = authorization;
         this.devices = devices;
+        this.connections = connections;
         this.allowedOrigins = allowedOrigins.stream().filter(origin -> !origin.isBlank()).toList();
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         StompWebSocketEndpointRegistration endpoint = registry.addEndpoint("/ws/chat")
-                .addInterceptors(authorization.handshake());
+                .addInterceptors(connections, authorization.handshake());
         if (!allowedOrigins.isEmpty()) endpoint.setAllowedOrigins(allowedOrigins.toArray(String[]::new));
         endpoint.withSockJS();
     }

@@ -1,7 +1,12 @@
 package spring.study.playground.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Embeddable
 public record AvatarLook(
@@ -11,14 +16,58 @@ public record AvatarLook(
         @Column(name = "top_style", nullable = false) int top,
         @Column(name = "bottom_style", nullable = false) int bottom,
         @Column(name = "shoe_color", nullable = false) int shoes,
-        @Column(name = "accessory", nullable = false) int accessory) {
+        @Column(name = "accessory", nullable = false) int accessory,
+        @JsonIgnore @Column(name = "accessory_mask") Integer accessoryMask) {
+    private static final int ACCESSORY_COUNT = 3;
     public static final AvatarLook DEFAULT = new AvatarLook(1, 0, 0, 0, 0, 0, 0);
+
+    public AvatarLook(int skin, int hair, int hairColor, int top, int bottom, int shoes, int accessory) {
+        this(skin, hair, hairColor, top, bottom, shoes, accessory, null);
+    }
 
     public AvatarLook {
         if (!valid(skin, 5) || !valid(hair, 4) || !valid(hairColor, 5) || !valid(top, 5)
-                || !valid(bottom, 4) || !valid(shoes, 4) || !valid(accessory, 4)) {
+                || !valid(bottom, 4) || !valid(shoes, 4) || !valid(accessory, ACCESSORY_COUNT + 1)
+                || (accessoryMask != null && !valid(accessoryMask, 1 << ACCESSORY_COUNT))) {
             throw new IllegalArgumentException("옷장에서 제공하는 항목을 선택해 주세요.");
         }
+    }
+
+    public static int accessoryBit(int id) {
+        if (id < 1 || id > ACCESSORY_COUNT) throw new IllegalArgumentException("옷장에 있는 액세서리를 선택해 주세요.");
+        return 1 << (id - 1);
+    }
+
+    public static int firstAccessory(int mask) {
+        return mask == 0 ? 0 : Integer.numberOfTrailingZeros(mask) + 1;
+    }
+
+    private int wornMask() {
+        if (accessoryMask != null) return accessoryMask;
+        return accessory == 0 ? 0 : accessoryBit(accessory);
+    }
+
+    @JsonProperty("accessories")
+    public List<Integer> accessories() {
+        int mask = wornMask();
+        List<Integer> worn = new ArrayList<>();
+        for (int id = 1; id <= ACCESSORY_COUNT; id++) {
+            if ((mask & accessoryBit(id)) != 0) worn.add(id);
+        }
+        return worn;
+    }
+
+    AvatarLook resolveAccessories(AvatarLook previous) {
+        Integer mask = accessoryMask;
+        if (mask == null && accessory == previous.accessory) {
+            // A single-select client changed only the clothes or name.
+            mask = previous.accessoryMask;
+        } else if (mask != null && mask == previous.wornMask() && accessory != firstAccessory(mask)) {
+            // Older tabs can echo the unchanged list alongside a new single choice.
+            mask = null;
+        }
+        int primary = mask == null ? accessory : firstAccessory(mask);
+        return new AvatarLook(skin, hair, hairColor, top, bottom, shoes, primary, mask);
     }
 
     private static boolean valid(int index, int count) {

@@ -1,5 +1,6 @@
 package spring.study.member.controller;
 
+import spring.study.common.component.RequestRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class MemberPasswordChangeControllerTest {
     @Mock private JwtManager jwtManager;
     @Mock private CommonFacade commonFacade;
+    @Mock private RequestRateLimiter limits;
     @Spy @InjectMocks private MemberFacade memberFacade;
     @Mock private MemberService memberService;
     @Mock private JwtCookieService cookieService;

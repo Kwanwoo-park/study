@@ -1,6 +1,8 @@
 package spring.study.chat.component;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
@@ -8,6 +10,7 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
@@ -20,6 +23,9 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 import spring.study.admin.service.IpBlockService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.common.component.IpBlockClientAddress;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.RateLimitExceeded;
 import spring.study.member.entity.Member;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.jwt.service.RefreshTokenService;
@@ -36,12 +42,15 @@ public class ChatChannelAuthorization {
     private static final String ROOM_PREFIX = "/sub/chat/room/";
     private static final Pattern ROOM_ID = Pattern.compile("[a-zA-Z0-9_-]{1,128}");
     private static final Set<String> CLIENT_SEND = Set.of("/api/chat/message/send", "/api/audio/signal");
-    private static final Set<String> USER_SUBSCRIPTIONS = Set.of("/user/queue/audio-call");
+    private static final String LIMIT_QUEUE = "/queue/request-limit";
+    private static final Set<String> USER_SUBSCRIPTIONS = Set.of("/user/queue/audio-call", "/user" + LIMIT_QUEUE);
 
     private final ChatRoomMemberService memberships;
     private final IpBlockClientAddress clientAddress;
     private final IpBlockService blocks;
     private final RefreshTokenService tokens;
+    private final RequestRateLimiter limits;
+    private final ObjectProvider<SimpMessagingTemplate> broker;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
     public HandshakeInterceptor handshake() {
@@ -115,10 +124,27 @@ public class ChatChannelAuthorization {
         if (command == StompCommand.SUBSCRIBE && !canSubscribe(session, destination)) {
             throw new AccessDeniedException("구독할 수 없는 채팅 경로입니다");
         }
-        if (command == StompCommand.SEND && (destination == null || !CLIENT_SEND.contains(destination))) {
-            throw new AccessDeniedException("전송할 수 없는 채팅 경로입니다");
+        if (command == StompCommand.SEND) {
+            if (destination == null || !CLIENT_SEND.contains(destination)) throw new AccessDeniedException("전송할 수 없는 채팅 경로입니다");
+            try {
+                limits.check(RateLimit.WS_MESSAGE, RateLimit.member(session.memberId()));
+            } catch (RateLimitExceeded exceeded) {
+                notifySender(session, sessionId, destination, exceeded.getMessage(), exceeded.retryAfter());
+                return null;
+            } catch (DataAccessException unavailable) {
+                notifySender(session, sessionId, destination, "전송 한도를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.", "1");
+                return null;
+            }
         }
         return message;
+    }
+
+    private void notifySender(ClientSession session, String id, String destination, String message, String retryAfter) {
+        var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        headers.setSessionId(id);
+        headers.setLeaveMutable(true);
+        broker.getObject().convertAndSendToUser(session.email(), LIMIT_QUEUE,
+                Map.of("destination", destination, "message", message, "retryAfter", retryAfter), headers.getMessageHeaders());
     }
 
     private void registerSession(StompHeaderAccessor frame, String sessionId) {
