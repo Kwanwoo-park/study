@@ -29,7 +29,7 @@ class JwtAuthenticationFilterBearerTest {
     private Member member;
     private MemberService memberService;
     private JwtCookieService cookieService;
-    private MemberTokenCacheService memberTokenCacheService;
+    private MemberTokenCacheService tokenCache;
     private JwtAuthenticationFilter filter;
     private OnlineUserService onlineUserService;
 
@@ -49,14 +49,14 @@ class JwtAuthenticationFilterBearerTest {
                 .build();
         memberService = mock(MemberService.class);
         cookieService = mock(JwtCookieService.class);
-        memberTokenCacheService = mock(MemberTokenCacheService.class);
+        tokenCache = mock(MemberTokenCacheService.class);
         onlineUserService = mock(OnlineUserService.class);
         filter = new JwtAuthenticationFilter(
                 tokenProvider,
                 memberService,
                 cookieService,
                 mock(RefreshTokenService.class),
-                memberTokenCacheService,
+                tokenCache,
                 onlineUserService,
                 mock(RefreshTokenRotation.class)
         );
@@ -70,7 +70,7 @@ class JwtAuthenticationFilterBearerTest {
     @Test
     void bearerAccessTokenAuthenticatesWithoutCookies() throws Exception {
         String accessToken = tokenProvider.createAccessToken(member).value();
-        when(memberTokenCacheService.findOrLoad(eq(9L), any(Duration.class)))
+        when(tokenCache.findOrLoad(eq(9L), any(Duration.class)))
                 .thenReturn(Optional.of(member));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + accessToken);

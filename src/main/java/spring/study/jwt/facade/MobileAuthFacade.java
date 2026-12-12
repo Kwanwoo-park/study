@@ -32,7 +32,7 @@ public class MobileAuthFacade {
     private final JwtTokenProvider tokenProvider;
     private final MemberService memberService;
     private final PasswordLoginGuard passwordLoginGuard;
-    private final MemberTokenCacheService memberTokenCacheService;
+    private final MemberTokenCacheService tokenCache;
     private final OnlineUserService onlineUserService;
     private final RefreshTokenService refreshTokenService;
     private final RefreshTokenRotation rotation;
@@ -96,12 +96,12 @@ public class MobileAuthFacade {
 
         memberService.updateLastLoginTime(member.getId());
         refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "MOBILE");
-        memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
+        tokenCache.save(member, tokenProvider.refreshTokenDuration());
 
-        return toAuthenticationTokens(accessToken, refreshToken);
+        return toAuthTokens(accessToken, refreshToken);
     }
 
-    private AuthenticationTokens toAuthenticationTokens(IssuedToken accessToken, IssuedToken refreshToken) {
+    private AuthenticationTokens toAuthTokens(IssuedToken accessToken, IssuedToken refreshToken) {
         return new AuthenticationTokens(
                 accessToken.value(),
                 refreshToken.value(),
@@ -120,7 +120,7 @@ public class MobileAuthFacade {
                 refreshTokenService.deleteOldToken(oldToken);
 
                 if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
-                    memberTokenCacheService.delete(oldToken.getMemberId());
+                    tokenCache.delete(oldToken.getMemberId());
             }
 
             return OptionalLong.of(claims.memberId());
@@ -136,7 +136,7 @@ public class MobileAuthFacade {
             throw new JwtValidationException("Revoked refresh token");
         }
 
-        Member member = memberTokenCacheService
+        Member member = tokenCache
                 .findOrLoad(claims.memberId(), tokenProvider.refreshTokenDuration())
                 .orElseThrow(() -> new JwtValidationException("Member not found"));
         if (member.isAccessBlocked() || !member.getEmail().equals(claims.email())) {
@@ -146,7 +146,7 @@ public class MobileAuthFacade {
                 refreshTokenService.deleteOldToken(oldToken);
 
                 if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
-                    memberTokenCacheService.delete(oldToken.getMemberId());
+                    tokenCache.delete(oldToken.getMemberId());
             }
 
             throw new JwtValidationException("Member access blocked");
@@ -158,7 +158,7 @@ public class MobileAuthFacade {
             refreshTokenService.touchSession(claims.sessionId(), member.getId());
             if (member.getLastLoginTime() == null || !member.getLastLoginTime().isAfter(LocalDateTime.now().minusDays(1))) {
                 memberService.updateLastLoginTime(member.getId());
-                memberTokenCacheService.save(member, Duration.between(Instant.now(), claims.expiresAt()));
+                tokenCache.save(member, Duration.between(Instant.now(), claims.expiresAt()));
             }
 
             return new AuthenticationTokens(accessToken.value(), refreshTokenValue, accessToken.expiresAt(), claims.expiresAt());
@@ -169,7 +169,7 @@ public class MobileAuthFacade {
                 claims.jti(), refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress)) {
             throw new JwtValidationException("Could not rotate refresh token");
         }
-        return toAuthenticationTokens(accessToken, refreshToken);
+        return toAuthTokens(accessToken, refreshToken);
     }
 
 }

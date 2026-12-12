@@ -52,7 +52,7 @@ class ChatFacadeMessageMutationTest {
     }
 
     @Test
-    void deleteForAllShouldBroadcastRemovalAndPreserveStoredImageData() {
+    void deletingForAllBroadcastsAndKeepsImage() {
         Member owner = member(1L);
         ChatMessage message = message(owner);
         when(messageService.findById(message.getId())).thenReturn(message);

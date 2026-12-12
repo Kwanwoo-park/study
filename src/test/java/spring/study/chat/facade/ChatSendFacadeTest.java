@@ -3,6 +3,7 @@ package spring.study.chat.facade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import spring.study.aws.service.ImageS3Service;
+import spring.study.board.service.BoardService;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.ChatImageUpload;
 import spring.study.chat.entity.ChatMessageImg;
@@ -54,6 +55,7 @@ class ChatSendFacadeTest {
     private final TransactionRunner transactions = mock(TransactionRunner.class);
     private final ModerationPolicy moderation = mock(ModerationPolicy.class);
     private final ChatImageUploadService uploads = mock(ChatImageUploadService.class);
+    private final BoardService boards = mock(BoardService.class);
     private final ChatSendFacade chatSendFacade = new ChatSendFacade(
             roomService,
             roomMemberService,
@@ -66,7 +68,8 @@ class ChatSendFacadeTest {
             producer,
             transactions,
             moderation,
-            uploads
+            uploads,
+            boards
     );
 
     @BeforeEach
@@ -75,7 +78,7 @@ class ChatSendFacadeTest {
     }
 
     @Test
-    void socketSendReplacesClientSuppliedIdentityWithAuthenticatedSender() {
+    void socketUsesAuthenticatedSender() {
         Member sender = createMember(1L, "sender@test.com");
         ChatRoom room = ChatRoom.builder().id(1L).roomId("room").build();
         ChatMessageRequestDto dto = ChatMessageRequestDto.builder().roomId("room").message("hello")
@@ -115,7 +118,7 @@ class ChatSendFacadeTest {
     }
 
     @Test
-    void textRequiresRoomMembershipBeforeStoringOrQueueing() {
+    void checksMembershipBeforeSavingOrQueuing() {
         Member sender = createMember(1L, "sender@test.com");
         ChatRoom room = ChatRoom.builder().id(1L).roomId("room").build();
         when(roomService.findForUpdate("room")).thenReturn(room);
@@ -128,7 +131,38 @@ class ChatSendFacadeTest {
     }
 
     @Test
-    void serverAppliesModerationBeforeStoringOrQueueingText() {
+    void sharingChecksRoomAndPostAccessAndSendsOnce() {
+        Member sender = createMember(1L, "sender@example.test");
+        ChatRoom room = ChatRoom.builder().id(1L).roomId("room").build();
+        String id = UUID.randomUUID().toString();
+        var share = ChatMessageRequestDto.builder().id(id).type(MessageType.TALK).roomId("room")
+                .email(sender.getEmail()).sharedBoardId(42L).message("client text").list(List.of("client image")).build();
+        when(memberService.findMember(sender.getEmail())).thenReturn(sender);
+        when(roomService.findForUpdate("room")).thenReturn(room);
+        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(403);
+        verifyNoInteractions(boards, messageService, producer);
+
+        when(roomMemberService.exist(sender, room)).thenReturn(true);
+        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(404);
+        verify(messageService, never()).save(any());
+        when(boards.isVisible(42L, sender)).thenReturn(true);
+        when(messageService.save(any())).thenAnswer(call -> call.getArgument(0));
+        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(200);
+        assertThat(share.getMessage()).isEqualTo("게시글을 공유했습니다.");
+        assertThat(share.getList()).isNull();
+        assertThat(share.toEntity().getSharedBoardId()).isEqualTo(42L);
+
+        var saved = ChatMessage.builder().id(id).room(room).member(sender).type(MessageType.TALK).sharedBoardId(42L).build();
+        when(messageService.findExisting(id)).thenReturn(Optional.of(saved));
+        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(200);
+        share.setSharedBoardId(43L);
+        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(409);
+        verify(messageService).save(any());
+        verify(producer).sendMessage(share);
+    }
+
+    @Test
+    void moderatesTextBeforeSavingOrQueuing() {
         Member sender = createMember(1L, "sender@test.com");
         ChatRoom room = ChatRoom.builder().id(1L).roomId("room").build();
         when(roomService.findForUpdate("room")).thenReturn(room);
@@ -144,7 +178,7 @@ class ChatSendFacadeTest {
     }
 
     @Test
-    void imageUsesStoredAttachmentsAndRetryDoesNotPublishAgain() {
+    void sendsStoredImagesOnceAcrossRetries() {
         Member sender = createMember(1L, "sender@test.com");
         ChatRoom room = ChatRoom.builder().id(1L).roomId("room").build();
         String id = UUID.randomUUID().toString();
@@ -171,7 +205,7 @@ class ChatSendFacadeTest {
     }
 
     @Test
-    void joiningALegacyDirectRoomRequiresAnInvitedMember() {
+    void legacyDirectRoomRequiresInvite() {
         Member invited = createMember(1L, "invited@test.com");
         Member outsider = createMember(2L, "outsider@test.com");
         ChatRoom room = ChatRoom.builder().id(1L).roomId("room")

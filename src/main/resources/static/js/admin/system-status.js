@@ -26,12 +26,13 @@ async function loadSystemStatus() {
     }
 }
 
-function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, traffic, queues}) {
+function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, traffic, queues, deployment}) {
     const updated = document.getElementById('system-status-updated');
     const sampleTime = new Date(sampledAt);
     updated.dateTime = sampleTime.toISOString();
     updated.textContent = `최근 측정 ${sampleTime.toLocaleTimeString('ko-KR')}`;
 
+    renderDeployment(deployment);
     drawResourceTrend(resourceHistory, sampledAt);
     drawDiskUsage(disk);
 
@@ -48,6 +49,15 @@ function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, t
     setSystemText('websockets', `WebSocket ${traffic.activeWebSockets}개`);
     setSystemText('queue', `${queues.kafkaPending}건`);
     setSystemText('failed', `Kafka 실패 ${queues.kafkaDeadLetters}건`);
+}
+
+function renderDeployment(info) {
+    const element = document.getElementById('admin-deployment-info');
+    if (!element || !info) return;
+    let version = info.commit ? info.commit.slice(0, 12) : '빌드 정보 없음';
+    if (info.dirty) version += ' · 빌드 당시 미커밋 변경 포함';
+    element.title = info.commit || '';
+    element.textContent = `실행 버전 ${version} · 서버 시작 ${formatDateTime(info.startedAt)}`;
 }
 
 function drawDiskUsage(disk) {

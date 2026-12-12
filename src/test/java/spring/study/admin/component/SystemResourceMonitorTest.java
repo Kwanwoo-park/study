@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SystemResourceMonitorTest {
     @Test
-    void retainsOnlyRecentSamplesAndUsesTheLatestMeasurementForStatus() {
+    void keepsRecentSamplesAndReportsLatest() {
         SystemResourceMonitor monitor = new SystemResourceMonitor();
         Map<String, Object> first = monitor.status();
         assertThat(monitor.status().get("resourceHistory")).isEqualTo(first.get("resourceHistory"));

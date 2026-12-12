@@ -24,7 +24,7 @@ import static org.mockito.Mockito.*;
 class MobilePushDeliveryTest {
     @Test
     @SuppressWarnings("unchecked")
-    void deliversDueAlertsWithoutPrivateTextAndRemovesExpiredDevices() throws Exception {
+    void dueAlertsHideTextAndPruneExpiredDevices() throws Exception {
         var devices = mock(PushDeviceService.class);
         var transport = mock(MobilePushTransport.class);
         RedisTemplate<String, String> redis = mock(RedisTemplate.class);

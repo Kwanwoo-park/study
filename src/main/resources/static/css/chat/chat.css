@@ -293,6 +293,46 @@ html {
     min-width: 0;
 }
 
+.chat-board-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: 2px 0;
+    width: min(15rem, 100%);
+    min-height: 80px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+    text-align: start;
+    text-decoration: none;
+}
+
+.chat-board-card img {
+    grid-area: 1 / 1 / span 3;
+    width: 52px;
+    height: 52px;
+    margin-inline-end: 10px;
+    object-fit: cover;
+    border-radius: 7px;
+}
+
+.chat-board-card strong, .chat-board-card span, .chat-board-card small { grid-column: 2; }
+.chat-board-card strong, .chat-board-card span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.chat-board-card span, .chat-board-card small { color: var(--text-secondary); font-size: .83rem; }
+.chat-board-card:any-link small { color: var(--accent); }
+.chat-board-card:any-link:hover, .chat-board-card:focus-visible {
+    border-color: var(--accent);
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
 .chat-message-content pre {
     max-width: 100%;
     margin: 0;

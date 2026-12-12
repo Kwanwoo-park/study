@@ -52,15 +52,15 @@ public class AccountTransactionService {
     }
 
     @Transactional
-    public AccountTransactionCancellation cancelTransaction(AccountTransaction transaction, Account reversalWithdrawalAccount, Account reversalDepositAccount, LocalDateTime cancellationTime) {
+    public AccountTransactionCancellation cancelTransaction(AccountTransaction transaction, Account reversalSource, Account reversalTarget, LocalDateTime cancellationTime) {
         AccountTransaction cancelTransaction = accountTransactionRepository.save(AccountTransaction.builder()
                 .transactionType(AccountTransactionType.CANCEL)
                 .transactionStatus(AccountTransactionStatus.COMPLETED)
                 .amount(transaction.getAmount())
                 .fee(0L)
-                .withdrawalAccount(reversalWithdrawalAccount)
-                .depositAccount(reversalDepositAccount)
-                .balanceAfterTransaction(getBalanceAfterCancel(reversalWithdrawalAccount, reversalDepositAccount))
+                .withdrawalAccount(reversalSource)
+                .depositAccount(reversalTarget)
+                .balanceAfterTransaction(getBalanceAfterCancel(reversalSource, reversalTarget))
                 .memo("원 거래 번호 " + transaction.getId() + " 취소")
                 .counterpartyName(transaction.getCounterpartyName())
                 .bankName(transaction.getBankName())

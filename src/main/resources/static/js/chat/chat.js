@@ -8,14 +8,14 @@ const btn = document.getElementById("btn");
 const newMessageNotice = document.getElementById("new-message-notice");
 const chatSendStatus = document.getElementById('chat-send-status');
 const chatSendRetry = document.getElementById('chat-send-retry');
-const chatSendDismiss = document.getElementById('chat-send-dismiss') ?? createSendDismissButton();
+const chatSendDismiss = document.getElementById('chat-send-dismiss') ?? createDismissButton();
 
 const maxSize = 10;
 const CHAT_LIMIT = 10;
 const DELETE_FOR_ALL_LIMIT_MS = 30 * 60 * 1000;
 const EDIT_MESSAGE_LIMIT_MS = 24 * 60 * 60 * 1000;
 const CENSORED_MESSAGE = '<부적절한 내용이 포함되어 검열되었습니다>';
-const PRESENCE_REFRESH_INTERVAL_MS = 60 * 1000;
+const PRESENCE_INTERVAL_MS = 60 * 1000;
 const messageTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
     hour: '2-digit',
     minute: '2-digit',
@@ -29,7 +29,7 @@ const messageDateFormatter = new Intl.DateTimeFormat('ko-KR', {
 
 const container = document.querySelector(".container");
 let nextCursor = 1;
-let presenceRefreshInterval = null;
+let presenceTimer = null;
 let lastKnownReadAt = '';
 let lastReadMarkAt = 0;
 let client = null;
@@ -65,7 +65,7 @@ window.onload = async function() {
     if (!await roomMembership) return;
     loadMoreChat().then(() => {
         activateChatPresence();
-        presenceRefreshInterval = setInterval(activateChatPresence, PRESENCE_REFRESH_INTERVAL_MS);
+        presenceTimer = setInterval(activateChatPresence, PRESENCE_INTERVAL_MS);
         const messageId = new URLSearchParams(window.location.search).get('messageId');
         if (messageId) jumpToChatReference(messageId);
     });
@@ -86,7 +86,7 @@ window.addEventListener('pageshow', event => {
     else recoverMessages(latestMessage?.id);
     if (pendingMessage) checkMessageReceipt(pendingMessage);
     activateChatPresence();
-    presenceRefreshInterval = setInterval(activateChatPresence, PRESENCE_REFRESH_INTERVAL_MS);
+    presenceTimer = setInterval(activateChatPresence, PRESENCE_INTERVAL_MS);
 });
 
 container.addEventListener('scroll', () => {
@@ -182,7 +182,7 @@ function activateChatPresence() {
 }
 
 function deactivateChatPresence() {
-    clearInterval(presenceRefreshInterval);
+    clearInterval(presenceTimer);
 
     const url = `/api/chat/presence/inactive?roomId=${encodeURIComponent(roomId)}`;
     if (navigator.sendBeacon) {
@@ -276,7 +276,7 @@ async function recoverMessages(after) {
             if (!response.ok) throw new Error('누락된 메시지를 불러오지 못했습니다.');
             const data = await response.json();
             for (const item of data.message) {
-                if (registerRenderedMessage(item)) insertChatMessage(messages, item, data.img[item.id]);
+                if (trackRenderedMessage(item)) insertChatMessage(messages, item, data.img[item.id]);
             }
             after = data.hasMore ? data.message.at(-1)?.id : null;
         } while (after && !pageLeaving);
@@ -407,7 +407,7 @@ async function checkMessageReceipt(message) {
     if (pendingMessage === message) setSendStatus('저장 여부를 확인하지 못했어요. 다시 시도해 주세요.', true);
 }
 
-function createSendDismissButton() {
+function createDismissButton() {
     const button = document.createElement('button');
     button.type = 'button';
     button.id = 'chat-send-dismiss';
@@ -425,7 +425,7 @@ function setSendStatus(message, retry = false) {
 }
 
 function fnDraw(data) {
-    if (!registerRenderedMessage(data)) return;
+    if (!trackRenderedMessage(data)) return;
 
     const msgArea = document.querySelector('.list-group-flush');
     const mine = isMyMessage(data);
@@ -490,7 +490,7 @@ function comesAfter(item, earlier) {
 function fnLoadDraw(json) {
     const msgArea = document.querySelector('.list-group-flush');
     json.message.forEach(data => {
-        if (!registerRenderedMessage(data)) return;
+        if (!trackRenderedMessage(data)) return;
         msgArea.prepend(createChatMessage(data, json.img[data.id]));
     });
 
@@ -521,7 +521,7 @@ function createChatMessage(data, images) {
 
 const renderedMessageIds = new Set();
 
-function registerRenderedMessage(data) {
+function trackRenderedMessage(data) {
     if (!data || !data.id) return true;
     if (pendingMessage?.id === data.id && isMyMessage(data)) {
         clearTimeout(receiptTimer);
@@ -620,7 +620,9 @@ function appendChatMessageBody(messageMain, data, imageSources) {
     const body = document.createElement('div');
     body.className = 'chat-message-body';
 
-    if (data.type === 'IMAGE' && imageSources.length > 0) {
+    if (data.sharedBoardId && data.type === 'TALK') {
+        body.append(window.ChatSharedBoards.card(data.sharedBoardId));
+    } else if (data.type === 'IMAGE' && imageSources.length > 0) {
         const image = document.createElement('img');
         image.src = imageSources[0];
         image.id = 'img' + data.id;
@@ -712,7 +714,7 @@ function canDeleteForAll(data) {
 }
 
 function canEditMessage(data) {
-    if (!data || (!isMyMessage(data) && !isAdmin) || data.type !== 'TALK' || isCensoredMessage(data)
+    if (!data || (!isMyMessage(data) && !isAdmin) || data.type !== 'TALK' || data.sharedBoardId || isCensoredMessage(data)
             || !data.registerTime) {
         return false;
     }

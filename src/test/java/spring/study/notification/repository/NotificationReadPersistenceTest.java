@@ -6,11 +6,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
-import spring.study.kafka.component.MessageProducer;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
@@ -18,7 +16,6 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.Status;
 import spring.study.notification.entity.NotificationPeriod;
-import spring.study.notification.component.NotificationReadStateCoordinator;
 import spring.study.notification.dto.NotificationHistoryResponse;
 import spring.study.notification.dto.NotificationRealtimeEvent;
 import spring.study.notification.service.NotificationService;
@@ -36,8 +33,23 @@ class NotificationReadPersistenceTest {
     @Autowired MemberRepository members;
     @Autowired EntityManager entityManager;
     @Autowired NotificationService service;
-    @MockitoBean MessageProducer producer;
-    @MockitoBean NotificationReadStateCoordinator readStateCoordinator;
+
+    @Test
+    void groupedRepliesKeepTheNewestTargetAndBoardReadKey() {
+        Member owner = member("reply-target@example.test");
+        Notification first = service.createNotification(owner, "첫 답글", Group.REPLY, "42", 12L, 19L);
+        Notification second = service.createNotification(owner, "새 답글", Group.REPLY, "42", 13L, 21L);
+        assertThat(second.getId()).isEqualTo(first.getId());
+        entityManager.flush();
+        entityManager.clear();
+        NotificationRealtimeEvent target = service.findHistory(owner, Group.REPLY, NotificationPeriod.ALL,
+                LocalDateTime.now().plusSeconds(1), null, null).list().get(0);
+        assertThat(target.url()).isEqualTo("42");
+        assertThat(target.commentId()).isEqualTo(13L);
+        assertThat(target.asRead().replyId()).isEqualTo(21L);
+        service.markGroupUrlRead(owner, Group.REPLY, "42");
+        assertThat(service.countUnread(owner)).isZero();
+    }
 
     @Test
     void historyPagesWithoutDuplicatesAndExpandsThePeriodWithinTheOwnerAndGroup() {

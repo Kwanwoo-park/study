@@ -3,27 +3,25 @@ package spring.study.regression;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.asm.ClassReader;
-import org.springframework.asm.ClassVisitor;
-import org.springframework.asm.MethodVisitor;
-import org.springframework.asm.Opcodes;
-import java.io.InputStream;
+import spring.study.StudyApplication;
 
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import org.springframework.core.io.Resource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -32,11 +30,10 @@ import static org.mockito.Mockito.mockingDetails;
 class DomainLayerArchitectureTest {
     private static final Set<String> HTTP_ADAPTERS = Set.of(
             "spring.study.common.service.JwtManager",
-            "spring.study.common.service.ClientIpResolver",
             "spring.study.jwt.service.JwtCookieService");
 
     @Test
-    void springConnectsEveryRealControllerAndFacadeWithoutMissingBeansOrCycles() throws Exception {
+    void springWiresAllRealControllersAndFacades() throws Exception {
         List<Class<?>> applicationTypes = new ArrayList<>(classes("controller"));
         applicationTypes.removeIf(type -> !type.isAnnotationPresent(Controller.class)
                 && !type.isAnnotationPresent(RestController.class));
@@ -59,7 +56,7 @@ class DomainLayerArchitectureTest {
     }
 
     @Test
-    void controllersDoNotBypassFacadesAndFacadesDoNotAccessRepositories() throws Exception {
+    void controllersAndFacadesRespectLayerBoundaries() throws Exception {
         for (String layer : List.of("controller", "facade")) {
             for (Class<?> type : classes(layer)) {
                 for (Field field : type.getDeclaredFields()) {
@@ -78,7 +75,7 @@ class DomainLayerArchitectureTest {
     }
 
     @Test
-    void servicesNeverDependOnFacadesOrReturnHttpResponses() throws Exception {
+    void servicesAvoidFacadesAndHttpResponses() throws Exception {
         for (Class<?> type : classes("service")) {
             if (!type.isAnnotationPresent(Service.class)) continue;
             for (Field field : type.getDeclaredFields()) {
@@ -102,39 +99,24 @@ class DomainLayerArchitectureTest {
     }
 
     @Test
-    void bytecodeDoesNotCallForbiddenLayersEvenWithoutAnInjectedField() throws Exception {
-        for (String layer : List.of("facade", "service")) {
-            for (Class<?> type : classes(layer)) {
-                String source = type.getName().replace('.', '/');
-                try (InputStream bytecode = type.getResourceAsStream(type.getSimpleName() + ".class")) {
-                    assertThat(bytecode).as(type.getName()).isNotNull();
-                    new ClassReader(bytecode).accept(new ClassVisitor(Opcodes.ASM9) {
-                        @Override
-                        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-                            return new MethodVisitor(Opcodes.ASM9) {
-                                @Override
-                                public void visitMethodInsn(int opcode, String owner, String method, String methodDescriptor, boolean isInterface) {
-                                    if (!owner.startsWith("spring/study/") || owner.equals(source) || owner.startsWith(source + "$")) return;
-                                    assertThat(owner).as(type.getName() + "." + name + " -> " + owner + "." + method)
-                                            .doesNotContain("/facade/", layer.equals("facade") ? "/repository/" : "/service/");
-                                }
-                            };
-                        }
-                    }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-                }
-            }
-        }
+    void bytecodeRespectsLayerBoundaries() throws IOException {
+        assertThat(LayerCalls.violations(mainClasses("**/*.class"))).isEmpty();
+    }
+
+    private Resource[] mainClasses(String pattern) throws IOException {
+        URL mainClass = StudyApplication.class.getResource("StudyApplication.class");
+        URL packageRoot = new URL(mainClass, ".");
+        return new PathMatchingResourcePatternResolver().getResources(packageRoot.toExternalForm() + pattern);
     }
 
     private List<Class<?>> classes(String layer) throws Exception {
-        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
-        CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory(resolver);
+        CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory();
         List<Class<?>> classes = new ArrayList<>();
-        for (Resource resource : resolver.getResources("classpath*:spring/study/**/" + layer + "/*.class")) {
+        for (Resource resource : mainClasses("**/" + layer + "/**/*.class")) {
             String name = readers.getMetadataReader(resource).getClassMetadata().getClassName();
-            if (!name.contains("$") && !name.endsWith("Test")) classes.add(Class.forName(name));
+            if (!name.contains("$")) classes.add(Class.forName(name));
         }
-        return classes.stream().distinct().toList();
+        return classes;
     }
 
     private void registerDependency(AnnotationConfigApplicationContext context, Parameter parameter) {

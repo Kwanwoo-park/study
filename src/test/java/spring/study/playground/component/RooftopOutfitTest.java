@@ -10,7 +10,7 @@ class RooftopOutfitTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
-    void acceptsNewAndLegacySelectionsAndExposesTheListAndFirstItem() {
+    void newAndLegacyOutfitsExposeListAndFirstItem() {
         var look = clothing();
         look.put("accessory", 3);
         assertThat(RooftopSocket.readLook(look).accessories()).containsExactly(3);

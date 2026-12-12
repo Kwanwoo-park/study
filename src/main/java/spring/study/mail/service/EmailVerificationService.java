@@ -52,7 +52,7 @@ public class EmailVerificationService {
             end
             return 0
             """, Long.class);
-    private static final DefaultRedisScript<Long> COMPLETE_REGISTRATION_VERIFICATION = new DefaultRedisScript<>("""
+    private static final DefaultRedisScript<Long> MARK_REGISTRATION_VERIFIED = new DefaultRedisScript<>("""
             if redis.call('GET', KEYS[1]) == ARGV[1] then
                 redis.call('PSETEX', KEYS[1], ARGV[3], ARGV[2])
                 return 1
@@ -161,7 +161,7 @@ public class EmailVerificationService {
         rejectBouncedMail(attemptId, registration.address(), codeKey, saved);
 
         String verified = new RegistrationEmail(registration.address(), "").encode();
-        Long completed = redisTemplate.execute(COMPLETE_REGISTRATION_VERIFICATION, List.of(codeKey),
+        Long completed = redisTemplate.execute(MARK_REGISTRATION_VERIFIED, List.of(codeKey),
                 saved, verified, Long.toString(CODE_TTL.toMillis()));
         if (!Long.valueOf(1).equals(completed)) throw invalidCode();
     }

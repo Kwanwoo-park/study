@@ -32,7 +32,7 @@ public class SecurityConfig{
     private final AuthSuccessHandler authSuccessHandler;
     private final AuthFailureHandler authFailureHandler;
     private final MemberRequestFilters filters;
-    private final CookieOAuth2AuthorizationRequestComponent authorizationRequestComponent;
+    private final CookieOAuth2AuthorizationRequestComponent oauthRequests;
 
     @Bean
     public BCryptPasswordEncoder encryptPassword() {
@@ -54,7 +54,7 @@ public class SecurityConfig{
                 .securityContext(context -> context.requireExplicitSave(false))
                 .oauth2Login(oauth -> oauth
                         .authorizationEndpoint(endpoint -> endpoint
-                                .authorizationRequestRepository(authorizationRequestComponent))
+                                .authorizationRequestRepository(oauthRequests))
                         .userInfoEndpoint(endpoint -> endpoint.userService(customOAuth2UserService)
                                 .oidcUserService(customOAuth2UserService::loadOidcUser))
                         .loginPage("/member/login")
@@ -66,9 +66,9 @@ public class SecurityConfig{
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(HttpSecurity httpSecurity, BCryptPasswordEncoder bCryptPasswordEncoder) throws Exception{
-        AuthenticationManagerBuilder authenticationManagerBuilder = httpSecurity.getSharedObject(AuthenticationManagerBuilder.class);
-        authenticationManagerBuilder.authenticationProvider(new CustomAuthenticationProvider(memberService, bCryptPasswordEncoder));
-        return authenticationManagerBuilder.build();
+    public AuthenticationManager authenticationManager(HttpSecurity httpSecurity, BCryptPasswordEncoder passwordEncoder) throws Exception{
+        AuthenticationManagerBuilder authBuilder = httpSecurity.getSharedObject(AuthenticationManagerBuilder.class);
+        authBuilder.authenticationProvider(new CustomAuthenticationProvider(memberService, passwordEncoder));
+        return authBuilder.build();
     }
 }

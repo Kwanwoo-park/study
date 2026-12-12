@@ -60,7 +60,7 @@ public class ChatRoomFacade {
 
     public ResponseEntity<?> active(String roomId, Member member) {
         chatPresenceService.active(roomId, member);
-        notificationService.updateReadByGroupAndUrl(member, Group.CHAT, roomId);
+        notificationService.markGroupUrlRead(member, Group.CHAT, roomId);
         ChatRoom room = chatRoomService.find(roomId);
 
         if (room != null) {

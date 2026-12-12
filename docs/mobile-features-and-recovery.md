@@ -4,7 +4,20 @@
 
 스키마를 수동 관리하는 MySQL은 `src/main/resources/db/mysql/`의 `V20261209_01`부터 `V20261209_05`까지 차례대로 적용합니다. 서버를 배포한 뒤 Android·iOS 앱을 업데이트합니다. 이 업데이트 이후 새로 로그인한 기기부터 로그인 기기 목록에서 조회하고 로그아웃할 수 있습니다.
 
-앱은 `/api/mobile/bookmarks`와 `/api/mobile/week`에서 저장 게시글과 주간 회고를 조회합니다. 서버가 이전 버전이면 앱은 기존 HTML 경로를 사용합니다.
+## 서버 기능 조회
+
+`GET /api/mobile/capabilities`는 서버가 지원하는 기능 키를 `features` 배열에 담아 반환합니다. 모바일 로그인 응답의 `member.features`와 `GET /api/mobile/auth/me`에서도 같은 값을 제공합니다. Android·iOS 앱은 이 정보를 최대 5분간 캐시합니다. 이전 서버의 로그인 응답에 이 필드가 없으면 북마크와 주간 회고 등은 처음부터 기존 웹 경로로 조회합니다.
+
+| 기능 키 | 앱에서 사용하는 경로 |
+| --- | --- |
+| `bookmarks`, `weekReview` | `/api/mobile/bookmarks`, `/api/mobile/week` |
+| `collectionTotal`, `memberContact`, `transferRecipients` | `/api/mobile/collection/total`, `/api/mobile/contact`, `/api/mobile/transfer/recipients` |
+| `adminChatRooms` | 관리자 전용 `GET /api/admin/chat/rooms` |
+| `recurringTodos` | `POST /api/todo/series`, `DELETE /api/todo/series/{id}` |
+
+관리자 목록의 `rooms`에는 `roomId`, `name`, `participantCount`가 들어갑니다. 웹 관리자 채팅 목록과 같은 쿼리로 최근 생성한 방부터 반환합니다. 로그인 전에는 401, 일반 회원에게는 403을 반환합니다.
+
+댓글·답글 알림에서 원문을 열려면 서버 배포 전에 기존 MySQL에 `V20261212_02__notification_discussion_target.sql`을 적용합니다. 새 알림부터 댓글과 답글 ID를 저장합니다. 이전 알림은 게시글의 댓글 목록을 엽니다.
 
 ## 모바일 푸시
 

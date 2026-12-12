@@ -16,7 +16,7 @@ import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.common.service.OnlineUserService;
-import spring.study.common.service.ClientIpResolver;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.jwt.dto.IssuedToken;
@@ -43,7 +43,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final MemberService memberService;
     private final JwtCookieService cookieService;
     private final RefreshTokenService refreshTokenService;
-    private final MemberTokenCacheService memberTokenCacheService;
+    private final MemberTokenCacheService tokenCache;
     private final OnlineUserService onlineUserService;
     private final RefreshTokenRotation rotation;
 
@@ -152,7 +152,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         refreshTokenService.deleteOldToken(oldToken);
         if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now())) {
-            memberTokenCacheService.delete(oldToken.getMemberId());
+            tokenCache.delete(oldToken.getMemberId());
         }
     }
 
@@ -174,11 +174,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (previous != null && previous.isAfter(LocalDateTime.now().minusDays(1))) return;
 
         memberService.updateLastLoginTime(member.getId());
-        memberTokenCacheService.save(member, Duration.between(Instant.now(), expiration));
+        tokenCache.save(member, Duration.between(Instant.now(), expiration));
     }
 
     private Member loadActiveMember(TokenClaims claims) {
-        Member member = memberTokenCacheService
+        Member member = tokenCache
                 .findOrLoad(claims.memberId(), tokenProvider.refreshTokenDuration())
                 .orElse(null);
 

@@ -13,16 +13,16 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 @Slf4j
 public class SavingsAutoTransferScheduler {
-    private final SavingsAutoTransferFacade savingsAutoTransferFacade;
+    private final SavingsAutoTransferFacade autoTransfers;
 
     @Scheduled(cron = "${study.account.savings-transfer-cron:0 5 * * * *}")
     public void processSavingsPayments() {
         LocalDateTime processingTime = LocalDateTime.now();
         LocalDate processingDate = processingTime.toLocalDate();
 
-        savingsAutoTransferFacade.findDueSavingsNumbers(processingDate).forEach(accountNumber -> {
+        autoTransfers.findDueSavingsNumbers(processingDate).forEach(accountNumber -> {
             try {
-                savingsAutoTransferFacade.processDuePayment(accountNumber, processingDate, processingTime);
+                autoTransfers.processDuePayment(accountNumber, processingDate, processingTime);
             } catch (RuntimeException e) {
                 log.error("적금 자동이체 처리 실패: account={}", accountNumber, e);
             }

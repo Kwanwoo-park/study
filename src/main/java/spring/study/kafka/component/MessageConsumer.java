@@ -35,11 +35,11 @@ import org.apache.kafka.common.header.Header;
 @Component
 @RequiredArgsConstructor
 public class MessageConsumer {
-    private final ChatRealtimePublisher chatRealtimePublisher;
+    private final ChatRealtimePublisher liveChat;
     private final MemberService memberService;
     private final ChatRoomService roomService;
     private final ChatMessageService messageService;
-    private final NotificationRealtimePublisher notificationRealtimePublisher;
+    private final NotificationRealtimePublisher liveNotifications;
     private final IntegrationEventLogService eventLogs;
     private final NotificationService notificationService;
     private final PushDelivery pushDelivery;
@@ -72,7 +72,7 @@ public class MessageConsumer {
             List<ChatMessageRequestDto> savedMessages = messageService.saveBatch(rooms, members, existing, messages);
 
             for (ChatMessageRequestDto message : savedMessages) {
-                chatRealtimePublisher.publish(message);
+                liveChat.publish(message);
             }
             eventLogs.record(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SUCCESS, null, messages.size(), null);
         } catch (RuntimeException exception) {
@@ -92,7 +92,7 @@ public class MessageConsumer {
                 return;
             }
             Header idHeader = record.headers().lastHeader(KafkaTopics.EVENT_ID_HEADER);
-            notificationRealtimePublisher.publish(current, idHeader == null ? null : new String(idHeader.value(), StandardCharsets.UTF_8));
+            liveNotifications.publish(current, idHeader == null ? null : new String(idHeader.value(), StandardCharsets.UTF_8));
             pushDelivery.deliver(current);
             eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SUCCESS, notification.getId(), 1, null);
         } catch (RuntimeException exception) {

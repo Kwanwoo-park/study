@@ -124,7 +124,7 @@ class IpBlockSecurityTest {
     }
 
     @Test
-    void administratorPageShowsIpAndEmailBlocksWithTheirTimestamps() throws Exception {
+    void adminListsIpAndEmailBlocksWithTimes() throws Exception {
         String email = "blocked@example.test";
         Instant blockedAt = Instant.parse("2026-11-26T02:03:04Z");
         var emailBlock = mock(EmailVerificationAttempt.class);

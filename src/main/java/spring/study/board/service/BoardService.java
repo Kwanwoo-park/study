@@ -15,6 +15,7 @@ import spring.study.board.dto.BoardSearchHit;
 import java.util.ArrayList;
 import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.entity.Board;
+import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.member.entity.Member;
@@ -29,6 +30,16 @@ import java.util.stream.Collectors;
 @Service
 public class BoardService {
     private final BoardRepository boardRepository;
+
+    @Transactional(readOnly = true)
+    public boolean isVisible(Long boardId, Member viewer) {
+        return boardRepository.isVisible(boardId, viewer);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BoardBookmarkDto> sharedPreviews(List<Long> ids, Member viewer) {
+        return boardRepository.sharedPreviews(ids, viewer);
+    }
 
     @Transactional
     public Board save(BoardRequestDto dto) {

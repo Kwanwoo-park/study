@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class RegistrationEmailControllerTest {
     @Test
-    void registrationPageRequiresVerificationInTheSameBrowserSession() throws Exception {
+    void registrationPageRequiresSameSessionProof() throws Exception {
         EmailVerificationService verification = mock(EmailVerificationService.class);
         var controller = new RegistrationEmailController(new RegistrationEmailFacade(verification, mock(MemberService.class), mock(RequestRateLimiter.class)));
         var mvc = MockMvcBuilders.standaloneSetup(controller)

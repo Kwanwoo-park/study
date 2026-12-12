@@ -13,14 +13,14 @@ import static org.mockito.Mockito.when;
 
 class VisibilityAccessPolicyTest {
     private final FollowRepository followRepository = mock(FollowRepository.class);
-    private final VisibilityAccessPolicy visibilityAccessPolicy = new VisibilityAccessPolicy(followRepository);
+    private final VisibilityAccessPolicy visibilityPolicy = new VisibilityAccessPolicy(followRepository);
     private final Member owner = member(1L, CommonVisibility.PRIVATE);
     private final Member other = member(2L, CommonVisibility.PUBLIC);
 
     @Test
     void privateMemberIsVisibleToSelfButNotUnrelatedMember() {
-        assertThat(visibilityAccessPolicy.canViewMember(owner, owner)).isTrue();
-        assertThat(visibilityAccessPolicy.canViewMember(owner, other)).isFalse();
+        assertThat(visibilityPolicy.canViewMember(owner, owner)).isTrue();
+        assertThat(visibilityPolicy.canViewMember(owner, other)).isFalse();
     }
 
     private Member member(Long id, CommonVisibility visibility) {

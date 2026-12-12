@@ -45,7 +45,7 @@ public class NotificationApiController {
     }
 
     @GetMapping({"/count/unread", "/count/Unread"})
-    public ResponseEntity<?> countUnreadNotification(HttpServletRequest request) {
+    public ResponseEntity<?> countUnread(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 

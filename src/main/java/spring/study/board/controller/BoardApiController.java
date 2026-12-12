@@ -32,6 +32,12 @@ public class BoardApiController {
     private final ModerationFacade moderationFacade;
     private final BoardBookmarkFacade bookmarkFacade;
 
+    @GetMapping("/shared-previews")
+    public ResponseEntity<?> sharedPreviews(@RequestParam List<Long> ids, HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        return member == null ? commonFacade.unauthorized() : boardFacade.sharedPreviews(ids, member);
+    }
+
     @PutMapping("/bookmarks/{boardId}")
     public ResponseEntity<?> bookmark(@PathVariable Long boardId, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);

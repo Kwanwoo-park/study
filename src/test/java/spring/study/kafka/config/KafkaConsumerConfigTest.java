@@ -33,11 +33,11 @@ import static org.mockito.Mockito.mock;
 
 class KafkaConsumerConfigTest {
     @Test
-    void chatListenerReadsExistingJsonAndKeepsHeadersAsBytes() throws Exception {
+    void chatReadsLegacyJsonAndKeepsRawHeaders() throws Exception {
         var mappers = new JacksonConfig();
         var config = new KafkaConsumerConfig("localhost:29092", "test", mappers.kafkaJsonMapper(),
                 100, 1000, new KafkaOperationsProperties());
-        var factory = config.chatBatchKafkaListenerContainerFactory(
+        var factory = config.chatBatchListenerFactory(
                 mock(KafkaEventLogRetryListener.class), mock(DeadLetterPublishingRecoverer.class));
 
         var headers = new RecordHeaders();
@@ -52,7 +52,7 @@ class KafkaConsumerConfigTest {
                 "type", "TALK", "message", "hello", "replyToId", "message-0",
                 "registerTime", registerTime, "extraProperty", "ignored"));
 
-        var consumerFactory = config.chatBatchConsumerFactory();
+        var consumerFactory = config.chatConsumerFactory();
         ChatMessageRequestDto chat;
         try (var deserializer = consumerFactory.getValueDeserializer()) {
             deserializer.configure(consumerFactory.getConfigurationProperties(), false);
@@ -87,7 +87,7 @@ class KafkaConsumerConfigTest {
     }
 
     @Test
-    void producerRemainsCompatibleWithExistingNotificationReadersAndPreservesReplayBytes() throws Exception {
+    void legacyReadersAndRawReplayStayCompatible() throws Exception {
         var mappers = new JacksonConfig();
         var legacyMapper = mappers.objectMapper();
         var config = new KafkaProducerConfig("localhost:29092", mappers.kafkaJsonMapper());

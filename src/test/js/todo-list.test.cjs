@@ -63,8 +63,8 @@ async function setup(reply = async () => ({body: page()})) {
     const window = new Element();
     window.confirm = () => true;
     const nodes = new Map();
-    const tags = {todoCreateForm: 'form', todoContent: 'input', todoDueDate: 'input', todoDueFilter: 'select'};
-    const ids = ['todoPage', 'todoCreateForm', 'todoContent', 'todoDueDate', 'todoDueFilter', 'todoMessage'];
+    const tags = {todoCreateForm: 'form', todoContent: 'input', todoDueDate: 'input', todoFrequency: 'select', todoDueFilter: 'select'};
+    const ids = ['todoPage', 'todoCreateForm', 'todoContent', 'todoDueDate', 'todoFrequency', 'todoDateLabel', 'todoDueFilter', 'todoMessage'];
     for (const prefix of ['todoPending', 'todoCompleted']) {
         for (const part of ['List', 'Empty', 'Count', 'Previous', 'Next', 'PageNumber', 'Retry']) ids.push(prefix + part);
         tags[prefix + 'List'] = 'ul';
@@ -104,6 +104,43 @@ test('failed inline edits retain the entered content for retry', async () => {
     assert.equal(form.children[0].value, '보존할 수정 내용');
     assert.equal(form.children[0].disabled, false);
     assert.equal(ui.nodes.get('todoMessage').textContent, '수정 실패');
+});
+
+test('weekly creation requires a first date and stopping keeps the occurrence visible', async () => {
+    let occurrence;
+    const ui = await setup(async (url, options) => {
+        if (options.method === 'POST') {
+            assert.equal(url, '/api/todo/series');
+            const payload = JSON.parse(options.body);
+            assert.deepEqual(payload, {content: '독서 회고', dueDate: '2026-12-13', frequency: 'WEEKLY'});
+            occurrence = {...todo(42, payload.content), ...payload, seriesId: 7, repeatActive: true};
+            return {body: {result: 42, todo: occurrence}};
+        }
+        if (options.method === 'DELETE') {
+            assert.equal(url, '/api/todo/series/7');
+            occurrence.repeatActive = false;
+            return {body: {result: 7}};
+        }
+        return {body: page(occurrence && url.includes('completed=false') ? [occurrence] : [])};
+    });
+    const form = ui.nodes.get('todoCreateForm');
+    const frequency = ui.nodes.get('todoFrequency');
+    const date = ui.nodes.get('todoDueDate');
+    ui.nodes.get('todoContent').value = '독서 회고';
+    frequency.value = 'WEEKLY';
+    frequency.emit('change');
+    assert.equal(date.required, true);
+    form.emit('submit');
+    assert.equal(ui.requests.filter(({options}) => options.method === 'POST').length, 0);
+    date.value = '2026-12-13';
+    form.emit('submit');
+    await flush();
+    assert.equal(date.required, false);
+    const stop = () => ui.rows()[0].querySelectorAll('button').find(button => button.textContent === '반복 중단');
+    stop().emit('click');
+    await flush();
+    assert.equal(stop(), undefined);
+    assert.match(ui.rows()[0].textContent, /매주 반복 · 중단됨/);
 });
 
 test('completion moves a row between independently loaded sections and unchecking restores creation order', async () => {

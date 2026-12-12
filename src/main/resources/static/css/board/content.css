@@ -62,6 +62,7 @@ body.dark-mode .board-gallery {
 }
 
 .board-bookmark-icon,
+.board-share-icon,
 .board-task-icon {
     display: inline-grid;
     place-items: center;
@@ -96,6 +97,14 @@ body.dark-mode .board-gallery {
     text-decoration: none;
 }
 
+.board-share-icon::before {
+    content: '';
+    width: 21px;
+    height: 21px;
+    background: currentColor;
+    clip-path: polygon(0 37%, 100% 0, 68% 100%, 46% 62%, 81% 21%, 35% 55%);
+}
+
 .board-task-icon::before,
 .board-task-icon::after {
     content: '';
@@ -118,15 +127,45 @@ body.dark-mode .board-gallery {
 }
 
 .board-bookmark-icon:hover:not(:disabled),
+.board-share-icon:hover,
 .board-task-icon:hover {
     background: var(--surface-muted);
 }
 
 .board-bookmark-icon:focus-visible,
+.board-share-icon:focus-visible,
 .board-task-icon:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
 }
+
+.board-share-dialog {
+    display: none;
+    position: fixed;
+    inset: 0;
+    width: min(24rem, calc(100% - 2rem));
+    margin: auto;
+    padding: 1.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+}
+
+.board-share-dialog[open] { display: block; }
+.board-share-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.board-share-dialog h2 { margin: 0 0 1rem; font-size: 1.25rem; }
+.board-share-dialog label { display: block; margin-bottom: .4rem; }
+.board-share-dialog select {
+    width: 100%;
+    padding: .6rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+}
+.board-share-dialog p { min-height: 1.5em; margin: .6rem 0; color: var(--text-secondary); }
+.board-share-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .board-bookmark-icon:disabled {
     cursor: wait;

@@ -58,7 +58,7 @@ class EmailVerificationServiceTest {
 
     @ParameterizedTest
     @EnumSource(value = EmailVerificationPurpose.class, names = "REGISTRATION", mode = EnumSource.Mode.EXCLUDE)
-    void codesExpireAndSingleUseProofsFollowTheirPurposePolicy(EmailVerificationPurpose purpose) throws Exception {
+    void codesExpireAndProofsAreSingleUseByPurpose(EmailVerificationPurpose purpose) throws Exception {
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         String subject = subject(purpose);
         service.send(purpose, subject, EMAIL, browserSession(purpose));
@@ -142,7 +142,7 @@ class EmailVerificationServiceTest {
 
     @ParameterizedTest
     @EnumSource(value = EmailVerificationPurpose.class, names = {"EMAIL", "APPEAL"})
-    void anotherBrowserCannotVerifyOrCountFailuresAgainstAnIssuedCode(EmailVerificationPurpose purpose) {
+    void otherBrowsersCannotVerifyOrSpendAttempts(EmailVerificationPurpose purpose) {
         String code = "123456";
         when(values.get(codeKey(purpose))).thenReturn(challenge(purpose, code));
 
@@ -155,7 +155,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void registrationActivatesCodeAfterSendingToOneAddress() throws Exception {
+    void sendToOneAddressBeforeActivatingCode() throws Exception {
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         String attempt = service.sendRegistrationCode(EMAIL);
         String id = "<" + attempt + "@kwanwoo.site>";
@@ -171,7 +171,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void smtpServiceErrorLeavesNoActiveRegistrationCodeOrAddressBlock() {
+    void smtpErrorLeavesCodeInactiveAndEmailUnblocked() {
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         doThrow(new MailSendException("SMTP failure")).when(sender).send(message);
 
@@ -182,7 +182,7 @@ class EmailVerificationServiceTest {
 
     @ParameterizedTest
     @EnumSource(EmailVerificationPurpose.class)
-    void smtpRecipientRejectionBlocksTheAddressBeforeActivatingAnyCode(EmailVerificationPurpose purpose) throws Exception {
+    void smtpRejectionBlocksEmailBeforeActivation(EmailVerificationPurpose purpose) throws Exception {
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         SendFailedException rejection = new SendFailedException("Recipient rejected", null, null, null,
                 new Address[]{new InternetAddress(EMAIL)});
@@ -198,7 +198,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void cooldownDoesNotBlockAndAnEarlierBlockPreventsSending() {
+    void cooldownAllowsResendsAndHonorsBlocks() {
         String emailDigest = digest(EMAIL);
         when(values.setIfAbsent(anyString(), eq("1"), eq(EmailVerificationService.RESEND_COOLDOWN)))
                 .thenReturn(true, false, true, true);
@@ -219,7 +219,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void manualBlockUsesTheSameAddressValidationAndDigestAsVerification() {
+    void manualBlockSharesEmailValidationAndDigest() {
         service.blockEmail(" Member@Example.Test ");
         assertThatThrownBy(() -> service.blockEmail("Member <" + EMAIL + ">"))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -230,7 +230,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void blockedAddressCannotVerifyOrUseAnEarlierRegistrationProof() {
+    void blockInvalidatesCodeAndPriorProof() {
         String code = "a123A567";
         when(values.get(registrationKey("pending"))).thenReturn(EMAIL + "\n" + digest(code));
         when(values.get(registrationKey("verified"))).thenReturn(EMAIL + "\n");
@@ -249,7 +249,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void correctCodeAfterAWrongCodeBecomesAnEmailBoundSingleUseRegistration() {
+    void correctRetryGrantsSingleUseEmailProof() {
         String attempt = "attempt";
         String key = registrationKey(attempt);
         String code = "a123A567";
@@ -276,7 +276,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void fifthWrongRegistrationCodePermanentlyBlocksTheIssuedAddress() {
+    void fifthWrongCodePermanentlyBlocksEmail() {
         String attempt = "attempt";
         String key = registrationKey(attempt);
         String code = "a123A567";
@@ -304,7 +304,7 @@ class EmailVerificationServiceTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void matchingBounceInvalidatesRegistrationBeforeVerificationOrCreation(boolean verified) {
+    void bouncePreventsVerificationAndRegistration(boolean verified) {
         String key = registrationKey("attempt");
         String code = "a123A567";
         String value = EMAIL + "\n" + (verified ? "" : digest(code));

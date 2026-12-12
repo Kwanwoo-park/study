@@ -46,6 +46,13 @@ public class AdminViewController {
         return "admin/menu";
     }
 
+    @GetMapping("/login-sessions")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String loginSessions(HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return "admin/login_sessions";
+    }
+
     @GetMapping("/system/incidents")
     @PreAuthorize("hasRole('ADMIN')")
     public String systemIncidentHistory(Model model, HttpServletResponse response,
@@ -71,8 +78,8 @@ public class AdminViewController {
     }
 
     @GetMapping("/forbidden/word/apply")
-    public String forbiddenWordAppplyList(Model model, HttpServletRequest request) {
-        return facade.forbiddenWordAppplyList(model, request);
+    public String forbiddenWordRequests(Model model, HttpServletRequest request) {
+        return facade.forbiddenWordRequests(model, request);
     }
 
     @GetMapping("/report")

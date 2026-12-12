@@ -3,6 +3,7 @@ package spring.study.todo.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import spring.study.todo.entity.TodoFrequency;
 
 public record TodoRequestDto(
         @NotBlank(message = "할 일을 입력해주세요")
@@ -10,6 +11,7 @@ public record TodoRequestDto(
         LocalDate dueDate,
         Long boardId,
         @Size(max = 80) String roomId,
-        @Size(max = 80) String messageId
+        @Size(max = 80) String messageId,
+        TodoFrequency frequency
 ) {
 }

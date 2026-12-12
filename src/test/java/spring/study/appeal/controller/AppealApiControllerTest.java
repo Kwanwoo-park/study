@@ -80,7 +80,7 @@ class AppealApiControllerTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void guestCannotStartOrSubmitAnAppealForWarningOrExpiredSuspension(boolean expiredSuspension) throws Exception {
+    void warningsAndExpiredBansPreventGuestAppeals(boolean expiredSuspension) throws Exception {
         if (expiredSuspension) member.suspendUntil(LocalDateTime.now().minusDays(1));
         else member.addWarning();
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
@@ -94,7 +94,7 @@ class AppealApiControllerTest {
     }
 
     @Test
-    void incorrectProofCannotReadAppealsEvenForABlockedAddress() throws Exception {
+    void blockedEmailNeedsProofForAppealHistory() throws Exception {
         member.ban();
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
         when(verificationService.verify(eq(EmailVerificationPurpose.APPEAL), eq("7"), eq(member.getEmail()), anyString(), anyString()))
@@ -105,7 +105,7 @@ class AppealApiControllerTest {
     }
 
     @Test
-    void previouslyVerifiedGuestCannotSubmitAfterUnblock() throws Exception {
+    void unblockingPreventsVerifiedGuestAppeal() throws Exception {
         member.ban();
         when(memberService.findMemberOrNull(member.getEmail())).thenReturn(member);
         when(memberService.lockMemberByEmail(member.getEmail())).thenReturn(member);

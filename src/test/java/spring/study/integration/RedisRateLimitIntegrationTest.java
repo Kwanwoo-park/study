@@ -58,7 +58,7 @@ class RedisRateLimitIntegrationTest {
     }
 
     @Test
-    void overlappingWindowsUseLongestWaitWithoutChargingRejectedRequests() throws Exception {
+    void overlappingLimitsWaitLongestWithoutCharge() throws Exception {
         try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
             var redis = new StringRedisTemplate(server.connection());
             var limits = new RequestRateLimiter(redis);

@@ -12,6 +12,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.ChatPollRequest;
+import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.dto.ChatPollResponse;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageHidden;
@@ -39,6 +40,15 @@ import static org.mockito.Mockito.mock;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
 @Import({ChatPollService.class, ChatPollVoteService.class, ChatRoomService.class, ChatRoomMemberService.class})
 class ChatRecoveryPersistenceTest {
+    @Test
+    void adminRoomsReturnNewestFirstWithParticipantCounts() {
+        var older = roomService.createRoom("먼저 만든 방", 3L);
+        var newer = roomService.createRoom("나중에 만든 방", 1L);
+        assertThat(roomService.adminRooms()).containsExactly(
+                new AdminChatRoom(newer.getRoomId(), "나중에 만든 방", 1L),
+                new AdminChatRoom(older.getRoomId(), "먼저 만든 방", 3L));
+    }
+
     @Autowired private TestEntityManager em;
     @Autowired private ChatMessageRepository messages;
     @Autowired private ChatRoomRepository rooms;

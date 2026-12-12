@@ -92,7 +92,7 @@ class MemoSecurityTest {
     }
 
     @Test
-    void ordinaryMembersCanUseTheirMemosButAnonymousAndDeniedMembersCannot() throws Exception {
+    void guestsAndDeniedMembersCannotUseMemos() throws Exception {
         Member ordinary = Member.builder().id(8L).role(Role.USER).build();
         Member denied = Member.builder().id(9L).role(Role.DENIED).build();
         mvc.perform(get("/api/memos")).andExpect(status().isUnauthorized());
@@ -121,7 +121,7 @@ class MemoSecurityTest {
     }
 
     @Test
-    void realJwtRequestsKeepCsrfCookieAcrossRepeatedAutosavesAndReads() throws Exception {
+    void jwtAutosavesAndReadsKeepCsrfCookie() throws Exception {
         Member member = Member.builder().id(1L).email("memo@example.test").role(Role.USER).build();
         when(members.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
         Cookie auth = new Cookie(JwtCookieService.ACCESS_COOKIE, tokenProvider.createAccessToken(member).value());
@@ -145,7 +145,7 @@ class MemoSecurityTest {
     }
 
     @Test
-    void csrfFailuresAreIdentifiableAndDoNotReachStorageEvenWithValidJwt() throws Exception {
+    void csrfErrorsStopValidJwtBeforeStorage() throws Exception {
         Member member = Member.builder().id(1L).email("memo@example.test").role(Role.USER).build();
         when(members.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
         Cookie auth = new Cookie(JwtCookieService.ACCESS_COOKIE, tokenProvider.createAccessToken(member).value());

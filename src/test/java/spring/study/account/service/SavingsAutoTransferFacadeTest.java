@@ -31,8 +31,8 @@ class SavingsAutoTransferFacadeTest {
     private final SavingAutoTransferService transferService = mock(SavingAutoTransferService.class);
     private final AccountService accountService = mock(AccountService.class);
     private final NotificationService notificationService = mock(NotificationService.class);
-    private final AccountTransactionService accountTransactionService = new AccountTransactionService(transactionRepository);
-    private final SavingsAutoTransferFacade service = new SavingsAutoTransferFacade(transferService, accountService, notificationService, accountTransactionService);
+    private final AccountTransactionService accountTransactions = new AccountTransactionService(transactionRepository);
+    private final SavingsAutoTransferFacade service = new SavingsAutoTransferFacade(transferService, accountService, notificationService, accountTransactions);
 
     private Member member;
     private Account source;
@@ -67,7 +67,7 @@ class SavingsAutoTransferFacadeTest {
     }
 
     @Test
-    void duePaymentShouldTransferAndAdvanceToNextMonth() {
+    void duePaymentTransfersAndAdvancesOneMonth() {
         service.processDuePayment(savings.getAccount(), dueDate, dueDate.atTime(9, 0));
 
         assertEquals(100_000L, source.getAmount());
@@ -83,7 +83,7 @@ class SavingsAutoTransferFacadeTest {
     }
 
     @Test
-    void threeDaysOverdueTerminatesEvenWhenTheSourceNowHasEnoughMoney() {
+    void threeOverdueDaysCloseEvenAfterTopUp() {
         LocalDateTime time = dueDate.plusDays(3).atTime(9, 0);
         when(accountService.closeInterestAccount(savings, source, member, time))
                 .thenReturn(new AccountSettlementResult(savings.getAccount(), source.getAccount(), 0L, 0L, 0L, false));
@@ -97,7 +97,7 @@ class SavingsAutoTransferFacadeTest {
     }
 
     @Test
-    void paymentDayShouldUseMonthEndAndReturnToConfiguredDay() {
+    void shortMonthClampsThenRestoresPaymentDay() {
         savings.setMaturityAt(LocalDateTime.of(2026, 1, 31, 0, 0));
         savings.configureAutoSavings(source, 100_000L, 31, LocalDate.of(2025, 1, 1));
 

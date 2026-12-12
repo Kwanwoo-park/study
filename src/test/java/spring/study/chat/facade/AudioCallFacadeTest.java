@@ -78,7 +78,7 @@ class AudioCallFacadeTest {
     }
 
     @Test
-    void acceptingMemberShouldBeAnnouncedAndTargetedOfferShouldReachOnlyThatMember() {
+    void announcesJoinAndSendsOfferOnlyToTarget() {
         startCall();
         clearInvocations(messagingTemplate);
 
@@ -106,7 +106,7 @@ class AudioCallFacadeTest {
     }
 
     @Test
-    void videoInvitationRequiresVideoAcceptanceAndSurvivesParticipantChanges() {
+    void videoInviteRequiresVideoConsentAndPersists() {
         facade.signal(caller.getEmail(), CALLER_SESSION, new AudioCallSignalRequest(
                 "call-1", "room-1", AudioCallSignalType.CALL, null, null, null, null, null, true));
 
@@ -132,7 +132,7 @@ class AudioCallFacadeTest {
     }
 
     @Test
-    void disconnectingOneParticipantShouldNotifyTheRemainingGroup() {
+    void disconnectNotifiesRemainingParticipants() {
         startCall();
         accept(receiver, RECEIVER_SESSION);
         accept(third, THIRD_SESSION);
@@ -146,13 +146,13 @@ class AudioCallFacadeTest {
     }
 
     @Test
-    void administratorShouldTerminateTheWholeGroupCall() {
+    void adminCanEndGroupCall() {
         startCall();
         accept(receiver, RECEIVER_SESSION);
         accept(third, THIRD_SESSION);
         clearInvocations(messagingTemplate);
 
-        org.springframework.http.ResponseEntity<?> response = facade.forceTerminateForAdmin("call-1");
+        org.springframework.http.ResponseEntity<?> response = facade.forceEndAsAdmin("call-1");
 
         assertEquals(org.springframework.http.HttpStatus.OK, response.getStatusCode());
         assertEquals(1L, ((java.util.Map<?, ?>) response.getBody()).get("result"));
@@ -164,7 +164,7 @@ class AudioCallFacadeTest {
     }
 
     @Test
-    void disabledMemberShouldNotSeeAnExistingIncomingCall() {
+    void disabledAlertsHidePendingCall() {
         startCall();
         receiver.changeAudioCallEnabled(false);
 

@@ -5,26 +5,29 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import spring.study.member.entity.Member;
-import spring.study.todo.dto.TodoResponseDto;
-import spring.study.todo.entity.TodoDueFilter;
-import spring.study.todo.service.TodoService;
-
-import java.time.LocalDate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 import spring.study.board.service.BoardService;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
-import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.member.entity.Member;
 import spring.study.todo.dto.TodoRequestDto;
-import org.springframework.web.util.UriComponentsBuilder;
+import spring.study.todo.dto.TodoResponseDto;
+import spring.study.todo.entity.TodoDueFilter;
+import spring.study.todo.service.TodoSeriesService;
+import spring.study.todo.service.TodoService;
+
+import java.time.LocalDate;
 import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class TodoFacade {
     private final TodoService todoService;
+    private final TodoSeriesService seriesService;
     private final BoardService boards;
     private final ChatRoomService rooms;
     private final ChatRoomMemberService participants;
@@ -50,6 +53,7 @@ public class TodoFacade {
         return todoResponse(todoService.findById(id, member));
     }
 
+    @Transactional
     public ResponseEntity<?> create(TodoRequestDto request, Member member) {
         String source = null;
         if (request.boardId() != null) {
@@ -69,7 +73,16 @@ public class TodoFacade {
                     .queryParam("messageId", "{id}").encode().buildAndExpand(request.roomId(), request.messageId()).toUriString();
             if (source.length() > 500) throw new IllegalArgumentException("원문 주소가 너무 깁니다");
         }
+        if (request.frequency() != null) {
+            var series = seriesService.start(member, request.content(), source, request.frequency(), request.dueDate());
+            return todoResponse(todoService.createOccurrence(series, request.dueDate()));
+        }
         return todoResponse(todoService.create(request.content(), request.dueDate(), member, source));
+    }
+
+    public ResponseEntity<?> stopSeries(long id, Member member) {
+        seriesService.stop(id, member);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", id));
     }
 
     public ResponseEntity<?> updateDueDate(Long id, LocalDate dueDate, Member member) {

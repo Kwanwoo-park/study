@@ -40,7 +40,7 @@ import java.util.UUID;
 public class AudioCallFacade {
     private static final String AUDIO_QUEUE = "/queue/audio-call";
 
-    private final AudioCallSignalingService audioCallSignalingService;
+    private final AudioCallSignalingService signaling;
     private final MemberService memberService;
     private final ChatRoomService roomService;
     private final ChatRoomMemberService roomMemberService;
@@ -66,14 +66,14 @@ public class AudioCallFacade {
                 return;
             }
 
-            AudioCall call = audioCallSignalingService.requireCall(signal, email);
+            AudioCall call = signaling.requireCall(signal, email);
 
             switch (signal.type()) {
                 case ACCEPT -> accept(call, email, sessionId, signal);
                 case REJECT -> reject(call, email);
                 case OFFER, ANSWER, ICE_CANDIDATE -> forwardPeerSignal(call, email, sessionId, signal);
                 case HANGUP -> hangup(call, email, sessionId);
-                case KEEP_ALIVE -> audioCallSignalingService.keepAlive(call, email, sessionId);
+                case KEEP_ALIVE -> signaling.keepAlive(call, email, sessionId);
                 default -> throw new IllegalArgumentException("잘못된 통화 요청입니다.");
             }
         } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -82,7 +82,7 @@ public class AudioCallFacade {
     }
 
     public void handleDisconnect(String memberEmail, String sessionId) {
-        audioCallSignalingService.handleDisconnect(memberEmail, sessionId).ifPresent(result -> {
+        signaling.handleDisconnect(memberEmail, sessionId).ifPresent(result -> {
             AudioCall call = result.call();
             AudioCallSignalResponse response = result.callEnded()
                     ? AudioCallSignalResponse.disconnected(call, memberEmail)
@@ -98,13 +98,13 @@ public class AudioCallFacade {
     }
 
     public void forceTerminate(String callId) {
-        AudioCall call = audioCallSignalingService.forceTerminate(callId);
+        AudioCall call = signaling.forceTerminate(callId);
 
         closeCallAlerts(call);
         sendToAvailable(call, null, AudioCallSignalResponse.adminTerminated(call));
     }
 
-    public ResponseEntity<?> forceTerminateForAdmin(String callId) {
+    public ResponseEntity<?> forceEndAsAdmin(String callId) {
         forceTerminate(callId);
         return ResponseEntity.ok(Map.of("result", 1L, "message", "통화를 강제로 종료했습니다"));
     }
@@ -133,7 +133,7 @@ public class AudioCallFacade {
         memberService.updateAudioCallEnabled(currentMember.getId(), enabled);
 
         if (!enabled)
-            audioCallSignalingService.findIncomingCall(member.getEmail(), null).ifPresent(call -> reject(call, member.getEmail()));
+            signaling.findIncomingCall(member.getEmail(), null).ifPresent(call -> reject(call, member.getEmail()));
 
         return ResponseEntity.ok(Map.of(
                 "result", 1L,
@@ -146,14 +146,14 @@ public class AudioCallFacade {
         if (!memberService.findMember(member.getEmail()).isAudioCallEnabled())
             return ResponseEntity.noContent().build();
 
-        return audioCallSignalingService.findIncomingCall(member.getEmail(), roomId)
+        return signaling.findIncomingCall(member.getEmail(), roomId)
                 .map(AudioCallSignalResponse::incoming)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     public ResponseEntity<?> reject(String callId, Member member) {
-        AudioCall call = audioCallSignalingService.requireInvitedCall(callId, member.getEmail());
+        AudioCall call = signaling.requireInvitedCall(callId, member.getEmail());
 
         reject(call, member.getEmail());
 
@@ -166,14 +166,14 @@ public class AudioCallFacade {
         if (roomMembers.size() < 2)
             throw new BusinessStateException("통화할 채팅방 참여자가 없습니다.");
 
-        if (audioCallSignalingService.findByMember(sender.getEmail()).isPresent())
+        if (signaling.findByMember(sender.getEmail()).isPresent())
             throw new BusinessStateException("현재 다른 통화가 진행 중입니다.");
 
         List<Member> receivers = roomMembers.stream()
                 .map(ChatRoomMember::getMember)
                 .filter(candidate -> !candidate.getEmail().equals(sender.getEmail()))
                 .filter(Member::isAudioCallEnabled)
-                .filter(candidate -> audioCallSignalingService.findByMember(candidate.getEmail()).isEmpty())
+                .filter(candidate -> signaling.findByMember(candidate.getEmail()).isEmpty())
                 .toList();
         if (receivers.isEmpty()) {
             throw new BusinessStateException(roomMembers.size() == 2
@@ -192,7 +192,7 @@ public class AudioCallFacade {
         AudioCall call = new AudioCall(callId, room.getRoomId(), sender.getEmail(), callerName,
                 participants, AudioCallState.RINGING, request.video());
 
-        audioCallSignalingService.startCall(call);
+        signaling.startCall(call);
 
         AudioCallSignalResponse signal = AudioCallSignalResponse.incoming(call);
 
@@ -207,7 +207,7 @@ public class AudioCallFacade {
         if (!call.video().equals(Boolean.TRUE.equals(request.video())))
             throw new IllegalArgumentException("채팅방을 새로고침한 뒤 통화를 받아 주세요.");
 
-        AudioCall updated = audioCallSignalingService.accept(call, senderEmail, sessionId);
+        AudioCall updated = signaling.accept(call, senderEmail, sessionId);
         closeCallAlert(call, senderEmail);
 
         AudioCallSignalResponse accepted = AudioCallSignalResponse.from(request, updated, senderEmail);
@@ -216,7 +216,7 @@ public class AudioCallFacade {
     }
 
     private void reject(AudioCall call, String senderEmail) {
-        AudioCallMutation result = audioCallSignalingService.reject(call, senderEmail);
+        AudioCallMutation result = signaling.reject(call, senderEmail);
         closeCallAlert(call, senderEmail);
 
         AudioCallSignalType type = result.callEnded()
@@ -227,7 +227,7 @@ public class AudioCallFacade {
     }
 
     private void forwardPeerSignal(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
-        AudioCallParticipant target = audioCallSignalingService.requirePeerSignalTarget(call, senderEmail, sessionId, request.targetEmail());
+        AudioCallParticipant target = signaling.requireTargetPeer(call, senderEmail, sessionId, request.targetEmail());
         forward(target.email(), target.sessionId(), AudioCallSignalResponse.from(request, call, senderEmail));
     }
 
@@ -239,7 +239,7 @@ public class AudioCallFacade {
             return;
         }
 
-        AudioCallMutation result = audioCallSignalingService.leave(call, senderEmail, sessionId);
+        AudioCallMutation result = signaling.leave(call, senderEmail, sessionId);
         AudioCallSignalType type = result.callEnded()
                 ? AudioCallSignalType.HANGUP
                 : AudioCallSignalType.PARTICIPANT_LEFT;

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="picker">
+    <dialog id="board-share" class="board-share-dialog" aria-labelledby="board-share-title">
+        <form id="board-share-form">
+            <h2 id="board-share-title">채팅으로 공유</h2>
+            <label for="board-share-room">보낼 채팅방</label>
+            <select id="board-share-room" required disabled></select>
+            <p id="board-share-status" role="status"></p>
+            <div class="board-share-actions">
+                <button type="button" id="board-share-close" class="btn btn-outline-secondary">닫기</button>
+                <button type="submit" id="board-share-send" class="btn btn-primary" disabled>공유하기</button>
+                <a id="board-share-open" class="btn btn-primary" hidden>채팅방 열기</a>
+            </div>
+        </form>
+    </dialog>
+    <script src="/js/board/share.js?v=20261212"></script>
+</th:block>
+</html>

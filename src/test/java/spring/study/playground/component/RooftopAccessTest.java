@@ -23,7 +23,7 @@ import static org.mockito.Mockito.*;
 
 class RooftopAccessTest {
     @Test
-    void websocketChecksGuestDeviceIpAndCurrentAccountBeforeJoining() {
+    void checksGuestDeviceIpAndAccountOnSocketJoin() {
         var blocks = mock(IpBlockService.class);
         var tokens = mock(RefreshTokenService.class);
         var members = mock(MemberService.class);

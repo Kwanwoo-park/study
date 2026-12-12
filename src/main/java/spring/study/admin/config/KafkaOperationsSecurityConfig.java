@@ -20,8 +20,8 @@ public class KafkaOperationsSecurityConfig {
                 .accessDeniedHandler((request, response, error) -> response.sendError(request.getRequestURI().contains("/api/") ? 403 : 404));
     }
 
-    @Bean @Order(4)
-    public SecurityFilterChain kafkaOperationsFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
+    @Bean("kafkaOperationsFilterChain") @Order(4)
+    public SecurityFilterChain kafkaOpsFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
         CookieCsrfTokenRepository csrf = new CookieCsrfTokenRepository();
         
         csrf.setCookieName("KAFKA-ADMIN-CSRF");

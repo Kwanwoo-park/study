@@ -32,12 +32,12 @@ public class FavoriteFacade {
     private final FollowService followService;
     private final BoardService boardService;
     private final NotificationService notificationService;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
 
     public ResponseEntity<?> getList(Long id, Member member, int cursor, int limit) {
         Board board = boardService.findById(id);
 
-        if (!visibilityAccessPolicy.canViewBoard(board, member))
+        if (!visibilityPolicy.canViewBoard(board, member))
             return forbiddenBoard();
 
         long totalCount = favoriteService.countFavorites(board);
@@ -58,7 +58,7 @@ public class FavoriteFacade {
     public ResponseEntity<?> like(Long id, Member member) {
         Board board = boardService.findById(id);
 
-        if (!visibilityAccessPolicy.canViewBoard(board, member))
+        if (!visibilityPolicy.canViewBoard(board, member))
             return forbiddenBoard();
 
         if (favoriteService.existFavorite(member, board)) {
@@ -82,7 +82,7 @@ public class FavoriteFacade {
     public ResponseEntity<?> unlike(Long id, Member member) {
         Board board = boardService.findById(id);
 
-        if (!visibilityAccessPolicy.canViewBoard(board, member))
+        if (!visibilityPolicy.canViewBoard(board, member))
             return forbiddenBoard();
 
         Favorite favorite = favoriteService.findByMemberAndBoard(member, board);

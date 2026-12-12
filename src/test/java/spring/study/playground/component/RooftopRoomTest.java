@@ -20,7 +20,7 @@ class RooftopRoomTest {
     final RooftopRoom room = new RooftopRoom();
 
     @Test
-    void voiceRoutesOnlyBetweenCurrentEnrollmentsAndExpiresOnLeaveOrReconnect() {
+    void voiceRoutesRequireCurrentEnrollments() {
         String first = room.enter("a", 1, "민트", AvatarProfile.DEFAULT).self();
         String second = room.enter("b", 2, "바람", AvatarProfile.DEFAULT).self();
         room.enter("observer", 3, "구름", AvatarProfile.DEFAULT);
@@ -63,7 +63,7 @@ class RooftopRoomTest {
     }
 
     @Test
-    void movementIsBoundedByTimeAndObstaclesAndStopsAfterLosingInput() {
+    void movementHonorsTimeObstaclesAndInputLoss() {
         var initial = room.enter("a", 1, "민트", AvatarProfile.DEFAULT).state().players().get(0);
         long time = 1000;
         room.tick(time);
@@ -83,7 +83,7 @@ class RooftopRoomTest {
     }
 
     @Test
-    void aSavedBenchIsRestoredWhenFreeAndHasAStandingPlaceWhenOccupied() {
+    void restoresFreeBenchOrNearbyStandingSpot() {
         var bench = RooftopMap.GARDEN.benches().get(0);
         var saved = new AvatarProfile(AvatarLook.DEFAULT, null, new AvatarPosition(bench.x(), bench.z(), 0.0));
         var first = room.enter("a", 1, "주민", saved).state().players().get(0);
@@ -101,7 +101,7 @@ class RooftopRoomTest {
     }
 
     @Test
-    void missingInvalidOrObstructedPositionsStartAtTheEntrance() {
+    void invalidOrBlockedSpawnDefaultsToEntrance() {
         var lift = RooftopMap.GARDEN.lift();
         var positions = new AvatarPosition[]{null, new AvatarPosition(null, 0.0, 1.0),
                 new AvatarPosition(Double.NaN, 0.0, 1.0), new AvatarPosition(0.0, 0.0, Double.POSITIVE_INFINITY),
@@ -117,7 +117,7 @@ class RooftopRoomTest {
     }
 
     @Test
-    void aSeatRequiresBeingNearbyAndMovementStandsThePlayerUp() {
+    void sittingNeedsProximityAndMovingStandsUp() {
         room.enter("a", 1, "주민", AvatarProfile.DEFAULT);
         assertThatThrownBy(() -> room.sit("a")).isInstanceOf(IllegalArgumentException.class);
         long now = 1000;
@@ -170,7 +170,7 @@ class RooftopRoomTest {
     }
 
     @Test
-    void privateProfilesAndNamesContainingEmailNeverUseTheEmailAsALabel() {
+    void privateOrEmailNamesHideEmailInLabels() {
         Member member = Member.builder().id(1L).email("private@example.test").name("이름").role(Role.USER).build();
         member.setVisibility(CommonVisibility.PRIVATE);
         assertThat(RooftopAccess.publicName(member)).isEqualTo("옥상 주민");
@@ -182,7 +182,7 @@ class RooftopRoomTest {
     }
 
     @Test
-    void lightGameSharesOneSequenceAndOnlyAcceptsStepsAfterTheDemonstration() {
+    void sharedLightSequenceAcceptsStepsAfterDemo() {
         var lights = new RooftopLights();
         lights.start(1000);
         var pattern = new ArrayList<Integer>();

@@ -5,8 +5,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.member.entity.Member;
-import spring.study.playground.component.AvatarNamePolicy;
-import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
 import spring.study.playground.entity.PlaygroundAvatar;
@@ -16,21 +14,21 @@ import spring.study.playground.repository.PlaygroundAvatarRepository;
 @RequiredArgsConstructor
 public class AvatarService {
     private final PlaygroundAvatarRepository avatars;
-    private final AvatarNamePolicy names;
 
     @Transactional(readOnly = true)
     public AvatarProfile load(Long id) {
         return avatars.findById(id).map(PlaygroundAvatar::profile).orElse(AvatarProfile.DEFAULT);
     }
 
-    @Transactional
-    public AvatarProfile save(Long id, AvatarLook look, String requestedName) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PlaygroundAvatar lockForEdit(Long id) {
         Member owner = avatars.lockOwner(id).orElseThrow();
         if (owner.isAccessBlocked()) throw new IllegalStateException("이용이 제한된 회원입니다.");
-        PlaygroundAvatar avatar = avatarOf(owner);
-        // An outfit-only save, including from an older open tab, keeps the current name.
-        if (requestedName != null) avatar.rename(names.validate(requestedName));
-        avatar.wear(look);
+        return avatarOf(owner);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AvatarProfile save(PlaygroundAvatar avatar) {
         return avatars.save(avatar).profile();
     }
 

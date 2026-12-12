@@ -21,7 +21,7 @@ import java.util.Map;
 public class BoardBookmarkFacade {
     private final BoardBookmarkService bookmarks;
     private final BoardService boards;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
 
     public String view(Model model, Member member, int page) {
         model.addAttribute("email", member.getEmail());
@@ -32,7 +32,7 @@ public class BoardBookmarkFacade {
 
     public ResponseEntity<?> save(Long boardId, Member member) {
         Board board = boards.findById(boardId);
-        if (!visibilityAccessPolicy.canViewBoard(board, member)) {
+        if (!visibilityPolicy.canViewBoard(board, member)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "볼 수 없는 게시글입니다.");
         }
         try {

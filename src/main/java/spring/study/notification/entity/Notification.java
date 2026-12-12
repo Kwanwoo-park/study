@@ -38,6 +38,12 @@ public class Notification extends BasetimeEntity implements Serializable {
 
     private String url;
 
+    @Column(name = "comment_id")
+    private Long commentId;
+
+    @Column(name = "reply_id")
+    private Long replyId;
+
     @JoinColumn(name = "member_id")
     @ManyToOne
     private Member member;

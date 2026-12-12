@@ -2,6 +2,8 @@ package spring.study.kafka.component;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,7 +12,7 @@ import spring.study.kafka.entity.KafkaOutboxEvent;
 import spring.study.kafka.entity.KafkaOutboxPayloadType;
 import spring.study.kafka.dto.KafkaOutboxDispatchRequestedEvent;
 import spring.study.kafka.repository.KafkaOutboxEventRepository;
-import spring.study.notification.entity.Notification;
+import spring.study.notification.dto.NotificationDispatch;
 import spring.study.admin.service.IntegrationEventLogService;
 import spring.study.admin.entity.IntegrationEventLogOperation;
 import spring.study.admin.entity.IntegrationEventLogOutcome;
@@ -18,7 +20,7 @@ import spring.study.admin.entity.IntegrationEventLogRoute;
 
 @Component
 @RequiredArgsConstructor
-public class MessageProducer {
+public class MessageProducer implements ApplicationListener<PayloadApplicationEvent<NotificationDispatch>> {
     private final KafkaOutboxEventRepository outboxRepository;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -45,17 +47,25 @@ public class MessageProducer {
         }
     }
 
-    public void sendNotification(Notification notification) {
+    @Override
+    public boolean supportsAsyncExecution() {
+        // The outbox insert must participate in the transaction that saved the notification.
+        return false;
+    }
+
+    @Override
+    public void onApplicationEvent(PayloadApplicationEvent<NotificationDispatch> event) {
+        NotificationDispatch notification = event.getPayload();
         try {
-            KafkaOutboxEvent event = KafkaOutboxEvent.builder()
+            KafkaOutboxEvent outbox = KafkaOutboxEvent.builder()
                     .topic("topic2")
-                    .eventKey(notification.getMember().getId().toString())
+                    .eventKey(Long.toString(notification.memberId()))
                     .payloadType(KafkaOutboxPayloadType.NOTIFICATION)
-                    .payload(notification.getId().toString())
+                    .payload(Long.toString(notification.notificationId()))
                     .build();
 
-            outboxRepository.save(event);
-            eventLogs.afterCommit(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.QUEUED, event.getId(), 1, null, null);
+            outboxRepository.save(outbox);
+            eventLogs.afterCommit(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.QUEUED, outbox.getId(), 1, null, null);
             requestDispatch();
         } catch (RuntimeException exception) {
             eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.FAILED, null, 1, exception);

@@ -24,6 +24,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BoardBookmarkPersistenceTest {
     @Autowired private TestEntityManager em;
     @Autowired private BoardBookmarkService bookmarks;
+    @Autowired private BoardRepository boards;
+
+    @Test
+    void sharePreviewsReflectCurrentAccessAndOnlyReturnTheFirstPhoto() {
+        Member author = member("author@example.test", "01011112222");
+        Member reader = member("reader@example.test", "01011113333");
+        Board post = em.persist(Board.builder().content("가".repeat(150)).member(author).build());
+        em.persist(BoardImg.builder().board(post).imgSrc("/img/first.webp").build());
+        em.persist(BoardImg.builder().board(post).imgSrc("/img/second.webp").build());
+        var ids = java.util.List.of(post.getId());
+        assertThat(boards.sharedPreviews(ids, reader)).containsExactly(
+                new BoardBookmarkDto(post.getId(), author.getName(), "가".repeat(120), "/img/first.webp"));
+        post.changeVisibility(CommonVisibility.PRIVATE);
+        assertThat(boards.isVisible(post.getId(), author)).isTrue();
+        assertThat(boards.isVisible(post.getId(), reader)).isFalse();
+        assertThat(boards.sharedPreviews(ids, reader)).isEmpty();
+        em.persist(Follow.builder().follower(reader).following(author).build());
+        assertThat(boards.isVisible(post.getId(), reader)).isTrue();
+        assertThat(boards.sharedPreviews(ids, reader)).hasSize(1);
+        assertThat(boards.sharedPreviews(java.util.List.of(-1L), reader)).isEmpty();
+    }
 
     @Test
     void privateBookmarksFollowCurrentPostPermissionsAndAreRemovedWithThePost() {

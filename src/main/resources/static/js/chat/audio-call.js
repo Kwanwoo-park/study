@@ -18,7 +18,7 @@
     const deviceControls = document.getElementById('audio-call-devices');
     const inputSelect = document.getElementById('audio-call-input');
     const outputSelect = document.getElementById('audio-call-output');
-    const signalsRequiringJoinedCall = new Set(['ACCEPT', 'ACCEPTED', 'OFFER', 'ANSWER', 'ICE_CANDIDATE']);
+    const joinedCallSignals = new Set(['ACCEPT', 'ACCEPTED', 'OFFER', 'ANSWER', 'ICE_CANDIDATE']);
 
     let rtcConfig = null;
     let stompClient = null;
@@ -168,7 +168,7 @@
             return;
         }
         if (signal.callId !== activeCallId) return;
-        if (!joinedCall && signalsRequiringJoinedCall.has(signal.type)) return;
+        if (!joinedCall && joinedCallSignals.has(signal.type)) return;
 
         const senderName = signal.senderName || signal.senderEmail;
 
@@ -350,7 +350,7 @@
                 }
                 return;
             }
-            const audio = getOrCreateRemoteAudio(peerEmail);
+            const audio = ensureRemoteAudio(peerEmail);
             audio.srcObject = new MediaStream([event.track]);
             applyOutputDevice(audio).catch(() => {});
             audio.play().catch(() => {});
@@ -376,7 +376,7 @@
                 startDurationTimer();
                 requestWakeLock();
             } else if (['failed', 'disconnected'].includes(connection.connectionState)) {
-                beginConnectionRecovery(peerEmail);
+                startPeerRecovery(peerEmail);
             }
         };
         return metadata;
@@ -400,7 +400,7 @@
         return tile;
     }
 
-    function getOrCreateRemoteAudio(peerEmail) {
+    function ensureRemoteAudio(peerEmail) {
         let audio = Array.from(remoteAudioContainer.querySelectorAll('audio'))
             .find(item => item.dataset.peerEmail === peerEmail);
         if (audio) return audio;
@@ -422,7 +422,7 @@
     async function receiveOffer(peerEmail, peerName, sdp) {
         const metadata = createPeerConnection(peerEmail, peerName, false);
         await metadata.connection.setRemoteDescription({type: 'offer', sdp: sdp});
-        await flushPendingCandidates(metadata);
+        await flushIceCandidates(metadata);
         const answer = await metadata.connection.createAnswer();
         await metadata.connection.setLocalDescription(answer);
         if (peerConnections.get(peerEmail) !== metadata) return;
@@ -433,7 +433,7 @@
         const metadata = peerConnections.get(peerEmail);
         if (!metadata) throw new Error('연결할 통화 참여자를 찾을 수 없습니다.');
         await metadata.connection.setRemoteDescription({type: 'answer', sdp: sdp});
-        await flushPendingCandidates(metadata);
+        await flushIceCandidates(metadata);
     }
 
     async function receiveCandidate(peerEmail, peerName, signal) {
@@ -451,7 +451,7 @@
         await metadata.connection.addIceCandidate(candidate);
     }
 
-    async function flushPendingCandidates(metadata) {
+    async function flushIceCandidates(metadata) {
         while (metadata.pendingCandidates.length > 0) {
             await metadata.connection.addIceCandidate(metadata.pendingCandidates.shift());
         }
@@ -564,7 +564,7 @@
         callTimeout = null;
     }
 
-    function beginConnectionRecovery(peerEmail) {
+    function startPeerRecovery(peerEmail) {
         const metadata = peerConnections.get(peerEmail);
         if (!metadata || metadata.failureTimeout || !activeCallId) return;
         participantStates.set(peerEmail, {name: metadata.name, state: 'recovering'});
@@ -845,7 +845,7 @@
         remoteAudioContainer.querySelectorAll('audio').forEach(audio => audio.play().catch(() => {}));
         peerConnections.forEach((metadata, peerEmail) => {
             if (['failed', 'disconnected'].includes(metadata.connection.connectionState)) {
-                beginConnectionRecovery(peerEmail);
+                startPeerRecovery(peerEmail);
             }
         });
         if (Array.from(peerConnections.values())

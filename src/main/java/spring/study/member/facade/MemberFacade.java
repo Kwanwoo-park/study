@@ -74,7 +74,7 @@ import java.util.Map;
 public class MemberFacade {
     private final RequestRateLimiter limits;
     private final MemberService memberService;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
     private final BoardService boardService;
     private final BoardImgService boardImgService;
     private final CommentService commentService;
@@ -94,16 +94,16 @@ public class MemberFacade {
     private final ImageS3Service imageS3Service;
     private final PasswordLoginGuard passwordLoginGuard;
     private final JwtTokenProvider tokenProvider;
-    private final MemberTokenCacheService memberTokenCacheService;
+    private final MemberTokenCacheService tokenCache;
     private final RefreshTokenService refreshTokenService;
     private final JwtCookieService cookieService;
     private final TransactionRunner transactions;
     private final TodoService todoService;
     private final MemoService memoService;
-    private final EmailVerificationService emailVerificationService;
+    private final EmailVerificationService emailVerification;
     private final DiaryService diaryService;
     private final DiaryImageService diaryImageService;
-    private final MemberSanctionService memberSanctionService;
+    private final MemberSanctionService sanctions;
 
     public ResponseEntity<?> login(MemberRequestDto dto, HttpServletResponse response) {
         return login(dto, response, null);
@@ -147,7 +147,7 @@ public class MemberFacade {
         }
 
         String email = dto.getEmail().trim();
-        if (!emailVerificationService.consumeRegistration(registrationAttempt, email)) {
+        if (!emailVerification.consumeRegistration(registrationAttempt, email)) {
             return failure(HttpStatus.FORBIDDEN, -403L, "가입용 이메일 인증을 완료한 후 5분 이내에 가입해 주세요");
         }
 
@@ -262,7 +262,7 @@ public class MemberFacade {
         return ResponseEntity.ok(Map.of(
                 "result", 10L,
                 "list", memberService.findMembersByName(name.trim()).stream()
-                        .filter(member -> visibilityAccessPolicy.canViewMember(member, viewer))
+                        .filter(member -> visibilityPolicy.canViewMember(member, viewer))
                         .map(MemberResponseDto::new).toList()
         ));
     }
@@ -311,7 +311,7 @@ public class MemberFacade {
     private void removeModerationHistory(Member member) {
         appealService.detachSanctions(member);
         appealService.deleteByMember(member);
-        memberSanctionService.deleteRelatedSanctions(member);
+        sanctions.deleteRelatedSanctions(member);
         reportService.deleteByReporter(member);
     }
 
@@ -381,7 +381,7 @@ public class MemberFacade {
         if (!StringUtils.hasText(password)) return invalidInput("비밀번호가 입력되지 않았습니다");
         String email = requestDto.getEmail();
         String failureMessage = "5분 이내에 가입한 이메일의 인증을 완료한 후 다시 시도해 주세요";
-        if (!emailVerificationService.consume(EmailVerificationPurpose.EMAIL, email, email, requestDto.getVerificationToken()))
+        if (!emailVerification.consume(EmailVerificationPurpose.EMAIL, email, email, requestDto.getVerificationToken()))
             return failure(HttpStatus.FORBIDDEN, -403L, failureMessage);
 
         Member member = memberService.findMemberOrNull(email);
@@ -391,7 +391,7 @@ public class MemberFacade {
 
     public ResponseEntity<?> sendPasswordCode(Member member) {
         limits.check(RateLimit.SEND_CODE, RateLimit.email(member.getEmail()));
-        emailVerificationService.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), null);
+        emailVerification.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), null);
 
         return ResponseEntity.ok(Map.of(
                 "result", member.getId(),
@@ -401,7 +401,7 @@ public class MemberFacade {
 
     public ResponseEntity<?> verifyPasswordChange(String code, Member member) {
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(member.getEmail()));
-        emailVerificationService.verifyPasswordChange(member.getId().toString(), member.getEmail(), code);
+        emailVerification.verifyPasswordChange(member.getId().toString(), member.getEmail(), code);
 
         return ResponseEntity.ok(Map.of(
                 "result", member.getId(),
@@ -411,7 +411,7 @@ public class MemberFacade {
 
     public ResponseEntity<?> changeOwnPassword(String password, Member member, HttpServletRequest request, HttpServletResponse response) {
         if (!StringUtils.hasText(password)) return invalidInput("비밀번호가 입력되지 않았습니다");
-        if (!emailVerificationService.consumePasswordChange(member.getId().toString(), member.getEmail())) {
+        if (!emailVerification.consumePasswordChange(member.getId().toString(), member.getEmail())) {
             return failure(HttpStatus.FORBIDDEN, -10L, "이메일 인증 후 비밀번호를 변경할 수 있습니다");
         }
 
@@ -436,10 +436,10 @@ public class MemberFacade {
         IssuedToken refreshToken = tokenProvider.createRefreshToken(member, sessionId);
 
         refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "WEB");
-        memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
+        tokenCache.save(member, tokenProvider.refreshTokenDuration());
 
         if (request != null) {
-            revokeSessionToken(cookieService.readCurrentRefreshToken(request));
+            revokeSessionToken(cookieService.currentRefreshToken(request));
             cookieService.rememberRefreshToken(request, refreshToken.value());
         }
 
@@ -448,7 +448,7 @@ public class MemberFacade {
     }
 
     private void clearSession(HttpServletRequest request, HttpServletResponse response) {
-        revokeSessionToken(cookieService.readCurrentRefreshToken(request));
+        revokeSessionToken(cookieService.currentRefreshToken(request));
 
         cookieService.clearAuthCookies(response);
 
@@ -467,7 +467,7 @@ public class MemberFacade {
                 refreshTokenService.deleteOldToken(oldToken);
 
                 if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now())) {
-                    memberTokenCacheService.delete(oldToken.getMemberId());
+                    tokenCache.delete(oldToken.getMemberId());
                 }
             }
         } catch (JwtValidationException ignored) {

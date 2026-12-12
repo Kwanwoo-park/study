@@ -32,6 +32,7 @@
         <ul class="todo-list">
             <li class="todo-row" th:each="item : ${completed.content}">
                 <span th:text="${item.content}"></span>
+                <small th:if="${item.frequency != null}" th:text="${item.frequency.name() == 'DAILY' ? '매일 반복' : '매주 반복'}"></small>
                 <time class="todo-time" th:text="${#temporals.format(item.completedAt, 'MM-dd HH:mm')}"></time>
             </li>
         </ul>

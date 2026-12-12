@@ -32,8 +32,14 @@
                    placeholder="할 일을 입력하세요" required autocomplete="off" aria-describedby="todoHelp">
             <button class="btn btn-primary" type="submit">추가</button>
         </div>
-        <label for="todoDueDate">마감일 (선택)</label>
+        <label id="todoDateLabel" for="todoDueDate">마감일 (선택)</label>
         <input id="todoDueDate" class="form-control" type="date" aria-describedby="todoDueDateHelp">
+        <label for="todoFrequency">반복</label>
+        <select id="todoFrequency" class="form-control" aria-describedby="todoDueDateHelp">
+            <option value="">반복 안 함</option>
+            <option value="DAILY">매일</option>
+            <option value="WEEKLY">매주 (첫 마감일의 요일)</option>
+        </select>
         <small><span id="todoHelp">최대 255자</span> · <span id="todoDueDateHelp">마감일에 미완료 상태면 사이트 알림을 받습니다.</span></small>
     </form>
 
@@ -80,7 +86,7 @@
     </section>
     <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
 </main>
-<script src="/js/todo/list.js?v=20261209-source"></script>
+<script src="/js/todo/list.js?v=20261212-repeat"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>

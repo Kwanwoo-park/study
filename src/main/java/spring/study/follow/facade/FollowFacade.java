@@ -29,7 +29,7 @@ public class FollowFacade {
     private final MemberService memberService;
     private final FollowService followService;
     private final NotificationService notificationService;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
 
     public ResponseEntity<?> getFollower(String email, Member member, int cursor, int limit) {
         if (email == null || email.isBlank()) {
@@ -41,7 +41,7 @@ public class FollowFacade {
 
         Member follower = memberService.findMember(email);
 
-        if (!visibilityAccessPolicy.canViewMember(follower, member)) {
+        if (!visibilityPolicy.canViewMember(follower, member)) {
             return privateMemberResponse();
         }
 
@@ -69,7 +69,7 @@ public class FollowFacade {
 
         Member following = memberService.findMember(email);
 
-        if (!visibilityAccessPolicy.canViewMember(following, member)) {
+        if (!visibilityPolicy.canViewMember(following, member)) {
             return privateMemberResponse();
         }
 

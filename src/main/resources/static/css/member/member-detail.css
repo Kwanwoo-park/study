@@ -291,6 +291,7 @@ body.modal-open {
 
 .board-modal-content .icon-box {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
 }
 

@@ -32,6 +32,9 @@ public class ChatMessage extends BasetimeEntity implements Serializable, Persist
     @Column(name = "reply_to_id")
     private String replyToId;
 
+    @Column(name = "shared_board_id")
+    private Long sharedBoardId;
+
     @NotNull
     private String message;
 
@@ -64,7 +67,7 @@ public class ChatMessage extends BasetimeEntity implements Serializable, Persist
     private boolean newEntity = true;
 
     @Builder
-    public ChatMessage(String id, String message, MessageType type, Member member, ChatRoom room, String replyToId) {
+    public ChatMessage(String id, String message, MessageType type, Member member, ChatRoom room, String replyToId, Long sharedBoardId) {
         this.id = id;
         this.message = message;
         this.type = type;
@@ -72,6 +75,7 @@ public class ChatMessage extends BasetimeEntity implements Serializable, Persist
         this.member = member;
         this.room = room;
         this.replyToId = replyToId;
+        this.sharedBoardId = sharedBoardId;
     }
 
     @Override

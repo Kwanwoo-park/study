@@ -60,9 +60,9 @@ deleteDialog.addEventListener('close', () => {
     if (deleteDialog.open) return;
     deleteTarget = null;
     if (searchInput.value.trim() !== searchQuery) searchCollections();
-    else loadCollectionsAtBottom();
+    else loadMoreAtBottom();
 });
-container.addEventListener('scroll', loadCollectionsAtBottom);
+container.addEventListener('scroll', loadMoreAtBottom);
 
 function scheduleSearch(event) {
     window.clearTimeout(searchTimer);
@@ -86,7 +86,7 @@ function searchCollections(force = false) {
     loadMoreCollections();
 }
 
-function loadCollectionsAtBottom() {
+function loadMoreAtBottom() {
     if (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) loadMoreCollections();
 }
 

@@ -7,7 +7,7 @@
   <link th:replace="~{fragments/common :: commonStyles}">
   <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
   <link rel="stylesheet" href="/css/admin/kafka-operations.css?v=20261027">
-  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
+  <link th:replace="~{fragments/admin-navigation :: styles}">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>

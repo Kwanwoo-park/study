@@ -19,16 +19,18 @@ import spring.study.playground.component.AvatarNamePolicy;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
+import spring.study.playground.facade.AvatarFacade;
 import spring.study.playground.service.AvatarService;
 
 import static org.assertj.core.api.Assertions.*;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
-@Import({AvatarService.class, AvatarNamePolicy.class, ForbiddenService.class})
+@Import({AvatarFacade.class, AvatarService.class, AvatarNamePolicy.class, ForbiddenService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AvatarPersistenceTest {
     @Autowired AvatarService avatars;
+    @Autowired AvatarFacade wardrobe;
     @Autowired MemberRepository members;
     @Autowired ForbiddenService forbidden;
 
@@ -37,15 +39,15 @@ class AvatarPersistenceTest {
         long first = member("first"), second = member("second");
         assertThat(avatars.load(first)).isEqualTo(AvatarProfile.DEFAULT);
         var changed = new AvatarLook(3, 2, 4, 4, 1, 3, 2);
-        avatars.save(first, changed, null);
+        wardrobe.save(first, changed, null);
         assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, null));
-        avatars.save(first, changed, "  새벽별  ");
+        wardrobe.save(first, changed, "  새벽별  ");
         assertThat(avatars.load(second)).isEqualTo(AvatarProfile.DEFAULT);
         assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, "새벽별"));
         assertThat(members.findById(first).orElseThrow().getName()).isEqualTo("first");
-        avatars.save(first, AvatarLook.DEFAULT, null);
+        wardrobe.save(first, AvatarLook.DEFAULT, null);
         assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, "새벽별"));
-        avatars.save(first, changed, "  ");
+        wardrobe.save(first, changed, "  ");
         assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, null));
         members.deleteById(first);
         assertThat(avatars.load(first)).isEqualTo(AvatarProfile.DEFAULT);
@@ -56,12 +58,12 @@ class AvatarPersistenceTest {
     void invalidNamePreservesAvatar() {
         long id = member("stargazer");
         String name = "🌙".repeat(24);
-        var saved = avatars.save(id, AvatarLook.DEFAULT, name);
+        var saved = wardrobe.save(id, AvatarLook.DEFAULT, name);
         assertThat(avatars.load(id).characterName()).isEqualTo(name);
         forbidden.save(Forbidden.builder().word("금지이름").status(Status.APPROVAL).risk(Risk.LOW).build());
         var otherLook = new AvatarLook(2, 2, 2, 2, 2, 2, 2);
         for (String invalid : new String[]{name + "별", "alias@example.test", "별\n빛", "\u200B", "새금지이름"}) {
-            assertThatThrownBy(() -> avatars.save(id, otherLook, invalid)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> wardrobe.save(id, otherLook, invalid)).isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(avatars.load(id)).isEqualTo(saved);
     }
@@ -74,7 +76,7 @@ class AvatarPersistenceTest {
         assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, null, first));
 
         var look = new AvatarLook(2, 1, 0, 4, 1, 2, 1);
-        avatars.save(id, look, "산책자");
+        wardrobe.save(id, look, "산책자");
         assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(look, "산책자", first));
         var last = new AvatarPosition(-1.25, 3.0, -.5);
         avatars.savePosition(id, last);
@@ -89,10 +91,10 @@ class AvatarPersistenceTest {
     @Test
     void layeredAccessoriesSurvivePositionSavesAndSingleSelectClients() {
         long id = member("dresser"), other = member("neighbor");
-        avatars.save(id, new AvatarLook(1, 0, 0, 0, 0, 0, 3), "구름");
+        wardrobe.save(id, new AvatarLook(1, 0, 0, 0, 0, 0, 3), "구름");
         assertThat(avatars.load(id).look().accessories()).containsExactly(3);
 
-        avatars.save(id, new AvatarLook(1, 0, 0, 0, 0, 0, 1, 7), null);
+        wardrobe.save(id, new AvatarLook(1, 0, 0, 0, 0, 0, 1, 7), null);
         var position = new AvatarPosition(1.25, 2.75, -.5);
         avatars.savePosition(id, position);
         var saved = avatars.load(id);
@@ -101,17 +103,17 @@ class AvatarPersistenceTest {
         assertThat(saved.characterName()).isEqualTo("구름");
         assertThat(avatars.load(other).look().accessories()).isEmpty();
 
-        avatars.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 1), null);
+        wardrobe.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 1), null);
         assertThat(avatars.load(id).look().accessories()).containsExactly(1, 2, 3);
         // An old tab copies the previous list but changes its single selector to the backpack.
-        avatars.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 3, 7), null);
+        wardrobe.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 3, 7), null);
         assertThat(avatars.load(id).look().accessories()).containsExactly(3);
         // A changed list is authoritative even if a client echoes the old primary accessory.
-        avatars.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 3, 5), null);
+        wardrobe.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 3, 5), null);
         assertThat(avatars.load(id).look().accessories()).containsExactly(1, 3);
-        avatars.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 1, 1), null);
+        wardrobe.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 1, 1), null);
         assertThat(avatars.load(id).look().accessories()).containsExactly(1);
-        avatars.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 0, 0), null);
+        wardrobe.save(id, new AvatarLook(1, 0, 0, 2, 0, 0, 0, 0), null);
         saved = avatars.load(id);
         assertThat(saved.look().accessories()).isEmpty();
         assertThat(saved.look().top()).isEqualTo(2);

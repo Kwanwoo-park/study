@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -51,9 +52,16 @@ public class BoardFacade {
     private final BoardImgService boardImgService;
     private final FavoriteService favoriteService;
     private final ImageS3Service imageS3Service;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
     private final BoardBookmarkService bookmarkService;
     private final TransactionRunner transactions;
+
+    public ResponseEntity<?> sharedPreviews(List<Long> ids, Member viewer) {
+        if (ids.isEmpty() || ids.size() > 100) {
+            return ResponseEntity.badRequest().body(Map.of("message", "게시글은 한 번에 1~100개까지 조회할 수 있습니다."));
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(boardService.sharedPreviews(ids, viewer));
+    }
 
     public ResponseEntity<?> load(int cursor, int limit, Member member) {
         List<Member> memberList = followService.getMemberList(member);
@@ -91,7 +99,7 @@ public class BoardFacade {
     public ResponseEntity<?> loadMemberBoards(int cursor, int limit, String email, Member loginMember) {
         Member targetMember = memberService.findMember(email);
 
-        if (!visibilityAccessPolicy.canViewMember(targetMember, loginMember)) {
+        if (!visibilityPolicy.canViewMember(targetMember, loginMember)) {
             return forbiddenVisibility();
         }
 
@@ -122,7 +130,7 @@ public class BoardFacade {
         Board board = boardService.findById(id);
         boolean includePrivate = isOwnerOrFollower(member, board.getMember());
 
-        if (!visibilityAccessPolicy.canViewBoard(board, member, includePrivate)) {
+        if (!visibilityPolicy.canViewBoard(board, member, includePrivate)) {
             return forbiddenVisibility();
         }
 

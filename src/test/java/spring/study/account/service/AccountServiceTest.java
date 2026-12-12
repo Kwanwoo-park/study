@@ -21,7 +21,7 @@ class AccountServiceTest {
     private final AccountService accountService = new AccountService(accountRepository);
 
     @Test
-    void savingsAccountCreationShouldFailWhenSourceBalanceIsInsufficient() {
+    void lowSourceBalancePreventsOpeningSavings() {
         Member member = Member.builder().id(1L).email("member@test.com").build();
         Account checking = Account.builder()
                 .account("9191000")

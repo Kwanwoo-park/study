@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import spring.study.aws.service.ImageS3Service;
+import spring.study.board.service.BoardService;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.ChatImageUpload;
 import spring.study.chat.entity.ChatMessage;
@@ -30,6 +31,7 @@ import spring.study.notification.service.NotificationService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -50,10 +52,14 @@ public class ChatSendFacade {
     private final TransactionRunner transactions;
     private final ModerationPolicy moderation;
     private final ChatImageUploadService uploads;
+    private final BoardService boards;
 
     public ResponseEntity<?> messageSend(ChatMessageRequestDto dto) {
         if (dto.getRoomId() == null || dto.getType() == null) {
             return failure(HttpStatus.BAD_REQUEST, "채팅 메시지의 형식이 올바르지 않습니다");
+        }
+        if (dto.getSharedBoardId() != null && (dto.getType() != MessageType.TALK || dto.getSharedBoardId() < 1)) {
+            return failure(HttpStatus.BAD_REQUEST, "공유할 게시글을 확인해 주세요.");
         }
         Member member = memberService.findMember(dto.getEmail());
         if (member.isAccessBlocked()) return failure(HttpStatus.FORBIDDEN, "채팅을 전송할 수 없습니다");
@@ -120,7 +126,7 @@ public class ChatSendFacade {
     private ResponseEntity<?> persistMessage(ChatMessageRequestDto dto, Member member, ChatRoom room) {
         boolean textMessage = dto.getType() == MessageType.TALK;
         String text = dto.getMessage();
-        if (textMessage && (text == null || text.isBlank() || text.length() > 255)) {
+        if (textMessage && dto.getSharedBoardId() == null && (text == null || text.isBlank() || text.length() > 255)) {
             return failure(HttpStatus.BAD_REQUEST, "메시지를 1~255자로 입력해주세요");
         }
         String messageId = dto.getId();
@@ -134,13 +140,23 @@ public class ChatSendFacade {
         if (existing != null) {
             boolean sameMessage = existing.getRoom().getId().equals(room.getId())
                     && existing.getMember().getId().equals(member.getId())
-                    && existing.getType() == dto.getType();
+                    && existing.getType() == dto.getType()
+                    && Objects.equals(existing.getSharedBoardId(), dto.getSharedBoardId());
             if (!sameMessage) {
                 return failure(HttpStatus.CONFLICT, "메시지를 전송할 수 없습니다");
             }
             return messageReceipt(messageId);
         }
 
+        if (dto.getSharedBoardId() != null) {
+            if (!boards.isVisible(dto.getSharedBoardId(), member)) {
+                return failure(HttpStatus.NOT_FOUND, "삭제되었거나 공유할 수 없는 게시글입니다.");
+            }
+            dto.setMessage("게시글을 공유했습니다.");
+            dto.setList(null);
+            dto.setReplyToId(null);
+            return saveAndPublish(dto, messageId, member, room);
+        }
         return textMessage ? persistTextMessage(dto, messageId, member, room)
                 : persistImageMessage(dto, messageId, member, room);
     }

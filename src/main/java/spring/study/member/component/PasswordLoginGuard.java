@@ -12,7 +12,7 @@ import spring.study.admin.service.IpBlockService;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
-import spring.study.common.service.ClientIpResolver;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.member.entity.Member;
 import spring.study.member.repository.LoginIpAttemptRepository;
 import spring.study.member.service.MemberService;

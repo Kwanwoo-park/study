@@ -34,7 +34,7 @@ import static org.mockito.Mockito.mock;
 @Tag("infrastructure")
 class SystemIncidentConfigTest {
     @Test
-    void recordsFinalTomcatErrorResponsesOnceIncludingAsyncCompletion() throws Exception {
+    void recordsFinalTomcatErrorsOnceEvenWhenAsync() throws Exception {
         var recorded = new LinkedBlockingQueue<RecordedIncident>();
         SystemIncidentFacade incidents = mock(SystemIncidentFacade.class);
         doAnswer(call -> {

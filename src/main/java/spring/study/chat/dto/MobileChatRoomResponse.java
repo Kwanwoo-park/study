@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-public record MobileChatRoomResponse(String roomId, String name, String lastMessage, LocalDateTime lastChatTime, long unreadCount, List<MobileMemberResponse> participants) {
+public record MobileChatRoomResponse(String roomId, String name, String lastMessage, LocalDateTime lastChatTime, long unreadCount, List<MobileMemberResponse> participants, String groupName) {
     public static MobileChatRoomResponse from(ChatRoom room, List<Member> participants, long unreadCount) {
         String displayName = room.getName();
         if (!participants.isEmpty())
@@ -20,7 +20,8 @@ public record MobileChatRoomResponse(String roomId, String name, String lastMess
                 room.getLastMessage(),
                 room.getLastChatTime(),
                 unreadCount,
-                participants.stream().map(MobileMemberResponse::new).toList()
+                participants.stream().map(MobileMemberResponse::new).toList(),
+                room.groupName()
         );
     }
 }

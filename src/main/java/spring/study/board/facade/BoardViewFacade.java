@@ -32,7 +32,7 @@ public class BoardViewFacade {
     private final FavoriteService favoriteService;
     private final CommentService commentService;
     private final FollowService followService;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
     private final BoardBookmarkService bookmarkService;
     private final RooftopRoom rooftop;
 
@@ -106,7 +106,7 @@ public class BoardViewFacade {
             Board board = boardService.findById(boardRequestDto.getId());
             boolean includePrivate = isOwnerOrFollower(member, board.getMember());
 
-            if (!visibilityAccessPolicy.canViewBoard(board, member, includePrivate)) {
+            if (!visibilityPolicy.canViewBoard(board, member, includePrivate)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "비공개 게시물입니다.");
             }
 

@@ -27,7 +27,7 @@ class BookReviewServiceTest {
     private BookReviewService bookReviewService;
 
     @Test
-    void regularMemberCannotCreateUpdateOrDeleteBookReview() {
+    void regularMembersCannotModifyReviews() {
         Member member = member(2L, Role.USER);
 
         assertForbidden(() -> bookReviewService.create(request(), member));

@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import spring.study.common.entity.BasetimeEntity;
 import spring.study.member.entity.Member;
 
@@ -15,7 +17,7 @@ import java.time.LocalDateTime;
 @Getter
 @Entity(name = "todo")
 @DynamicUpdate
-@Table(name = "todo", indexes = {
+@Table(name = "todo", uniqueConstraints = @UniqueConstraint(name = "uk_todo_occurrence", columnNames = {"series_id", "scheduled_for"}), indexes = {
         @Index(name = "idx_todo_member_id", columnList = "member_id, id"),
         @Index(name = "idx_todo_member_completed_id", columnList = "member_id, completed, id"),
         @Index(name = "idx_todo_member_completed_at", columnList = "member_id, completed, completed_at, id"),
@@ -49,6 +51,27 @@ public class Todo extends BasetimeEntity {
 
     @Column(length = 500)
     private String sourceUrl;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    @JoinColumn(name = "series_id")
+    private TodoSeries series;
+
+    @Column(name = "scheduled_for")
+    private LocalDate scheduledFor;
+
+    public void schedule(TodoSeries series, LocalDate date) {
+        this.series = series;
+        this.scheduledFor = date;
+        this.dueDate = date;
+    }
+
+    public static String validateContent(String content) {
+        if (content == null || content.isBlank()) throw new IllegalArgumentException("할 일을 입력해주세요");
+        if (content.length() > 255) throw new IllegalArgumentException("할 일은 255자 이하여야 합니다");
+
+        return content.strip();
+    }
 
     @Builder
     public Todo(Long id, Member member, String content, boolean completed) {

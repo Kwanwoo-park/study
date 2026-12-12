@@ -35,7 +35,7 @@ public class AppealFacade {
     private final AppealService appealService;
     private final EmailVerificationService verificationService;
     private final MemberService memberService;
-    private final MemberSanctionService memberSanctionService;
+    private final MemberSanctionService sanctions;
     private final NotificationService notificationService;
     private final TransactionRunner transactions;
 
@@ -45,7 +45,7 @@ public class AppealFacade {
                 "result", 10L,
                 "memberName", member.getName() == null ? "" : member.getName(),
                 "memberEmail", member.getEmail(),
-                "sanctions", memberSanctionService.findByMember(member).stream().map(AppealSanctionResponseDto::new).toList(),
+                "sanctions", sanctions.findByMember(member).stream().map(AppealSanctionResponseDto::new).toList(),
                 "appeals", appealService.findByMember(member)
         ));
     }
@@ -53,7 +53,7 @@ public class AppealFacade {
     public ResponseEntity<?> sendVerificationCode(String email, String browserSessionId) {
         limits.check(RateLimit.SEND_CODE, RateLimit.email(email));
         try {
-            Member member = findBlockedMemberOrNull(email);
+            Member member = blockedMemberOrNull(email);
             if (member != null) {
                 verificationService.send(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), browserSessionId);
             }
@@ -71,7 +71,7 @@ public class AppealFacade {
     public ResponseEntity<?> verifyEmail(AppealVerificationConfirmRequest request, String browserSessionId) {
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(request.email()));
         try {
-            Member member = findBlockedMemberOrNull(request.email());
+            Member member = blockedMemberOrNull(request.email());
             if (member == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "인증번호가 만료되었거나 올바르지 않습니다");
             }
@@ -113,7 +113,7 @@ public class AppealFacade {
     private AppealResponseDto submit(AppealRequestDto requestDto, Member authenticatedMember) {
         return transactions.write(() -> {
             Member member = resolveMember(requestDto, authenticatedMember);
-            MemberSanction sanction = memberSanctionService.findOwned(requestDto.getSanctionId(), member);
+            MemberSanction sanction = sanctions.findOwned(requestDto.getSanctionId(), member);
             Appeal appeal = appealService.create(requestDto, member, sanction);
             notifyAdministrators(appeal);
             return new AppealResponseDto(appeal);
@@ -155,7 +155,7 @@ public class AppealFacade {
         );
     }
 
-    private Member findBlockedMemberOrNull(String email) {
+    private Member blockedMemberOrNull(String email) {
         if (email == null || email.isBlank()) return null;
         Member member = memberService.findMemberOrNull(email.trim());
         return member != null && member.isAccessBlocked() ? member : null;

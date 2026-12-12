@@ -7,8 +7,8 @@
 	<!--부트스트랩 css 추가-->
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
 	<link th:replace="~{fragments/common :: commonStyles}">
-	<link rel="stylesheet" href="/css/board/view.css?v=20261210-form-switch">
-	<link rel="stylesheet" href="/css/board/content.css?v=20261210-task-icon">
+	<link rel="stylesheet" href="/css/board/view.css?v=20261212-share">
+	<link rel="stylesheet" href="/css/board/content.css?v=20261212-share">
 	<link rel="stylesheet" href="/css/comment/modal.css?v=20261118-thread">
     <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -64,6 +64,8 @@
 				        th:attr="data-board-bookmark=${board.id},data-saved=${bookmarked},aria-pressed=${bookmarked}"></button>
 				<a class="board-task-icon" th:href="@{/todo(boardId=${board.id})}"
 				   aria-label="할 일로 저장" title="할 일로 저장"></a>
+				<button type="button" class="board-share-icon" th:attr="data-board-share=${board.id}"
+				        aria-haspopup="dialog" aria-label="채팅으로 공유" title="채팅으로 공유"></button>
 				<a th:unless="${#strings.equals(board.member.email, member)}"
 				   class="btn btn-outline-danger btn-sm report-button"
 				   th:href="@{/report(targetType='BOARD',targetId=${board.id})}">신고</a>
@@ -85,6 +87,7 @@
 	</div>
     <th:block th:replace="~{fragments/comment-modal :: commentModal}"></th:block>
     <th:block th:replace="~{fragments/favorite-modal :: favoriteModal}"></th:block>
+    <th:block th:replace="~{fragments/board-share :: picker}"></th:block>
     <!--부트스트랩 js, jquery 추가-->
 		    <script src="/js/lib/jquery.min.js"></script>
 		    <script src="/js/lib/bootstrap.min.js"></script>

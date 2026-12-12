@@ -18,7 +18,7 @@ import spring.study.member.entity.Role;
 @RequiredArgsConstructor
 public class UserService implements UserServiceRepository {
     private final MemberRepository memberRepository;
-    private final BCryptPasswordEncoder bCryptPasswordEncoder;
+    private final BCryptPasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
 
     public String replacePhoneNumber(String phone) {
@@ -38,7 +38,7 @@ public class UserService implements UserServiceRepository {
 
         Member member = memberRepository.save(Member.builder()
                         .email(memberRequestDto.getEmail())
-                        .pwd(bCryptPasswordEncoder.encode(memberRequestDto.getPassword()))
+                        .pwd(passwordEncoder.encode(memberRequestDto.getPassword()))
                         .name(memberRequestDto.getName())
                         .phone(replacePhoneNumber(memberRequestDto.getPhone()))
                         .birth(memberRequestDto.getBirth())
@@ -56,7 +56,7 @@ public class UserService implements UserServiceRepository {
                 "존재하지 않는 회원입니다."
         ));
 
-        member.changePwd(bCryptPasswordEncoder.encode(pwd));
+        member.changePwd(passwordEncoder.encode(pwd));
         eventPublisher.publishEvent(new MemberChangedEvent(member.getId()));
 
         return member.getId();

@@ -4,6 +4,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,15 +18,20 @@ import java.util.Optional;
 
 public interface TodoRepository extends JpaRepository<Todo, Long> {
     @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = "series")
     Page<Todo> findByMember(Member member, Pageable pageable);
 
     @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = "series")
     Page<Todo> findByMemberAndCompleted(Member member, boolean completed, Pageable pageable);
 
+    @EntityGraph(attributePaths = "series")
     Page<Todo> findByMemberAndCompletedFalseAndDueDateBefore(Member member, LocalDate today, Pageable pageable);
 
+    @EntityGraph(attributePaths = "series")
     Page<Todo> findByMemberAndCompletedFalseAndDueDate(Member member, LocalDate today, Pageable pageable);
 
+    @EntityGraph(attributePaths = "series")
     Page<Todo> findByMemberAndCompletedFalseAndDueDateAfter(Member member, LocalDate today, Pageable pageable);
 
     @Transactional(readOnly = true)
@@ -46,10 +52,12 @@ public interface TodoRepository extends JpaRepository<Todo, Long> {
             """)
     int markDueDateNotified(@Param("id") Long id, @Param("date") LocalDate date);
 
+    @EntityGraph(attributePaths = "series")
     Page<Todo> findByMemberAndCompletedTrueAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
             Member member, LocalDateTime start, LocalDateTime end, Pageable pageable);
 
     @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = "series")
     Optional<Todo> findByIdAndMember(Long id, Member member);
 
     void deleteByMember(Member member);

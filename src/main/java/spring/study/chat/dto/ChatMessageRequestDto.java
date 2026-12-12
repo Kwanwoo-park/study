@@ -15,6 +15,7 @@ import java.util.List;
 public class ChatMessageRequestDto {
     private String id;
     private String replyToId;
+    private Long sharedBoardId;
     private String message;
     private MessageType type;
     private String email;
@@ -26,9 +27,10 @@ public class ChatMessageRequestDto {
 
     @Builder
     public ChatMessageRequestDto(String id, String message, MessageType type, String roomId, String email, ChatRoom room,
-                                 LocalDateTime registerTime, Member member, List<String> list, String replyToId) {
+                                 LocalDateTime registerTime, Member member, List<String> list, String replyToId, Long sharedBoardId) {
         this.id = id;
         this.replyToId = replyToId;
+        this.sharedBoardId = sharedBoardId;
         this.message = message;
         this.type = type;
         this.email = email;
@@ -43,6 +45,7 @@ public class ChatMessageRequestDto {
         return ChatMessage.builder()
                 .id(id)
                 .replyToId(replyToId)
+                .sharedBoardId(sharedBoardId)
                 .message(message)
                 .type(type)
                 .member(member)

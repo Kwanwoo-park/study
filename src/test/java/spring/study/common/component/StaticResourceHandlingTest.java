@@ -41,7 +41,7 @@ class StaticResourceHandlingTest {
     }
 
     @Test
-    void servesTheRetirementScriptAtThePreviouslyRegisteredServiceWorkerUrl() throws Exception {
+    void legacyWorkerUrlServesRetirementScript() throws Exception {
         var response = mvc.perform(get("/service-worker.js").header("Service-Worker", "script"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse();
@@ -51,7 +51,7 @@ class StaticResourceHandlingTest {
     }
 
     @Test
-    void legacyDefaultProfileUsesTheSameAssetFromEveryPage() throws Exception {
+    void legacyProfileAssetResolvesOnEveryPage() throws Exception {
         var member = Member.builder().profile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg").build();
 
         assertThat(member.getProfile()).isEqualTo(Member.DEFAULT_PROFILE);

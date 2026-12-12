@@ -11,15 +11,15 @@ import spring.study.member.dto.MemberDeletedEvent;
 @Component
 @RequiredArgsConstructor
 public class MemberCacheEventListener {
-    private final MemberTokenCacheService memberTokenCacheService;
+    private final MemberTokenCacheService tokenCache;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void refreshMemberCache(MemberChangedEvent event) {
-        memberTokenCacheService.refreshIfPresent(event.memberId());
+        tokenCache.refreshIfPresent(event.memberId());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void deleteMemberCache(MemberDeletedEvent event) {
-        memberTokenCacheService.delete(event.memberId());
+        tokenCache.delete(event.memberId());
     }
 }

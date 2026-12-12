@@ -38,7 +38,7 @@ public class ChatPageFacade {
         model.addAttribute("email", member.getEmail());
 
         if (member.getRole().equals(Role.ADMIN)) {
-            model.addAttribute("roomList", roomService.findAll());
+            model.addAttribute("roomList", roomService.adminRooms());
             return "chat/adminChatList";
         }
         else {

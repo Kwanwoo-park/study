@@ -18,7 +18,7 @@ class IpBlockClientAddressTest {
     }
 
     @Test
-    void configuredProxyChainResolvesTheClientForEnforcement() {
+    void enforcesBlocksUsingTrustedProxyChain() {
         var request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.22");
         request.addHeader("X-Forwarded-For", "203.0.113.12, 192.0.2.21");

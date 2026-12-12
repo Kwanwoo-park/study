@@ -28,22 +28,22 @@ class MemberTokenCacheServiceTest {
     private final ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
     private final MemberRepository memberRepository = mock(MemberRepository.class);
-    private MemberTokenCacheService memberTokenCacheService;
+    private MemberTokenCacheService tokenCache;
 
     @BeforeEach
     void setUp() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        memberTokenCacheService = new MemberTokenCacheService(redisTemplate, objectMapper, memberRepository);
+        tokenCache = new MemberTokenCacheService(redisTemplate, objectMapper, memberRepository);
     }
 
     @Test
-    void refreshesExistingCacheWithChangedMemberAndPreservesRemainingTtl() throws Exception {
+    void memberUpdateKeepsRemainingCacheTtl() throws Exception {
         Member changedMember = member();
         changedMember.changeProfile("changed-profile.png");
         when(redisTemplate.getExpire("auth:member:1", TimeUnit.MILLISECONDS)).thenReturn(120_000L);
         when(memberRepository.findById(1L)).thenReturn(Optional.of(changedMember));
 
-        memberTokenCacheService.refreshIfPresent(1L);
+        tokenCache.refreshIfPresent(1L);
 
         verify(valueOperations).set(
                 "auth:member:1",

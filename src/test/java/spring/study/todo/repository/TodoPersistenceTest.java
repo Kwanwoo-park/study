@@ -7,6 +7,11 @@ import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import spring.study.common.component.GlobalExceptionHandler;
+import spring.study.common.facade.CommonFacade;
+import spring.study.common.service.JwtManager;
 import spring.study.diary.entity.Diary;
 import spring.study.diary.repository.DiaryRepository;
 import spring.study.diary.service.DiaryService;
@@ -15,23 +20,64 @@ import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
 import spring.study.todo.entity.Todo;
 import spring.study.todo.entity.TodoDueFilter;
+import spring.study.todo.controller.TodoApiController;
+import spring.study.todo.facade.TodoFacade;
+import spring.study.todo.service.TodoSeriesService;
 import spring.study.todo.service.TodoService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({TodoService.class, DiaryService.class})
+@Import({TodoService.class, TodoSeriesService.class, DiaryService.class})
 class TodoPersistenceTest {
     @Autowired private TodoRepository repository;
     @Autowired private TodoService service;
+    @Autowired private TodoSeriesService series;
     @Autowired private MemberRepository members;
     @Autowired private DiaryRepository diaries;
     @Autowired private DiaryService diaryService;
     @Autowired private EntityManager entityManager;
+
+    @Test
+    void seriesEndpointsRequireBothOptionsAndOnlyTheOwnerCanStop() throws Exception {
+        var owner = members.saveAndFlush(member("series-owner@example.test", "01077778888"));
+        var other = members.saveAndFlush(member("series-other@example.test", "01088889999"));
+        var auth = mock(JwtManager.class);
+        var facade = new TodoFacade(service, series, null, null, null, null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        var path = "/api/todo/series";
+        var payload = """
+                {"content":"독서 회고","dueDate":"2027-01-03","frequency":"WEEKLY"}
+                """;
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isUnauthorized());
+        when(auth.getLoginMember(any())).thenReturn(owner);
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.todo.frequency").value("WEEKLY")).andExpect(jsonPath("$.todo.repeatActive").value(true));
+        var first = service.findByMember(owner, null, 0, 10).getContent().get(0);
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"누락","dueDate":"2027-01-03"}
+                """)).andExpect(status().isBadRequest());
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"누락","frequency":"DAILY"}
+                """)).andExpect(status().isBadRequest());
+        when(auth.getLoginMember(any())).thenReturn(other);
+        mvc.perform(delete(path + "/" + first.seriesId())).andExpect(status().isNotFound());
+        when(auth.getLoginMember(any())).thenReturn(owner);
+        mvc.perform(delete(path + "/" + first.seriesId())).andExpect(status().isOk());
+        mvc.perform(get("/api/todo/" + first.id())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.todo.repeatActive").value(false));
+        assertThat(service.findByMember(owner, null, 0, 10)).hasSize(1);
+    }
 
     @Test
     void todosSurviveDiaryDeletionAndContentAndCompletionArePersisted() {

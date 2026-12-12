@@ -58,14 +58,14 @@ public class SystemIncidentConfig {
                 ErrorAttributes attributes = errors.getIfAvailable();
                 Throwable error = servletRequest == null || attributes == null
                         ? null : attributes.getError(new ServletWebRequest(servletRequest));
-                if (status == HttpStatus.INTERNAL_SERVER_ERROR.value() && isClosedNotificationStream(servletRequest, error)) return;
+                if (status == HttpStatus.INTERNAL_SERVER_ERROR.value() && isNotificationDisconnect(servletRequest, error)) return;
                 incidents.getObject().record(servletRequest, status, error);
             } catch (RuntimeException error) {
                 log.error("서버 장애 기록 저장 실패 (status={})", status, error);
             }
         }
 
-        private boolean isClosedNotificationStream(HttpServletRequest request, Throwable error) {
+        private boolean isNotificationDisconnect(HttpServletRequest request, Throwable error) {
             if (request == null || !"GET".equals(request.getMethod())
                     || !(request.getContextPath() + "/api/notification/stream").equals(request.getRequestURI())) return false;
             // Classify the original write failure when Spring's response wrapper supplies it.

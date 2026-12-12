@@ -35,7 +35,7 @@
 
     async function sendVerificationCode() {
         sendButton.disabled = true;
-        showVerificationMessage('인증번호를 발송하는 중입니다.', '');
+        showCodeMessage('인증번호를 발송하는 중입니다.', '');
         try {
             const response = await fetch('/api/member/password-verification/send', {
                 method: 'POST',
@@ -43,7 +43,7 @@
             });
             const data = await response.json();
             if (!response.ok || data.result < 0) {
-                showVerificationMessage(data.message || '인증번호를 발송하지 못했습니다.', 'error');
+                showCodeMessage(data.message || '인증번호를 발송하지 못했습니다.', 'error');
                 return;
             }
 
@@ -52,11 +52,11 @@
             codeGroup.classList.remove('is-hidden');
             codeInput.disabled = false;
             verifyButton.disabled = false;
-            showVerificationMessage(data.message || '인증번호를 이메일로 발송했습니다.', 'success');
+            showCodeMessage(data.message || '인증번호를 이메일로 발송했습니다.', 'success');
             codeInput.focus();
         } catch (error) {
             console.error(error);
-            showVerificationMessage('인증번호 발송 중 오류가 발생했습니다.', 'error');
+            showCodeMessage('인증번호 발송 중 오류가 발생했습니다.', 'error');
         } finally {
             sendButton.disabled = false;
         }
@@ -65,7 +65,7 @@
     async function verifyCode() {
         const code = codeInput.value.trim();
         if (!/^\d{6}$/.test(code)) {
-            showVerificationMessage('인증번호 6자리를 입력해주세요.', 'error');
+            showCodeMessage('인증번호 6자리를 입력해주세요.', 'error');
             return;
         }
 
@@ -79,17 +79,17 @@
             });
             const data = await response.json();
             if (!response.ok || data.result < 0) {
-                showVerificationMessage(data.message || '인증번호를 확인해주세요.', 'error');
+                showCodeMessage(data.message || '인증번호를 확인해주세요.', 'error');
                 return;
             }
 
             emailVerified = true;
             updateButton.disabled = false;
             codeInput.disabled = true;
-            showVerificationMessage(data.message || '이메일 인증이 완료되었습니다.', 'success');
+            showCodeMessage(data.message || '이메일 인증이 완료되었습니다.', 'success');
         } catch (error) {
             console.error(error);
-            showVerificationMessage('이메일 인증 중 오류가 발생했습니다.', 'error');
+            showCodeMessage('이메일 인증 중 오류가 발생했습니다.', 'error');
         } finally {
             if (!emailVerified) verifyButton.disabled = false;
         }
@@ -98,7 +98,7 @@
     async function updatePassword(event) {
         event?.preventDefault();
         if (verificationRequired && !emailVerified) {
-            showVerificationMessage('이메일 인증 후 비밀번호를 변경할 수 있습니다.', 'error');
+            showCodeMessage('이메일 인증 후 비밀번호를 변경할 수 있습니다.', 'error');
             return;
         }
         if (!password.value) {
@@ -134,7 +134,7 @@
                     codeInput.value = '';
                     codeInput.disabled = false;
                     verifyButton.disabled = false;
-                    showVerificationMessage('인증번호를 다시 발급받아 인증해주세요.', 'error');
+                    showCodeMessage('인증번호를 다시 발급받아 인증해주세요.', 'error');
                 }
                 alert(data.message || '비밀번호를 변경하지 못했습니다.');
                 return;
@@ -151,7 +151,7 @@
         }
     }
 
-    function showVerificationMessage(text, type) {
+    function showCodeMessage(text, type) {
         if (!verificationMessage) return;
         verificationMessage.textContent = text;
         verificationMessage.classList.remove('success', 'error');

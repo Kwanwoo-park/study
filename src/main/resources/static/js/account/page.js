@@ -8,19 +8,19 @@
     const accountCreateBtn = document.getElementById('accountCreateBtn');
     const accountTypeSelect = document.getElementById('accountTypeSelect');
     const savingsCreateOptions = document.getElementById('savingsCreateOptions');
-    const savingsSourceAccountSelect = document.getElementById('savingsSourceAccountSelect');
+    const savingsSourceSelect = document.getElementById('savingsSourceAccountSelect');
     const monthlySavingsAmount = document.getElementById('monthlySavingsAmount');
     const monthlySavingsDay = document.getElementById('monthlySavingsDay');
-    const savingsAutoTerminationAcknowledged = document.getElementById('savingsAutoTerminationAcknowledged');
-    const savingsSourceAccountLabel = document.getElementById('savingsSourceAccountLabel');
-    const savingsAutoSourceInfo = document.getElementById('savingsAutoSourceInfo');
-    const timeDepositCreateOptions = document.getElementById('timeDepositCreateOptions');
-    const timeDepositSourceAccountLabel = document.getElementById('timeDepositSourceAccountLabel');
-    const timeDepositSourceAccountSelect = document.getElementById('timeDepositSourceAccountSelect');
-    const timeDepositAutoSourceInfo = document.getElementById('timeDepositAutoSourceInfo');
-    const timeDepositSourceBalance = document.getElementById('timeDepositSourceBalance');
+    const autoClosureConsent = document.getElementById('savingsAutoTerminationAcknowledged');
+    const savingsSourceLabel = document.getElementById('savingsSourceAccountLabel');
+    const savingsSourceHint = document.getElementById('savingsAutoSourceInfo');
+    const depositOptions = document.getElementById('timeDepositCreateOptions');
+    const depositSourceLabel = document.getElementById('timeDepositSourceAccountLabel');
+    const depositSourceSelect = document.getElementById('timeDepositSourceAccountSelect');
+    const depositSourceHint = document.getElementById('timeDepositAutoSourceInfo');
+    const depositSourceBalance = document.getElementById('timeDepositSourceBalance');
     const timeDepositAmount = document.getElementById('timeDepositAmount');
-    const timeDepositMaturityMonths = document.getElementById('timeDepositMaturityMonths');
+    const depositTermMonths = document.getElementById('timeDepositMaturityMonths');
 
     const transferTarget = {
         account: String(page.dataset.tranAccount || '').replace(/\D/g, ''),
@@ -33,10 +33,10 @@
     accountCreateControls.classList.toggle('hidden', isTransferPage);
     accountCreateBtn.addEventListener('click', createAccount);
     accountTypeSelect.addEventListener('change', updateAccountOptions);
-    timeDepositSourceAccountSelect.addEventListener('change', updateDepositBalance);
+    depositSourceSelect.addEventListener('change', updateDepositBalance);
     timeDepositAmount.addEventListener('input', updateDepositBalance);
     setDefaultSavingsDay();
-    timeDepositMaturityMonths.innerHTML = Array.from({ length: 24 }, (_, index) => {
+    depositTermMonths.innerHTML = Array.from({ length: 24 }, (_, index) => {
         const months = index + 1;
         return `<option value="${months}"${months === 12 ? ' selected' : ''}>${months}개월</option>`;
     }).join('');
@@ -173,7 +173,7 @@
             return null;
         }
         if (accountType === 'INSTALLMENT_SAVINGS') return buildSavingsRequest(accountType);
-        return buildTimeDepositRequest(accountType);
+        return buildDepositRequest(accountType);
     }
 
     function buildSavingsRequest(accountType) {
@@ -187,24 +187,24 @@
             alert('자동이체일은 1일부터 31일 사이로 입력해주세요');
             return null;
         }
-        if (!savingsAutoTerminationAcknowledged.checked) {
+        if (!autoClosureConsent.checked) {
             alert('3일 내 미납 시 자동 해지되는 정책을 확인하고 동의해주세요');
             return null;
         }
 
         return {
             accountType,
-            savingsSourceAccount: savingsSourceAccountSelect.value,
+            savingsSourceAccount: savingsSourceSelect.value,
             monthlySavingsAmount: amount,
             monthlySavingsDay: paymentDay,
             autoTerminationAcknowledged: true,
         };
     }
 
-    function buildTimeDepositRequest(accountType) {
+    function buildDepositRequest(accountType) {
         const amount = Number(timeDepositAmount.value);
-        const maturityMonths = Number(timeDepositMaturityMonths.value);
-        const sourceAccount = selectedCheckingAccount(timeDepositSourceAccountSelect);
+        const maturityMonths = Number(depositTermMonths.value);
+        const sourceAccount = selectedCheckingAccount(depositSourceSelect);
         if (!sourceAccount) {
             alert('예금 원금을 출금할 입출금 계좌를 선택해주세요');
             return null;
@@ -399,7 +399,7 @@
         const isSavings = accountTypeSelect.value === 'INSTALLMENT_SAVINGS';
         const isTimeDeposit = accountTypeSelect.value === 'TIME_DEPOSIT';
         savingsCreateOptions.classList.toggle('hidden', !isSavings);
-        timeDepositCreateOptions.classList.toggle('hidden', !isTimeDeposit);
+        depositOptions.classList.toggle('hidden', !isTimeDeposit);
 
         const checkingAccounts = loadedAccounts.filter((account) =>
             account.accountType === 'DEPOSIT_WITHDRAWAL'
@@ -409,17 +409,17 @@
             setDefaultSavingsDay();
             configureSourceSelect(
                 checkingAccounts,
-                savingsSourceAccountSelect,
-                savingsSourceAccountLabel,
-                savingsAutoSourceInfo
+                savingsSourceSelect,
+                savingsSourceLabel,
+                savingsSourceHint
             );
         }
         if (isTimeDeposit) {
             configureSourceSelect(
                 checkingAccounts,
-                timeDepositSourceAccountSelect,
-                timeDepositSourceAccountLabel,
-                timeDepositAutoSourceInfo
+                depositSourceSelect,
+                depositSourceLabel,
+                depositSourceHint
             );
             updateDepositBalance();
         }
@@ -456,15 +456,15 @@
     }
 
     function updateDepositBalance() {
-        const sourceAccount = selectedCheckingAccount(timeDepositSourceAccountSelect);
+        const sourceAccount = selectedCheckingAccount(depositSourceSelect);
         if (!sourceAccount) {
-            timeDepositSourceBalance.innerText = '출금 가능한 입출금 계좌가 없습니다';
+            depositSourceBalance.innerText = '출금 가능한 입출금 계좌가 없습니다';
             return;
         }
         const balance = sourceAccount.amount;
         const requestedAmount = Math.max(Number(timeDepositAmount.value), 0);
         const remainingBalance = Math.max(balance - requestedAmount, 0);
-        timeDepositSourceBalance.innerText = requestedAmount > 0
+        depositSourceBalance.innerText = requestedAmount > 0
             ? `현재 잔액 ${formatAmount(balance)}원 · 개설 후 잔액 ${formatAmount(remainingBalance)}원`
             : `현재 잔액 ${formatAmount(balance)}원`;
     }

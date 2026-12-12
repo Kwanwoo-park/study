@@ -49,7 +49,7 @@ class ChatChannelAuthorizationTest {
     }
 
     @Test
-    void roomDeliveryRequiresCurrentMembershipEvenForExistingSubscription() throws Exception {
+    void deliveryRechecksSubscriberMembership() throws Exception {
         authorization.inbound().preSend(frame(StompCommand.CONNECT, null, member), null);
         var subscription = frame(StompCommand.SUBSCRIBE, DESTINATION, null);
         assertThatThrownBy(() -> authorization.inbound().preSend(subscription, null)).isInstanceOf(AccessDeniedException.class);

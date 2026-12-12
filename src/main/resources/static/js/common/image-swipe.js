@@ -72,7 +72,7 @@
 
             if (!canMove(direction)) {
                 distance *= 0.25;
-                removeDragIncomingImage();
+                clearDragImage();
             } else {
                 prepareAdjacentImage(direction, distance);
             }
@@ -130,14 +130,14 @@
             return typeof predicate !== 'function' || predicate();
         }
 
-        function animateSlide(direction, preparedIncomingImage) {
+        function animateSlide(direction, preparedImage) {
             animating = true;
             const width = element.offsetWidth;
             const exitX = direction === 'next' ? -width : width;
             const enterX = -exitX;
             const sourceProvider = direction === 'next' ? settings.getNextSource : settings.getPreviousSource;
             const incomingSource = typeof sourceProvider === 'function' ? sourceProvider() : null;
-            const incomingImage = preparedIncomingImage
+            const incomingImage = preparedImage
                 || (incomingSource ? createIncomingImage(incomingSource, enterX) : null);
 
             element.style.transition = `transform ${SWIPE_DURATION_MS}ms ease`;
@@ -165,7 +165,7 @@
 
         function prepareAdjacentImage(direction, distance) {
             if (dragDirection !== direction) {
-                removeDragIncomingImage();
+                clearDragImage();
                 const sourceProvider = direction === 'next' ? settings.getNextSource : settings.getPreviousSource;
                 const source = typeof sourceProvider === 'function' ? sourceProvider() : null;
                 const adjacentOffset = direction === 'next' ? element.offsetWidth : -element.offsetWidth;
@@ -181,7 +181,7 @@
             }
         }
 
-        function removeDragIncomingImage() {
+        function clearDragImage() {
             if (dragIncomingImage) dragIncomingImage.remove();
             dragIncomingImage = null;
             dragDirection = null;
@@ -211,7 +211,7 @@
         }
 
         function resetPosition() {
-            removeDragIncomingImage();
+            clearDragImage();
             element.style.transition = `transform ${SWIPE_DURATION_MS}ms ease`;
             element.style.transform = 'translate3d(0, 0, 0)';
             window.setTimeout(() => {

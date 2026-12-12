@@ -49,7 +49,7 @@ test('a missing storage receipt enables retry with the original ID, without chec
     assert.equal(checks.length, 1);
     assert.equal(app.messages.length, 2);
     assert.deepEqual(app.messages[0], app.messages[1]);
-    app.context.registerRenderedMessage({id: app.messages[0].id, email: 'sender@example.test',
+    app.context.trackRenderedMessage({id: app.messages[0].id, email: 'sender@example.test',
         registerTime: '2026-11-20T10:00:00'});
     assert.equal(app.getElementById('chat-send-status').textContent, '');
     assert.equal(app.getElementById('chat-send-retry').hidden, true);

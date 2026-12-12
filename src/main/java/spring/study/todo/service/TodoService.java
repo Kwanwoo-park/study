@@ -12,6 +12,7 @@ import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.member.entity.Member;
 import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.entity.Todo;
+import spring.study.todo.entity.TodoSeries;
 import spring.study.todo.entity.TodoDueFilter;
 import spring.study.todo.repository.TodoRepository;
 
@@ -74,11 +75,19 @@ public class TodoService {
     @Transactional
     public TodoResponseDto create(String content, LocalDate dueDate, Member member, String sourceUrl) {
         requireMember(member);
-        Todo todo = Todo.builder().member(member).content(validateContent(content)).completed(false).build();
+        Todo todo = Todo.builder().member(member).content(Todo.validateContent(content)).completed(false).build();
         todo.changeDueDate(dueDate);
         todo.attachSource(sourceUrl);
 
         return new TodoResponseDto(todoRepository.save(todo));
+    }
+
+    @Transactional
+    public TodoResponseDto createOccurrence(TodoSeries series, LocalDate date) {
+        Todo occurrence = Todo.builder().member(series.getMember()).content(series.getContent()).build();
+        occurrence.schedule(series, date);
+        occurrence.attachSource(series.getSourceUrl());
+        return new TodoResponseDto(todoRepository.save(occurrence));
     }
 
     @Transactional
@@ -91,7 +100,7 @@ public class TodoService {
     @Transactional
     public TodoResponseDto update(Long id, String content, Member member) {
         Todo todo = findOwnedTodo(id, member);
-        todo.changeContent(validateContent(content));
+        todo.changeContent(Todo.validateContent(content));
 
         return new TodoResponseDto(todo);
     }
@@ -129,12 +138,5 @@ public class TodoService {
         if (member == null || member.getId() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다");
         }
-    }
-
-    private String validateContent(String content) {
-        if (content == null || content.isBlank()) throw new IllegalArgumentException("할 일을 입력해주세요");
-        if (content.length() > 255) throw new IllegalArgumentException("할 일은 255자 이하여야 합니다");
-
-        return content.strip();
     }
 }

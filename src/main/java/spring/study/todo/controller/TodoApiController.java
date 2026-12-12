@@ -52,6 +52,18 @@ public class TodoApiController {
         return todoFacade.create(dto, member);
     }
 
+    @PostMapping("/series")
+    public ResponseEntity<?> createSeries(@Valid @RequestBody TodoRequestDto dto, BindingResult errors, HttpServletRequest request) {
+        if (dto.frequency() == null) errors.rejectValue("frequency", "required", "반복 주기를 선택해주세요");
+        return create(dto, errors, request);
+    }
+
+    @DeleteMapping("/series/{id}")
+    public ResponseEntity<?> stopSeries(@PathVariable long id, HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        return member == null ? commonFacade.unauthorized() : todoFacade.stopSeries(id, member);
+    }
+
     @PatchMapping("/{id}/due-date")
     public ResponseEntity<?> updateDueDate(@PathVariable Long id, @RequestBody TodoDueDateRequestDto dto, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);

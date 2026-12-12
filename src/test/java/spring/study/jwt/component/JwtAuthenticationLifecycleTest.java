@@ -75,7 +75,7 @@ class JwtAuthenticationLifecycleTest {
 
     @ParameterizedTest
     @ValueSource(longs = {1, 14})
-    void expiredAccessCookieRotatesRefreshOnlyWithinOneDayOfExpiry(long remainingDays) throws Exception {
+    void expiredAccessRotatesRefreshOnlyInLastDay(long remainingDays) throws Exception {
         ReflectionTestUtils.setField(provider, "accessTokenMinutes", -1L);
         String expiredAccess = provider.createAccessToken(member).value();
         ReflectionTestUtils.setField(provider, "accessTokenMinutes", 15L);
@@ -100,19 +100,19 @@ class JwtAuthenticationLifecycleTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isSameAs(member);
         if (remainingDays == 1) {
             assertThat(response.getHeaders("Set-Cookie")).hasSize(2);
-            assertThat(cookies.readCurrentRefreshToken(request)).isEqualTo(response.getCookie(JwtCookieService.REFRESH_COOKIE).getValue());
-            assertThat(cookies.readCurrentRefreshToken(request)).isNotEqualTo(refresh.value());
+            assertThat(cookies.currentRefreshToken(request)).isEqualTo(response.getCookie(JwtCookieService.REFRESH_COOKIE).getValue());
+            assertThat(cookies.currentRefreshToken(request)).isNotEqualTo(refresh.value());
             verify(provider).createRefreshToken(member);
         } else {
             assertThat(response.getHeaders("Set-Cookie")).hasSize(1);
             assertThat(response.getCookie(JwtCookieService.REFRESH_COOKIE)).isNull();
-            assertThat(cookies.readCurrentRefreshToken(request)).isEqualTo(refresh.value());
+            assertThat(cookies.currentRefreshToken(request)).isEqualTo(refresh.value());
             verify(provider, never()).createRefreshToken(any());
         }
     }
 
     @Test
-    void overlappingRotationDoesNotClearTheWinningRequestsCookies() throws Exception {
+    void concurrentRotationKeepsWinningCookies() throws Exception {
         ReflectionTestUtils.setField(provider, "refreshTokenDays", 1L);
         IssuedToken refresh = provider.createRefreshToken(member);
         when(refreshTokens.isValid(refresh.jti(), member.getId())).thenReturn(true);

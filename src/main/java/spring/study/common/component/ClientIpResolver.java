@@ -1,4 +1,4 @@
-package spring.study.common.service;
+package spring.study.common.component;
 
 import jakarta.servlet.http.HttpServletRequest;
 

@@ -16,6 +16,7 @@ import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatPresenceService;
+import spring.study.chat.service.ChatRoomService;
 import spring.study.common.service.IpLocationService;
 import spring.study.jwt.dto.AdminTokenSessionResponse;
 import spring.study.jwt.entity.RefreshToken;
@@ -40,17 +41,18 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class AdminFacade {
+    private final ChatRoomService rooms;
     private final MemberService memberService;
     private final BoardService boardService;
     private final IpLocationService ipLocationService;
     private final ChatMessageService chatMessageService;
-    private final SystemIncidentService systemIncidentService;
+    private final SystemIncidentService incidents;
     private final OnlineUserService onlineUserService;
     private final RefreshTokenService refreshTokenService;
     private final ChatPresenceService chatPresenceService;
     private final KafkaOutboxEventService outboxEventService;
-    private final SystemDiagnosticsService systemDiagnosticsService;
-    private final SystemResourceMonitor systemResourceMonitor;
+    private final SystemDiagnosticsService diagnostics;
+    private final SystemResourceMonitor resources;
     private final DeploymentMetadata deploymentMetadata;
 
     public ResponseEntity<?> memberOnline() {
@@ -95,6 +97,11 @@ public class AdminFacade {
         ));
     }
 
+    public ResponseEntity<?> chatRooms() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Map.of("rooms", rooms.adminRooms()));
+    }
+
     public ResponseEntity<?> chattingActive() {
         LocalDateTime end = LocalDateTime.now(), start = end.minusHours(1);
 
@@ -112,7 +119,7 @@ public class AdminFacade {
     }
 
     public ResponseEntity<?> systemStatus() {
-        Map<String, Object> status = systemResourceMonitor.status();
+        Map<String, Object> status = resources.status();
 
         status.put("result", 1L);
         status.put("disk", DiskUsedPercent());
@@ -127,7 +134,7 @@ public class AdminFacade {
     public ResponseEntity<?> systemProcesses() {
         return ResponseEntity.ok(Map.of(
                 "result", 1L,
-                "process", systemDiagnosticsService.processes()
+                "process", diagnostics.processes()
         ));
     }
 
@@ -135,7 +142,7 @@ public class AdminFacade {
         try {
             return ResponseEntity.ok(Map.of(
                     "result", 1L,
-                    "disk", systemDiagnosticsService.disk(root, path, page)
+                    "disk", diagnostics.disk(root, path, page)
             ));
         } catch (IllegalArgumentException error) {
             return ResponseEntity.badRequest().body(Map.of("message", error.getMessage()));
@@ -145,9 +152,9 @@ public class AdminFacade {
     public ResponseEntity<?> systemIncidents() {
         return ResponseEntity.ok(Map.of(
                 "result", 1L,
-                "unacknowledgedCount", systemIncidentService.countUnacknowledged(),
+                "unacknowledgedCount", incidents.countUnacknowledged(),
                 "deployment", deploymentMetadata.snapshot(),
-                "list", systemIncidentService.recentPending().stream()
+                "list", incidents.recentPending().stream()
                         .map(incident ->
                                 new SystemIncidentResponseDto(incident, ipLocationService.find(incident.getRequestIp()))
                         )
@@ -155,8 +162,8 @@ public class AdminFacade {
         ));
     }
 
-    public ResponseEntity<?> systemIncidentLocation(long id) {
-        String ip = systemIncidentService.findRequestIp(id);
+    public ResponseEntity<?> incidentLocation(long id) {
+        String ip = incidents.findRequestIp(id);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ipLocationService.find(ip));
     }
 
@@ -180,7 +187,7 @@ public class AdminFacade {
     }
 
     public ResponseEntity<?> acknowledgeIncident(Long id) {
-        systemIncidentService.acknowledge(id);
+        incidents.acknowledge(id);
         return ResponseEntity.ok(Map.of(
                 "result", 1L,
                 "message", "장애 기록을 확인 처리했습니다"
@@ -188,7 +195,7 @@ public class AdminFacade {
     }
 
     public ResponseEntity<?> acknowledgeAllIncidents() {
-        int acknowledgedCount = systemIncidentService.acknowledgeAll();
+        int acknowledgedCount = incidents.acknowledgeAll();
         return ResponseEntity.ok(Map.of(
                 "result", 1L,
                 "acknowledgedCount", acknowledgedCount,

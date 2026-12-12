@@ -4,7 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import spring.study.common.service.ClientIpResolver;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.dto.MobileAuthRequest;
 import spring.study.jwt.facade.MobileAuthFacade;

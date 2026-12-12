@@ -119,7 +119,7 @@ public class ChatChannelAuthorization {
         ClientSession session = sessionId == null ? null : sessions.get(sessionId);
         if (session == null) throw new AccessDeniedException("채팅 연결에는 로그인이 필요합니다");
         if (!validLogin(session)) throw new AccessDeniedException("로그인 기기에서 로그아웃되었습니다");
-        requirePermittedAddress(session.ipAddress());
+        requireAllowedIp(session.ipAddress());
         String destination = frame.getDestination();
         if (command == StompCommand.SUBSCRIBE && !canSubscribe(session, destination)) {
             throw new AccessDeniedException("구독할 수 없는 채팅 경로입니다");
@@ -156,7 +156,7 @@ public class ChatChannelAuthorization {
         Map<String, Object> attributes = frame.getSessionAttributes();
         String address = attributes == null ? null : (String) attributes.get(CLIENT_IP);
         String login = attributes == null ? null : (String) attributes.get(JwtAuthenticationFilter.SESSION_ID);
-        requirePermittedAddress(address);
+        requireAllowedIp(address);
         ClientSession session = new ClientSession(member.getEmail(), address, member.getId(), login);
         if (!validLogin(session)) throw new AccessDeniedException("로그인 기기에서 로그아웃되었습니다");
         sessions.put(sessionId, session);
@@ -171,7 +171,7 @@ public class ChatChannelAuthorization {
                 && (allowedInRoom(session.email(), destination) || USER_SUBSCRIPTIONS.contains(destination));
     }
 
-    private void requirePermittedAddress(String address) {
+    private void requireAllowedIp(String address) {
         if (address == null || !blocks.permits(address)) {
             throw new AccessDeniedException("현재 IP에서 채팅을 이용할 수 없습니다");
         }

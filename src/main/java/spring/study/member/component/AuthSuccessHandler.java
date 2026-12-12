@@ -12,7 +12,7 @@ import spring.study.jwt.facade.JwtAuthenticationFacade;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MobileOAuthCodeService;
 import spring.study.member.service.MemberService;
-import spring.study.common.service.ClientIpResolver;
+import spring.study.common.component.ClientIpResolver;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
@@ -21,7 +21,7 @@ import java.io.IOException;
 @Component
 public class AuthSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
     private final MemberService memberService;
-    private final JwtAuthenticationFacade jwtAuthenticationService;
+    private final JwtAuthenticationFacade jwtAuth;
     private final JwtCookieService cookieService;
     private final MobileOAuthCodeService mobileOAuthCodeService;
 
@@ -46,7 +46,7 @@ public class AuthSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
             return;
         }
 
-        jwtAuthenticationService.login(member, request, response, ClientIpResolver.resolve(request));
+        jwtAuth.login(member, request, response, ClientIpResolver.resolve(request));
 
         setDefaultTargetUrl("/board/main");
 

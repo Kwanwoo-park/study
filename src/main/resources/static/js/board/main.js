@@ -132,6 +132,14 @@ function createPostActions(board, viewerEmail, liked, saved) {
     task.title = '할 일로 저장';
     actions.append(task);
 
+    const share = postElement('button', 'board-share-icon');
+    share.type = 'button';
+    share.dataset.boardShare = board.id;
+    share.setAttribute('aria-haspopup', 'dialog');
+    share.setAttribute('aria-label', '채팅으로 공유');
+    share.title = '채팅으로 공유';
+    actions.append(share);
+
     if (board.member.email !== viewerEmail) {
         const report = postElement('button', 'btn btn-outline-danger btn-sm report-button', '신고');
         report.type = 'button';

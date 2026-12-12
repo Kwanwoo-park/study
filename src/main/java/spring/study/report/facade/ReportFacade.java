@@ -37,7 +37,7 @@ public class ReportFacade {
     private final BoardService boardService;
     private final CommentService commentService;
     private final ChatMessageService chatMessageService;
-    private final MemberSanctionService memberSanctionService;
+    private final MemberSanctionService sanctions;
     private final NotificationService notificationService;
 
     @Transactional
@@ -73,7 +73,7 @@ public class ReportFacade {
         Report report = reportService.process(id, requestDto);
         if (requestDto.getStatus() == ReportStatus.RESOLVED && isMemberSanction(requestDto.getAction())) {
             Member target = resolveTargetMember(report);
-            memberSanctionService.apply(report, requestDto, admin, target);
+            sanctions.apply(report, requestDto, admin, target);
             if (requestDto.getAction() != ReportAction.WARNING) {
                 notificationService.createNotification(target, sanctionMessage(requestDto), Group.ADMIN);
             }

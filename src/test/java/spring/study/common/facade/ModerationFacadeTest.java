@@ -44,7 +44,7 @@ class ModerationFacadeTest {
     }
 
     @Test
-    void accumulatedRiskBlocksMemberAndInvalidatesAuthentication() {
+    void accumulatedRiskBlocksAndRevokesAccess() {
         Member member = Member.builder().id(1L).name("member").role(Role.USER).build();
         Member administrator = Member.builder().id(2L).role(Role.ADMIN).build();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -65,7 +65,7 @@ class ModerationFacadeTest {
     }
 
     @Test
-    void administratorReceivesWarningInsteadOfBeingBlocked() {
+    void highRiskWarnsAdminWithoutBlock() {
         Member administrator = Member.builder().id(2L).role(Role.ADMIN).build();
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(forbiddenService.findWordList(Status.APPROVAL, "금칙어")).thenReturn(3);

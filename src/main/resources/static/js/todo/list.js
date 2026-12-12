@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('todoCreateForm');
     const content = document.getElementById('todoContent');
     const dueDate = document.getElementById('todoDueDate');
+    const frequency = document.getElementById('todoFrequency');
     const dueFilter = document.getElementById('todoDueFilter');
     const message = document.getElementById('todoMessage');
     const sections = [createSection('todoPending', false), createSection('todoCompleted', true)];
@@ -28,7 +29,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function updateControls() {
         const busy = isLoading() || mutating;
         root.setAttribute('aria-busy', String(busy));
-        root.querySelectorAll('button, input').forEach(element => { element.disabled = busy; });
+        root.querySelectorAll('button, input, select').forEach(element => { element.disabled = busy; });
         sections.forEach(section => {
             section.previous.disabled = busy || section.loadFailed || section.page === 0;
             section.next.disabled = busy || section.loadFailed || section.page + 1 >= section.totalPages;
@@ -83,6 +84,11 @@ document.addEventListener('DOMContentLoaded', function() {
             link.textContent = '원문 보기';
             details.append(link);
         }
+        if (todo.frequency) {
+            const repeat = document.createElement('small');
+            repeat.textContent = (todo.frequency === 'DAILY' ? '매일 반복' : '매주 반복') + (todo.repeatActive ? '' : ' · 중단됨');
+            details.append(repeat);
+        }
         if (todo.dueDate) {
             const time = document.createElement('time');
             time.className = 'todo-time';
@@ -109,12 +115,20 @@ document.addEventListener('DOMContentLoaded', function() {
         actions.append(
                 button('수정', 'btn btn-outline-secondary btn-sm', () => edit(row, todo)),
                 button('마감일', 'btn btn-outline-secondary btn-sm', () => edit(row, todo, true)),
-                button('삭제', 'btn btn-outline-danger btn-sm', () => {
-                    if (!isLoading() && !mutating && window.confirm('이 할 일을 삭제할까요?')) {
+                button(todo.frequency ? '회차 삭제' : '삭제', 'btn btn-outline-danger btn-sm', () => {
+                    const question = todo.repeatActive ? '이 회차를 삭제할까요? 다음 회차는 예정대로 생성됩니다.' : '이 할 일을 삭제할까요?';
+                    if (!isLoading() && !mutating && window.confirm(question)) {
                         mutate(`/api/todo/${todo.id}`, 'DELETE', undefined, '할 일을 삭제했습니다.');
                     }
                 })
         );
+        if (todo.repeatActive) {
+            actions.append(button('반복 중단', 'btn btn-outline-secondary btn-sm', () => {
+                if (window.confirm('앞으로의 반복을 중단할까요? 이미 생성된 회차는 보관합니다.')) {
+                    mutate(`/api/todo/series/${todo.seriesId}`, 'DELETE', undefined, '반복을 중단했습니다.');
+                }
+            }));
+        }
         row.append(checkbox, details, actions);
         return row;
     }
@@ -240,7 +254,11 @@ document.addEventListener('DOMContentLoaded', function() {
             payload.messageId = form.dataset.messageId;
         }
         if (dueDate.value) payload.dueDate = dueDate.value;
-        mutate('/api/todo', 'POST', payload, '할 일을 추가했습니다.', () => {
+        if (frequency.value) {
+            if (!dueDate.value) return showMessage('반복할 첫 마감일을 선택해주세요.', true);
+            payload.frequency = frequency.value;
+        }
+        mutate(frequency.value ? '/api/todo/series' : '/api/todo', 'POST', payload, '할 일을 추가했습니다.', () => {
             if (form.dataset && (payload.boardId || payload.messageId)) {
                 delete form.dataset.boardId;
                 delete form.dataset.roomId;
@@ -249,10 +267,17 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             content.value = '';
             dueDate.value = '';
+            frequency.value = '';
+            updateRepeatDate();
             dueFilter.value = '';
             sections[0].page = 0;
         });
     });
+    function updateRepeatDate() {
+        dueDate.required = Boolean(frequency.value);
+        document.getElementById('todoDateLabel').textContent = frequency.value ? '첫 마감일' : '마감일 (선택)';
+    }
+    frequency.addEventListener('change', updateRepeatDate);
     dueFilter.addEventListener('change', () => {
         if (!mutating) load(sections[0], 0);
     });

@@ -17,7 +17,6 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.HtmlUtils;
 import spring.study.admin.service.IpBlockService;
-import spring.study.common.service.ClientIpResolver;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

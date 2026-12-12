@@ -10,6 +10,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 import spring.study.chat.dto.ChatRoomResponseDto;
+import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.member.entity.Member;
 import spring.study.chat.repository.ChatRoomRepository;
@@ -61,8 +62,8 @@ public class ChatRoomService {
     }
 
     @Transactional(readOnly = true)
-    public List<ChatRoom> findAll() {
-        return chatRoomRepository.findAll(Sort.by("id").descending());
+    public List<AdminChatRoom> adminRooms() {
+        return chatRoomRepository.adminRooms();
     }
 
     @Transactional(readOnly = true)

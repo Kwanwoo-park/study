@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
+import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.dto.BoardSearchHit;
 import spring.study.common.search.KeyboardSearch.LikePatterns;
 import spring.study.common.entity.CommonVisibility;
@@ -21,9 +22,11 @@ import java.util.Optional;
 public interface BoardRepository extends JpaRepository<Board, Long> {
     Optional<Board> findByMemberAndPublishId(Member member, String publishId);
 
-    String VISIBLE_POSTS = """
+    String VISIBLE_TO_VIEWER = """
              where (b.visibility = PUBLIC or b.member = :viewer
                  or exists (select f.id from follow f where f.follower = :viewer and f.following = b.member))
+            """;
+    String VISIBLE_POSTS = VISIBLE_TO_VIEWER + """
                and (:savedOnly = false or exists (select bm.id from BoardBookmark bm where bm.board = b and bm.member = :viewer))
                and
             """;
@@ -49,6 +52,15 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
             """;
     String POST_ORDER = " order by b.registerTime desc, b.id desc";
     String POST_HIT = "select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, b.content) from board b join b.member writer";
+
+    @Query("select count(b) > 0 from board b" + VISIBLE_TO_VIEWER + " and b.id = :boardId")
+    boolean isVisible(Long boardId, Member viewer);
+
+    @Query("""
+            select new spring.study.board.dto.BoardBookmarkDto(b.id, b.member.name, substring(b.content, 1, 120), image.imgSrc)
+            from board b left join b.img image on image.id = (select min(i.id) from BoardImg i where i.board = b)
+            """ + VISIBLE_TO_VIEWER + " and b.id in :ids")
+    List<BoardBookmarkDto> sharedPreviews(List<Long> ids, Member viewer);
 
     @Query("select b from board b join b.member writer" + VISIBLE_POSTS + "(" + BODY_MATCH + " or " + NAME_MATCH
             + " or exists (select c.id from comment c where c.board = b and " + COMMENT_MATCH + ")"

@@ -19,7 +19,7 @@ class ImageS3ServiceTest {
     private final ImageS3Service service = new ImageS3Service(s3);
 
     @Test
-    void imageValidationUsesTheSameRulesForSingleAndMultipleFiles() {
+    void singleAndBatchUploadsShareValidation() {
         for (String name : List.of("photo.jpg", "photo.JPEG", "photo.png", "photo.gif")) {
             MockMultipartFile file = file(name);
             assertThat(service.fileFormatCheck(file)).isFalse();
@@ -34,7 +34,7 @@ class ImageS3ServiceTest {
     }
 
     @Test
-    void everyImageDeletionEntryPointResolvesTheStoredS3Key() {
+    void allDeletesResolveStoredS3Key() {
         ReflectionTestUtils.setField(service, "bucketName", "test-images");
         when(s3.doesObjectExist(eq("test-images"), anyString())).thenReturn(true);
 

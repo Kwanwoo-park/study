@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 
 class ChatImageUploadCleanupTest {
     @Test
-    void failedCleanupKeepsTheRecordAndPreventsLaterAttachment() {
+    void failedCleanupKeepsRecordAndBlocksAttachment() {
         ChatImageUploadService uploads = mock(ChatImageUploadService.class);
         ChatMessageImgService images = mock(ChatMessageImgService.class);
         ImageS3Service storage = mock(ImageS3Service.class);

@@ -1,7 +1,6 @@
 package spring.study.notification.service;
 
-import spring.study.notification.component.NotificationReadStateCoordinator;
-
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,7 +8,6 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import spring.study.chat.entity.ChatRoomMember;
-import spring.study.kafka.component.MessageProducer;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
@@ -17,6 +15,7 @@ import spring.study.notification.entity.Status;
 import spring.study.notification.entity.NotificationPeriod;
 import spring.study.notification.repository.NotificationRepository;
 import spring.study.notification.dto.NotificationReadState;
+import spring.study.notification.dto.NotificationDispatch;
 import spring.study.notification.dto.NotificationRealtimeEvent;
 import spring.study.notification.dto.NotificationHistoryResponse;
 import spring.study.common.exception.ResourceNotFoundException;
@@ -30,8 +29,7 @@ import org.springframework.data.domain.PageRequest;
 @RequiredArgsConstructor
 public class NotificationService {
     private final NotificationRepository notificationRepository;
-    private final MessageProducer producer;
-    private final NotificationReadStateCoordinator readStateCoordinator;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public Notification createNotification(Member member, String message, Group group) {
@@ -40,12 +38,17 @@ public class NotificationService {
 
     @Transactional
     public Notification createNotification(Member member, String message, Group group, String url) {
-        return saveAndSendNotification(member, message, group, url, findGroupNotification(member, group, url));
+        return createNotification(member, message, group, url, null, null);
+    }
+
+    @Transactional
+    public Notification createNotification(Member member, String message, Group group, String url, Long commentId, Long replyId) {
+        return saveAndSend(member, message, group, url, findGroupNotification(member, group, url), commentId, replyId);
     }
 
     @Transactional
     public Notification createUngrouped(Member member, String message, Group group, String url) {
-        return saveAndSendNotification(member, message, group, url, null);
+        return saveAndSend(member, message, group, url, null, null, null);
     }
 
     @Transactional
@@ -64,20 +67,20 @@ public class NotificationService {
     public int updateAllRead(Member member, LocalDateTime readBefore) {
         int updated = notificationRepository.updateAll(member.getId(), Status.READ, readBefore);
 
-        readStateCoordinator.afterCommit(new NotificationReadState(member.getId(), null, null, null, readBefore));
+        events.publishEvent(new NotificationReadState(member.getId(), null, null, null, readBefore));
 
         return updated;
     }
 
     @Transactional
-    public void updateReadByGroupAndUrl(Member member, Group group, String url) {
+    public void markGroupUrlRead(Member member, Group group, String url) {
         if (url == null || url.isBlank()) {
             return;
         }
 
         LocalDateTime readBefore = LocalDateTime.now();
         notificationRepository.updateReadStatusByMemberAndGroupAndUrl(member, group, url, Status.UNREAD, Status.READ, readBefore);
-        readStateCoordinator.afterCommit(new NotificationReadState(member.getId(), null, group.name(), url, readBefore));
+        events.publishEvent(new NotificationReadState(member.getId(), null, group.name(), url, readBefore));
     }
 
     @Transactional
@@ -88,7 +91,7 @@ public class NotificationService {
         notificationRepository.findFirstByMemberAndNotiGroupAndUrlAndReadStatusOrderByIdDesc(member, group, url, Status.UNREAD).ifPresent(notification -> {
             markAsRead(notification);
 
-            producer.sendNotification(notification);
+            requestDispatch(notification);
         });
     }
 
@@ -115,7 +118,7 @@ public class NotificationService {
         if (revision != null && revision.isAfter(readBefore))
             readBefore = revision;
 
-        readStateCoordinator.afterCommit(new NotificationReadState(notification.getMember().getId(), notification.getId(), null, null, readBefore));
+        events.publishEvent(new NotificationReadState(notification.getMember().getId(), notification.getId(), null, null, readBefore));
     }
 
     @Transactional(readOnly = true)
@@ -155,7 +158,7 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public Long countUnReadNotification(Member member) {
+    public Long countUnread(Member member) {
         return notificationRepository.countByMemberAndReadStatus(member, Status.UNREAD);
     }
 
@@ -195,7 +198,7 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<Notification> findUnReadNotification(Member member) {
+    public List<Notification> findUnread(Member member) {
         return notificationRepository.findByMemberAndReadStatus(member, Status.UNREAD);
     }
 
@@ -203,7 +206,8 @@ public class NotificationService {
         notificationRepository.deleteByMember(member);
     }
 
-    private Notification saveAndSendNotification(Member member, String message, Group group, String url, Notification notification) {
+    private Notification saveAndSend(Member member, String message, Group group, String url, Notification notification,
+                                     Long commentId, Long replyId) {
         if (notification == null) {
             notification = notificationRepository.save(Notification.builder()
                     .member(member)
@@ -216,8 +220,14 @@ public class NotificationService {
             notification.updateUnread(message, url);
         }
 
-        producer.sendNotification(notification);
+        notification.setCommentId(commentId);
+        notification.setReplyId(replyId);
+        requestDispatch(notification);
         return notification;
+    }
+
+    private void requestDispatch(Notification notification) {
+        events.publishEvent(new NotificationDispatch(notification.getId(), notification.getMember().getId()));
     }
 
     private Notification findGroupNotification(Member member, Group group, String url) {

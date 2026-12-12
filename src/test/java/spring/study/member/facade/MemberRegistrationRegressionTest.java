@@ -32,11 +32,11 @@ class MemberRegistrationRegressionTest {
     @Mock UserService userService;
     @Mock ForbiddenService forbiddenService;
     @Mock NotificationService notificationService;
-    @Mock EmailVerificationService emailVerificationService;
+    @Mock EmailVerificationService emailVerification;
     @InjectMocks MemberFacade memberFacade;
 
     @Test
-    void registrationWithoutEmailProofDoesNotCreateAMember() {
+    void missingEmailProofPreventsRegistration() {
         MemberRequestDto request = MemberRequestDto.builder()
                 .email("new@test.com").password("password").name("new member")
                 .phone("010-1111-2222").birth("2000-01-01").build();
@@ -47,7 +47,7 @@ class MemberRegistrationRegressionTest {
     }
 
     @Test
-    void blankRequiredNameIsRejectedBeforeVerificationOrMemberCreation() {
+    void blankNamePreventsVerificationAndCreation() {
         MemberRequestDto request = MemberRequestDto.builder()
                 .email("new@test.com").password("password").name("   ")
                 .phone("010-1111-2222").birth("2000-01-01").build();
@@ -56,7 +56,7 @@ class MemberRegistrationRegressionTest {
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(result.getBody()).isEqualTo(Map.of("result", -10L, "message", "이름이 입력되지 않았습니다"));
-        verifyNoInteractions(userService, forbiddenService, emailVerificationService, notificationService);
+        verifyNoInteractions(userService, forbiddenService, emailVerification, notificationService);
     }
 
 }

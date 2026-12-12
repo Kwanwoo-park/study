@@ -37,7 +37,7 @@ class MemberPasswordChangeControllerTest {
     @Spy @InjectMocks private MemberFacade memberFacade;
     @Mock private MemberService memberService;
     @Mock private JwtCookieService cookieService;
-    @Mock private EmailVerificationService emailVerificationService;
+    @Mock private EmailVerificationService emailVerification;
     private final HttpServletRequest httpRequest = mock(HttpServletRequest.class);
     private final HttpServletResponse httpResponse = mock(HttpServletResponse.class);
     private MemberApiController controller;
@@ -54,10 +54,10 @@ class MemberPasswordChangeControllerTest {
     }
 
     @Test
-    void authenticatedPasswordChangeShouldRequireUnusedEmailVerification() {
+    void passwordChangeNeedsUnusedEmailProof() {
         MemberRequestDto request = MemberRequestDto.builder().password("new-password").build();
         when(jwtManager.getLoginMember(httpRequest)).thenReturn(member);
-        when(emailVerificationService.consumePasswordChange("7", member.getEmail())).thenReturn(false);
+        when(emailVerification.consumePasswordChange("7", member.getEmail())).thenReturn(false);
 
         ResponseEntity<?> response = controller.changeOwnPassword(request, httpRequest, httpResponse);
 
@@ -67,13 +67,13 @@ class MemberPasswordChangeControllerTest {
     }
 
     @Test
-    void unauthenticatedRecoveryDoesNotLookUpTheAccountBeforeProof() {
+    void recoveryChecksProofBeforeAccountLookup() {
         MemberRequestDto request = MemberRequestDto.builder().email("member@example.com").password("new-password").build();
         request.setVerificationToken("invalid-proof");
         ResponseEntity<?> response = controller.updatePasswordAction(request, httpRequest, httpResponse);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        verify(emailVerificationService).consume(EmailVerificationPurpose.EMAIL, member.getEmail(), member.getEmail(), "invalid-proof");
+        verify(emailVerification).consume(EmailVerificationPurpose.EMAIL, member.getEmail(), member.getEmail(), "invalid-proof");
         verifyNoInteractions(memberService);
     }
 

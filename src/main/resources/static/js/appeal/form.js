@@ -35,8 +35,8 @@
         });
         form.addEventListener('submit', submitAppeal);
         verificationSend.addEventListener('click', sendVerificationCode);
-        verificationConfirm.addEventListener('click', confirmVerificationCode);
-        email.addEventListener('input', resetEmailVerification);
+        verificationConfirm.addEventListener('click', confirmCode);
+        email.addEventListener('input', resetVerification);
         verificationCode.addEventListener('input', () => {
             verificationCode.value = verificationCode.value.replace(/\D/g, '').slice(0, 6);
         });
@@ -71,7 +71,7 @@
             verificationCode.value = '';
             verificationCode.readOnly = false;
             verificationConfirm.disabled = false;
-            startVerificationTimer(Number(data.expiresInSeconds || 300));
+            startCodeTimer(Number(data.expiresInSeconds || 300));
             startResendCooldown(60);
             showMessage(data.message, 'success');
             verificationCode.focus();
@@ -83,7 +83,7 @@
         }
     }
 
-    async function confirmVerificationCode() {
+    async function confirmCode() {
         const requestedEmail = email.value.trim();
         const code = verificationCode.value.trim();
         if (!requestedEmail || !/^\d{6}$/.test(code)) {
@@ -115,7 +115,7 @@
             email.readOnly = true;
             verificationCode.readOnly = true;
             verificationSend.disabled = true;
-            stopVerificationTimer();
+            stopCodeTimer();
             verificationStatus.textContent = '이메일 인증 완료';
             verificationStatus.classList.remove('expired');
             verificationStatus.classList.add('verified');
@@ -128,14 +128,14 @@
         }
     }
 
-    function startVerificationTimer(seconds) {
-        stopVerificationTimer();
+    function startCodeTimer(seconds) {
+        stopCodeTimer();
         verificationStatus.classList.remove('verified', 'expired');
         let remaining = Math.max(0, Number(seconds));
 
         const update = () => {
             if (remaining <= 0) {
-                stopVerificationTimer();
+                stopCodeTimer();
                 verificationStatus.textContent = '인증번호가 만료되었습니다. 다시 발급해주세요.';
                 verificationStatus.classList.add('expired');
                 if (resendSeconds <= 0) verificationSend.disabled = false;
@@ -151,7 +151,7 @@
         update();
     }
 
-    function stopVerificationTimer() {
+    function stopCodeTimer() {
         window.clearInterval(verificationTimer);
         verificationTimer = null;
     }
@@ -177,7 +177,7 @@
         resendTimer = window.setInterval(update, 1000);
     }
 
-    function resetEmailVerification() {
+    function resetVerification() {
         verifiedAppeals = [];
         historySection.hidden = true;
         appealHistory.replaceChildren();
@@ -188,7 +188,7 @@
             verificationConfirm.disabled = false;
         }
         updateWritingFields();
-        stopVerificationTimer();
+        stopCodeTimer();
         verificationStatus.textContent = '인증번호를 발송해주세요.';
         verificationStatus.classList.remove('verified', 'expired');
     }
@@ -272,7 +272,7 @@
             const data = await response.json();
             if (!response.ok || data.result < 0) {
                 showMessage(data.message || '상소문을 접수할 수 없습니다.', 'error');
-                clearVerificationProof();
+                clearEmailProof();
                 return;
             }
             showMessage(data.message || '상소문이 접수되었습니다.', 'success');
@@ -283,24 +283,24 @@
             title.value = '';
             content.value = '';
             contentCount.textContent = '0';
-            clearVerificationProof('새 상소문을 작성하려면 이메일을 다시 인증해주세요.', false);
+            clearEmailProof('새 상소문을 작성하려면 이메일을 다시 인증해주세요.', false);
         } catch (error) {
             console.error(error);
-            clearVerificationProof();
+            clearEmailProof();
             showMessage('상소문 접수 중 오류가 발생했습니다.', 'error');
         } finally {
             submit.disabled = false;
         }
     }
 
-    function clearVerificationProof(text = '제출에 실패하여 이메일 인증이 해제되었습니다. 다시 인증해주세요.', failed = true) {
+    function clearEmailProof(text = '제출에 실패하여 이메일 인증이 해제되었습니다. 다시 인증해주세요.', failed = true) {
         verificationToken = null;
         updateWritingFields();
         email.readOnly = false;
         verificationCode.value = '';
         verificationCode.readOnly = false;
         verificationConfirm.disabled = false;
-        stopVerificationTimer();
+        stopCodeTimer();
         verificationStatus.textContent = text;
         verificationStatus.classList.remove('verified');
         verificationStatus.classList.toggle('expired', failed);

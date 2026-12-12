@@ -22,13 +22,13 @@ public class RegistrationEmailFacade {
     private static final String VERIFY_REDIRECT = "redirect:/member/register/verify";
     private static final String REGISTER_REDIRECT = "redirect:/member/register";
 
-    private final EmailVerificationService emailVerificationService;
+    private final EmailVerificationService emailVerification;
     private final MemberService memberService;
     private final RequestRateLimiter limits;
 
     public String registration(Model model, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        String email = emailVerificationService.verifiedSignupEmail(currentAttempt(request));
+        String email = emailVerification.verifiedSignupEmail(currentAttempt(request));
         if (email == null) return VERIFY_REDIRECT;
 
         model.addAttribute("email", email);
@@ -38,9 +38,9 @@ public class RegistrationEmailFacade {
     public String verification(Model model, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         String attempt = currentAttempt(request);
-        if (emailVerificationService.verifiedSignupEmail(attempt) != null) return REGISTER_REDIRECT;
+        if (emailVerification.verifiedSignupEmail(attempt) != null) return REGISTER_REDIRECT;
 
-        model.addAttribute("pendingEmail", emailVerificationService.pendingSignupEmail(attempt));
+        model.addAttribute("pendingEmail", emailVerification.pendingSignupEmail(attempt));
         return "member/register-email";
     }
 
@@ -51,9 +51,9 @@ public class RegistrationEmailFacade {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 존재하는 이메일입니다");
             }
             String previous = currentAttempt(request);
-            String attempt = emailVerificationService.sendRegistrationCode(email);
+            String attempt = emailVerification.sendRegistrationCode(email);
             request.getSession().setAttribute(ATTEMPT_ATTRIBUTE, attempt);
-            emailVerificationService.clearRegistration(previous);
+            emailVerification.clearRegistration(previous);
             return VERIFY_REDIRECT;
         } catch (RateLimitExceeded exceeded) {
             return limited(exceeded, model, request, response);
@@ -70,7 +70,7 @@ public class RegistrationEmailFacade {
 
     public String verify(String code, Model model, HttpServletRequest request, HttpServletResponse response) {
         try {
-            emailVerificationService.verifyRegistrationCode(currentAttempt(request), code);
+            emailVerification.verifyRegistrationCode(currentAttempt(request), code);
             return REGISTER_REDIRECT;
         } catch (RateLimitExceeded exceeded) {
             return limited(exceeded, model, request, response);
@@ -82,7 +82,7 @@ public class RegistrationEmailFacade {
     public String restart(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
-            emailVerificationService.clearRegistration(currentAttempt(request));
+            emailVerification.clearRegistration(currentAttempt(request));
             session.removeAttribute(ATTEMPT_ATTRIBUTE);
         }
         return VERIFY_REDIRECT;

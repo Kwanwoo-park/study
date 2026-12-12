@@ -19,7 +19,7 @@ public class RefreshTokenFacade {
     private static final long INACTIVE_MEMBER_DAYS = 15L;
 
     private final MemberService memberService;
-    private final MemberTokenCacheService memberTokenCacheService;
+    private final MemberTokenCacheService tokenCache;
     private final RefreshTokenService refreshTokenService;
 
     public void cleanUp() {
@@ -38,12 +38,12 @@ public class RefreshTokenFacade {
         List<Long> inactiveMemberIds = memberService.findInactiveMemberIds(tokenMemberIds, cutoff);
 
         inactiveMemberIds.forEach(refreshTokenService::revoke);
-        inactiveMemberIds.forEach(memberTokenCacheService::delete);
+        inactiveMemberIds.forEach(tokenCache::delete);
     }
 
     private void evictIdleMemberCache(Long memberId, Instant now) {
         if (!refreshTokenService.hasValidToken(memberId, now)) {
-            memberTokenCacheService.delete(memberId);
+            tokenCache.delete(memberId);
         }
     }
 }

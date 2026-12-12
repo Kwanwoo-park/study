@@ -431,9 +431,12 @@
     font-size: 13px;
 }
 
-.admin-token-list {
+.admin-session-list, .admin-token-list {
     display: grid;
     gap: 8px;
+}
+
+.admin-token-list {
     max-height: 360px;
     overflow-y: auto;
 }

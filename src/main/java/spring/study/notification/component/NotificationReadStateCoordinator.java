@@ -3,8 +3,8 @@ package spring.study.notification.component;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import spring.study.common.service.EmitterService;
 import spring.study.notification.dto.NotificationReadState;
 
@@ -20,22 +20,11 @@ public class NotificationReadStateCoordinator {
     private final NotificationRealtimePublisher publisher;
     private final Map<String, NotificationReadState> pending = new ConcurrentHashMap<>();
 
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void afterCommit(NotificationReadState read) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive() || !TransactionSynchronizationManager.isSynchronizationActive()) {
-            throw new IllegalStateException("Notification reads must be synchronized inside a transaction");
-        }
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                // Update this server before returning the successful read response.
-                // Redis failures must not turn an already committed read into an HTTP error.
-                emitterService.applyReadState(read);
-                pending.merge(read.scopeKey(), read, NotificationReadStateCoordinator::latest);
-
-                publishPending(read.scopeKey());
-            }
-        });
+        emitterService.applyReadState(read);
+        pending.merge(read.scopeKey(), read, NotificationReadStateCoordinator::latest);
+        publishPending(read.scopeKey());
     }
 
     public void retryPending() {

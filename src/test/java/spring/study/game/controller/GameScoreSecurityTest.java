@@ -42,7 +42,7 @@ class GameScoreSecurityTest {
     @Autowired GameScoreFacade scores;
 
     @Test
-    void guestsCanReadRanksButOnlyTheAuthenticatedMemberWithCsrfCanSave() throws Exception {
+    void guestsReadRanksAndSavingNeedsMemberAndCsrf() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         var member = Member.builder().id(42L).email("player@example.test").role(Role.USER).build();
         when(scores.leaderboard("symbols", null)).thenReturn(new GameLeaderboard(List.of(), null));

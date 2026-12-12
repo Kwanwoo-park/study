@@ -19,25 +19,25 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Component
 @ConditionalOnProperty(name = "spring.study.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class KafkaOutboxDispatchCoordinator {
-    private final KafkaOutboxDispatcher kafkaOutboxDispatcher;
+    private final KafkaOutboxDispatcher dispatcher;
     private final TaskScheduler taskScheduler;
     private final Duration initialSafetyDelay;
     private final Duration maxSafetyDelay;
-    private final AtomicBoolean immediateDispatchRequested = new AtomicBoolean();
-    private final AtomicBoolean immediateDispatchScheduled = new AtomicBoolean();
+    private final AtomicBoolean immediateRequested = new AtomicBoolean();
+    private final AtomicBoolean immediateScheduled = new AtomicBoolean();
     private final Object scheduleMonitor = new Object();
-    private volatile Duration nextEmptySafetyDelay;
+    private volatile Duration nextIdlePollDelay;
     private volatile Instant blockedUntil = Instant.MIN;
     private ScheduledFuture<?> safetyFuture;
     private ScheduledFuture<?> retryFuture;
     private Instant retryScheduledAt;
 
-    public KafkaOutboxDispatchCoordinator(KafkaOutboxDispatcher kafkaOutboxDispatcher, @Qualifier("kafkaOutboxTaskScheduler") TaskScheduler taskScheduler, @Value("${kafka.outbox.safety-poll-initial-ms:30000}") long initialSafetyDelayMs, @Value("${kafka.outbox.safety-poll-max-ms:300000}") long maxSafetyDelayMs) {
-        this.kafkaOutboxDispatcher = kafkaOutboxDispatcher;
+    public KafkaOutboxDispatchCoordinator(KafkaOutboxDispatcher dispatcher, @Qualifier("kafkaOutboxTaskScheduler") TaskScheduler taskScheduler, @Value("${kafka.outbox.safety-poll-initial-ms:30000}") long initialSafetyDelayMs, @Value("${kafka.outbox.safety-poll-max-ms:300000}") long maxSafetyDelayMs) {
+        this.dispatcher = dispatcher;
         this.taskScheduler = taskScheduler;
         this.initialSafetyDelay = Duration.ofMillis(Math.max(initialSafetyDelayMs, 1000L));
         this.maxSafetyDelay = Duration.ofMillis(Math.max(maxSafetyDelayMs, this.initialSafetyDelay.toMillis()));
-        this.nextEmptySafetyDelay = this.initialSafetyDelay;
+        this.nextIdlePollDelay = this.initialSafetyDelay;
     }
 
     @PostConstruct
@@ -57,7 +57,7 @@ public class KafkaOutboxDispatchCoordinator {
     }
 
     public void requestDispatch() {
-        immediateDispatchRequested.set(true);
+        immediateRequested.set(true);
         scheduleDispatchIfIdle();
     }
 
@@ -69,7 +69,7 @@ public class KafkaOutboxDispatchCoordinator {
             return;
         }
 
-        if (!immediateDispatchScheduled.compareAndSet(false, true))
+        if (!immediateScheduled.compareAndSet(false, true))
             return;
 
         taskScheduler.schedule(this::runImmediateDispatch, now);
@@ -78,9 +78,9 @@ public class KafkaOutboxDispatchCoordinator {
     private void runImmediateDispatch() {
         try {
             do {
-                immediateDispatchRequested.set(false);
+                immediateRequested.set(false);
 
-                KafkaDispatchResult result = kafkaOutboxDispatcher.publishPendingEvents();
+                KafkaDispatchResult result = dispatcher.publishPendingEvents();
 
                 handleDispatchResult(result);
 
@@ -88,12 +88,12 @@ public class KafkaOutboxDispatchCoordinator {
                     break;
 
                 if (result.batchFull() || (result.failed() && result.retryAt() == null))
-                    immediateDispatchRequested.set(true);
-            } while (immediateDispatchRequested.get());
+                    immediateRequested.set(true);
+            } while (immediateRequested.get());
         } finally {
-            immediateDispatchScheduled.set(false);
+            immediateScheduled.set(false);
 
-            if (immediateDispatchRequested.get())
+            if (immediateRequested.get())
                 scheduleDispatchIfIdle();
         }
     }
@@ -108,7 +108,7 @@ public class KafkaOutboxDispatchCoordinator {
         if (Instant.now().isBefore(blockedUntil)) {
             scheduleRetry(blockedUntil);
         } else {
-            KafkaDispatchResult result = kafkaOutboxDispatcher.publishPendingEvents();
+            KafkaDispatchResult result = dispatcher.publishPendingEvents();
 
             hasWork = result.hasWork();
 
@@ -118,8 +118,8 @@ public class KafkaOutboxDispatchCoordinator {
                 requestDispatch();
         }
 
-        Duration nextDelay = hasWork ? initialSafetyDelay : nextEmptySafetyDelay;
-        nextEmptySafetyDelay = hasWork ? initialSafetyDelay : doubleDelay(nextEmptySafetyDelay);
+        Duration nextDelay = hasWork ? initialSafetyDelay : nextIdlePollDelay;
+        nextIdlePollDelay = hasWork ? initialSafetyDelay : doubleDelay(nextIdlePollDelay);
 
         scheduleSafetyPoll(nextDelay);
     }

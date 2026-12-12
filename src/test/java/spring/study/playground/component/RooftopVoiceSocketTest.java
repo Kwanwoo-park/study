@@ -11,6 +11,7 @@ import spring.study.common.exception.RateLimitExceeded;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.playground.entity.AvatarProfile;
+import spring.study.playground.facade.AvatarFacade;
 import spring.study.playground.service.AvatarService;
 import spring.study.playground.service.RooftopHistoryService;
 
@@ -29,7 +30,7 @@ class RooftopVoiceSocketTest {
     private final RooftopHistoryService history = mock(RooftopHistoryService.class);
     private final RequestRateLimiter limits = mock(RequestRateLimiter.class);
     private final RooftopSocket socket = new RooftopSocket(access, room, new RooftopVisits(room, avatars),
-            mock(RooftopChat.class), history, avatars, mapper, limits);
+            mock(RooftopChat.class), history, mock(AvatarFacade.class), mapper, limits);
 
     record Visitor(WebSocketSession session, String avatar, List<JsonNode> inbox) {}
 
@@ -59,7 +60,7 @@ class RooftopVoiceSocketTest {
     }
 
     @Test
-    void onlyTheAddressedVoiceParticipantReceivesMediaSetupAndRateLimitsCanBeRetried() throws Exception {
+    void voiceSetupTargetsOnePeerAndRetriesAfterRateLimit() throws Exception {
         var caller = enter(1);
         var peer = enter(2);
         var observer = enter(3);

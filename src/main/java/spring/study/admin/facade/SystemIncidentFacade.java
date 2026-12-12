@@ -22,7 +22,7 @@ import java.util.Set;
 public class SystemIncidentFacade {
     private static final Set<String> EXPECTED_MISSING = Set.of("/favicon.ico", "/service-worker.js",
             "/manifest.json", "/board/view", "/api/board/detail", "/api/board/view/delete");
-    private final SystemIncidentService systemIncidentService;
+    private final SystemIncidentService incidents;
     private final IpBlockClientAddress clientAddress;
     private final ClientErrorIpBlocker clientErrorIpBlocks;
 
@@ -37,15 +37,15 @@ public class SystemIncidentFacade {
             try {
                 String path = context.path();
                 clientErrorIpBlocks.record(context.ipAddress(), Instant.now(), path.substring(0, Math.min(path.length(), 500)), status);
-            } catch (RuntimeException errorRecordingAttempt) {
-                log.error("4xx 자동 IP 차단 기록 저장 실패", errorRecordingAttempt);
+            } catch (RuntimeException recordingFailure) {
+                log.error("4xx 자동 IP 차단 기록 저장 실패", recordingFailure);
             }
         }
         try {
-            systemIncidentService.record(context, status, error);
+            incidents.record(context, status, error);
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException concurrentWrite) {
             // Another transaction can create the open record before this transaction inserts it.
-            systemIncidentService.record(context, status, error);
+            incidents.record(context, status, error);
         }
     }
 

@@ -83,8 +83,15 @@ public class ChatRoom implements Serializable {
     }
 
     public boolean allowsJoin(Member member) {
-        if (member.getRole() == Role.ADMIN || Boolean.FALSE.equals(directRoom)) return true;
-        if (directRoom == null && !LEGACY_DIRECT_NAME.matcher(name).matches()) return true;
+        if (member.getRole() == Role.ADMIN || !directChat()) return true;
         return name.startsWith(member.getEmail() + " ") || name.endsWith(" " + member.getEmail());
+    }
+
+    public String groupName() {
+        return directChat() ? null : name;
+    }
+
+    private boolean directChat() {
+        return directRoom != null ? directRoom : name != null && LEGACY_DIRECT_NAME.matcher(name).matches();
     }
 }

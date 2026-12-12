@@ -2,15 +2,18 @@ package spring.study.chat.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.chat.entity.ChatMessageDeleteScope;
 import spring.study.chat.dto.ChatMessageRequestDto;
+import spring.study.chat.dto.BoardShareRequest;
 import spring.study.chat.dto.AudioCallPreferenceRequest;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.facade.ChatFacade;
@@ -58,7 +61,7 @@ public class ChatApiController {
     }
 
     @GetMapping("/audio/preference")
-    public ResponseEntity<?> getAudioCallPreference(HttpServletRequest request) {
+    public ResponseEntity<?> getCallPreference(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
@@ -85,7 +88,7 @@ public class ChatApiController {
     }
 
     @PostMapping("/audio/{callId}/reject")
-    public ResponseEntity<?> rejectIncomingAudioCall(@PathVariable String callId, HttpServletRequest request) {
+    public ResponseEntity<?> rejectIncomingCall(@PathVariable String callId, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
@@ -122,6 +125,15 @@ public class ChatApiController {
         if (member == null) return commonFacade.unauthorized();
 
         return chatFacade.messageReceipt(roomId, id, member);
+    }
+
+    @PostMapping(value = "/message/share-board", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> shareBoard(@Valid @RequestBody BoardShareRequest share, HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        if (member == null) return commonFacade.unauthorized();
+        return chatSendFacade.messageSend(ChatMessageRequestDto.builder()
+                .id(share.id().toString()).roomId(share.roomId()).email(member.getEmail())
+                .type(MessageType.TALK).sharedBoardId(share.boardId()).build());
     }
 
     @GetMapping("/message/{id}/reference")

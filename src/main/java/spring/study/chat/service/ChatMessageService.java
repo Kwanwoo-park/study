@@ -103,6 +103,7 @@ public class ChatMessageService {
         event.setMessage(stored.getMessage());
         event.setRegisterTime(stored.getRegisterTime());
         event.setReplyToId(stored.getReplyToId());
+        event.setSharedBoardId(stored.getSharedBoardId());
         return true;
     }
 
@@ -172,7 +173,7 @@ public class ChatMessageService {
     }
 
     private void validateEditable(ChatMessage message) {
-        if (message.getType() != MessageType.TALK) {
+        if (message.getType() != MessageType.TALK || message.getSharedBoardId() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "텍스트 메시지만 수정할 수 있습니다.");
         }
         if (message.getStatus() == ChatMessageStatus.DELETED_FOR_ALL) {

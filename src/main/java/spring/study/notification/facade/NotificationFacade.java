@@ -94,7 +94,7 @@ public class NotificationFacade {
     public ResponseEntity<?> count(Member member) {
         return ResponseEntity.ok(Map.of(
                 "result", 10L,
-                "count", notificationService.countUnReadNotification(member)
+                "count", notificationService.countUnread(member)
         ));
     }
 

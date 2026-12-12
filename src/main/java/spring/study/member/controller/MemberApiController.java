@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
-import spring.study.common.service.ClientIpResolver;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.PasswordVerificationRequestDto;
 import spring.study.member.entity.Member;

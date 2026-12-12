@@ -42,7 +42,7 @@ class AccountMoneySafetyTest {
 
     @ParameterizedTest
     @EnumSource(value = AccountType.class, names = {"INSTALLMENT_SAVINGS", "TIME_DEPOSIT"})
-    void interestBearingAccountsCannotBeUsedAsTransferSources(AccountType type) {
+    void interestAccountsCannotFundTransfers(AccountType type) {
         Member owner = Member.builder().id(1L).build();
         Account source = account("100", owner, type, 200_000L);
         Account target = account("200", owner, AccountType.DEPOSIT_WITHDRAWAL, 0L);
@@ -62,7 +62,7 @@ class AccountMoneySafetyTest {
     }
 
     @Test
-    void transferReceiverCannotCancelTheSendersTransaction() {
+    void recipientCannotCancelSendersTransfer() {
         Member sender = Member.builder().id(1L).build();
         Member receiver = Member.builder().id(2L).build();
         Account source = account("100", sender, AccountType.DEPOSIT_WITHDRAWAL, 90_000L);
@@ -82,7 +82,7 @@ class AccountMoneySafetyTest {
     }
 
     @Test
-    void previewIsReadOnlyAndMatchesSettlementAtTheSameTime() {
+    void readOnlyPreviewMatchesSameTimeSettlement() {
         Member owner = Member.builder().id(1L).build();
         Member other = Member.builder().id(2L).build();
         Account source = account("100", owner, AccountType.TIME_DEPOSIT, 1_000_000L);

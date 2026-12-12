@@ -11,7 +11,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.admin.service.IpBlockService;
 import spring.study.common.component.IpBlockClientAddress;
-import spring.study.common.service.ClientIpResolver;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -21,12 +21,12 @@ import spring.study.member.entity.Role;
 public class IpBlockFacade {
     private final IpBlockService blocks;
     private final IpBlockClientAddress clientAddress;
-    private final EmailVerificationService emailVerificationService;
+    private final EmailVerificationService emailVerification;
 
     public String list(Model model, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         model.addAttribute("blocks", blocks.list());
-        model.addAttribute("emailBlocks", emailVerificationService.listBlockedEmails());
+        model.addAttribute("emailBlocks", emailVerification.listBlockedEmails());
         return "admin/ip-blocks";
     }
 
@@ -55,7 +55,7 @@ public class IpBlockFacade {
         requireAdmin(admin, "관리자만 이메일을 차단할 수 있습니다.");
 
         try {
-            emailVerificationService.blockEmail(email);
+            emailVerification.blockEmail(email);
         } catch (IllegalArgumentException invalidEmail) {
             return invalid("emailError", invalidEmail.getMessage(), response, model);
         }

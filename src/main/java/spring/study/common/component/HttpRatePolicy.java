@@ -53,10 +53,11 @@ final class HttpRatePolicy {
     private static void addWrites(List<Bucket> buckets, HttpServletRequest request, String path, String subject, String ip) {
         String route = request.getMethod() + " " + path;
         if (path.startsWith("/api/")) {
-            // The GET and POST chat preflights perform the same validation. The actual send goes over WebSocket.
+            // The GET and POST chat preflights perform the same validation.
             buckets.add((route.equals("POST /api/chat/message/check") ? READ : WRITE).forSubject(subject));
         }
         switch (route) {
+            case "POST /api/chat/message/share-board" -> buckets.add(WS_MESSAGE.forSubject(subject));
             case "POST /api/board/write" -> buckets.add(POST.forSubject(subject));
             case "POST /api/comment", "POST /api/reply" -> buckets.add(COMMENT.forSubject(subject));
             case "PATCH /api/account/tran" -> buckets.add(TRANSFER.forSubject(subject));

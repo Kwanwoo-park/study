@@ -48,7 +48,7 @@ class GitHubHistoryServiceTest {
     }
 
     @Test
-    void readsPushHistoryForAPublicRepositoryWithoutAnAuthorizationHeader() {
+    void readsPublicPushHistoryWithoutAuth() {
         github.expect(requestTo(API + "activity?per_page=20&ref=main&direction=desc"))
                 .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
                 .andRespond(withSuccess("""

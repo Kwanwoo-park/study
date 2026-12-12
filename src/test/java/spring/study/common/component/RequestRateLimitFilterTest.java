@@ -33,7 +33,7 @@ class RequestRateLimitFilterTest {
     }
 
     @Test
-    void usesTheTrustedClientAddressAcrossRoutesAndRejectsBeforeTheHandler() throws Exception {
+    void trustedIpLimitRejectsAcrossRoutesBeforeHandler() throws Exception {
         String client = "203.0.113.6";
         String subject = ip(client);
         doThrow(new RateLimitExceeded(42)).when(limiter).check(List.of(GUEST.forSubject(subject)));
@@ -82,7 +82,7 @@ class RequestRateLimitFilterTest {
     }
 
     @Test
-    void returnsServiceUnavailableWhenTheSharedCounterIsUnavailable() throws Exception {
+    void counterFailureReturnsServiceUnavailable() throws Exception {
         var request = request("GET", "/api/board/load", "203.0.113.8");
         doThrow(new RateLimitUnavailable(new RedisConnectionFailureException("unavailable"))).when(limiter).check(anyList());
         var response = new MockHttpServletResponse();
@@ -104,7 +104,7 @@ class RequestRateLimitFilterTest {
     }
 
     @Test
-    void verifiedMemberIsSharedAcrossIpsAndOnlyAppliedOnceToEachRequest() throws Exception {
+    void chargesMemberOncePerRequestAcrossIps() throws Exception {
         String subject = member(17L);
         var user = Member.builder().id(17L).build();
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
@@ -141,6 +141,8 @@ class RequestRateLimitFilterTest {
                 .containsExactly(GUEST.forSubject(ip));
         assertThat(HttpRatePolicy.buckets(request("POST", "/api/chat/message/check", "192.0.2.10"), null, "192.0.2.10"))
                 .containsExactly(GUEST.forSubject(ip), READ.forSubject(ip));
+        assertThat(HttpRatePolicy.buckets(request("POST", "/api/chat/message/share-board", "192.0.2.10"), null, "192.0.2.10"))
+                .containsExactly(GUEST.forSubject(ip), WRITE.forSubject(ip), WS_MESSAGE.forSubject(ip));
         assertThat(HttpRatePolicy.buckets(request("DELETE", "/api/favorite/delete", "192.0.2.10"), null, "192.0.2.10"))
                 .containsExactly(GUEST.forSubject(ip), WRITE.forSubject(ip));
         assertThat(HttpRatePolicy.buckets(request("GET", "/login/oauth2/code/naver", "192.0.2.10"), null, "192.0.2.10"))

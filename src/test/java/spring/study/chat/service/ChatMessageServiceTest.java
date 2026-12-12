@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,7 +41,7 @@ class ChatMessageServiceTest {
     }
 
     @Test
-    void editShouldRejectMessageSentMoreThanOneDayAgo() {
+    void rejectsEditsAfterOneDay() {
         Member owner = member(1L, "owner@test.com");
         ChatMessage message = message(owner, MessageType.TALK, LocalDateTime.now().minusDays(1).minusMinutes(1));
         when(chatMessageRepository.findById(message.getId())).thenReturn(java.util.Optional.of(message));
@@ -53,6 +54,19 @@ class ChatMessageServiceTest {
         assertEquals("전송 후 1일이 지난 메시지는 수정할 수 없습니다.", exception.getReason());
         assertEquals("원본 메시지", message.getMessage());
         assertFalse(message.isEdited());
+    }
+
+    @Test
+    void sharedPostLinkLastsUntilDeleteForAll() {
+        Member owner = member(1L, "owner@example.test");
+        ChatMessage message = message(owner, MessageType.TALK);
+        message.setSharedBoardId(42L);
+        when(chatMessageRepository.findById(message.getId())).thenReturn(java.util.Optional.of(message));
+        assertEquals(42L, new ChatMessageResponseDto(message).getSharedBoardId());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> chatMessageService.edit(message.getId(), "다른 글", owner));
+        chatMessageService.deleteForAll(message.getId(), owner);
+        assertNull(new ChatMessageResponseDto(message).getSharedBoardId());
     }
 
     @Test
@@ -77,7 +91,7 @@ class ChatMessageServiceTest {
     }
 
     @Test
-    void deleteForAllShouldRejectMessageSentThirtyMinutesAgo() {
+    void rejectsDeleteForAllAfterThirtyMinutes() {
         Member owner = member(1L, "owner@test.com");
         ChatMessage message = message(owner, MessageType.TALK, LocalDateTime.now().minusMinutes(30));
         when(chatMessageRepository.findById(message.getId())).thenReturn(java.util.Optional.of(message));
@@ -91,7 +105,7 @@ class ChatMessageServiceTest {
     }
 
     @Test
-    void administratorShouldDeleteAnotherMembersExpiredMessageForAll() {
+    void adminCanDeleteExpiredMessagesForAll() {
         Member owner = member(1L, "owner@test.com");
         Member admin = Member.builder()
                 .id(2L)

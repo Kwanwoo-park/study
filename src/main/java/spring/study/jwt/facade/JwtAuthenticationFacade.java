@@ -25,7 +25,7 @@ import java.time.Instant;
 public class JwtAuthenticationFacade {
     private final JwtTokenProvider tokenProvider;
     private final MemberService memberService;
-    private final MemberTokenCacheService memberTokenCacheService;
+    private final MemberTokenCacheService tokenCache;
     private final RefreshTokenService refreshTokenService;
     private final JwtCookieService cookieService;
 
@@ -36,7 +36,7 @@ public class JwtAuthenticationFacade {
     public void login(Member member, HttpServletRequest request, HttpServletResponse response, String ipAddress) {
         AuthenticationTokens tokens = issue(member, ipAddress);
         if (request != null) {
-            revokeAndGetMemberId(cookieService.readCurrentRefreshToken(request));
+            revokeAndGetMemberId(cookieService.currentRefreshToken(request));
             cookieService.rememberRefreshToken(request, tokens.refreshToken());
         }
         cookieService.writeAccessToken(response, tokens.accessToken(), tokenProvider.accessTokenDuration());
@@ -44,7 +44,7 @@ public class JwtAuthenticationFacade {
     }
 
     public void logout(HttpServletRequest request, HttpServletResponse response) {
-        revokeAndGetMemberId(cookieService.readCurrentRefreshToken(request));
+        revokeAndGetMemberId(cookieService.currentRefreshToken(request));
         cookieService.clearAuthCookies(response);
         SecurityContextHolder.clearContext();
     }
@@ -56,12 +56,12 @@ public class JwtAuthenticationFacade {
 
         memberService.updateLastLoginTime(member.getId());
         refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "WEB");
-        memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
+        tokenCache.save(member, tokenProvider.refreshTokenDuration());
 
-        return toAuthenticationTokens(accessToken, refreshToken);
+        return toAuthTokens(accessToken, refreshToken);
     }
 
-    private AuthenticationTokens toAuthenticationTokens(IssuedToken accessToken, IssuedToken refreshToken) {
+    private AuthenticationTokens toAuthTokens(IssuedToken accessToken, IssuedToken refreshToken) {
         return new AuthenticationTokens(
                 accessToken.value(),
                 refreshToken.value(),
@@ -81,7 +81,7 @@ public class JwtAuthenticationFacade {
                 refreshTokenService.deleteOldToken(oldToken);
 
                 if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
-                    memberTokenCacheService.delete(oldToken.getMemberId());
+                    tokenCache.delete(oldToken.getMemberId());
             }
         } catch (JwtValidationException ignored) {
             // Logout remains idempotent for expired or malformed client tokens.

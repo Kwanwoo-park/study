@@ -9,7 +9,10 @@ import spring.study.common.component.TransactionRunner;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 import spring.study.todo.entity.Todo;
+import spring.study.todo.entity.TodoSeries;
 import spring.study.todo.repository.TodoRepository;
+import spring.study.todo.service.TodoSeriesService;
+import spring.study.todo.service.TodoService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -23,6 +26,8 @@ public class TodoDueNotificationScheduler {
 
     private final TodoRepository todoRepository;
     private final NotificationService notificationService;
+    private final TodoSeriesService seriesService;
+    private final TodoService todos;
     private final TransactionRunner transactionRunner;
 
     @Scheduled(fixedDelay = 60_000)
@@ -31,6 +36,7 @@ public class TodoDueNotificationScheduler {
     }
 
     void sendDueNotifications(LocalDate date) {
+        generateOccurrences(date);
         long afterId = 0;
         List<Long> ids;
         do {
@@ -40,6 +46,38 @@ public class TodoDueNotificationScheduler {
                 afterId = id;
             }
         } while (ids.size() == BATCH.getPageSize());
+    }
+
+    private void generateOccurrences(LocalDate date) {
+        long afterId = 0;
+        List<Long> ids;
+        do {
+            ids = seriesService.dueIds(date, afterId, BATCH);
+            for (long id : ids) {
+                generateSeries(id, date);
+                afterId = id;
+            }
+        } while (ids.size() == BATCH.getPageSize());
+    }
+
+    private void generateSeries(long id, LocalDate through) {
+        try {
+            transactionRunner.write(() -> {
+                seriesService.lock(id).ifPresent(series -> catchUp(series, through));
+                return null;
+            });
+        } catch (RuntimeException exception) {
+            log.warn("반복 할 일 생성 실패 (seriesId={})", id, exception);
+        }
+    }
+
+    private void catchUp(TodoSeries series, LocalDate through) {
+        for (int count = 0; count < BATCH.getPageSize(); count++) {
+            LocalDate due = series.getNextDue();
+            if (due == null || due.isAfter(through)) return;
+            todos.createOccurrence(series, due);
+            series.advance();
+        }
     }
 
     private void queueDueNotification(Long id, LocalDate date) {

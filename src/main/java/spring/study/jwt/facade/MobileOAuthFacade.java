@@ -30,7 +30,7 @@ public class MobileOAuthFacade {
     private final JwtCookieService cookieService;
     private final MobileOAuthCodeService codeService;
     private final MemberService memberService;
-    private final MemberTokenCacheService memberTokenCacheService;
+    private final MemberTokenCacheService tokenCache;
     private final JwtTokenProvider tokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final OnlineUserService onlineUserService;
@@ -67,12 +67,12 @@ public class MobileOAuthFacade {
 
         memberService.updateLastLoginTime(member.getId());
         refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "MOBILE");
-        memberTokenCacheService.save(member, tokenProvider.refreshTokenDuration());
+        tokenCache.save(member, tokenProvider.refreshTokenDuration());
 
-        return toAuthenticationTokens(accessToken, refreshToken);
+        return toAuthTokens(accessToken, refreshToken);
     }
 
-    private AuthenticationTokens toAuthenticationTokens(IssuedToken accessToken, IssuedToken refreshToken) {
+    private AuthenticationTokens toAuthTokens(IssuedToken accessToken, IssuedToken refreshToken) {
         return new AuthenticationTokens(
                 accessToken.value(),
                 refreshToken.value(),

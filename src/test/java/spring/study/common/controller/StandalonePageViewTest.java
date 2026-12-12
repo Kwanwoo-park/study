@@ -24,6 +24,7 @@ import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
+import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.controller.AdminViewController;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.facade.AdminViewFacade;
@@ -60,6 +61,7 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 import spring.study.todo.controller.TodoViewController;
 import spring.study.todo.dto.TodoResponseDto;
+import spring.study.todo.entity.TodoFrequency;
 import spring.study.todo.facade.WeekReviewFacade;
 import spring.study.todo.service.TodoService;
 
@@ -101,7 +103,7 @@ class StandalonePageViewTest {
     @Autowired AccountFlowService flow;
 
     @Test
-    void directPagesRenderTheViewersNavigationThemeAndContentEvenForAnotherMembersPage() throws Exception {
+    void directPagesRenderViewerNavThemeAndContent() throws Exception {
         Member viewer = Member.builder().id(1L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
         Member author = Member.builder().id(2L).email("author@example.test").profile("/img/author.png").name("작성자").build();
         Board board = Board.builder().id(42L).member(author).content("게시글 본문\n다크모드에서도 읽을 수 있는 내용").build();
@@ -177,7 +179,7 @@ class StandalonePageViewTest {
     }
 
     @Test
-    void boardSearchRendersSeparatelyAndAcceptsLinksFromTheOldFeed() throws Exception {
+    void standaloneSearchAcceptsLegacyFeedLinks() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").build();
         when(jwtManager.getLoginMember(any())).thenReturn(viewer);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
@@ -215,7 +217,7 @@ class StandalonePageViewTest {
     }
 
     @Test
-    void bookmarkAndWeekViewsRenderForTheViewerAndDraftsUseTheViewersId() throws Exception {
+    void bookmarksWeekAndDraftsUseCurrentViewer() throws Exception {
         Member viewer = Member.builder().id(7L).email("weekly@example.test").profile("/img/viewer.png").role(Role.USER).build();
         when(jwtManager.getLoginMember(any())).thenReturn(viewer);
         when(bookmarks.list(viewer, 0)).thenReturn(new PageImpl<>(List.of(
@@ -223,7 +225,9 @@ class StandalonePageViewTest {
                 new BoardBookmarkDto(43L, "작성자", "사진이 없는 글", null))));
         LocalDateTime today = LocalDateTime.now();
         when(todos.findCompletedForWeek(eq(viewer), any(), any())).thenReturn(new PageImpl<>(List.of(
-                new TodoResponseDto(1L, "이번 주 완료", true, today, today, null))));
+                new TodoResponseDto(1L, "이번 주 완료", true, today, today, null),
+                new TodoResponseDto(2L, "일요일 독서", true, today, today, today.toLocalDate(),
+                        null, 4L, TodoFrequency.WEEKLY, true))));
         when(diaries.findForWeek(eq(viewer), any(), any())).thenReturn(Page.empty());
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
@@ -237,9 +241,12 @@ class StandalonePageViewTest {
                 .containsPattern("<a class=\"board-bookmark-thumbnail-link\"\\s+href=\"/board/view\\?id=42\">"
                         + "\\s*<img[^>]*src=\"/img/first-photo\\.webp\"[^>]*>\\s*</a>")
                 .containsOnlyOnce("class=\"board-bookmark-thumbnail-link\"");
+        mvc.perform(get("/todo")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("value=\"WEEKLY\"")));
         mvc.perform(get("/todo/week")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(content().string(containsString("이번 주 완료")));
+                .andExpect(content().string(containsString("이번 주 완료")))
+                .andExpect(content().string(containsString("매주 반복")));
         mvc.perform(get("/board/write")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-draft-key=\"board:7\"")));
         mvc.perform(get("/diary/write")).andExpect(status().isOk())
@@ -247,7 +254,7 @@ class StandalonePageViewTest {
     }
 
     @Test
-    void appealWritingFieldsAreHiddenUntilVerificationAndAbsentForSignedInMembers() throws Exception {
+    void onlyVerifiedGuestsSeeAppealFields() throws Exception {
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         when(jwtManager.getLoginMember(any())).thenReturn(null);
         String guestHtml = mvc.perform(get("/appeal").param("email", "guest@example.test"))
@@ -264,7 +271,7 @@ class StandalonePageViewTest {
     }
 
     @Test
-    void accountFlowShowsMaskedAccountsAndKeepsFiltersAcrossPages() throws Exception {
+    void accountFlowMasksNumbersAndKeepsPageFilters() throws Exception {
         LocalDate date = LocalDate.of(2026, 12, 10);
         var row = new AccountFlowRow(7L, date.atStartOfDay(), AccountTransactionType.TRANSFER,
                 AccountTransactionStatus.COMPLETED, "9191234", "9195678", 1000, 0);
@@ -285,7 +292,21 @@ class StandalonePageViewTest {
     }
 
     @Test
-    void incidentHistoryKeepsTheSelectedStatusInItsNavigationLinks() throws Exception {
+    void onlySessionsTabLoadsLoginHistory() throws Exception {
+        when(jwtManager.getLoginMember(any())).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        String dashboard = mvc.perform(get("/admin/administrator")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(dashboard).contains("href=\"/admin/login-sessions\"", "id=\"system-status\"", "id=\"recent-report-list\"")
+                .doesNotContain("id=\"system-incident-list\"", "id=\"token-session-list\"", "/js/admin/login-sessions.js");
+        String sessions = mvc.perform(get("/admin/login-sessions")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString();
+        assertThat(sessions).contains("aria-current=\"page\">활성 로그인", "id=\"token-session-list\"", "/js/admin/login-sessions.js")
+                .doesNotContain("/js/admin/main.js", "/js/admin/system-status.js");
+    }
+
+    @Test
+    void historyLinksKeepStatusFilter() throws Exception {
         var incident = SystemIncident.builder().httpStatus(503).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
                 .requestMethod("GET").requestPath("/test").exceptionType("HTTP").errorMessage("Unavailable").build();
         when(incidents.findHistory(1, HttpStatus.Series.SERVER_ERROR))
@@ -306,7 +327,7 @@ class StandalonePageViewTest {
     @Import({BoardViewController.class, BoardViewFacade.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
             TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
-            AdminViewController.class, AdminViewFacade.class})
+            AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {
         @Bean RooftopRoom rooftop() { return new RooftopRoom(); }
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }

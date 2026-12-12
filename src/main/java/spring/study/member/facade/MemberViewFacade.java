@@ -26,7 +26,7 @@ public class MemberViewFacade {
     private final FollowService followService;
     private final JwtManager jwtManager;
     private final AccountService accountService;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
 
     public String login(Model model, String error, String exception, String url, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
@@ -142,7 +142,7 @@ public class MemberViewFacade {
 
         Member search_member = memberService.findMember(memberRequestDto.getEmail());
 
-        if (!visibilityAccessPolicy.canViewMember(search_member, member)) {
+        if (!visibilityPolicy.canViewMember(search_member, member)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "비공개 회원입니다.");
         }
 

@@ -278,6 +278,14 @@ public class AdminApiController {
         return adminFacade.newBoard();
     }
 
+    @GetMapping("/chat/rooms")
+    public ResponseEntity<?> chatRooms(HttpServletRequest request) {
+        Member member = jwtManager.getLoginMember(request);
+        if (member == null) return commonFacade.unauthorized();
+        if (member.getRole() != Role.ADMIN) return ResponseEntity.status(403).build();
+        return adminFacade.chatRooms();
+    }
+
     @GetMapping("/chat/active")
     public ResponseEntity<?> chattingActive(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
@@ -337,11 +345,11 @@ public class AdminApiController {
     }
 
     @GetMapping("/system/incidents/{id}/location")
-    public ResponseEntity<?> systemIncidentLocation(@PathVariable long id, HttpServletRequest request) {
+    public ResponseEntity<?> incidentLocation(@PathVariable long id, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
         if (member.getRole() != Role.ADMIN) return commonFacade.wrongAccess();
-        return adminFacade.systemIncidentLocation(id);
+        return adminFacade.incidentLocation(id);
     }
 
     @GetMapping("/token/sessions")
@@ -384,7 +392,7 @@ public class AdminApiController {
     }
 
     @DeleteMapping("/chat/audio-call/{callId}")
-    public ResponseEntity<?> forceTerminateAudioCall(@PathVariable String callId, HttpServletRequest request) {
+    public ResponseEntity<?> forceEndCall(@PathVariable String callId, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
@@ -393,6 +401,6 @@ public class AdminApiController {
             return commonFacade.wrongAccess();
         }
 
-        return audioCallFacade.forceTerminateForAdmin(callId);
+        return audioCallFacade.forceEndAsAdmin(callId);
     }
 }

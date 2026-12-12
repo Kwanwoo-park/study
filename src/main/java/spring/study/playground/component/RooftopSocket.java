@@ -20,7 +20,7 @@ import spring.study.member.dto.MemberChangedEvent;
 import spring.study.member.dto.MemberDeletedEvent;
 import spring.study.member.entity.Member;
 import spring.study.playground.entity.AvatarLook;
-import spring.study.playground.service.AvatarService;
+import spring.study.playground.facade.AvatarFacade;
 import spring.study.playground.service.RooftopHistoryService;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
@@ -44,7 +44,7 @@ public class RooftopSocket extends TextWebSocketHandler {
     private final RooftopVisits visits;
     private final RooftopChat chat;
     private final RooftopHistoryService history;
-    private final AvatarService avatars;
+    private final AvatarFacade avatars;
     private final ObjectMapper mapper;
     private final RequestRateLimiter limits;
     private final Map<String, Client> clients = new ConcurrentHashMap<>();

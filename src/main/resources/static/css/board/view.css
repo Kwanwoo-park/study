@@ -173,6 +173,7 @@ body.dark-mode .right {
 
 .icon-box {
     display: flex;
+    flex-wrap: wrap;
     font-size: 20px;
     gap: 10px;
 }

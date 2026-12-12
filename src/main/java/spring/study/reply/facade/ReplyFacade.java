@@ -28,12 +28,12 @@ public class ReplyFacade {
     private final CommentService commentService;
     private final ReplyService replyService;
     private final NotificationService notificationService;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
 
     @Transactional
     public ResponseEntity<?> saveReply(ReplyRequestDto dto, Member member) {
         Comment comment = commentService.findById(dto.getId());
-        if (!visibilityAccessPolicy.canViewBoard(comment.getBoard(), member)) {
+        if (!visibilityPolicy.canViewBoard(comment.getBoard(), member)) {
             return forbiddenBoard();
         }
         Member otherMember = comment.getMember();
@@ -43,7 +43,7 @@ public class ReplyFacade {
             notificationService.createNotification(otherMember,
                     member.getName() + "님이 회원님의 댓글에 답글을 작성하였습니다",
                     Group.REPLY,
-                    comment.getBoard().getId().toString()
+                    comment.getBoard().getId().toString(), comment.getId(), result.getId()
             ).addMember(otherMember);
 
         return ResponseEntity.ok(Map.of(
@@ -53,7 +53,7 @@ public class ReplyFacade {
 
     public ResponseEntity<?> getList(Long id, Member member, int cursor, int limit) {
         Comment comment = commentService.findById(id);
-        if (!visibilityAccessPolicy.canViewBoard(comment.getBoard(), member)) {
+        if (!visibilityPolicy.canViewBoard(comment.getBoard(), member)) {
             return forbiddenBoard();
         }
         long totalCount = replyService.countReplies(comment);
@@ -73,7 +73,7 @@ public class ReplyFacade {
     public ResponseEntity<?> validateUpdate(Long id, Member member) {
         Reply target = replyService.findById(id);
         if (!isOwnerOrAdmin(target, member)) return forbiddenReply();
-        if (!visibilityAccessPolicy.canViewBoard(target.getComment().getBoard(), member)) return forbiddenBoard();
+        if (!visibilityPolicy.canViewBoard(target.getComment().getBoard(), member)) return forbiddenBoard();
         return null;
     }
 

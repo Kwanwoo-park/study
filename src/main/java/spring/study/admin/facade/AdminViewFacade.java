@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
+import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.account.entity.AccountTransactionType;
@@ -25,7 +26,8 @@ public class AdminViewFacade {
     private final MemberService memberService;
     private final JwtManager jwtManager;
     private final ForbiddenService forbiddenService;
-    private final SystemIncidentService systemIncidentService;
+    private final SystemIncidentService incidents;
+    private final DeploymentMetadata deploymentMetadata;
 
     private final AccountFlowService flow;
 
@@ -64,7 +66,9 @@ public class AdminViewFacade {
             default -> null;
         };
         model.addAttribute("incidentStatus", series == null ? "all" : status);
-        model.addAttribute("incidents", systemIncidentService.findHistory(page, series));
+        model.addAttribute("incidents", incidents.findHistory(page, series));
+        model.addAttribute("pendingCount", incidents.countUnacknowledged());
+        model.addAttribute("startedAt", deploymentMetadata.snapshot().startedAt());
         return "admin/system_incidents";
     }
 
@@ -110,7 +114,7 @@ public class AdminViewFacade {
         return "admin/forbidden_word_list";
     }
 
-    public String forbiddenWordAppplyList(Model model, HttpServletRequest request) {
+    public String forbiddenWordRequests(Model model, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/forbidden/word/apply";
 

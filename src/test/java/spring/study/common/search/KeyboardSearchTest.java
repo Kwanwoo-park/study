@@ -16,7 +16,7 @@ class KeyboardSearchTest {
     }
 
     @Test
-    void keepsOriginalAndMixedScriptQueriesWithLiteralSqlWildcards() {
+    void mixedScriptSearchKeepsTextAndLiteralWildcards() {
         var patterns = KeyboardSearch.containsPatterns("안녕 test%_!");
 
         assertThat(patterns.original()).isEqualTo("%안녕 test!%!_!!%");

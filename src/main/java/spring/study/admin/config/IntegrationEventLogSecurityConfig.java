@@ -17,9 +17,9 @@ import java.io.IOException;
 @Configuration
 @ConditionalOnWebApplication
 public class IntegrationEventLogSecurityConfig {
-    @Bean
+    @Bean("integrationEventLogFilterChain")
     @Order(3)
-    public SecurityFilterChain integrationEventLogFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
+    public SecurityFilterChain eventLogFilterChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
         return filters.apply(http).securityMatcher("/admin/event-logs", "/admin/event-logs/**", "/api/admin/event-logs", "/api/admin/event-logs/**")
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("ADMIN"))
                 .exceptionHandling(errors -> errors

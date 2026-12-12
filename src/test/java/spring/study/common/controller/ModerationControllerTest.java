@@ -77,7 +77,7 @@ class ModerationControllerTest {
     }
 
     @Test
-    void chatUpdateChecksPermissionThenModerationThenMutation() {
+    void chatEditChecksAccessThenModerates() {
         ChatMessageRequestDto dto = ChatMessageRequestDto.builder().message("수정 내용").build();
         ResponseEntity<?> updated = ResponseEntity.ok(Map.of("result", "message-1"));
         when(jwtManager.getLoginMember(request)).thenReturn(member);

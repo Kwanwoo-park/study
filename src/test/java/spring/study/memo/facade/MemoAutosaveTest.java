@@ -60,7 +60,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void stagesOnlyTheLatestBodyAndRetriesTheSameOperationWithoutAdvancingVersion() {
+    void retriesKeepLatestDraftAndVersion() {
         MemoContentRequestDto first = request("첫 초안", 0);
         facade.saveDraft(10L, first, owner);
         long firstDirtyAt = cached.get().dirtySince();
@@ -77,7 +77,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void storageFailuresUsePlainLanguageButKeepTheirTechnicalCause() {
+    void storageErrorsKeepCauseAndReadableMessage() {
         IllegalStateException cause = new IllegalStateException("Redis AOF 설정 오류");
         doThrow(cause).when(redis).requireDurability();
         ResponseStatusException failure = catchThrowableOfType(() -> facade.saveDraft(10L, request("보존할 내용", 0), owner), ResponseStatusException.class);
@@ -88,7 +88,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void doesNotFlushEarlyButFlushesAfterTheMaximumDirtyPeriodEvenDuringTyping() {
+    void continuousTypingFlushesAtDirtyDeadline() {
         facade.saveDraft(10L, request("초안", 0), owner);
         facade.flushDue();
         verifyNoInteractions(database);
@@ -101,7 +101,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void databaseFailureRetainsTheDraftAndBacksOffBeforeRetrying() {
+    void dbFailureKeepsDraftAndDelaysRetry() {
         facade.saveDraft(10L, request("보존할 초안", 0), owner);
         cached.set(ready(cached.get(), false));
         when(database.persist(any())).thenThrow(new DataAccessResourceFailureException("DB 중단"));
@@ -118,7 +118,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void neitherAnotherUserNorAnAdministratorCanOverwriteSomebodyElsesCachedDraft() {
+    void onlyOwnerCanOverwriteCachedDraft() {
         for (Role role : List.of(Role.USER, Role.ADMIN)) {
             Member other = Member.builder().id(2L).role(role).build();
             assertThatThrownBy(() -> facade.saveDraft(10L, request("침범", 0), other)).isInstanceOf(ResourceNotFoundException.class);
@@ -129,7 +129,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void settingsPersistTheLatestDraftWithoutChangingItsText() {
+    void savingSettingsPreservesLatestDraftText() {
         String title = "이미 임시 저장한 제목";
         String content = "이미 임시 저장한 본문";
         facade.saveDraft(10L, new MemoContentRequestDto(title, content, 0L, UUID.randomUUID().toString()), owner);
@@ -143,7 +143,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void aPendingDeletionBlocksEditsAndRetriesWithoutResurrectingTheMemo() {
+    void deleteRetryBlocksEditsAndKeepsMemoDeleted() {
         doThrow(new DataAccessResourceFailureException("DB 중단")).doNothing().when(database).deleteStored(10L, 1L);
         assertThatThrownBy(() -> facade.delete(10L, 0L, owner)).isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(cached.get().deleted()).isTrue();
@@ -155,7 +155,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void losingTheRedisAcknowledgementAfterDbCommitRetainsTheDraftForAnIdempotentRetry() {
+    void lostRedisAckKeepsDraftForIdempotentRetry() {
         facade.saveDraft(10L, request("보존", 0), owner);
         cached.set(ready(cached.get(), false));
         when(database.persist(any())).thenReturn(true);
@@ -173,7 +173,7 @@ class MemoAutosaveTest {
     }
 
     @Test
-    void retriesInitialCreationWithoutAnotherRowWhenOnlyTheCommittedPlaceholderExists() {
+    void createRetryReusesCommittedPlaceholder() {
         cached.set(null);
         String creationKey = UUID.randomUUID().toString();
         MemoResponseDto placeholder = new MemoResponseDto(10L, "제목 없는 메모", "", MemoColor.MINT, false, 0, null, null);

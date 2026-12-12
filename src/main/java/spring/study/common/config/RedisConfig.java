@@ -48,9 +48,9 @@ public class RedisConfig {
         return redisTemplate;
     }
 
-    @Bean
+    @Bean("notificationRedisListenerContainer")
     @ConditionalOnProperty(name = "notification.redis-pubsub.enabled", havingValue = "true", matchIfMissing = true)
-    public RedisMessageListenerContainer notificationRedisListenerContainer(RedisConnectionFactory connectionFactory, NotificationRealtimeSubscriber subscriber) {
+    public RedisMessageListenerContainer notificationListenerContainer(RedisConnectionFactory connectionFactory, NotificationRealtimeSubscriber subscriber) {
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
 
         container.setConnectionFactory(connectionFactory);

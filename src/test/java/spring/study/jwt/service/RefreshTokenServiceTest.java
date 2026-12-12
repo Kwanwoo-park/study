@@ -121,7 +121,7 @@ class RefreshTokenServiceTest {
 
         try {
             filter.doFilter(request, response, (req, res) -> {
-                assertThat(cookies.readCurrentRefreshToken(request)).isNotEqualTo(refresh.value());
+                assertThat(cookies.currentRefreshToken(request)).isNotEqualTo(refresh.value());
                 authentication.logout(request, response);
             });
             assertThat(refreshTokenRepository.count()).isZero();

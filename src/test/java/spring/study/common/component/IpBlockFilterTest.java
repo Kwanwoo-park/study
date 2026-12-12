@@ -26,7 +26,7 @@ class IpBlockFilterTest {
             mapper, new BlockedIpMessage(locations));
 
     @Test
-    void browserGetsTheKoreanBlockPageForAKoreanIpEvenWhenItPrefersEnglish() throws Exception {
+    void koreanIpOverridesEnglishPreference() throws Exception {
         var request = request("/board/main", "text/html,application/xhtml+xml", Locale.ENGLISH);
         var response = reject(request, new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR"));
 
@@ -36,7 +36,7 @@ class IpBlockFilterTest {
     }
 
     @Test
-    void apiKeepsItsJsonShapeAndUsesTheIpCountryFromAnOlderCacheEntry() throws Exception {
+    void blockJsonKeepsFormatAndUsesLegacyCountry() throws Exception {
         var request = request("/api/board/load", "text/html", Locale.ENGLISH);
         var response = reject(request, new IpLocationResponse("일본", null, null, "일본", true, null));
 
@@ -48,7 +48,7 @@ class IpBlockFilterTest {
     }
 
     @Test
-    void unknownLocationUsesAPreferredSupportedBrowserLanguageAndOtherwiseEnglish() throws Exception {
+    void unknownIpUsesBrowserLanguageOrEnglish() throws Exception {
         var browser = request("/board/main", "text/html", Locale.forLanguageTag("zh-TW"));
         var preferred = reject(browser, IpLocationResponse.unknown());
         assertThat(preferred.getHeader(HttpHeaders.CONTENT_LANGUAGE)).isEqualTo("zh-Hant");

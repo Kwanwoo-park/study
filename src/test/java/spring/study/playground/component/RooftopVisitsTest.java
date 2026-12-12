@@ -17,7 +17,7 @@ import static org.mockito.Mockito.*;
 
 class RooftopVisitsTest {
     @Test
-    void failedDepartureIsRestoredOnReconnectAndRetriedEvenWhileStationary() {
+    void idleReconnectRestoresAndRetriesDeparture() {
         var room = new RooftopRoom();
         var avatars = mock(AvatarService.class);
         var visits = new RooftopVisits(room, avatars);
@@ -40,7 +40,7 @@ class RooftopVisitsTest {
     }
 
     @Test
-    void aSlowCheckpointCannotUndoTheLastMoveDuringRefresh() throws Exception {
+    void slowCheckpointPreservesLastMoveOnRefresh() throws Exception {
         var left = new CountDownLatch(1);
         var writing = new CountDownLatch(1);
         var resume = new CountDownLatch(1);

@@ -31,13 +31,13 @@ public class CommentFacade {
     private final BoardService boardService;
     private final NotificationService notificationService;
     private final ReplyService replyService;
-    private final VisibilityAccessPolicy visibilityAccessPolicy;
+    private final VisibilityAccessPolicy visibilityPolicy;
 
     @Transactional
     public ResponseEntity<?> saveComment(CommentRequestDto dto, Member member) {
         Board board = boardService.findById(dto.getId());
 
-        if (!visibilityAccessPolicy.canViewBoard(board, member)) {
+        if (!visibilityPolicy.canViewBoard(board, member)) {
             return forbiddenBoard();
         }
 
@@ -52,7 +52,7 @@ public class CommentFacade {
             notificationService.createNotification(otherMember,
                     member.getName() + "님이 게시물에 댓글을 작성하였습니다",
                     Group.COMMENT,
-                    board.getId().toString()
+                    board.getId().toString(), comment.getId(), null
             ).addMember(otherMember);
 
         return ResponseEntity.ok(Map.of(
@@ -67,7 +67,7 @@ public class CommentFacade {
             return forbiddenComment();
         }
 
-        if (!visibilityAccessPolicy.canViewBoard(target.getBoard(), member)) {
+        if (!visibilityPolicy.canViewBoard(target.getBoard(), member)) {
             return forbiddenBoard();
         }
 
@@ -111,7 +111,7 @@ public class CommentFacade {
     public ResponseEntity<?> getList(Long boardId, Member member, int cursor, int limit) {
         Board board = boardService.findById(boardId);
 
-        if (!visibilityAccessPolicy.canViewBoard(board, member)) {
+        if (!visibilityPolicy.canViewBoard(board, member)) {
             return forbiddenBoard();
         }
 

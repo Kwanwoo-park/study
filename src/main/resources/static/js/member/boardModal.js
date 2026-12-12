@@ -134,6 +134,8 @@
                                 title="${saved ? '저장 취소' : '나만 저장'}"></button>
                         <a class="board-task-icon" href="/todo?boardId=${board.id}"
                            aria-label="할 일로 저장" title="할 일로 저장"></a>
+                        <button type="button" class="board-share-icon" data-board-share="${board.id}"
+                                aria-haspopup="dialog" aria-label="채팅으로 공유" title="채팅으로 공유"></button>
                         ${!canEdit ? `<a class="btn btn-outline-danger btn-sm report-button" href="/report?targetType=BOARD&targetId=${encodeURIComponent(board.id)}&returnUrl=${encodeURIComponent(basePageUrl)}">신고</a>` : ''}
                     </div>
 

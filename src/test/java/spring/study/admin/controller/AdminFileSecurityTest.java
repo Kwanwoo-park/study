@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
+import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.config.AdminFileSecurityConfig;
 import spring.study.admin.dto.AdminFileResponseDto;
 import spring.study.admin.dto.Download;
@@ -91,10 +92,12 @@ class AdminFileSecurityTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    void regularMembersCannotOpenTheAdminAccountFlow() {
+    void accountFlowAndSessionsRequireAdmin() {
         AdminViewController controller = context.getBean(AdminViewController.class);
         assertThatThrownBy(() -> controller.accountTransactions(7, "", 0,
                 new ExtendedModelMap(), new MockHttpServletResponse()))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.loginSessions(new MockHttpServletResponse()))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -108,7 +111,7 @@ class AdminFileSecurityTest {
     }
 
     @Test
-    void downloadIsAnAttachmentAndNeverInlineExecutableContent() throws Exception {
+    void servesExecutableDownloadsAsAttachments() throws Exception {
         byte[] bytes = {77, 90, 0, (byte) 255};
         when(service.download(ID)).thenReturn(new Download(metadata(), new ByteArrayResource(bytes)));
         mvc.perform(get("/api/admin/files/" + ID + "/download").with(user(member(Role.ADMIN))))
@@ -142,7 +145,8 @@ class AdminFileSecurityTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({RateLimitTestConfig.class, AdminFileSecurityConfig.class, AdminFileController.class, AdminFileFacade.class, AdminViewController.class, spring.study.admin.facade.AdminViewFacade.class})
+    @Import({RateLimitTestConfig.class, AdminFileSecurityConfig.class, AdminFileController.class, AdminFileFacade.class,
+            AdminViewController.class, spring.study.admin.facade.AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean

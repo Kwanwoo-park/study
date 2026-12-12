@@ -2,15 +2,18 @@ package spring.study.member.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.web.bind.annotation.*;
 import spring.study.board.facade.BoardBookmarkFacade;
 import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
+import spring.study.member.dto.MobileCapabilities;
 import spring.study.member.entity.Member;
 import spring.study.member.facade.MobileReadFacade;
 import spring.study.todo.facade.WeekReviewFacade;
+
+import java.time.Duration;
 
 @RestController
 @RequestMapping("/api/mobile")
@@ -21,6 +24,12 @@ public class MobileReadController {
     private final BoardBookmarkFacade bookmarks;
     private final WeekReviewFacade weekReview;
     private final MobileReadFacade mobileReads;
+
+    @GetMapping("/capabilities")
+    public ResponseEntity<MobileCapabilities> capabilities() {
+        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic())
+                .body(MobileCapabilities.CURRENT);
+    }
 
     @GetMapping("/bookmarks")
     public ResponseEntity<?> bookmarks(@RequestParam(defaultValue = "0") int page, HttpServletRequest request) {

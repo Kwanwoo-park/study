@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
 
 class KafkaOutboxDispatcherTest {
     @Test
-    void successfulBrokerSendIsRecordedBeforeDeletingOutbox() {
+    void recordsBrokerSuccessBeforeOutboxDelete() {
         KafkaOutboxEventRepository repository = mock(KafkaOutboxEventRepository.class);
         KafkaTemplate<String, Object> kafka = mock(KafkaTemplate.class);
         IntegrationEventLogService logs = mock(IntegrationEventLogService.class);
@@ -48,7 +48,7 @@ class KafkaOutboxDispatcherTest {
     }
 
     @Test
-    void exhaustedOutboxPublishesADeadLetterLogRatherThanAnotherRetry() {
+    void exhaustedOutboxLogsDeadLetter() {
         KafkaOutboxEventRepository repository = mock(KafkaOutboxEventRepository.class);
         KafkaTemplate<String, Object> kafka = mock(KafkaTemplate.class);
         IntegrationEventLogService logs = mock(IntegrationEventLogService.class);

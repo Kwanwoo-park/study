@@ -16,8 +16,8 @@ import java.time.Duration;
 
 @Configuration
 public class MemoRedisConfig {
-    @Bean
-    public LettuceConnectionFactory memoRedisConnectionFactory(
+    @Bean("memoRedisConnectionFactory")
+    public LettuceConnectionFactory memoConnectionFactory(
             @Value("${memo.redis.host:${spring.data.redis.host}}") String host,
             @Value("${memo.redis.port:${spring.data.redis.port}}") int port,
             @Value("${memo.redis.password:${spring.data.redis.password}}") String redisPassword,

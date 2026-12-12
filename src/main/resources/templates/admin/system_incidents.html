@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
   <link th:replace="~{fragments/common :: commonStyles}">
   <link rel="stylesheet" href="/css/admin/admin.css?v=incident-history">
-  <link rel="stylesheet" href="/css/admin/navigation.css?v=20261210-ui">
+  <link th:replace="~{fragments/admin-navigation :: styles}">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -19,8 +19,14 @@
         <h1 id="incident-history-title" class="simple-page-title mb-0">서버 장애 로그</h1>
         <p th:text="|${incidentStatus == 'all' ? '저장된' : incidentStatus} 기록 ${incidents.totalElements}건|"></p>
       </div>
-      <a class="btn btn-outline-secondary btn-sm"
-         th:href="@{/admin/system/incidents(status=${incidentStatus},page=${incidents.number})}">새로고침</a>
+      <div class="admin-incident-summary">
+        <span class="admin-incident-count" th:classappend="${pendingCount > 0} ? 'has-incidents' : ''"
+              th:text="|전체 미확인 ${pendingCount}건|"></span>
+        <button type="button" data-acknowledge="all" th:attr="data-pending-count=${pendingCount}"
+                th:disabled="${pendingCount == 0}" class="btn btn-outline-danger btn-sm">전체 확인</button>
+        <a class="btn btn-outline-secondary btn-sm"
+           th:href="@{/admin/system/incidents(status=${incidentStatus},page=${incidents.number})}">새로고침</a>
+      </div>
     </header>
     <nav class="d-flex flex-wrap mb-3" aria-label="HTTP 상태 코드 필터">
       <a class="btn btn-sm mr-2" th:classappend="${incidentStatus == 'all'} ? 'btn-primary' : 'btn-outline-primary'"
@@ -39,10 +45,14 @@
           <span class="admin-incident-http-status" th:text="${incident.httpStatus}"></span>
           <time th:attr="datetime=${incident.occurredAt}"
                 th:text="|최근 발생 ${#temporals.format(incident.occurredAt, 'yyyy-MM-dd HH:mm:ss')}|"></time>
+          <span th:if="${incident.occurredAt != null && startedAt != null}"
+                th:text="${incident.occurredAt.isBefore(startedAt) ? '이번 기동 이전' : '이번 기동 이후'}"></span>
           <span class="admin-incident-count" th:classappend="${!incident.acknowledged} ? 'has-incidents' : ''"
                 th:text="${incident.acknowledged ? '확인됨' : '미확인'}"></span>
           <time th:if="${incident.acknowledgedAt != null}" th:attr="datetime=${incident.acknowledgedAt}"
                 th:text="|확인 ${#temporals.format(incident.acknowledgedAt, 'yyyy-MM-dd HH:mm:ss')}|"></time>
+          <button th:unless="${incident.acknowledged}" type="button" class="btn btn-outline-danger btn-sm ml-auto"
+                  th:attr="data-acknowledge=${incident.id}">확인 처리</button>
         </div>
         <strong class="admin-incident-route" th:text="|${incident.requestMethod} ${incident.requestPath}|"></strong>
         <div class="admin-incident-ip">
@@ -63,8 +73,8 @@
     </nav>
   </section>
 </main>
-<script src="/js/admin/read.js?v=20261211-rate-limit" defer></script>
-<script src="/js/admin/system-incident-history.js?v=20261211-rate-limit" defer></script>
+<script src="/js/admin/read.js?v=20261212-sessions" defer></script>
+<script src="/js/admin/system-incident-history.js?v=20261212-sessions" defer></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('incidents')}"></nav>
 </body>
 </html>

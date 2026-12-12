@@ -18,7 +18,7 @@ import spring.study.common.component.IpBlockClientAddress;
 import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
 import spring.study.common.component.IpBlockFilter;
-import spring.study.common.service.ClientIpResolver;
+import spring.study.common.component.ClientIpResolver;
 
 import java.util.List;
 

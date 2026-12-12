@@ -33,7 +33,7 @@ class BoardFacadeRegressionTest {
     private BoardFacade boardFacade;
 
     @Test
-    void deleteBoardShouldReturnForbiddenWhenRequesterIsNotOwner() {
+    void nonOwnerGetsForbiddenOnDelete() {
         Member owner = Member.builder()
                 .id(1L)
                 .email("owner@test.com")

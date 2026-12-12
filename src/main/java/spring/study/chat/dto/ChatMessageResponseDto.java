@@ -16,6 +16,8 @@ import java.util.List;
 public class ChatMessageResponseDto {
     private String id;
     private String replyToId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long sharedBoardId;
     private String message;
     private MessageType type;
     private Member member;
@@ -34,6 +36,7 @@ public class ChatMessageResponseDto {
     public ChatMessageResponseDto(ChatMessage entity) {
         this.id = entity.getId();
         this.replyToId = entity.getReplyToId();
+        this.sharedBoardId = entity.getStatus() == ChatMessageStatus.DELETED_FOR_ALL ? null : entity.getSharedBoardId();
         this.message = entity.displayMessage();
         this.type = entity.getType();
         this.member = entity.getMember();

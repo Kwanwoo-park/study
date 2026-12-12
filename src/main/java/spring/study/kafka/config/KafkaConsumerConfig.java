@@ -39,31 +39,31 @@ public class KafkaConsumerConfig {
     private final String server;
     private final String groupId;
     private final JsonMapper mapper;
-    private final int chatBatchMaxRecords;
-    private final int chatBatchFetchMaxWaitMs;
+    private final int maxChatBatchSize;
+    private final int chatFetchWaitMs;
     private final KafkaOperationsProperties operations;
 
     public KafkaConsumerConfig(@Qualifier("kafkaBootstrapServers") String server,
                                @Value("${group-id}") String groupId,
                                @Qualifier("kafkaJsonMapper") JsonMapper mapper,
-                               @Value("${chat.kafka.batch.max-records}") int chatBatchMaxRecords,
-                               @Value("${chat.kafka.batch.fetch-max-wait-ms}") int chatBatchFetchMaxWaitMs,
+                               @Value("${chat.kafka.batch.max-records}") int maxChatBatchSize,
+                               @Value("${chat.kafka.batch.fetch-max-wait-ms}") int chatFetchWaitMs,
                                KafkaOperationsProperties operations) {
         this.server = server;
         this.groupId = groupId;
         this.mapper = mapper;
-        this.chatBatchMaxRecords = chatBatchMaxRecords;
-        this.chatBatchFetchMaxWaitMs = chatBatchFetchMaxWaitMs;
+        this.maxChatBatchSize = maxChatBatchSize;
+        this.chatFetchWaitMs = chatFetchWaitMs;
         this.operations = operations;
     }
 
-    @Bean
-    public ConsumerFactory<String, ChatMessageRequestDto> chatBatchConsumerFactory() {
+    @Bean("chatBatchConsumerFactory")
+    public ConsumerFactory<String, ChatMessageRequestDto> chatConsumerFactory() {
         Map<String, Object> config = baseConsumerConfig();
 
-        config.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, chatBatchMaxRecords);
+        config.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, maxChatBatchSize);
         config.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, 1);
-        config.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, chatBatchFetchMaxWaitMs);
+        config.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, chatFetchWaitMs);
 
         return jsonConsumerFactory(config, ChatMessageRequestDto.class);
     }
@@ -84,8 +84,8 @@ public class KafkaConsumerConfig {
                 () -> new ErrorHandlingDeserializer<>(new JacksonJsonDeserializer<>(payloadType, mapper, false)));
     }
 
-    @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, Notification> notificationKafkaListenerContainerFactory(
+    @Bean("notificationKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, Notification> notificationListenerFactory(
             KafkaEventLogRetryListener eventLogs,
             DeadLetterPublishingRecoverer recoverer) {
 
@@ -99,15 +99,15 @@ public class KafkaConsumerConfig {
         return factory;
     }
 
-    @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, ChatMessageRequestDto> chatBatchKafkaListenerContainerFactory(
+    @Bean("chatBatchKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, ChatMessageRequestDto> chatBatchListenerFactory(
             KafkaEventLogRetryListener eventLogs, DeadLetterPublishingRecoverer recoverer) {
         ConcurrentKafkaListenerContainerFactory<String, ChatMessageRequestDto> factory = new ConcurrentKafkaListenerContainerFactory<>();
         BatchMessagingMessageConverter converter = new BatchMessagingMessageConverter();
         // Keep inbound headers as bytes so producers cannot select Java types for them.
         converter.setHeaderMapper(new SimpleKafkaHeaderMapper());
 
-        factory.setConsumerFactory(chatBatchConsumerFactory());
+        factory.setConsumerFactory(chatConsumerFactory());
         factory.setBatchListener(true);
         factory.setBatchMessageConverter(converter);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.BATCH);
@@ -132,8 +132,8 @@ public class KafkaConsumerConfig {
         return handler;
     }
 
-    @Bean
-    public DeadLetterPublishingRecoverer deadLetterPublishingRecoverer(@Qualifier("kafkaRecoveryTemplate") KafkaTemplate<String, Object> template) {
+    @Bean("deadLetterPublishingRecoverer")
+    public DeadLetterPublishingRecoverer deadLetterRecoverer(@Qualifier("kafkaRecoveryTemplate") KafkaTemplate<String, Object> template) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(template, (record, error) -> {
             if (!KafkaTopics.SOURCES.contains(record.topic()))
                 throw new IllegalArgumentException("Unknown source topic");
@@ -151,8 +151,8 @@ public class KafkaConsumerConfig {
         return recoverer;
     }
 
-    @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, byte[]> deadLetterKafkaListenerContainerFactory() {
+    @Bean("deadLetterKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, byte[]> deadLetterListenerFactory() {
         Map<String, Object> config = baseConsumerConfig();
 
         config.put(ConsumerConfig.GROUP_ID_CONFIG, groupId + ".dead-letter-store");

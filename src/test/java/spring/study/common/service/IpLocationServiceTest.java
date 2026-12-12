@@ -48,7 +48,7 @@ class IpLocationServiceTest {
     }
 
     @Test
-    void retriesAnOldCachedFailureAndUsesTheExplicitIpinfoJsonEndpoint() throws Exception {
+    void retriesCachedFailureAtIpinfoJsonEndpoint() throws Exception {
         when(cache.get("ip-location:" + IP)).thenReturn(mapper.writeValueAsString(IpLocationResponse.unknown()));
         provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
                 .andExpect(header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE))
@@ -65,7 +65,7 @@ class IpLocationServiceTest {
     }
 
     @Test
-    void retriesAServiceErrorOnTheNextLookupUsingTheConfiguredProviderPath() {
+    void nextLookupRetriesConfiguredProviderPath() {
         String lookup = "https://location.example.test/lookup/" + IP;
         provider.expect(requestTo(lookup)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         provider.expect(requestTo(lookup)).andRespond(withSuccess(LOCATION_JSON, MediaType.APPLICATION_JSON));
@@ -78,7 +78,7 @@ class IpLocationServiceTest {
     }
 
     @Test
-    void pausesExternalLookupsAfterRateLimitingAndStillServesCachedLocations() throws Exception {
+    void rateLimitPausesProviderAndServesCache() throws Exception {
         String cachedIp = "192.0.2.11";
         var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
         when(cache.get("ip-location:" + cachedIp)).thenReturn(mapper.writeValueAsString(cached));

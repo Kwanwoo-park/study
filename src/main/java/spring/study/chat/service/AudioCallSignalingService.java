@@ -98,7 +98,7 @@ public class AudioCallSignalingService {
         return call;
     }
 
-    public AudioCallParticipant requirePeerSignalTarget(
+    public AudioCallParticipant requireTargetPeer(
             AudioCall call, String senderEmail, String sessionId, String targetEmail) {
         requireOwnedSession(call, senderEmail, sessionId);
 

@@ -85,7 +85,7 @@ STOMP /api/chat/message/send
 
 토픽 생성 정책, 재발행 상태, 중복 방지의 범위와 배포 설정은 [Kafka 운영 문서](docs/kafka-operations.md)를 참고하세요.
 
-메시지 전송은 `/ws/chat`의 STOMP destination을 사용합니다. REST API는 방·메시지 조회, 저장 확인, 이미지 업로드, 수정·삭제에 사용합니다.
+텍스트와 사진 메시지는 `/ws/chat`의 STOMP destination으로 전송합니다. 게시글 공유는 `POST /api/chat/message/share-board`로 접수해 같은 채팅 발행 경로로 전달합니다. REST API는 방·메시지 조회, 저장 확인, 이미지 업로드, 수정·삭제에도 사용합니다.
 
 ### 채팅방 권한과 이미지 전송
 
@@ -93,6 +93,7 @@ STOMP /api/chat/message/send
 - 이미지 업로드는 `POST /api/chat/sendImage?roomId={roomId}`에서 로그인 회원과 방에 임시 첨부를 연결합니다. 이전 클라이언트가 방 ID를 생략하면 업로드한 회원만 자신이 참여 중인 방에서 사진을 사용할 수 있습니다.
 - STOMP 이미지 메시지는 업로드에서 받은 ID를 사용합니다. 서버가 저장된 이미지 URL을 사용해 메시지와 outbox를 함께 저장하므로 같은 ID를 다시 보내도 첨부가 한 번만 반영됩니다.
 - 미완료 업로드는 1시간 뒤에, 업로드 완료 후 전송하지 않은 첨부는 24시간 뒤에 정리 대상이 됩니다. S3 삭제가 실패하면 다시 시도합니다.
+- 게시글은 참여 중인 채팅방에 공유할 수 있습니다. 채팅에는 게시글 ID를 저장하고, 작성자·본문 미리보기·첫 사진은 조회하는 회원의 현재 열람 권한으로 불러옵니다. MySQL 스키마를 직접 관리하는 환경에서는 배포 전에 공유 게시글 열을 추가합니다. [게시글 공유 SQL](src/main/resources/db/mysql/V20261212_01__chat_shared_board.sql)
 
 ### Kafka outbox 복구 정책
 
@@ -528,6 +529,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 | 계좌 | `/account`, `/account/transfer`, `/account/transactions` |
 | 신고·내 신고·상소 | `/report`, `/report/my`, `/appeal` |
 | 관리자 대시보드·금칙어 검토·상소 목록 | `/admin/administrator`, `/admin/forbidden/word/apply`, `/admin/appeal` |
+| 관리자 활성 로그인 세션 | `/admin/login-sessions` |
 | 관리자 운영 도구 | `/admin/kafka`, `/admin/event-logs`, `/admin/files`, `/admin/github` |
 | 웹 포트폴리오 | `/portfolio` |
 
@@ -596,7 +598,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 - 상태 코드를 포함한 정보가 일치하는 미확인 장애의 반복 발생 횟수
 - 관리자 확인 여부와 확인 시각
 
-최근 미확인 기록 최대 30건은 `GET /api/admin/system/incidents`, 확인 처리는 `PATCH /api/admin/system/incidents/{id}/acknowledge`에서 제공합니다. 전체 이력은 관리자 화면의 `/admin/system/incidents`에서 조회합니다. 미확인 목록은 서버 기동 시각을 기준으로 장애 발생 시점을 표시합니다.
+관리자 하단의 **장애 로그** 탭(`/admin/system/incidents`)에서 상태 코드별 이력과 서버 기동 전후의 발생 시점을 조회하고 개별·전체 확인 처리를 할 수 있습니다. 최근 미확인 기록 최대 30건은 `GET /api/admin/system/incidents`, 개별 확인은 `PATCH /api/admin/system/incidents/{id}/acknowledge`에서 제공합니다.
 
 요청 IP의 지역은 기본적으로 IPinfo에서 조회합니다. 성공한 결과는 Redis에 7일간 캐시하고, 조회 제한(429)에 걸리면 `Retry-After`에 따라 외부 조회를 잠시 멈춥니다. IPinfo 인증을 사용하는 환경은 `IPINFO_TOKEN`을 서버 환경 변수로 설정합니다.
 

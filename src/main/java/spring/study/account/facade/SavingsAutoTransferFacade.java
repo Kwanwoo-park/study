@@ -30,7 +30,7 @@ public class SavingsAutoTransferFacade {
     private final SavingAutoTransferService transferService;
     private final AccountService accountService;
     private final NotificationService notificationService;
-    private final AccountTransactionService accountTransactionService;
+    private final AccountTransactionService accountTransactions;
 
     @Transactional(readOnly = true)
     public List<String> findDueSavingsNumbers(LocalDate processingDate) {
@@ -59,7 +59,7 @@ public class SavingsAutoTransferFacade {
 
         if (!processingDate.isBefore(terminationDate)) {
             AccountSettlementResult settlement = accountService.closeInterestAccount(savings, source, savings.getMember(), processingTime);
-            accountTransactionService.recordSettlement(savings, source, settlement, processingTime)
+            accountTransactions.recordSettlement(savings, source, settlement, processingTime)
                     .forEach(this::notifyMember);
             notificationService.createNotification(savings.getMember(),
                     savings.getName() + " 계좌가 자동이체일로부터 3일 동안 미납되어 자동 해지되었습니다.",
@@ -103,7 +103,7 @@ public class SavingsAutoTransferFacade {
         source.subAmount(paymentAmount);
         savings.addAmount(paymentAmount);
 
-        AccountTransaction transaction = accountTransactionService.recordAutoSaving(AccountTransactionType.SAVINGS_PAYMENT, savings, source, paymentAmount, processingTime);
+        AccountTransaction transaction = accountTransactions.recordAutoSaving(AccountTransactionType.SAVINGS_PAYMENT, savings, source, paymentAmount, processingTime);
 
         savings.completeSavingsPayment();
         notifyMember(transaction);

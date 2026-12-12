@@ -25,7 +25,7 @@ class EmitterRepositoryTest {
     }
 
     private NotificationRealtimeEvent event(Long id, Long memberId, String url, LocalDateTime revision, String state) {
-        return new NotificationRealtimeEvent(id, memberId, "message", state, "CHAT", url, revision, revision);
+        return new NotificationRealtimeEvent(id, memberId, "message", state, "CHAT", url, revision, revision, null, null);
     }
 
 }

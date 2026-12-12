@@ -27,7 +27,7 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class AccountFacade {
     private final AccountService accountService;
-    private final AccountTransactionService accountTransactionService;
+    private final AccountTransactionService accountTransactions;
     private final NotificationService notificationService;
     private final TransactionRunner transactions;
 
@@ -52,7 +52,7 @@ public class AccountFacade {
 
             if (type.isInterestBearing()) {
                 long amount = type == AccountType.INSTALLMENT_SAVINGS ? request.getMonthlySavingsAmount() : request.getTimeDepositAmount();
-                notifyMember(accountTransactionService.recordOpening(source, account, amount));
+                notifyMember(accountTransactions.recordOpening(source, account, amount));
             }
 
             return ResponseEntity.ok(Map.of(
@@ -84,7 +84,7 @@ public class AccountFacade {
             LocalDateTime time = LocalDateTime.now();
 
             accountService.tranAccount(source, target, dto.getAmount(), time);
-            notifyMember(accountTransactionService.recordTransfer(source, target, dto.getAmount(), time));
+            notifyMember(accountTransactions.recordTransfer(source, target, dto.getAmount(), time));
 
             return ResponseEntity.ok(Map.of(
                     "result", 10L,
@@ -104,7 +104,7 @@ public class AccountFacade {
             LocalDateTime time = LocalDateTime.now();
 
             accountService.deposit(account, dto.getAmount(), time);
-            notifyMember(accountTransactionService.recordDeposit(account, dto.getAmount(), time));
+            notifyMember(accountTransactions.recordDeposit(account, dto.getAmount(), time));
 
             return ResponseEntity.ok(Map.of(
                     "result", 10L,
@@ -156,7 +156,7 @@ public class AccountFacade {
             LocalDateTime time = LocalDateTime.now();
             AccountSettlementResult settlement = accountService.closeInterestAccount(accounts[0], accounts[1], member, time);
 
-            accountTransactionService.recordSettlement(accounts[0], accounts[1], settlement, time).forEach(this::notifyMember);
+            accountTransactions.recordSettlement(accounts[0], accounts[1], settlement, time).forEach(this::notifyMember);
 
             return ResponseEntity.ok(Map.of(
                     "result", 10L,
@@ -196,7 +196,7 @@ public class AccountFacade {
             ));
         }
 
-        Page<AccountTransaction> transactionPage = accountTransactionService.findByAccount(account, page);
+        Page<AccountTransaction> transactionPage = accountTransactions.findByAccount(account, page);
 
         return ResponseEntity.ok(Map.of(
                 "result", 10L,
@@ -215,36 +215,36 @@ public class AccountFacade {
     public ResponseEntity<?> cancel(Long transactionId, Member member) {
         try {
             AccountTransactionResponseDto cancelTransaction = transactions.write(() -> {
-                AccountTransaction transaction = accountTransactionService.findUpdate(transactionId);
+                AccountTransaction transaction = accountTransactions.findUpdate(transactionId);
 
                 validateCancelable(transaction, member);
 
-                Account originalDepositAccount = transaction.getDepositAccount();
-                Account originalWithdrawalAccount = transaction.getWithdrawalAccount();
-                Account[] lockedAccounts = lockAccounts(originalDepositAccount, originalWithdrawalAccount);
-                Account reversalWithdrawalAccount = accountByNumber(lockedAccounts, originalDepositAccount);
-                Account reversalDepositAccount = accountByNumber(lockedAccounts, originalWithdrawalAccount);
+                Account originalTarget = transaction.getDepositAccount();
+                Account originalSource = transaction.getWithdrawalAccount();
+                Account[] lockedAccounts = lockAccounts(originalTarget, originalSource);
+                Account reversalSource = accountByNumber(lockedAccounts, originalTarget);
+                Account reversalTarget = accountByNumber(lockedAccounts, originalSource);
                 LocalDateTime cancellationTime = LocalDateTime.now();
 
-                if (reversalWithdrawalAccount != null) {
-                    accountService.validateWithdrawal(reversalWithdrawalAccount);
-                    accountService.accrueInterest(reversalWithdrawalAccount, cancellationTime);
+                if (reversalSource != null) {
+                    accountService.validateWithdrawal(reversalSource);
+                    accountService.accrueInterest(reversalSource, cancellationTime);
 
-                    if (reversalWithdrawalAccount.getAmount() < transaction.getAmount()) {
+                    if (reversalSource.getAmount() < transaction.getAmount()) {
                         throw new IllegalArgumentException("취소할 계좌의 잔액이 부족합니다");
                     }
 
-                    reversalWithdrawalAccount.subAmount(transaction.getAmount());
+                    reversalSource.subAmount(transaction.getAmount());
                 }
 
-                if (reversalDepositAccount != null) {
-                    accountService.accrueInterest(reversalDepositAccount, cancellationTime);
-                    reversalDepositAccount.addAmount(transaction.getAmount());
+                if (reversalTarget != null) {
+                    accountService.accrueInterest(reversalTarget, cancellationTime);
+                    reversalTarget.addAmount(transaction.getAmount());
                 }
 
                 transaction.cancel();
 
-                AccountTransactionCancellation canceled = accountTransactionService.cancelTransaction(transaction, reversalWithdrawalAccount, reversalDepositAccount, cancellationTime);
+                AccountTransactionCancellation canceled = accountTransactions.cancelTransaction(transaction, reversalSource, reversalTarget, cancellationTime);
                 notifyMember(canceled.original());
                 return new AccountTransactionResponseDto(canceled.cancellation());
             });
