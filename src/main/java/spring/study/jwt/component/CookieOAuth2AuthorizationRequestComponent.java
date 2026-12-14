@@ -11,6 +11,7 @@ import spring.study.jwt.service.JwtCookieService;
 @Component
 @RequiredArgsConstructor
 public class CookieOAuth2AuthorizationRequestComponent implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
+    public static final String PLAYGROUND_LOGIN = "playgroundLogin";
     private final JwtTokenProvider tokenProvider;
     private final JwtCookieService cookieService;
 
@@ -28,6 +29,11 @@ public class CookieOAuth2AuthorizationRequestComponent implements AuthorizationR
             return;
         }
 
+        if ("playground".equals(request.getParameter("next"))) {
+            authorizationRequest = OAuth2AuthorizationRequest.from(authorizationRequest)
+                    .attributes(attrs -> attrs.put(PLAYGROUND_LOGIN, true))
+                    .build();
+        }
         cookieService.writeOAuth2Request(response, tokenProvider.encodeOAuthRequest(authorizationRequest));
     }
 
@@ -36,6 +42,9 @@ public class CookieOAuth2AuthorizationRequestComponent implements AuthorizationR
         OAuth2AuthorizationRequest authorizationRequest = loadAuthorizationRequest(request);
 
         cookieService.clearOAuth2Request(response);
+        if (authorizationRequest != null && Boolean.TRUE.equals(authorizationRequest.getAttribute(PLAYGROUND_LOGIN))) {
+            request.setAttribute(PLAYGROUND_LOGIN, true);
+        }
 
         return authorizationRequest;
     }

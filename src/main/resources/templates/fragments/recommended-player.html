@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<figure class="video-player" th:fragment="player(video, autoplay)">
+    <div class="video-screen">
+        <iframe th:if="${video.frame != null}" th:src="${video.playerUrl(autoplay)}"
+                title="관리자의 추천 영상" referrerpolicy="strict-origin-when-cross-origin"
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+        <video th:unless="${video.frame != null}" th:src="${video.url}" aria-label="관리자의 추천 영상"
+               controls playsinline preload="metadata"
+               th:attr="autoplay=${autoplay ? 'autoplay' : null},muted=${autoplay ? 'muted' : null}">
+            이 브라우저에서는 동영상 재생을 지원하지 않습니다.
+        </video>
+    </div>
+    <figcaption>
+        <span th:if="${autoplay}">소리는 플레이어에서 켤 수 있어요. 재생이 시작되지 않으면 재생 버튼을 눌러 주세요.</span>
+        <span th:unless="${autoplay}">재생 버튼을 눌러 회원에게 보일 영상을 확인하세요.</span>
+        <a th:href="${video.url}" rel="noopener noreferrer" target="_blank">
+            <span th:text="${video.frame == null ? '영상 파일 열기' : video.provider + '에서 열기'}"></span> <span aria-hidden="true">↗</span>
+        </a>
+    </figcaption>
+</figure>
+</body>
+</html>

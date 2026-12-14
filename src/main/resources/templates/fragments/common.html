@@ -7,14 +7,21 @@
     <a class="nav-item-link" data-nav-replace href="/board/main">
       <img src="/img/ic_home.png" class="nav-icon" alt=""><span>홈</span>
     </a>
-    <a class="nav-item-link" data-nav-replace href="/member/search">
-      <img src="/img/ic_search.png" class="nav-icon" alt=""><span>회원 검색</span>
+    <a class="nav-item-link" data-nav-replace href="/member/search" aria-label="회원 검색">
+      <img src="/img/ic_search.png" class="nav-icon" alt=""><span><span class="nav-search-prefix">회원 </span>검색</span>
     </a>
     <a class="nav-item-link" data-nav-replace href="/board/write">
       <img src="/img/ic_add_a_photo.png" class="nav-icon" alt=""><span>글쓰기</span>
     </a>
     <a class="nav-item-link" data-nav-replace href="/chat/chatList">
       <img src="/img/ic_chatting.png" class="nav-icon" alt=""><span>채팅</span>
+    </a>
+    <a class="nav-item-link nav-video" data-nav-replace href="/recommendation" aria-label="관리자의 추천" title="관리자의 추천">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9">
+        <circle cx="12" cy="12" r="9.3"></circle>
+        <path d="M10 8.5 16 12l-6 3.5Z" fill="currentColor" stroke-linejoin="round"></path>
+      </svg>
+      <span class="nav-video-title">관리자의 추천</span><span class="nav-video-short">추천</span>
     </a>
     <a id="notification-nav-icon" class="nav-item-link notification-dot" data-nav-replace href="/notification/list">
       <img src="/img/ic_favorite_border.png" class="nav-icon" alt=""><span>알림</span>
@@ -79,7 +86,7 @@
   <span class="switch-track" aria-hidden="true"></span>
 </button>
 
-<link th:fragment="commonStyles" rel="stylesheet" href="/css/common/common.css?v=20261210-form-switch">
+<link th:fragment="commonStyles" rel="stylesheet" href="/css/common/common.css?v=20261215-recommendation">
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261202-system"></script>
 <script th:fragment="commonScript" src="/js/common/common.js?v=20261210-switch"></script>
 

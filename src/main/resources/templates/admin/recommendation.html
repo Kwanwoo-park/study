@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>관리자의 추천 영상 설정</title>
+    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+    <link th:replace="~{fragments/common :: commonStyles}">
+    <link th:replace="~{fragments/admin-navigation :: styles}">
+    <link rel="stylesheet" href="/css/recommendation.css?v=20261215">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="container video-page">
+    <div class="video-column video-editor">
+        <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
+        <h1 class="simple-page-title">관리자의 추천 영상 설정</h1>
+        <p class="video-hint">저장한 한 편을 웹과 앱의 ‘관리자의 추천’ 메뉴에서 모든 회원에게 보여줍니다.</p>
+        <p class="alert alert-success" role="status" th:if="${param.saved != null and published}">추천 영상을 저장했습니다.</p>
+        <p class="alert alert-success" role="status" th:if="${param.removed != null and !published}">추천을 해제했습니다.</p>
+        <form method="post" th:attr="action=@{/admin/recommendation}" class="video-form">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+            <label for="video-url">영상 URL</label>
+            <input id="video-url" type="url" name="url" class="form-control" required
+                   autocomplete="off" spellcheck="false" th:maxlength="${urlLimit}" th:value="${input}"
+                   placeholder="https://youtu.be/…" aria-describedby="video-help video-error">
+            <small id="video-help">YouTube, Shorts, Vimeo 링크 또는 MP4·WebM·M4V 파일의 HTTPS 주소를 입력하세요. 공유 가능한 주소만 사용하세요.</small>
+            <p id="video-error" class="text-danger mb-0" role="alert" th:if="${error}" th:text="${error}"></p>
+            <div class="video-actions">
+                <button class="btn btn-outline-secondary" type="submit" name="preview" value="true">미리 보기</button>
+                <button class="btn btn-primary" type="submit" name="preview" value="false">추천 영상 저장</button>
+            </div>
+        </form>
+        <section class="video-preview" th:if="${video != null}">
+            <h2 th:text="${preview ? '미리 보기' : '현재 추천 영상'}"></h2>
+            <p class="video-hint" th:if="${preview}">아직 저장하지 않았습니다. 저장하면 회원 화면에 반영됩니다.</p>
+            <figure th:replace="~{fragments/recommended-player :: player(${video}, false)}"></figure>
+        </section>
+        <p class="video-hint" th:unless="${video != null}">현재 등록한 추천 영상이 없습니다.</p>
+        <details class="video-remove" th:if="${published and !preview}">
+            <summary>추천 해제</summary>
+            <form method="post" th:attr="action=@{/admin/recommendation/remove}">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <p>회원 화면에서 현재 추천 영상을 내릴까요?</p>
+                <button class="btn btn-danger" type="submit">추천 해제 확인</button>
+            </form>
+        </details>
+    </div>
+</main>
+<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
+</body>
+</html>

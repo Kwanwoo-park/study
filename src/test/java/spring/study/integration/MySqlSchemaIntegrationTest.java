@@ -17,6 +17,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("infrastructure")
 class MySqlSchemaIntegrationTest {
     @Test
+    void recommendationMigrationKeepsTheCurrentVideoAndRestrictsTheSlot() throws Exception {
+        withSchema(connection -> {
+            try (var sql = connection.createStatement()) {
+                var migration = new ClassPathResource("db/mysql/V20261215_01__recommended_video.sql");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("INSERT INTO recommended_video (id, url) VALUES (1, 'https://example.test/clip.mp4')");
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT url FROM recommended_video")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString("url")).isEqualTo("https://example.test/clip.mp4");
+                    assertThat(rows.next()).isFalse();
+                }
+                assertThatThrownBy(() -> sql.execute(
+                        "INSERT INTO recommended_video (id, url) VALUES (2, 'https://example.test/other.mp4')"))
+                        .isInstanceOf(java.sql.SQLException.class).hasMessageContaining("ck_recommended_video_slot");
+            }
+        });
+    }
+
+    @Test
     void migrationKeepsLegacyRoomAndCanBeAppliedAgain() throws Exception {
         withSchema(connection -> {
             try (var sql = connection.createStatement()) {

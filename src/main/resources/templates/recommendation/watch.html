@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>관리자의 추천</title>
+    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+    <link th:replace="~{fragments/common :: commonStyles}">
+    <link rel="stylesheet" href="/css/recommendation.css?v=20261215">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<th:block th:unless="${embedded}">
+    <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+</th:block>
+<th:block th:if="${embedded}">
+    <script th:replace="~{fragments/common :: themeScript}"></script>
+</th:block>
+<main class="container video-page" th:classappend="${embedded} ? 'video-embedded' : ''">
+    <div class="video-column">
+        <th:block th:unless="${embedded}">
+            <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+            <h1 class="simple-page-title">관리자의 추천</h1>
+        </th:block>
+        <th:block th:if="${video != null}">
+            <figure th:replace="~{fragments/recommended-player :: player(${video}, true)}"></figure>
+        </th:block>
+        <section class="video-empty" th:if="${video == null}">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="4"></rect>
+                <path d="M10 9l5 3-5 3Z" stroke-linejoin="round"></path>
+            </svg>
+            <h2>아직 추천 영상이 없어요</h2>
+            <p>관리자가 영상을 등록하면 여기에서 볼 수 있어요.</p>
+        </section>
+    </div>
+</main>
+<th:block th:unless="${embedded}">
+    <script th:replace="~{fragments/common :: commonScript}"></script>
+</th:block>
+</body>
+</html>

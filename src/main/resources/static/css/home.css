@@ -2,6 +2,7 @@
     --home-accent: var(--accent);
     --home-soft: var(--accent-soft);
     margin: 0;
+    transition: none;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     line-height: 1.65;
 }
@@ -17,7 +18,15 @@
 .home-label { margin: 0; color: var(--home-accent); font-size: .875rem; font-weight: 750; }
 .home-hero h1 { margin: .65rem 0 1rem; font-size: clamp(2rem, 4.5vw, 3.5rem); line-height: 1.22; letter-spacing: -.045em; }
 .home-intro > p:not(.home-label), .home-demo > p:not(.home-label), .home-footer { color: var(--text-secondary); }
-.home-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
+.home-actions {
+    display: grid;
+    grid-template-columns: auto auto;
+    max-width: 22rem;
+    gap: .75rem;
+    margin-top: 1.75rem;
+    text-align: center;
+    word-break: keep-all;
+}
 .study-home .home-button { display: inline-block; padding: .6rem .95rem; border: 1px solid var(--border-color); border-radius: .75rem; text-decoration: none; font-weight: 700; }
 .study-home .home-primary { background: var(--home-accent); border-color: var(--home-accent); color: var(--surface-bg); }
 .study-home .home-button:hover { text-decoration: underline; }
@@ -42,4 +51,7 @@
 @media (max-width: 44rem) {
     .home-hero, .home-examples { grid-template-columns: minmax(0, 1fr); }
     .home-hero { padding: 1.35rem; }
+}
+@media (max-width: 24rem) {
+    .study-home .home-button { padding-inline: .5rem; font-size: .875rem; }
 }

@@ -903,6 +903,24 @@ body.dark-mode.standalone-page .btn-light {
     background: var(--accent-soft);
     color: var(--accent);
 }
+.navi .nav-video { width: 78px; }
+.nav-video svg { width: var(--nav-icon-size); height: var(--nav-icon-size); }
+.nav-video-short { display: none; }
+@media (max-width: 575px) {
+    .navi {
+        width: calc(100vw - 16px);
+        gap: 2px;
+        padding-inline: 6px;
+    }
+    .navi > .nav-item-link, .navi > .nav-settings { flex: 1 1 0; min-width: 0; }
+    .navi .nav-settings-toggle { width: 100%; }
+    .nav-video-title { display: none; }
+    .nav-video-short { display: inline; }
+}
+@media (max-width: 414px) {
+    .nav-search-prefix { display: none; }
+    .navi .nav-item-link { font-size: clamp(.625rem, 2.8vw, .7rem); }
+}
 body:has(.navi) > .container { scroll-padding-bottom: 82px; }
 @media (prefers-reduced-motion: reduce) {
     body { transition: none; }

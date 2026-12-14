@@ -7,6 +7,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import spring.study.jwt.component.CookieOAuth2AuthorizationRequestComponent;
 import spring.study.member.entity.Member;
 import spring.study.jwt.facade.JwtAuthenticationFacade;
 import spring.study.jwt.service.JwtCookieService;
@@ -48,8 +49,12 @@ public class AuthSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
 
         jwtAuth.login(member, request, response, ClientIpResolver.resolve(request));
 
-        setDefaultTargetUrl("/board/main");
-
         super.onAuthenticationSuccess(request, response, authentication);
+    }
+
+    @Override
+    protected String determineTargetUrl(HttpServletRequest request, HttpServletResponse response) {
+        return Boolean.TRUE.equals(request.getAttribute(CookieOAuth2AuthorizationRequestComponent.PLAYGROUND_LOGIN))
+                ? "/playground" : "/board/main";
     }
 }

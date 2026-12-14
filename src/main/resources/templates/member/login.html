@@ -26,9 +26,9 @@
             <a href="/member/find">아이디·비밀번호 찾기</a>
             <a href="/member/register">회원가입</a>
         </div>
-        <div class="login-providers">
-            <a href="/oauth2/authorization/google">Google로 로그인</a>
-            <a href="/oauth2/authorization/naver">네이버로 로그인</a>
+        <div class="login-providers" th:with="target=${url == '/playground' ? '?next=playground' : ''}">
+            <a th:href="|/oauth2/authorization/google${target}|">Google로 로그인</a>
+            <a th:href="|/oauth2/authorization/naver${target}|">네이버로 로그인</a>
         </div>
     </section>
     <div class="login-links login-footer">

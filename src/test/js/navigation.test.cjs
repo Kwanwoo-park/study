@@ -51,11 +51,22 @@ test('all application scripts parse and only bottom navigation uses location.rep
     }
 });
 
+test('the introduction links to the rooftop and password login resumes there', () => {
+    const home = readFileSync(join(resources, 'templates/index.html'), 'utf8');
+    assert.match(home, /<a [^>]*href="\/playground"[^>]*>옥상 놀이터<\/a>/);
+
+    const {context} = environment();
+    context.window.location = {href: 'https://www.kwanwoo.site/member/login?url=/playground'};
+    context.document.getElementById = () => ({value: '', addEventListener() {}});
+    vm.runInContext(source('member/login.js'), context);
+    assert.equal(context.loginDestination(), 'https://www.kwanwoo.site/playground');
+});
+
 test('bottom navigation replaces history while profile menus and notification targets preserve it', async () => {
     const {context, replaced, navigated} = environment();
     vm.runInContext(source('common/common.js'), context);
     const fragment = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
-    for (const href of ['/board/main', '/member/search', '/board/write', '/chat/chatList', '/notification/list']) {
+    for (const href of ['/board/main', '/member/search', '/board/write', '/chat/chatList', '/recommendation', '/notification/list']) {
         assert.ok(fragment.includes('data-nav-replace href="' + href + '"'));
         const target = {closest: () => ({href})};
         context.followNavLink({target, button: 0, preventDefault() {}});
@@ -76,7 +87,7 @@ test('bottom navigation replaces history while profile menus and notification ta
     await flush();
 
     assert.deepEqual(replaced, ['/board/main', '/member/search', '/board/write', '/chat/chatList',
-        '/notification/list', '/member/detail?email=member@example.test', '/member/login']);
+        '/recommendation', '/notification/list', '/member/detail?email=member@example.test', '/member/login']);
     assert.deepEqual(navigated, ['/chat/chatRoom?roomId=room-1', '/board/view?id=12', '/account/transactions?account=9191000']);
 });
 
