@@ -124,6 +124,7 @@ public class RooftopSocket extends TextWebSocketHandler {
                 return;
             }
             if ("history".equals(type)) errorType = "historyError";
+            if ("battle".equals(type)) errorType = "battleError";
             if (!"ping".equals(type)) limits.check(RateLimit.WS_MESSAGE, RateLimit.member(client.login.memberId()));
             switch (type) {
                 case "ping" -> send(client, "pong", true);
@@ -131,6 +132,7 @@ public class RooftopSocket extends TextWebSocketHandler {
                 case "wave" -> room.wave(id, now);
                 case "sit" -> room.sit(id);
                 case "lights" -> room.startLights(id, now);
+                case "battle" -> handleBattle(id, data, now);
                 case "chat", "wear", "report", "history" -> handleAction(client, type, data, now);
                 default -> throw new IllegalArgumentException("지원하지 않는 동작입니다.");
             }
@@ -144,6 +146,21 @@ public class RooftopSocket extends TextWebSocketHandler {
             send(client, errorType, invalid.getMessage());
         } catch (ResponseStatusException invalid) {
             send(client, errorType, invalid.getReason() == null ? "요청을 처리하지 못했습니다." : invalid.getReason());
+        }
+    }
+
+    private void handleBattle(String connection, JsonNode data, long now) {
+        String action = field(data, "action");
+        switch (action) {
+            case "practice" -> room.startBattle(connection, null, now);
+            case "challenge" -> room.startBattle(connection, field(data, "to"), now);
+            case "move" -> {
+                if (!data.path("turn").isInt()) throw new IllegalArgumentException("턴 번호를 확인해 주세요.");
+                room.battleAction(connection, field(data, "id"), action, data.get("turn").intValue(), field(data, "move"), now);
+            }
+            case "accept", "decline", "cancel", "forfeit" ->
+                    room.battleAction(connection, field(data, "id"), action, 0, "", now);
+            default -> throw new IllegalArgumentException("배틀 동작을 확인해 주세요.");
         }
     }
 
@@ -266,9 +283,19 @@ public class RooftopSocket extends TextWebSocketHandler {
         return value.intValue();
     }
 
-    private void broadcast() {
+    void broadcast() {
         try {
-            var frame = room.tick(now());
+            long now = now();
+            for (var update : room.battleUpdates(now)) {
+                Client client = clients.get(update.connection());
+                if (client == null || !client.ready) continue;
+                try {
+                    send(client, "battle", update.view());
+                } catch (IOException | IllegalStateException failure) {
+                    close(client, CloseStatus.SERVER_ERROR);
+                }
+            }
+            var frame = room.tick(now);
             if (frame == null) return;
             var message = packet("frame", frame);
             for (Client client : clients.values()) {

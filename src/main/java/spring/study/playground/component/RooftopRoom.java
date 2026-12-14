@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
+import spring.study.playground.entity.BattleElement;
 
 import java.util.*;
 
@@ -24,12 +25,15 @@ public class RooftopRoom {
     private RooftopLights.View lastLights = lights.view();
 
     public record Pose(String id, String name, AvatarLook look, double x, double z, double angle,
-                       boolean walking, boolean seated, boolean waving, String voiceId) {}
+                       boolean walking, boolean seated, boolean waving, String voiceId, boolean battling,
+                       BattleElement element) {}
     public record Line(String id, String from, String name, String text) {}
     record Speaker(String id, String name) {}
     record VoiceRoute(String connection, String from) {}
+    record BattleUpdate(String connection, RooftopBattle.View view) {}
     record Frame(long revision, List<Pose> players, List<Line> chat, RooftopLights.View lights) {}
-    record Admission(String self, int capacity, RooftopMap map, Frame state, String characterName) {}
+    record Admission(String self, int capacity, RooftopMap map, Frame state, String characterName,
+                     Map<BattleElement, BattleMove.Skill> skills) {}
 
     public synchronized int size() {
         return players.size();
@@ -46,7 +50,7 @@ public class RooftopRoom {
         player.pad = GARDEN.padAt(player.x, player.z);
         players.put(connection, player);
         refresh();
-        return new Admission(player.id, CAPACITY, GARDEN, frame(true, null), avatar.characterName());
+        return new Admission(player.id, CAPACITY, GARDEN, frame(true, null), avatar.characterName(), BattleMove.SKILLS);
     }
 
     private boolean restore(Player player, AvatarPosition position) {
@@ -87,6 +91,7 @@ public class RooftopRoom {
     synchronized Long leave(String connection) {
         Player player = players.remove(connection);
         if (player == null) return null;
+        if (player.battle != null) player.battle.leave(player.id);
         rosterChanged = true;
         if (players.isEmpty()) {
             pendingChat.clear();
@@ -194,6 +199,50 @@ public class RooftopRoom {
         lights.start(now);
     }
 
+    synchronized void startBattle(String connection, String target, long now) {
+        Player host = players.get(connection);
+        if (host == null) throw new IllegalStateException("옥상에 다시 입장해 주세요.");
+        if (host.battle != null) throw new IllegalArgumentException("이미 배틀에 참여하고 있어요.");
+        Player guest = null;
+        if (target != null) {
+            if (host.id.equals(target)) throw new IllegalArgumentException("다른 캐릭터를 선택해 주세요.");
+            guest = players.values().stream().filter(p -> p.id.equals(target)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("상대가 옥상을 떠났어요."));
+            if (guest.battle != null) throw new IllegalArgumentException("이미 다른 배틀에 참여 중이에요.");
+            if (host.inviteAfter > now) throw new IllegalArgumentException("신청 후 10초가 지나면 다시 신청할 수 있어요.");
+            host.inviteAfter = now + 10_000;
+        }
+        host.battle = new RooftopBattle(host.fighter(), guest == null ? null : guest.fighter(), now);
+        if (guest != null) guest.battle = host.battle;
+        rosterChanged = true;
+    }
+
+    synchronized void battleAction(String connection, String match, String action, int turn, String move, long now) {
+        Player player = players.get(connection);
+        if (player == null || player.battle == null) throw new IllegalStateException("진행 중인 배틀이 없어요.");
+        player.battle.act(player.id, match, action, turn, move, now);
+    }
+
+    // Keep each player's choice out of the public rooftop frame. No socket I/O while holding the lock.
+    synchronized List<BattleUpdate> battleUpdates(long now) {
+        var updates = new ArrayList<BattleUpdate>();
+        for (var entry : players.entrySet()) {
+            Player player = entry.getValue();
+            RooftopBattle battle = player.battle;
+            if (battle == null) continue;
+            battle.expire(now);
+            if (player.battleRevision == battle.revision()) continue;
+            updates.add(new BattleUpdate(entry.getKey(), battle.view(player.id, now)));
+            player.battleRevision = battle.revision();
+            if (battle.finished()) {
+                player.battle = null;
+                player.battleRevision = 0;
+                rosterChanged = true;
+            }
+        }
+        return updates;
+    }
+
     synchronized Speaker speaker(String connection, long memberId) {
         Player p = players.get(connection);
         if (p == null || p.member != memberId) throw new IllegalStateException("옥상에 다시 입장해 주세요.");
@@ -287,6 +336,7 @@ public class RooftopRoom {
     private static class Player {
         final String id = UUID.randomUUID().toString();
         final long member;
+        final BattleElement element;
         String defaultName;
         AvatarProfile avatar;
         AvatarPosition lastCaptured;
@@ -297,11 +347,16 @@ public class RooftopRoom {
         long inputUntil, waveUntil;
         int pad = -1;
         RooftopMap.Point seat;
+        RooftopBattle battle;
+        int battleRevision;
+        long inviteAfter = Long.MIN_VALUE;
 
         Player(long member, String defaultName, AvatarProfile avatar) {
             this.member = member;
             this.defaultName = defaultName;
             this.avatar = avatar;
+            // The admission profile owns the element, never an outfit update.
+            this.element = avatar.element() == null ? BattleElement.random() : avatar.element();
         }
 
         AvatarPosition position() {
@@ -309,7 +364,12 @@ public class RooftopRoom {
         }
 
         Pose pose() {
-            return new Pose(id, displayName(), avatar.look(), x, z, angle, walking, seat != null, waving, voiceId);
+            return new Pose(id, displayName(), avatar.look(), x, z, angle, walking, seat != null, waving, voiceId,
+                    battle != null, element);
+        }
+
+        RooftopBattle.Avatar fighter() {
+            return new RooftopBattle.Avatar(id, displayName(), avatar.look(), element);
         }
 
         String displayName() {

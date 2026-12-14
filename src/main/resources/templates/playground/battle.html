@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<dialog id="battle" aria-labelledby="battle-title" th:fragment="battle">
+    <header class="battle-head">
+        <h2 id="battle-title">별빛 배틀</h2>
+        <button type="button" id="chart-toggle" aria-expanded="false" aria-controls="battle-chart">상성표</button>
+        <span id="battle-turn" hidden></span>
+        <span id="battle-clock" hidden></span>
+        <button type="button" id="battle-close" aria-label="배틀 닫기">×</button>
+    </header>
+    <section id="battle-chart" aria-label="속성별 고유기와 상성" hidden>
+        <figure class="element-map">
+            <div class="map-sky">
+                <svg id="element-wheel" viewBox="-220 -211 440 400" role="group" aria-label="속성 상성도" aria-describedby="map-hint">
+                    <defs>
+                        <pattern id="map-stars" width="95" height="79" patternUnits="userSpaceOnUse">
+                            <circle cx="13" cy="19" r="1.4" fill="#ffefd0"/>
+                            <circle cx="79" cy="45" r="1.2" fill="#c3d5ff"/>
+                            <path d="M37 58q0 5 4 5-4 0-4 5 0-5-4-5 4 0 4-5" fill="#fff7da"/>
+                        </pattern>
+                    </defs>
+                    <g aria-hidden="true" class="map-backdrop">
+                        <rect x="-220" y="-211" width="440" height="400" fill="url(#map-stars)" opacity=".45"/>
+                        <circle r="134" fill="none" stroke="#b2a9ff" stroke-opacity=".23" stroke-dasharray="2 6"/>
+                        <circle r="49" fill="none" stroke="#b2a9ff" stroke-opacity=".32" stroke-dasharray="2 5"/>
+                        <path fill="#ffdc8d" d="M0-31Q3-3 23 0 3 3 0 31-3 3-23 0-3-3 0-31"/>
+                        <path fill="#fff5cf" d="M0-18 5 0 0 18-5 0ZM19-26l2 6 5 2-5 2-2 6-2-6-5-2 5-2ZM-19 10l2 5 5 2-5 2-2 6-2-6-5-2 5-2Z"/>
+                    </g>
+                    <g id="element-links" aria-hidden="true"></g>
+                    <g id="element-nodes"></g>
+                </svg>
+                <button type="button" id="map-reset" aria-label="전체 상성 보기" hidden>전체</button>
+            </div>
+            <figcaption>
+                <span>화살표 방향 <b>×1.2</b></span>
+                <span>반대 방향 <b>×0.8</b></span>
+                <span>연결 없음 <b>×1</b></span>
+            </figcaption>
+        </figure>
+        <p id="map-hint">속성을 누르면 강한 상대와 약한 상대가 강조돼요.</p>
+        <div id="element-focus" aria-live="polite" aria-atomic="true"></div>
+        <details id="element-guide">
+            <summary>모든 고유기와 기본 피해량</summary>
+            <p>고유기는 별 1개를 쓰고 한 턴 쉬어요. 상성은 고유기 피해에만 적용돼요. 배틀 중에는 상성을 반영한 수치가 기술 버튼에 표시돼요.</p>
+            <div id="element-list"></div>
+        </details>
+    </section>
+    <div class="battle-sky">
+        <div class="battle-sides">
+            <template id="battle-side">
+                <div class="battle-side">
+                    <div class="fighter-title"><strong></strong><span class="fighter-stars" role="img"></span></div>
+                    <div class="fighter-life">
+                        <span class="element-tag"></span>
+                        <meter min="0" max="100" value="100" aria-label="체력"></meter><span class="fighter-hp"></span>
+                    </div>
+                    <span class="fighter-burn" hidden></span>
+                </div>
+            </template>
+        </div>
+        <div class="battle-stage">
+            <canvas id="battle-canvas" aria-label="두 캐릭터가 마주 보는 옥상 배틀 무대"></canvas>
+            <div id="battle-fallback" aria-hidden="true" hidden><i></i><i></i></div>
+            <span class="battle-vs" aria-hidden="true">VS</span>
+            <span class="battle-hit" hidden></span>
+            <span class="battle-hit" hidden></span>
+        </div>
+    </div>
+    <div class="battle-body">
+        <p id="battle-error" role="alert"></p>
+        <section id="battle-lobby">
+            <div id="my-element"></div>
+            <button id="battle-practice" class="battle-primary" type="button">몽실이와 연습하기</button>
+            <h3>옥상 친구와 1대1 배틀</h3>
+            <div id="battle-players"></div>
+            <p class="battle-guide">내 속성은 처음에 한 번 정해져요. 몽실이의 속성은 연습할 때마다 무작위로 정해져요. 두 사람은 동시에 행동하며 상대의 체력을 0으로 만들거나 12턴 뒤 체력이 더 많이 남으면 승리해요.</p>
+        </section>
+        <section id="battle-offer" hidden>
+            <h3 id="offer-title"></h3>
+            <p class="battle-guide">한 턴에 30초씩, 최대 12턴까지 진행해요.</p>
+            <div class="battle-buttons">
+                <button type="button" id="battle-decline">거절</button>
+                <button type="button" id="battle-accept" class="battle-primary">수락</button>
+            </div>
+        </section>
+        <section id="battle-game" hidden>
+            <div id="battle-summary" aria-live="polite" aria-atomic="true">
+                <strong id="battle-status"></strong>
+                <span id="battle-outcome"></span>
+            </div>
+            <div id="battle-skills">
+                <button type="button" data-move="PULSE">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M14 3Q16 14 26 16Q16 18 14 29Q12 18 2 16Q12 14 14 3Z"/><path d="M25 3v8m-4-4h8"/></svg>
+                    <span>별빛 파동<small>피해 20 · 별 +1</small></span>
+                </button>
+                <button type="button" data-move="METEOR">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 17 16 5M15 28 28 15M10 19 26 3M14 21 29 6"/><circle cx="11" cy="21" r="7"/><path d="m8 22 2 2"/></svg>
+                    <span>유성우<small>피해 44 · 별 3개 소모</small></span>
+                </button>
+                <button type="button" data-move="SHIELD">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3Q21 7 27 7V15Q27 24 16 29Q5 24 5 15V7Q11 7 16 3Z"/><path d="m11 15 4 4 6-7"/></svg>
+                    <span>달빛 장막<small>방어 · 12 반사 · 별 +1</small></span>
+                </button>
+                <button type="button" data-move="BLOOM">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M15 21Q4 21 4 9Q16 9 15 21ZM16 17Q15 5 28 4Q28 18 16 17Z"/><path d="M16 17v11M9 28h14"/></svg>
+                    <span>새싹 회복<small>체력 +30 · 2회 남음</small></span>
+                </button>
+                <button type="button" id="battle-special" data-move="">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path></path></svg>
+                    <span><span id="special-name"></span><small></small></span>
+                    <span class="affinity"></span>
+                </button>
+            </div>
+            <p id="battle-rule" class="battle-guide"></p>
+            <div id="battle-confirm" hidden>
+                <h3>배틀을 기권할까요?</h3>
+                <div class="battle-buttons">
+                    <button type="button" id="battle-stay">계속하기</button>
+                    <button type="button" id="battle-forfeit">기권하기</button>
+                </div>
+            </div>
+            <div class="battle-buttons" id="battle-finish" hidden>
+                <button type="button" id="battle-back">옥상으로</button>
+                <button type="button" id="battle-again" class="battle-primary">상대 선택</button>
+            </div>
+        </section>
+    </div>
+</dialog>
+</body>
+</html>

@@ -24,7 +24,24 @@
                 </nav>
             </div>
         </header>
+        <figure class="daily-quote" th:attr="data-next-change=${quote.nextChangeAt}">
+            <div class="quote-heading">
+                <span>오늘의 명언</span>
+                <time th:datetime="${quote.date}" th:text="${quote.date}"></time>
+            </div>
+            <blockquote th:text="${quote.text}"></blockquote>
+            <figcaption>
+                <span class="quote-author" th:text="${quote.author}"></span>
+                <a class="quote-source" th:href="${quote.url}" target="_blank" rel="noopener noreferrer">
+                    <cite th:text="${quote.source}"></cite> <span aria-hidden="true">↗</span>
+                </a>
+                <span class="quote-kind" th:hidden="${!quote.paraphrased}">의역</span>
+                <a class="quote-credit" th:hidden="${quote.paraphrased}" href="https://creativecommons.org/licenses/by/4.0/"
+                   target="_blank" rel="noopener noreferrer">aphorisms · CC BY 4.0</a>
+            </figcaption>
+        </figure>
     </main>
+    <script src="/js/board/daily-quote.js?v=20261214"></script>
     <th:block th:replace="~{fragments/board-feed :: interactions}"></th:block>
     <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>

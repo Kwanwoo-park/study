@@ -15,9 +15,10 @@ import spring.study.playground.repository.PlaygroundAvatarRepository;
 public class AvatarService {
     private final PlaygroundAvatarRepository avatars;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AvatarProfile load(Long id) {
-        return avatars.findById(id).map(PlaygroundAvatar::profile).orElse(AvatarProfile.DEFAULT);
+        var avatar = lockForEdit(id);
+        return avatars.save(avatar).profile();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -43,6 +44,8 @@ public class AvatarService {
     }
 
     private PlaygroundAvatar avatarOf(Member owner) {
-        return avatars.findById(owner.getId()).orElseGet(() -> new PlaygroundAvatar(owner));
+        var avatar = avatars.findById(owner.getId()).orElseGet(() -> new PlaygroundAvatar(owner));
+        avatar.assignElement();
+        return avatar;
     }
 }

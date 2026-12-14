@@ -11,6 +11,8 @@ import spring.study.common.exception.RateLimitExceeded;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.playground.entity.AvatarProfile;
+import spring.study.playground.entity.AvatarLook;
+import spring.study.playground.entity.BattleElement;
 import spring.study.playground.facade.AvatarFacade;
 import spring.study.playground.service.AvatarService;
 import spring.study.playground.service.RooftopHistoryService;
@@ -37,7 +39,7 @@ class RooftopVoiceSocketTest {
     private Visitor enter(long memberId) throws Exception {
         var login = new RooftopAccess.Login(memberId, "device-" + memberId, "127.0.0.1");
         when(access.current(login)).thenReturn(Member.builder().id(memberId).name("옥상 주민").role(Role.USER).build());
-        when(avatars.load(memberId)).thenReturn(AvatarProfile.DEFAULT);
+        when(avatars.load(memberId)).thenReturn(new AvatarProfile(AvatarLook.DEFAULT, null, null, BattleElement.FIRE));
         when(history.page(memberId, null)).thenReturn(new RooftopHistoryService.Page(List.of(), null));
         WebSocketSession session = mock(WebSocketSession.class);
         when(session.getId()).thenReturn("s" + memberId);
@@ -51,12 +53,54 @@ class RooftopVoiceSocketTest {
         }).when(session).sendMessage(any());
         socket.afterConnectionEstablished(session);
         String avatar = inbox.get(0).path("data").path("self").asText();
+        assertThat(inbox.get(0).at("/data/skills/FIRE/vs/WATER/damage").asInt()).isEqualTo(8);
+        assertThat(inbox.get(0).at("/data/state/players/0/element").asText()).isEqualTo("FIRE");
         inbox.clear();
         return new Visitor(session, avatar, inbox);
     }
 
     private void send(Visitor visitor, Map<String, ?> data) throws Exception {
         socket.handleTextMessage(visitor.session(), new TextMessage(mapper.writeValueAsString(data)));
+    }
+
+    private JsonNode latestBattle(Visitor player) {
+        return player.inbox().stream().filter(packet -> "battle".equals(packet.path("type").asText()))
+                .reduce((previous, latest) -> latest).orElseThrow().get("data");
+    }
+
+    @Test
+    void voicePeersOnlyReceivePublicPresenceDuringSomeoneElsesBattle() throws Exception {
+        var host = enter(1);
+        var guest = enter(2);
+        var listener = enter(3);
+        for (var player : List.of(host, guest, listener)) send(player, Map.of("type", "voiceJoin", "round", 1));
+        send(host, Map.of("type", "battle", "action", "challenge", "to", guest.avatar()));
+        socket.broadcast();
+        String id = latestBattle(guest).get("id").asText();
+        assertThat(latestBattle(host).get("phase").asText()).isEqualTo("outgoing");
+        assertThat(latestBattle(guest).get("phase").asText()).isEqualTo("incoming");
+        send(guest, Map.of("type", "battle", "action", "accept", "id", id));
+        socket.broadcast();
+
+        var move = Map.of("type", "battle", "action", "move", "id", id, "turn", 1, "move", "SHIELD");
+        send(listener, move);
+        assertThat(listener.inbox().get(listener.inbox().size() - 1).get("type").asText()).isEqualTo("battleError");
+        send(host, move);
+        socket.broadcast();
+        assertThat(latestBattle(host).get("selected").asText()).isEqualTo("SHIELD");
+        assertThat(guest.inbox().toString()).doesNotContain("SHIELD");
+
+        send(guest, Map.of("type", "battle", "action", "move", "id", id, "turn", 1, "move", "PULSE"));
+        socket.broadcast();
+        assertThat(latestBattle(guest).at("/me/hp").asInt()).isEqualTo(88);
+        assertThat(latestBattle(host).at("/rival/hp").asInt()).isEqualTo(88);
+        assertThat(listener.inbox().toString()).doesNotContain(id, "SHIELD", "PULSE");
+        assertThat(room.voiceRoute("s1", 1, listener.avatar() + ".1")).isNotNull();
+
+        socket.afterConnectionClosed(guest.session(), org.springframework.web.socket.CloseStatus.NORMAL);
+        socket.broadcast();
+        assertThat(latestBattle(host).get("result").asText()).isEqualTo("win");
+        assertThat(room.size()).isEqualTo(2);
     }
 
     @Test

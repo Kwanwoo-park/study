@@ -9,6 +9,7 @@ import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.entity.Board;
 import spring.study.comment.service.CommentService;
+import spring.study.common.component.DailyQuotes;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.service.FavoriteService;
@@ -35,6 +36,7 @@ public class BoardViewFacade {
     private final VisibilityAccessPolicy visibilityPolicy;
     private final BoardBookmarkService bookmarkService;
     private final RooftopRoom rooftop;
+    private final DailyQuotes quotes;
 
     public String getBoardListPage(Model model, Integer page, Integer size, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
@@ -78,6 +80,7 @@ public class BoardViewFacade {
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/main";
 
         model.addAttribute("rooftopCount", rooftop.size());
+        model.addAttribute("quote", quotes.today());
         model.addAttribute("profile", member.getProfile());
         model.addAttribute("email", member.getEmail());
 

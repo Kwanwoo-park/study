@@ -95,30 +95,27 @@ body.dark-mode .profileActionMenu {
 
 .imgGrid {
     display: grid;
-    width: 750px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: none;
+    width: 100%;
+    max-width: 750px;
+    overflow: hidden;
     background: white;
     border-radius: 10px;
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-    grid-template-columns: repeat(3, minmax(100px, 750px));
-    margin-right: auto;
-    margin-left: auto;
-    margin-bottom: 10px;
+    margin: 0 auto 10px;
 }
 
-.imgDiv {
-    border-style: solid;
-    border-width: 1px;
-    border-color: black;
-    max-height: 375px;
-    overflow: hidden;
+.imgGrid > .board-gallery {
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    color: var(--text-secondary);
 }
 
-.main-image {
-    width: 250px;
-    height: auto;
-    max-height: 375px;
-    object-fit: contain;
-    cursor: pointer;
+.imgGrid > .board-gallery:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
 }
 
 .board-modal.hidden {
@@ -396,18 +393,5 @@ body.modal-open {
         gap: 2px 6px;
         margin-top: 12px;
         font-size: 16px;
-    }
-
-    .imgGrid {
-        width: 100%;
-        grid-template-columns: repeat(3, 1fr);
-    }
-
-    .main-image {
-        width: 100%;
-        height: auto;
-        max-height: 375px;
-        aspect-ratio: auto;
-        object-fit: contain;
     }
 }

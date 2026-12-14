@@ -1,0 +1,101 @@
+.container.bug-page {
+    padding: 16px clamp(12px, 3vw, 28px) calc(104px + env(safe-area-inset-bottom));
+}
+
+.bug-page > * {
+    flex-shrink: 0;
+}
+
+.bug-page .report-header {
+    flex-direction: row;
+    align-items: center;
+}
+
+.bug-page .report-actions {
+    grid-template-columns: 1fr;
+}
+
+.bug-page .report-actions button {
+    min-height: 44px;
+    min-width: 132px;
+}
+
+.bug-page .report-message:empty {
+    display: none;
+}
+
+.bug-hint, .bug-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: .85rem;
+    text-align: left;
+    color: var(--text-secondary);
+}
+
+#bugCount {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.bug-item {
+    padding: 0;
+    min-width: 0;
+    background: var(--surface-bg);
+    overflow-wrap: anywhere;
+}
+
+.bug-item summary {
+    position: relative;
+    display: grid;
+    gap: 8px;
+    padding: 16px 44px 16px 18px;
+    border-radius: inherit;
+    list-style: none;
+    cursor: pointer;
+}
+
+.bug-item summary::-webkit-details-marker {
+    display: none;
+}
+
+.bug-item summary::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 6px);
+    right: 20px;
+    width: 10px;
+    height: 10px;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.bug-item[open] summary::after {
+    transform: rotate(225deg);
+}
+
+.bug-item summary:hover, .bug-item[open] summary {
+    background: var(--surface-muted);
+}
+
+.bug-item strong {
+    font-size: 1.1rem;
+    line-height: 1.5;
+}
+
+.bug-meta b, .bug-screen {
+    color: var(--accent);
+}
+
+.bug-screen {
+    padding: 2px 8px;
+    background: var(--accent-soft);
+    border-radius: 6px;
+}
+
+.bug-item .report-item-description {
+    margin: 0 18px;
+    padding: 18px 0;
+}

@@ -292,6 +292,33 @@
 
     function normalizedTitle(value) { return value.trim() || '제목 없는 메모'; }
 
+    function numberMemoLine(event) {
+        if (event.inputType !== 'insertLineBreak' && event.inputType !== 'insertParagraph') return;
+        if (composing || event.isComposing || !event.cancelable) return;
+
+        const {value, selectionStart: caret, selectionEnd} = content;
+        if (caret !== selectionEnd || (caret < value.length && value[caret] !== '\n')) return;
+        const start = value.lastIndexOf('\n', caret - 1) + 1;
+        const line = value.slice(start, caret);
+        // Keep the writer's spacing, but leave decimals and dates such as 3.14 alone.
+        const match = /^([ \t]*)([0-9]{1,9})\.(?![0-9])([ \t]*)/.exec(line);
+        if (!match) return;
+
+        const [prefix, indent, number, gap] = match;
+        if (line === prefix) {
+            event.preventDefault();
+            content.setRangeText('', start + indent.length, caret, 'end');
+        } else {
+            const next = String(Number(number) + 1).padStart(number.length, '0');
+            const insertion = `\n${indent}${next}.${gap}`;
+            if (value.length + insertion.length > content.maxLength) return;
+            event.preventDefault();
+            content.setRangeText(insertion, caret, caret, 'end');
+            if (caret === value.length) content.scrollTop = content.scrollHeight;
+        }
+        inputChanged();
+    }
+
     function inputChanged() {
         if (blocked === 400) blocked = false;
         lastInputAt = Date.now();
@@ -505,6 +532,7 @@
     byId('welcome-new').addEventListener('click', createDraft);
     form.addEventListener('submit', saveMemo);
     title.addEventListener('input', inputChanged);
+    content.addEventListener('beforeinput', numberMemoLine);
     content.addEventListener('input', inputChanged);
     for (const input of [title, content]) {
         input.addEventListener('compositionstart', () => { composing = true; clearTimeout(autosaveTimer); });

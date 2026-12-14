@@ -40,6 +40,7 @@
                 class="nav-settings-item"
                 onclick="location.replace('/member/updatePassword')">비밀번호 변경</button>
         <a class="nav-settings-item" href="/member/devices">내 로그인 기기</a>
+        <a class="nav-settings-item" href="/bug-report">버그 신고</a>
         <button th:replace="~{fragments/common :: settingSwitch('call-alert-switch', '통화 알림', '허용', '미허용')}"></button>
         <button th:replace="~{fragments/common :: settingSwitch('profile-public-switch', '프로필 공개', '공개', '비공개')}"></button>
         <div class="nav-settings-section">

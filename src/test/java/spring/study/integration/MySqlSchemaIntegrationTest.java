@@ -69,6 +69,52 @@ class MySqlSchemaIntegrationTest {
         });
     }
 
+    @Test
+    void avatarElementMigrationPreservesExistingAvatarsAndAssignedElements() throws Exception {
+        withSchema(connection -> {
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE playground_avatar (member_id BIGINT PRIMARY KEY, character_name VARCHAR(48))");
+                sql.execute("INSERT INTO playground_avatar VALUES (1, '하늘'), (2, '바다')");
+                var migration = new ClassPathResource("db/mysql/V20261214_02__playground_battle_element.sql");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("UPDATE playground_avatar SET battle_element = 'ELECTRIC' WHERE member_id = 1");
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT * FROM playground_avatar ORDER BY member_id")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString("character_name")).isEqualTo("하늘");
+                    assertThat(rows.getString("battle_element")).isEqualTo("ELECTRIC");
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString("battle_element")).isNull();
+                }
+            }
+        });
+    }
+
+    @Test
+    void bugReportsSupportUnicodeAndAreRemovedWithTheReporter() throws Exception {
+        withSchema(connection -> {
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
+                sql.execute("INSERT INTO member VALUES (1)");
+                var migration = new ClassPathResource("db/mysql/V20261214_01__bug_reports.sql");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("""
+                        INSERT INTO bug_report (reporter_id, title, description, register_time, update_time)
+                        VALUES (1, '사진', '📷 전송 실패', NOW(), NOW())
+                        """);
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT description FROM bug_report")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString("description")).isEqualTo("📷 전송 실패");
+                }
+                sql.execute("DELETE FROM member WHERE member_id = 1");
+                try (var rows = sql.executeQuery("SELECT id FROM bug_report")) {
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+        });
+    }
+
     @FunctionalInterface
     private interface SchemaCheck {
         void run(Connection connection) throws Exception;

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>버그 신고 내역</title>
+    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+    <link th:replace="~{fragments/common :: commonStyles}">
+    <link th:replace="~{fragments/admin-navigation :: styles}">
+    <link rel="stylesheet" href="/css/report/form.css?v=20260830">
+    <link rel="stylesheet" href="/css/report/bugs.css?v=20261214">
+</head>
+<body>
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="container report-page bug-page">
+    <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
+    <header class="report-header">
+        <div>
+            <h1 class="report-title">버그 신고 내역</h1>
+            <p class="report-description" th:text="|총 ${reports.totalElements}건 · 최신순|"></p>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary" href="/admin/report/bugs">새로고침</a>
+    </header>
+    <div class="report-empty" th:if="${reports.isEmpty()}">
+        <span th:if="${reports.number == 0}">아직 접수된 버그 신고가 없습니다.</span>
+        <a th:if="${reports.number > 0}" href="/admin/report/bugs">첫 페이지로 이동</a>
+    </div>
+    <div class="report-list">
+        <details class="report-item bug-item" th:each="report : ${reports.content}">
+            <summary>
+                <span class="bug-meta">
+                    <b th:text="|#${report.id}|"></b>
+                    <time th:datetime="${report.submittedAt}"
+                          th:text="${#temporals.format(report.submittedAt, 'yyyy-MM-dd HH:mm')}"></time>
+                </span>
+                <strong th:text="${report.title}"></strong>
+                <span class="bug-meta">
+                    <span th:text="|${report.reporterName} (회원 #${report.reporterId})|"></span>
+                    <span class="bug-screen" th:if="${report.screen != null}" th:text="${report.screen}"></span>
+                </span>
+            </summary>
+            <p class="report-item-description" th:text="${report.description}"></p>
+        </details>
+    </div>
+    <nav class="report-pagination" aria-label="버그 신고 페이지"
+         th:if="${reports.hasContent() and reports.totalPages > 1}">
+        <a th:if="${reports.hasPrevious()}" class="btn btn-sm btn-outline-secondary"
+           th:href="@{/admin/report/bugs(page=${reports.number - 1})}">이전</a>
+        <span class="report-page-info" th:text="|${reports.number + 1} / ${reports.totalPages}|"></span>
+        <a th:if="${reports.hasNext()}" class="btn btn-sm btn-outline-secondary"
+           th:href="@{/admin/report/bugs(page=${reports.number + 1})}">다음</a>
+    </nav>
+</main>
+<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
+</body>
+</html>

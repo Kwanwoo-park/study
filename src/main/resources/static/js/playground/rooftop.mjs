@@ -1,4 +1,5 @@
-import {createWorld, walkingDirection} from './scene.mjs?v=20261212-voice';
+import {createWorld, walkingDirection} from './scene.mjs?v=20261214-battle';
+import {rooftopBattle} from './battle.mjs?v=20261214-map';
 import {movement} from './controls.mjs';
 import {wardrobe} from './wardrobe.mjs?v=20261211-accessories';
 import {chatHistory} from './chat-history.mjs';
@@ -17,6 +18,10 @@ const voice = rooftopVoice((type, data) => send(type, data, true));
 const history = chatHistory(log, chatRow, before => send('history', before ? {before} : {}), chatStatus);
 const clearInput = movement(el('stick'), () => online && !document.querySelector('dialog[open]'),
     (dx, dz) => send('move', walkingDirection(dx, dz)), interact);
+const battle = rooftopBattle(send, active => {
+    if (active) clearInput();
+    world?.pause(active);
+}, info);
 
 function info(text) { feedback.textContent = text; }
 function send(type, data = {}, quiet = false) {
@@ -40,6 +45,7 @@ function controls(enabled) {
     wardrobeButton.disabled = wave.disabled = input.disabled = form.querySelector('button').disabled = !enabled;
     if (!enabled) {
         action.disabled = true;
+        battle.disconnect();
         voice.disconnect();
     }
     el('presence').classList.toggle('online', enabled);
@@ -118,6 +124,7 @@ function frame(state) {
     if (state.players) {
         mine = state.players.find(p => p.id === self);
         world?.setPlayers(state.players);
+        battle.roster(state.players, self);
         voice.roster(state.players);
         el('presence').querySelector('span').textContent = state.players.length + ' / ' + capacity + '명';
     }
@@ -134,6 +141,7 @@ function receive({type, data}) {
     if (type === 'welcome') {
         self = data.self; map = data.map; capacity = data.capacity;
         characterName = data.characterName;
+        battle.configure(data.skills);
         history.reset();
         el('chat-live').textContent = '';
         revision = 0;
@@ -145,6 +153,10 @@ function receive({type, data}) {
         if (!world) info('이 기기에서 3D 화면을 열 수 없어요. 옥상 대화는 이용할 수 있어요.');
     } else if (type === 'frame') {
         frame(data);
+    } else if (type === 'battle') {
+        battle.receive(data);
+    } else if (type === 'battleError') {
+        battle.error(data);
     } else if (type === 'history') {
         history.page(data);
     } else if (type === 'historyError') {

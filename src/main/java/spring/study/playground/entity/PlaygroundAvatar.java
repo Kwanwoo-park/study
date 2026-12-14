@@ -5,6 +5,8 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import spring.study.member.entity.Member;
 
 @Entity
@@ -31,8 +33,18 @@ public class PlaygroundAvatar {
     @Column(name = "character_name", length = 48)
     private String characterName;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "battle_element", length = 16)
+    private BattleElement element;
+
     public PlaygroundAvatar(Member member) {
         this.member = member;
+    }
+
+    // Existing avatars get their first element under the same owner lock as new ones.
+    public void assignElement() {
+        if (element == null) element = BattleElement.random();
     }
 
     public void wear(AvatarLook look) {
@@ -48,6 +60,6 @@ public class PlaygroundAvatar {
     }
 
     public AvatarProfile profile() {
-        return new AvatarProfile(look, characterName, position);
+        return new AvatarProfile(look, characterName, position, element);
     }
 }

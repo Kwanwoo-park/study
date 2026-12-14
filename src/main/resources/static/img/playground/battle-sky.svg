@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#25275a"/><stop offset=".33" stop-color="#614e9b"/>
+      <stop offset=".69" stop-color="#ea8f9f"/><stop offset=".88" stop-color="#ffca89"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffedbb" stop-opacity=".48"/><stop offset="1" stop-color="#ffbdd7" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="windows" width="18" height="23" patternUnits="userSpaceOnUse">
+      <path fill="#ffcb8f" d="M1 3h3v5H1zm9 12h3v5h-3z"/>
+    </pattern>
+    <path id="towers" d="M0 168h29v18h15v-39h20v45h19v-18h32v26h39v-35h20v16h21v19h15v-34h8v-10h9v10h9v29h16v-8h41v25h24v-47h21v15h16v14h27v-21h31v25h8v-41h8v-9h8v9h10v20h18v-14h34v34h20v-48h19v17h20v-31h27v46h16v-12h30v136H0Z"/>
+    <path id="spark" fill="#fff9d5" d="M0-8Q1-1 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8"/>
+    <pattern id="stars" width="137" height="86" patternUnits="userSpaceOnUse">
+      <g fill="#fff3d4"><circle cx="16" cy="7" r="1"/><circle cx="79" cy="46" r="1.2"/><circle cx="54" cy="19" r=".8"/><circle cx="96" cy="64" r=".8"/><circle cx="112" cy="12" r="1.3"/><circle cx="22" cy="54" r="1"/></g>
+      <use href="#spark" transform="translate(41 39) scale(.45)"/>
+    </pattern>
+    <g id="stream">
+      <path d="M0 79Q65 122 141 99" stroke="#383260" stroke-width="2" fill="none"/>
+      <path d="M5 83Q63 120 140 100" stroke="#ffe39d" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 18" fill="none"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H600V300H0Z"/>
+  <path fill="url(#stars)" d="M0 0H600V172H0Z"/>
+  <circle fill="url(#glow)" cx="300" cy="123" r="168"/>
+  <path d="M309 64a20 20 0 1 0 14 30q-30 5-14-30Z" fill="#fff5c5"/>
+  <use href="#spark" x="322" y="73"/><use href="#spark" x="264" y="108"/>
+  <use href="#spark" x="371" y="117"/><use href="#spark" x="39" y="136"/>
+  <path d="M0 123q20-16 53-2t58 6l28 11H0Zm600 9q-30-19-80-3t-65 12l-32 12h177Z" fill="#ffdad2" opacity=".22"/>
+  <use href="#stream"/><use href="#stream" transform="translate(600 0) scale(-1 1)"/>
+  <use href="#towers" fill="#514586" opacity=".54" transform="translate(0 4)"/>
+  <use href="#towers" fill="#4a4275" transform="translate(600 29) scale(-1 1)"/>
+  <use href="#towers" fill="url(#windows)" opacity=".55" transform="translate(600 29) scale(-1 1)"/>
+  <path fill="#302f55" d="M0 239H600V300H0Z"/>
+  <path stroke="#f8b098" d="M0 239H600" stroke-width="3"/>
+  <path stroke="#514974" d="M0 257H600M0 285H600M300 239v61M200 239l-70 61M400 239l70 61M100 239L0 278M500 239l100 39" stroke-width="2"/>
+</svg>

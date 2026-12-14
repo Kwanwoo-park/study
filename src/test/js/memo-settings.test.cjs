@@ -29,10 +29,15 @@ class Element {
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     focus() {}
+    setRangeText(text, start, end, mode) {
+        assert.equal(mode, 'end');
+        this.value = this.value.slice(0, start) + text + this.value.slice(end);
+        this.selectionStart = this.selectionEnd = start + text.length;
+    }
     addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
-    emit(type) {
+    emit(type, properties = {}) {
         if (type === 'click' && this.disabled) return Promise.resolve();
-        return Promise.all((this.listeners[type] || []).map(listener => listener({target: this, preventDefault() {}})));
+        return Promise.all((this.listeners[type] || []).map(listener => listener({target: this, preventDefault() {}, ...properties})));
     }
 }
 
@@ -50,6 +55,7 @@ async function setup({empty = false, patchStatus = 200, dropDraftResponse = fals
         if (!nodes.has(id)) nodes.set(id, new Element());
         return nodes.get(id);
     };
+    node('content').maxLength = 20_000;
     const colors = ['LAVENDER', 'MINT', 'AMBER', 'ROSE'].map(color => {
         const button = new Element();
         button.dataset.color = color;
@@ -121,6 +127,71 @@ async function setup({empty = false, patchStatus = 200, dropDraftResponse = fals
     return {node, colors, requests, advance, holdNext: () => { holdWrite = true; }, release: () => release(),
         stored: () => stored, writes: () => requests.filter(request => request.options.method)};
 }
+
+async function enter(editor, start = editor.value.length, end = start, options = {}) {
+    editor.selectionStart = start;
+    editor.selectionEnd = end;
+    let handled = false;
+    await editor.emit('beforeinput', {
+        inputType: 'insertLineBreak', cancelable: true, preventDefault() { handled = true; }, ...options,
+    });
+    return handled;
+}
+
+test('Enter continues a numbered memo and a second Enter on the empty item stops numbering', async () => {
+    const ui = await setup();
+    const body = ui.node('content');
+    body.value = '1.메모';
+    assert.equal(await enter(body), true);
+    assert.equal(body.value, '1.메모\n2.');
+    assert.equal(body.selectionStart, body.value.length);
+    body.value += '두 번째';
+    await enter(body);
+    assert.equal(body.value, '1.메모\n2.두 번째\n3.');
+    await ui.advance(1100);
+    assert.equal(ui.stored().content, body.value);
+    assert.equal(await enter(body), true);
+    assert.equal(body.value, '1.메모\n2.두 번째\n');
+    assert.equal(body.selectionStart, body.value.length);
+    assert.equal(ui.node('character-count').textContent, body.value.length + ' / 20,000자');
+    await ui.advance(1100);
+    assert.equal(ui.stored().content, body.value);
+    assert.equal(await enter(body), false);
+});
+
+test('numbering retains indentation, spacing, cursor and later lines', async () => {
+    const body = (await setup()).node('content');
+    const line = '  009. 사진 📷';
+    body.value = line + '\n끝';
+    assert.equal(await enter(body, line.length, line.length, {inputType: 'insertParagraph'}), true);
+    assert.equal(body.value, line + '\n  010. \n끝');
+    assert.equal(body.selectionStart, (line + '\n  010. ').length);
+    await enter(body, body.selectionStart);
+    assert.equal(body.value, line + '\n  \n끝');
+    assert.equal(body.selectionStart, (line + '\n  ').length);
+    body.value = '9. 아홉';
+    await enter(body);
+    assert.equal(body.value, '9. 아홉\n10. ');
+});
+
+test('ordinary input, composition, selection, paste and the length limit keep native editing', async () => {
+    const ui = await setup();
+    const body = ui.node('content');
+    for (const text of ['일반 문장', '오늘 1. 내용', '3.14', '2026.12.14', '1. ' + '가'.repeat(19996)]) {
+        body.value = text;
+        assert.equal(await enter(body), false);
+    }
+    body.value = '1. 내용';
+    assert.equal(await enter(body, 4), false);
+    assert.equal(await enter(body, 4, 5), false);
+    assert.equal(await enter(body, 5, 5, {inputType: 'insertFromPaste'}), false);
+    assert.equal(await enter(body, 5, 5, {isComposing: true}), false);
+    await body.emit('compositionstart');
+    assert.equal(await enter(body), false);
+    await body.emit('compositionend');
+    assert.equal(body.value, '1. 내용');
+    assert.equal(await enter(ui.node('title')), false);
+});
 
 test('pin and color save immediately without saving a text draft; manual save uses the latest version', async () => {
     const ui = await setup();

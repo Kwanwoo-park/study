@@ -8,12 +8,12 @@ export function walkingDirection(dx, dz) {
     return {dx: dx * east + dz * south, dz: dz * east - dx * south};
 }
 
-function rendererFor(canvas) {
+export function rendererFor(canvas) {
     const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true, powerPreference: 'low-power'});
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
     return renderer;
 }
-function illuminate(scene, shadows = false) {
+export function illuminate(scene, shadows = false) {
     scene.add(new THREE.HemisphereLight(0xfff6e8, 0xc0aba1, 1.6));
     const sun = new THREE.DirectionalLight(0xffebd0, 2);
     sun.position.set(-12, 20, 10);
@@ -147,6 +147,7 @@ export function createWorld(canvas, labels) {
             fitted = false;
         },
         setPlayers,
+        pause(value) { renderer.setAnimationLoop(value ? null : draw); },
         light(index) { garden?.light(index); },
         nearMirrorClick(event, map) {
             const bounds = canvas.getBoundingClientRect();

@@ -14,10 +14,22 @@
 | `collectionTotal`, `memberContact`, `transferRecipients` | `/api/mobile/collection/total`, `/api/mobile/contact`, `/api/mobile/transfer/recipients` |
 | `adminChatRooms` | 관리자 전용 `GET /api/admin/chat/rooms` |
 | `recurringTodos` | `POST /api/todo/series`, `DELETE /api/todo/series/{id}` |
+| `bugReports` | 로그인 회원의 `POST /api/bug-reports` |
+| `dailyQuote` | 로그인 회원의 `GET /api/mobile/daily-quote` |
+
+[오늘의 명언](daily-quotes.md)은 웹과 앱에서 한국 시간 자정에 바뀝니다. 앱은 `dailyQuote`가 없는 서버에서 이 요청을 생략합니다.
 
 관리자 목록의 `rooms`에는 `roomId`, `name`, `participantCount`가 들어갑니다. 웹 관리자 채팅 목록과 같은 쿼리로 최근 생성한 방부터 반환합니다. 로그인 전에는 401, 일반 회원에게는 403을 반환합니다.
 
 댓글·답글 알림에서 원문을 열려면 서버 배포 전에 기존 MySQL에 `V20261212_02__notification_discussion_target.sql`을 적용합니다. 새 알림부터 댓글과 답글 ID를 저장합니다. 이전 알림은 게시글의 댓글 목록을 엽니다.
+
+## 버그 신고
+
+스키마를 수동 관리하는 MySQL에는 서버 배포 전에 [버그 신고 테이블 생성 SQL](../src/main/resources/db/mysql/V20261214_01__bug_reports.sql)을 적용합니다. 앱의 개인 설정에는 서버가 `bugReports`를 지원할 때만 버그 신고가 표시됩니다.
+
+회원은 제목(`title`, 100자), 발생 화면(`screen`, 선택, 100자), 상세 내용(`description`, 2,000자)을 JSON으로 보냅니다. 서버는 로그인한 회원을 신고자로 기록하고 본문 없이 204를 반환합니다. 회원 탈퇴 시 해당 회원의 버그 신고도 삭제됩니다.
+
+관리자는 알림이나 **관리 메뉴 → 운영 도구 → 버그 신고 내역**에서 `/admin/report/bugs`를 열어 최신순으로 20건씩 확인합니다. 알림에는 접수 번호만 포함됩니다. 버그 신고는 회원·게시글 신고와 별도로 저장하며 일반 회원의 내 신고 내역에는 표시되지 않습니다.
 
 ## 모바일 푸시
 

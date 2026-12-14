@@ -1,0 +1,150 @@
+package spring.study.report.controller;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
+import org.thymeleaf.spring6.view.ThymeleafViewResolver;
+import spring.study.common.component.GlobalExceptionHandler;
+import spring.study.common.component.MobileViewModelAdvice;
+import spring.study.common.facade.CommonFacade;
+import spring.study.common.service.JwtManager;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
+import spring.study.report.dto.BugReportItem;
+import spring.study.report.dto.BugReportRequest;
+import spring.study.report.facade.BugReportFacade;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringJUnitConfig(BugReportControllerTest.Config.class)
+@WebAppConfiguration
+class BugReportControllerTest {
+    private static final String BODY = """
+            {"title":"전송 실패","description":"사진을 선택하면 멈춰요","reporterId":99}
+            """;
+    @MockitoBean BugReportFacade reports;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setup(@Autowired WebApplicationContext context) {
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    @AfterEach
+    void logout() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private Member login(Role role) {
+        Member member = Member.builder().id(7L).email("member@example.test").profile(Member.DEFAULT_PROFILE).role(role).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(member, null, member.getAuthorities()));
+        return member;
+    }
+
+    @Test
+    void requiresAnActiveMember() throws Exception {
+        mvc.perform(get("/bug-report")).andExpect(redirectedUrl("/member/login?url=/bug-report"));
+        mvc.perform(post("/api/bug-reports").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnauthorized());
+        login(Role.DENIED);
+        mvc.perform(post("/api/bug-reports").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void memberCanSubmitOnlyAsSelfAndCannotReadBack() throws Exception {
+        Member member = login(Role.USER);
+        String form = mvc.perform(get("/bug-report").header("User-Agent", "Android"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(form).contains("href=\"/bug-report\"", "action=\"/api/bug-reports\"", "mobile-view")
+                .doesNotContain("/admin/report/bugs");
+        mvc.perform(post("/api/bug-reports").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        verify(reports).submit(member, new BugReportRequest("전송 실패", null, "사진을 선택하면 멈춰요"));
+        mvc.perform(get("/admin/report/bugs")).andExpect(status().isForbidden());
+        verifyNoMoreInteractions(reports);
+    }
+
+    @Test
+    void rejectsBlankAndOversizedFields() throws Exception {
+        login(Role.USER);
+        for (String body : List.of(BODY.replace("전송 실패", "  "), BODY.replace("사진을 선택하면 멈춰요", " "),
+                BODY.replace("전송 실패", "가".repeat(101)), BODY.replace("사진을 선택하면 멈춰요", "나".repeat(2001)),
+                BODY.replace("\"reporterId\":99", "\"screen\":\"" + "다".repeat(101) + "\""))) {
+            mvc.perform(post("/api/bug-reports").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isNotEmpty());
+        }
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void adminCanReadEscapedDetailsAndPageThroughReports() throws Exception {
+        login(Role.ADMIN);
+        var item = new BugReportItem(22L, "<제목>", "채팅방", "<script>bad()</script>",
+                LocalDateTime.of(2026, 12, 14, 10, 30), 7L, "작성자");
+        when(reports.list(1)).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(1, 20), 41));
+        String html = mvc.perform(get("/admin/report/bugs").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("총 41건", "#22", "2026-12-14 10:30", "작성자 (회원 #7)", "채팅방",
+                "&lt;제목&gt;", "&lt;script&gt;bad()&lt;/script&gt;", "/admin/report/bugs?page=0", "/admin/report/bugs?page=2")
+                .doesNotContain("<script>bad()");
+        when(reports.list(0)).thenReturn(Page.empty());
+        mvc.perform(get("/admin/report/bugs")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("아직 접수된 버그 신고가 없습니다.")));
+    }
+
+    @Configuration
+    @EnableWebMvc
+    @EnableWebSecurity
+    @EnableMethodSecurity
+    @Import({BugReportController.class, JwtManager.class, CommonFacade.class, GlobalExceptionHandler.class, MobileViewModelAdvice.class})
+    static class Config {
+        @Bean
+        ThymeleafViewResolver viewResolver(ApplicationContext context) {
+            var templates = new SpringResourceTemplateResolver();
+            templates.setApplicationContext(context);
+            templates.setPrefix("classpath:/templates/");
+            templates.setSuffix(".html");
+            templates.setCharacterEncoding("UTF-8");
+            var engine = new SpringTemplateEngine();
+            engine.setTemplateResolver(templates);
+            engine.addDialect(new SpringSecurityDialect());
+            var resolver = new ThymeleafViewResolver();
+            resolver.setTemplateEngine(engine);
+            resolver.setCharacterEncoding("UTF-8");
+            return resolver;
+        }
+    }
+}

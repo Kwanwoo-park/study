@@ -6,6 +6,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.forbidden.entity.Forbidden;
@@ -19,6 +20,7 @@ import spring.study.playground.component.AvatarNamePolicy;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
+import spring.study.playground.repository.PlaygroundAvatarRepository;
 import spring.study.playground.facade.AvatarFacade;
 import spring.study.playground.service.AvatarService;
 
@@ -30,6 +32,8 @@ import static org.assertj.core.api.Assertions.*;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AvatarPersistenceTest {
     @Autowired AvatarService avatars;
+    @Autowired PlaygroundAvatarRepository profiles;
+    @Autowired JdbcTemplate jdbc;
     @Autowired AvatarFacade wardrobe;
     @Autowired MemberRepository members;
     @Autowired ForbiddenService forbidden;
@@ -37,21 +41,38 @@ class AvatarPersistenceTest {
     @Test
     void lookSurvivesSeparateTransactionsAndBelongsOnlyToItsOwner() {
         long first = member("first"), second = member("second");
-        assertThat(avatars.load(first)).isEqualTo(AvatarProfile.DEFAULT);
+        var element = avatars.load(first).element();
+        assertThat(element).isNotNull();
+        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, null, null, element));
         var changed = new AvatarLook(3, 2, 4, 4, 1, 3, 2);
         wardrobe.save(first, changed, null);
-        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, null));
+        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, null, null, element));
         wardrobe.save(first, changed, "  새벽별  ");
-        assertThat(avatars.load(second)).isEqualTo(AvatarProfile.DEFAULT);
-        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, "새벽별"));
+        assertThat(avatars.load(second).look()).isEqualTo(AvatarLook.DEFAULT);
+        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, "새벽별", null, element));
         assertThat(members.findById(first).orElseThrow().getName()).isEqualTo("first");
         wardrobe.save(first, AvatarLook.DEFAULT, null);
-        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, "새벽별"));
+        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, "새벽별", null, element));
         wardrobe.save(first, changed, "  ");
-        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, null));
+        assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, null, null, element));
         members.deleteById(first);
-        assertThat(avatars.load(first)).isEqualTo(AvatarProfile.DEFAULT);
+        assertThat(profiles.existsById(first)).isFalse();
         assertThatThrownBy(() -> new AvatarLook(0, 0, 0, 5, 0, 0, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void firstVisitAssignsLegacyAvatarsOnceWithoutChangingNameOrPosition() {
+        long id = member("legacy");
+        var position = new AvatarPosition(1.0, 2.0, .5);
+        wardrobe.save(id, AvatarLook.DEFAULT, "별사탕");
+        avatars.savePosition(id, position);
+        jdbc.update("UPDATE playground_avatar SET battle_element = NULL WHERE member_id = ?", id);
+        var profile = avatars.load(id);
+        assertThat(profile.element()).isNotNull();
+        assertThat(profile.characterName()).isEqualTo("별사탕");
+        assertThat(profile.position()).isEqualTo(position);
+        assertThat(profiles.findById(id).orElseThrow().profile()).isEqualTo(profile);
+        assertThat(avatars.load(id)).isEqualTo(profile);
     }
 
     @Test
@@ -73,19 +94,21 @@ class AvatarPersistenceTest {
         long id = member("walker"), other = member("bystander");
         var first = new AvatarPosition(3.25, 2.75, Math.PI / 2);
         avatars.savePosition(id, first);
-        assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, null, first));
+        var element = profiles.findById(id).orElseThrow().profile().element();
+        assertThat(element).isNotNull();
+        assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, null, first, element));
 
         var look = new AvatarLook(2, 1, 0, 4, 1, 2, 1);
         wardrobe.save(id, look, "산책자");
-        assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(look, "산책자", first));
+        assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(look, "산책자", first, element));
         var last = new AvatarPosition(-1.25, 3.0, -.5);
         avatars.savePosition(id, last);
-        assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(look, "산책자", last));
-        assertThat(avatars.load(other)).isEqualTo(AvatarProfile.DEFAULT);
+        assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(look, "산책자", last, element));
+        assertThat(avatars.load(other).position()).isNull();
 
         members.deleteById(id);
         avatars.savePosition(id, first);
-        assertThat(avatars.load(id)).isEqualTo(AvatarProfile.DEFAULT);
+        assertThat(profiles.existsById(id)).isFalse();
     }
 
     @Test

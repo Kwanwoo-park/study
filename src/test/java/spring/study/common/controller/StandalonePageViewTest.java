@@ -40,6 +40,7 @@ import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkFacade;
 import spring.study.board.facade.BoardViewFacade;
+import spring.study.common.component.DailyQuotes;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
@@ -184,9 +185,11 @@ class StandalonePageViewTest {
         when(jwtManager.getLoginMember(any())).thenReturn(viewer);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
-        String feed = mvc.perform(get("/board/main")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(feed).contains("href=\"/board/search\"", "href=\"/board/bookmarks\"")
+        MvcResult result = mvc.perform(get("/board/main")).andExpect(status().isOk()).andReturn();
+        var quote = (DailyQuotes.DailyQuote) result.getModelAndView().getModel().get("quote");
+        String feed = result.getResponse().getContentAsString();
+        assertThat(feed).contains("href=\"/board/search\"", "href=\"/board/bookmarks\"",
+                        "오늘의 명언", quote.author(), quote.url(), quote.date(), "daily-quote.js")
                 .doesNotContain("id=\"board-query\"");
 
         mvc.perform(get("/board/main").param("query", "C++ & Java").param("savedOnly", "true"))
@@ -324,7 +327,7 @@ class StandalonePageViewTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({BoardViewController.class, BoardViewFacade.class, BoardBookmarkFacade.class, CommentViewController.class,
+    @Import({BoardViewController.class, BoardViewFacade.class, DailyQuotes.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
             TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
             AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})

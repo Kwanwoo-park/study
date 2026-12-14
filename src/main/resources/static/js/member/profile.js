@@ -39,23 +39,24 @@
             const data = await response.json();
             if (data.result <= 0) throw new Error('다시 시도하여주십시오');
             for (const board of data.boards) {
-                const wrapper = document.createElement('div');
-                wrapper.className = 'imgDiv';
-                const firstPhoto = board.img[0];
-                const preview = document.createElement(firstPhoto ? 'img' : 'button');
-                preview.className = 'main-image';
-                preview.id = `main_img${board.id}`;
+                const tile = document.createElement('button');
+                tile.type = 'button';
+                tile.className = 'board-gallery';
+                const firstPhoto = board.img?.[0]?.imgSrc;
                 if (firstPhoto) {
-                    preview.src = firstPhoto.imgSrc;
+                    tile.setAttribute('aria-label', '게시글 보기');
+                    const preview = document.createElement('img');
+                    preview.className = 'board-gallery-image';
+                    preview.id = `main_img${board.id}`;
+                    preview.alt = '';
                     preview.loading = 'lazy';
+                    preview.src = firstPhoto;
+                    tile.append(preview);
                 } else {
-                    preview.type = 'button';
-                    preview.classList.add('btn', 'btn-outline-secondary');
-                    preview.textContent = '게시글 보기';
+                    tile.textContent = '게시글 보기';
                 }
-                preview.addEventListener('click', () => openBoardModal(board.id));
-                wrapper.append(preview);
-                grid.append(wrapper);
+                tile.addEventListener('click', () => openBoardModal(board.id));
+                grid.append(tile);
             }
             nextCursor = data.nextCursor;
         } catch (error) {
