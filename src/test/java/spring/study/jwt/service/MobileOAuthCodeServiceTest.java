@@ -14,8 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class MobileOAuthCodeServiceTest {
-    private final RedisTemplate<String, String> redisTemplate = mock(RedisTemplate.class);
-    private final ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
+    private final RedisTemplate<String, String> redisTemplate = mock();
+    private final ValueOperations<String, String> valueOperations = mock();
     private MobileOAuthCodeService service;
 
     @BeforeEach

@@ -8,7 +8,9 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
+import spring.study.common.component.ImageFiles;
 
+import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,14 +24,18 @@ class ImageS3ServiceTest {
     void singleAndBatchUploadsShareValidation() {
         for (String name : List.of("photo.jpg", "photo.JPEG", "photo.png", "photo.gif")) {
             MockMultipartFile file = file(name);
-            assertThat(service.fileFormatCheck(file)).isFalse();
-            assertThat(service.findFormatCheck(List.of(file))).isFalse();
+            assertThat(ImageFiles.supported(file)).isTrue();
+            assertThat(ImageFiles.check(List.of(file))).isEqualTo(ImageFiles.Check.OK);
         }
         for (String name : List.of("", "photo", "photo.", "photo.pdf")) {
             MockMultipartFile file = file(name);
-            assertThat(service.fileFormatCheck(file)).isTrue();
-            assertThat(service.findFormatCheck(List.of(file("valid.png"), file))).isTrue();
+            assertThat(ImageFiles.supported(file)).isFalse();
+            assertThat(ImageFiles.check(List.of(file("valid.png"), file))).isEqualTo(ImageFiles.Check.UNSUPPORTED);
         }
+        assertThat(ImageFiles.check(null)).isEqualTo(ImageFiles.Check.EMPTY);
+        assertThat(ImageFiles.check(List.of())).isEqualTo(ImageFiles.Check.EMPTY);
+        assertThat(ImageFiles.check(Collections.nCopies(10, file("photo.jpg")))).isEqualTo(ImageFiles.Check.OK);
+        assertThat(ImageFiles.check(Collections.nCopies(11, file("photo.jpg")))).isEqualTo(ImageFiles.Check.TOO_MANY);
         verifyNoInteractions(s3);
     }
 

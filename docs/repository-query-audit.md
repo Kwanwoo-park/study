@@ -3,7 +3,13 @@
 2026-11-04 기준 모든 도메인의 `repository` 패키지에 있는 Java 파일 36개를 확인했다.
 직접 작성한 JPQL 37개 중 16개를 기본 CRUD 또는 메서드 이름 기반 쿼리로 전환했다.
 초기 점검에서 나머지 21개는 집계·접근 제어·벌크 처리 등의 이유로 유지했다.
-아래 목록에는 2026-11-15 알림 조회의 추가 정리도 반영했다.
+아래 목록에는 2026-11-15 알림 조회와 2026-12-16 채팅방 목록 조회 변경도 반영했다.
+
+## 채팅방 목록 일괄 조회
+
+웹과 모바일의 일반 회원 목록은 `ChatRoomMemberService.directory`를 함께 사용한다. 방이 없으면 목록 조회 한 번으로 끝난다. 방이 있으면 참여 중인 방, 상대방 목록, 방별 안 읽은 수를 각각 한 번씩 조회한다. 안 읽은 수에서 본인이 보낸 메시지와 숨기거나 삭제한 메시지를 빼고 각 방의 마지막 읽은 시각을 적용한다.
+
+`ChatRecoveryPersistenceTest`는 여러 방과 다른 회원의 방이 섞인 데이터에서 조회 결과와 SQL 실행 횟수를 확인한다. `StandalonePageViewTest`는 참여자 수에 따른 목록 표시를 검사한다.
 
 ## 전환한 조회
 
@@ -42,7 +48,8 @@ Spring Data 파생 쿼리에서는 `AND`가 `OR`보다 먼저 묶이므로 다�
 | IntegrationEventLogRepository.search | 1 | 선택적 broker/operation/outcome/커서 조건을 한 번에 처리. 메서드 조합을 늘리거나 전체 조회 후 필터링하지 않고 DB에서 제한 조회 |
 | SystemIncidentRepository.acknowledgeAll | 1 | 장애 전체 확인을 단일 벌크 UPDATE로 처리 |
 | AppealRepository.detachSanctions | 1 | 다른 엔티티 조건의 서브쿼리를 사용한 벌크 UPDATE |
-| ChatMessageRepository.findVisibleByRoom / countVisibleUnread / countVisibleUnreadAfter | 3 | 개인별 숨김 NOT EXISTS 및 메시지 상태·읽은 시각 조건 보존 |
+| ChatMessageRepository.findVisibleByRoom | 1 | 개인별 숨김과 메시지 상태 조건 보존 |
+| ChatRoomMemberRepository.roomsOf / otherParticipants / unreadByRoom | 3 | 참여 중인 방에 한해 상대방과 안 읽은 수를 일괄 조회 |
 | ChatMessageImgRepository.findVisibleRoomImages | 1 | 연관 매핑이 없는 메시지 ID JOIN, 개인별 숨김 제외, 메시지 상태·검열·커서 조건과 DTO 생성 조회 |
 | CommentRepository.countByBoardIds | 1 | 여러 게시글의 댓글 수를 GROUP BY 한 번으로 집계 |
 | FavoriteRepository.countByBoardIds | 1 | 여러 게시글의 좋아요 수를 GROUP BY 한 번으로 집계 |
@@ -72,7 +79,9 @@ H2 실제 조회로 프로젝션, 회원 ID 중복 제거, OR 조건 범위, 날
 잠금 및 EntityGraph의 연관 로딩을 확인한다. 기존 Repository 테스트와 변경한 서비스/호출부
 테스트도 함께 실행한다. 운영 DB·Redis·S3 데이터는 변경하지 않는다.
 
-실행 결과: 관련 테스트 93개 통과. 전체 테스트는 488개 중 23개 실패, 1개 건너뜀이다.
+## 2026-11 초기 점검 기록
+
+당시 관련 테스트 93개 통과. 전체 테스트는 488개 중 23개 실패, 1개 건너뜀이다.
 전체 실행의 실패에는 인증/알림/채팅 등의 테스트 빈·mock 설정 누락 및 경로/기대값 불일치가
 남아 있다. 이 작업에서 해당 기능의 동작을 변경하지는 않았다.
 

@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
+import spring.study.common.dto.PageView;
+import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.dto.FavoriteResponseDto;
 import spring.study.favorite.entity.Favorite;
 import spring.study.favorite.service.FavoriteService;
@@ -16,7 +18,6 @@ import spring.study.follow.service.FollowService;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
-import spring.study.common.service.VisibilityAccessPolicy;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -42,7 +43,7 @@ public class FavoriteFacade {
 
         long totalCount = favoriteService.countFavorites(board);
         List<Favorite> favorites = favoriteService.getFavorites(board, cursor, limit);
-        int nextCursor = (long) (cursor + 1) * limit >= totalCount ? 0 : cursor + 2;
+        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
 
         return ResponseEntity.ok(Map.of(
                 "list", favorites.stream().map(FavoriteResponseDto::new).toList(),

@@ -13,19 +13,14 @@ import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import spring.study.common.service.OnlineUserService;
 import spring.study.game.config.GameSecurityConfig;
 import spring.study.game.dto.GameLeaderboard;
 import spring.study.game.facade.GameScoreFacade;
 import spring.study.jwt.component.JwtAuthenticationFilter;
-import spring.study.jwt.component.JwtTokenProvider;
-import spring.study.jwt.component.RefreshTokenRotation;
+import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.service.JwtCookieService;
-import spring.study.jwt.service.MemberTokenCacheService;
-import spring.study.jwt.service.RefreshTokenService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.service.MemberService;
 
 import java.util.List;
 
@@ -72,8 +67,7 @@ class GameScoreSecurityTest {
         @Bean GameScoreFacade scores() { return mock(GameScoreFacade.class); }
 
         @Bean JwtAuthenticationFilter jwtFilter() {
-            return new JwtAuthenticationFilter(mock(JwtTokenProvider.class), mock(MemberService.class), new JwtCookieService(),
-                    mock(RefreshTokenService.class), mock(MemberTokenCacheService.class), mock(OnlineUserService.class), mock(RefreshTokenRotation.class));
+            return JwtFilterFixture.anonymous(new JwtCookieService());
         }
     }
 }

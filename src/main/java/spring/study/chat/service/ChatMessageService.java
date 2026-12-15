@@ -1,24 +1,24 @@
 package spring.study.chat.service;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.entity.ChatMessage;
-import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatMessageStatus;
+import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.MessageType;
-import spring.study.member.entity.Member;
-import spring.study.member.entity.Role;
 import spring.study.chat.repository.ChatMessageRepository;
 import spring.study.common.search.KeyboardSearch;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -150,15 +150,6 @@ public class ChatMessageService {
     public List<ChatMessageResponseDto> loadAfter(ChatRoom room, Member member, ChatMessage cursor, int limit) {
         return chatMessageRepository.findVisibleAfter(room, member, cursor.getRegisterTime(), cursor.getId(), PageRequest.of(0, limit))
                 .stream().map(ChatMessageResponseDto::new).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public long countUnread(ChatRoom room, Member member, LocalDateTime lastReadAt) {
-        if (lastReadAt == null) {
-            return chatMessageRepository.countVisibleUnread(room, member, ChatMessageStatus.ACTIVE);
-        }
-
-        return chatMessageRepository.countVisibleUnreadAfter(room, member, lastReadAt, ChatMessageStatus.ACTIVE);
     }
 
     @Transactional

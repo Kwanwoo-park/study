@@ -37,8 +37,8 @@ function renderReports(reports) {
         item.innerHTML = `
             <div class="admin-report-item-header">
                 <div>
-                    <strong>#${report.id} ${formatTargetType(report.targetType)}</strong>
-                    <span>${escapeHtml(formatReason(report))}</span>
+                    <strong>#${report.id} ${escapeHtml(ReportFormat.target(report.targetType))}</strong>
+                    <span>${escapeHtml(ReportFormat.reason(report))}</span>
                 </div>
                 <button type="button" class="btn btn-success btn-sm" onclick="acceptReport(${report.id})">접수</button>
             </div>
@@ -53,7 +53,7 @@ function renderReports(reports) {
                 </div>
                 <div>
                     <dt>신고일</dt>
-                    <dd>${formatDateTime(report.registerTime)}</dd>
+                    <dd>${escapeHtml(localDateTime(report.registerTime))}</dd>
                 </div>
             </dl>
             <p class="admin-report-description">${escapeHtml(report.description)}</p>
@@ -89,52 +89,4 @@ async function acceptReport(reportId) {
         console.error(error);
         alert('신고 접수에 실패했습니다.');
     }
-}
-
-function formatTargetType(value) {
-    return {
-        MEMBER: '회원',
-        BOARD: '게시글',
-        COMMENT: '댓글',
-        CHAT_MESSAGE: '채팅 메시지'
-    }[value] || value;
-}
-
-function formatReason(report) {
-    const value = report.reason;
-    const label = {
-        SPAM: '스팸/도배',
-        ABUSE: '욕설/괴롭힘',
-        HATE: '혐오 표현',
-        SEXUAL: '성적인 콘텐츠',
-        FRAUD: '사기/허위 정보',
-        PERSONAL_INFO: '개인정보 노출',
-        COPYRIGHT: '저작권 침해',
-        ETC: '기타'
-    }[value] || value;
-
-    const detail = report.reasonDetail;
-    if (value === 'ETC' && detail) {
-        return `${label}: ${detail}`;
-    }
-
-    return label;
-}
-
-function formatDateTime(value) {
-    if (!value) return '-';
-
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-
-    return date.toLocaleString('ko-KR');
-}
-
-function escapeHtml(value) {
-    return String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
 }

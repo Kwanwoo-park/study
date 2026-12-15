@@ -37,55 +37,36 @@ function enableBoardImageSwipe(listId, imageArr) {
 }
 
 function fnLike(listId) {
-    const like = document.getElementById('like' + listId);
-    const likeCnt = document.getElementById('like_cnt' + listId);
-    const liked = like.src.endsWith('ic_favorite.png');
-    const url = liked ? `/api/favorite/delete?id=${listId}` : `/api/favorite/like?id=${listId}`;
-    const method = liked ? 'DELETE' : 'POST';
-
-    fetch(url, {
-        method: method,
-        headers: {
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        credentials: "include",
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        if (json['result'] > 0) {
-            likeCnt.innerText = String(parseInt(likeCnt.innerText, 10) + (liked ? -1 : 1));
-            like.src = liked ? '/img/ic_favorite_border.png' : '/img/ic_favorite.png';
-        } else {
-            alert('다시 시도하여주십시오');
-        }
-    })
-    .catch(() => {
-        alert('다시 시도하여주십시오.');
-    });
+    return changeBoardLike(listId, false);
 }
 
 function fnOnlyLike(listId) {
-    const like = document.getElementById('like' + listId);
-    const likeCnt = document.getElementById('like_cnt' + listId);
-    fetch(`/api/favorite/like?id=${listId}`, {
-        method: 'POST',
-        headers: {
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        credentials: "include",
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        if (json['result'] > 0) {
-            likeCnt.innerText = String(parseInt(likeCnt.innerText, 10) + 1);
-            like.src = '/img/ic_favorite.png';
-        } else if (json['result'] === -10) {
+    return changeBoardLike(listId, true);
+}
+
+async function changeBoardLike(listId, onlyLike) {
+    const icon = document.getElementById('like' + listId);
+    const count = document.getElementById('like_cnt' + listId);
+    const liked = icon.src.endsWith('ic_favorite.png');
+    if (onlyLike && liked) return;
+
+    const action = liked ? 'delete' : 'like';
+    try {
+        const response = await fetch('/api/favorite/' + action + '?id=' + encodeURIComponent(listId), {
+            method: liked ? 'DELETE' : 'POST',
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            credentials: 'include',
+        });
+        const {result} = await response.json();
+        if (result > 0) {
+            count.innerText = String(parseInt(count.innerText, 10) + (liked ? -1 : 1));
+            icon.src = liked ? '/img/ic_favorite_border.png' : '/img/ic_favorite.png';
+        } else if (!onlyLike || result === -10) {
             alert('다시 시도하여주십시오');
         }
-    })
-    .catch(() => {
-        alert('다시 시도하여주십시오');
-    });
+    } catch {
+        alert('다시 시도하여주십시오.');
+    }
 }
 
 function fnComment(listId) {
@@ -101,5 +82,5 @@ function fnReportBoard(listId) {
 }
 
 function fnProfile(email) {
-    window.location.href = '/member/search/detail?email=' + email;
+    window.location.href = '/member/search/detail?email=' + encodeURIComponent(email);
 }

@@ -2,24 +2,21 @@ package spring.study.account.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.account.component.TransactionAlerts;
 import spring.study.account.dto.*;
+import spring.study.account.dto.AccountTransactionCancellation;
 import spring.study.account.entity.*;
 import spring.study.account.service.AccountService;
 import spring.study.account.service.AccountTransactionService;
 import spring.study.common.component.TransactionRunner;
 import spring.study.member.entity.Member;
-import spring.study.notification.entity.Group;
-import spring.study.notification.service.NotificationService;
-import spring.study.account.dto.AccountTransactionCancellation;
 
-import java.text.NumberFormat;
 import java.time.LocalDateTime;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -28,7 +25,7 @@ import java.util.function.Supplier;
 public class AccountFacade {
     private final AccountService accountService;
     private final AccountTransactionService accountTransactions;
-    private final NotificationService notificationService;
+    private final TransactionAlerts alerts;
     private final TransactionRunner transactions;
 
     public ResponseEntity<?> create(Member member, AccountType type) {
@@ -52,7 +49,7 @@ public class AccountFacade {
 
             if (type.isInterestBearing()) {
                 long amount = type == AccountType.INSTALLMENT_SAVINGS ? request.getMonthlySavingsAmount() : request.getTimeDepositAmount();
-                notifyMember(accountTransactions.recordOpening(source, account, amount));
+                alerts.send(accountTransactions.recordOpening(source, account, amount));
             }
 
             return ResponseEntity.ok(Map.of(
@@ -84,7 +81,7 @@ public class AccountFacade {
             LocalDateTime time = LocalDateTime.now();
 
             accountService.tranAccount(source, target, dto.getAmount(), time);
-            notifyMember(accountTransactions.recordTransfer(source, target, dto.getAmount(), time));
+            alerts.send(accountTransactions.recordTransfer(source, target, dto.getAmount(), time));
 
             return ResponseEntity.ok(Map.of(
                     "result", 10L,
@@ -104,7 +101,7 @@ public class AccountFacade {
             LocalDateTime time = LocalDateTime.now();
 
             accountService.deposit(account, dto.getAmount(), time);
-            notifyMember(accountTransactions.recordDeposit(account, dto.getAmount(), time));
+            alerts.send(accountTransactions.recordDeposit(account, dto.getAmount(), time));
 
             return ResponseEntity.ok(Map.of(
                     "result", 10L,
@@ -156,7 +153,7 @@ public class AccountFacade {
             LocalDateTime time = LocalDateTime.now();
             AccountSettlementResult settlement = accountService.closeInterestAccount(accounts[0], accounts[1], member, time);
 
-            accountTransactions.recordSettlement(accounts[0], accounts[1], settlement, time).forEach(this::notifyMember);
+            accountTransactions.recordSettlement(accounts[0], accounts[1], settlement, time).forEach(alerts::send);
 
             return ResponseEntity.ok(Map.of(
                     "result", 10L,
@@ -245,7 +242,7 @@ public class AccountFacade {
                 transaction.cancel();
 
                 AccountTransactionCancellation canceled = accountTransactions.cancelTransaction(transaction, reversalSource, reversalTarget, cancellationTime);
-                notifyMember(canceled.original());
+                alerts.send(canceled.original());
                 return new AccountTransactionResponseDto(canceled.cancellation());
             });
 
@@ -312,42 +309,21 @@ public class AccountFacade {
         }
     }
 
-    private void notifyMember(AccountTransaction transaction) {
-        String amount = NumberFormat.getNumberInstance(Locale.KOREA).format(transaction.getAmount());
-        String status = transaction.getTransactionStatus() == AccountTransactionStatus.CANCELED ? "취소" : "완료";
-
-        Account account;
-
-        if (transaction.getWithdrawalAccount() != null && transaction.getWithdrawalAccount().getMember() != null) {
-            account = transaction.getWithdrawalAccount();
-            notificationService.createNotification(
-                    account.getMember(),
-                    account.getName() + " 계좌에서 " + amount + "원 출금 거래가 " + status  + "되었습니다.",
-                    Group.TRAN,
-                    account.getAccount()
-            );
-        }
-
-        if (transaction.getDepositAccount() != null && transaction.getDepositAccount().getMember() != null) {
-            account = transaction.getDepositAccount();
-            notificationService.createNotification(
-                    account.getMember(),
-                    account.getName() + " 계좌에서 " + amount + "원 입금 거래가 " + status + "되었습니다.",
-                    Group.TRAN,
-                    account.getAccount()
-            );
-        }
-    }
-
     private void validateCancelable(AccountTransaction transaction, Member member) {
+        AccountTransactionType type = transaction.getTransactionType();
         if (!isTransactionOwner(transaction, member)) {
-            String message = transaction.getTransactionType() == AccountTransactionType.TRANSFER ? "계좌이체는 보낸 사람만 취소할 수 있습니다" : "본인 거래만 취소할 수 있습니다";
+            String message = type == AccountTransactionType.TRANSFER
+                    ? "계좌이체는 보낸 사람만 취소할 수 있습니다" : "본인 거래만 취소할 수 있습니다";
             throw new SecurityException(message);
-        } else if (transaction.getTransactionType() == AccountTransactionType.CANCEL) {
+        }
+        if (type == AccountTransactionType.CANCEL) {
             throw new IllegalArgumentException("취소 거래는 다시 취소할 수 없습니다");
-        } else if (transaction.getTransactionType() == AccountTransactionType.INTEREST || transaction.getTransactionType() == AccountTransactionType.TERMINATION || transaction.getTransactionType() == AccountTransactionType.SAVINGS_PAYMENT || transaction.getTransactionType() == AccountTransactionType.TIME_DEPOSIT_OPENING) {
+        }
+        if (type == AccountTransactionType.INTEREST || type == AccountTransactionType.TERMINATION
+                || type == AccountTransactionType.SAVINGS_PAYMENT || type == AccountTransactionType.TIME_DEPOSIT_OPENING) {
             throw new IllegalArgumentException("이자, 해지 정산 및 예적금 개설 거래는 취소할 수 없습니다");
-        } else if (transaction.getTransactionStatus() != AccountTransactionStatus.COMPLETED) {
+        }
+        if (transaction.getTransactionStatus() != AccountTransactionStatus.COMPLETED) {
             throw new IllegalArgumentException("완료된 거래만 취소할 수 있습니다");
         } else if (transaction.getTransactionTime().plusDays(1).isBefore(LocalDateTime.now())) {
             throw new IllegalArgumentException("거래 후 하루가 지난 거래는 취소할 수 없습니다");

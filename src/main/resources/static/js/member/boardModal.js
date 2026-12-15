@@ -118,7 +118,7 @@
 
             modalBody.innerHTML = `
                 ${canEdit ? renderBoardEditor(board) : ''}
-                <div class="modal-profile" onclick="fnProfile('${escapeHtml(board.member.email)}')">
+                <div class="modal-profile" data-email="${escapeHtml(board.member.email)}" onclick="fnProfile(this.dataset.email)">
                     <img class="modal-profile-img" src="${board.member.profile}">
                     <span>${escapeHtml(board.member.name)}</span>
                 </div>
@@ -176,7 +176,7 @@
             const isPrivate = board.visibility === 'PRIVATE';
             return `
                 <div class="editDiv">
-                    <span onclick="fnEditModal()">Edit</span>
+                    <span id="modalEdit" onclick="fnEditModal()">Edit</span>
                     <span onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">Complete</span>
                     <br>
                     <span onclick="fnDeleteModal(${board.id})" id="modalDelete">Delete</span>
@@ -270,162 +270,28 @@
             }
         });
 
-        function fnLike(listId) {
-            const like = document.getElementById('like' + listId);
-            const likeCnt = document.getElementById('like_cnt' + listId);
-            const liked = like.src.endsWith('ic_favorite.png');
-            const url = liked ? `/api/favorite/delete?id=${listId}` : `/api/favorite/like?id=${listId}`;
-            const method = liked ? 'DELETE' : 'POST';
-
-            fetch(url, {
-                method: method,
-                headers: {
-                    "Content-Type": "application/json; charset=utf-8",
-                },
-                credentials: "include",
-            })
-            .then((response) => response.json())
-            .then((json) => {
-                if (json['result'] > 0) {
-                    likeCnt.innerText = String(parseInt(likeCnt.innerText, 10) + (liked ? -1 : 1));
-                    like.src = liked ? "/img/ic_favorite_border.png" : "/img/ic_favorite.png";
-                } else {
-                    alert("다시 시도하여주십시오");
-                }
-            })
-            .catch(() => {
-                alert("다시 시도하여주십시오.");
-            });
-        }
-
-        function fnOnlyLike(listId) {
-            const like = document.getElementById('like' + listId);
-            if (like.src.endsWith('ic_favorite.png')) return;
-            fnLike(listId);
-        }
-
-        function fnHref(listId) {
-            global.openFavoriteModal(listId);
-        }
-
-        function fnComment(listId) {
-            global.openCommentModal(listId);
-        }
-
-        function fnProfile(email) {
-            window.location.href = "/member/search/detail?email=" + email;
-        }
-
-        function fnEditModal() {
-            const edit = modalBody.querySelector('.editDiv span');
-            const complete = document.getElementById('modalComplete');
-            const del = document.getElementById('modalDelete');
-            const content = document.getElementById('modalContent');
-            const editContent = document.getElementById('modalEditContent');
-            const visibilitySaveButton = document.getElementById('modalVisibilitySaveButton');
-            const visibilityCancelButton = document.getElementById('modalVisibilityCancelButton');
-
-            edit.style.display = 'none';
-            del.style.display = 'none';
-            content.closest('.board-content').classList.add('is-hidden');
-            complete.style.display = 'inline';
-            editContent.style.display = 'inline';
-            visibilitySaveButton.style.display = 'none';
-            visibilityCancelButton.style.display = 'none';
-        }
-
-        function fnEditCompleteModal(boardId) {
-            const editContent = document.getElementById('modalEditContent');
-            const editVisibility = document.getElementById('modalEditVisibility');
-            fnUpdateBoardModal(boardId, editContent.value, editVisibility.checked ? 'PUBLIC' : 'PRIVATE');
-        }
-
-        function fnModalVisibilityCancel() {
-            const control = document.getElementById('modalEditVisibility');
-            control.checked = control.defaultChecked;
-        }
-
-        function fnSaveModalVisibility(boardId) {
-            const content = document.getElementById('modalContent');
-            const editVisibility = document.getElementById('modalEditVisibility');
-            fnUpdateBoardModal(boardId, content.textContent, editVisibility.checked ? 'PUBLIC' : 'PRIVATE');
-        }
-
-        function fnUpdateBoardModal(boardId, content, visibility) {
-            fetch(`/api/board/view`, {
-                method: 'PATCH',
-                headers: {
-                    "Content-Type": "application/json; charset=utf-8",
-                },
-                body: JSON.stringify({
-                    id: boardId,
-                    content: content,
-                    visibility: visibility
-                }),
-                credentials: "include",
-            })
-            .then((response) => response.json())
-            .then((json) => {
-                if (json.result == -1) alert("부적절한 내용 감지되었습니다");
-                else if (json.result == -3) {
-                    alert("금칙어를 사용하여 계정이 정지되었습니다");
-                    window.location.reload();
-                } else if (json.result == -10) {
-                    alert("다시 시도하여주십시오");
-                } else if (currentBoardData?.id === boardId) {
-                    showBoardModal(boardId);
-                }
-            })
-            .catch(() => {
-                alert("다시 시도하여주십시오");
-            });
-        }
-
-        async function fnDeleteModal(boardId) {
-            try {
-                const response = await fetch(`/api/board/view/delete?id=${boardId}`, {
-                    method: 'DELETE',
-                    credentials: 'include',
-                });
-                const result = response.ok ? await response.json() : null;
-                if (result?.result !== 1) {
-                    alert("다시 시도하여주십시오");
-                    return;
-                }
-
-                alert("삭제가 완료되었습니다");
+        const editor = createBoardEditor({
+            prefix: 'modal',
+            afterUpdate(boardId) {
+                if (currentBoardData?.id === boardId) showBoardModal(boardId);
+            },
+            afterDelete() {
                 closeBoardModal(true);
-                // A reload would otherwise restore the deleted post from this entry.
+                // Reload the profile without restoring the deleted post from this entry.
                 history.replaceState(null, '', basePageUrl);
                 window.location.reload();
-            } catch (error) {
-                alert("다시 시도하여주십시오");
-            }
-        }
-
-        function escapeHtml(str) {
-            return String(str)
-                .replaceAll('&', '&amp;')
-                .replaceAll('<', '&lt;')
-                .replaceAll('>', '&gt;')
-                .replaceAll('"', '&quot;')
-                .replaceAll("'", '&#39;');
-        }
+            },
+        });
 
         global.openBoardModal = openBoardModal;
         global.closeBoardModal = closeBoardModal;
         global.modalImageLeft = modalImageLeft;
         global.modalImageRight = modalImageRight;
-        global.fnLike = fnLike;
-        global.fnOnlyLike = fnOnlyLike;
-        global.fnHref = fnHref;
-        global.fnComment = fnComment;
-        global.fnProfile = fnProfile;
-        global.fnEditModal = fnEditModal;
-        global.fnEditCompleteModal = fnEditCompleteModal;
-        global.fnModalVisibilityCancel = fnModalVisibilityCancel;
-        global.fnSaveModalVisibility = fnSaveModalVisibility;
-        global.fnDeleteModal = fnDeleteModal;
+        global.fnEditModal = editor.edit;
+        global.fnEditCompleteModal = editor.saveContent;
+        global.fnModalVisibilityCancel = editor.cancelVisibility;
+        global.fnSaveModalVisibility = editor.saveVisibility;
+        global.fnDeleteModal = editor.remove;
 
         window.addEventListener('popstate', event => restoreBoardModal(event.state));
         restoreBoardModal(history.state);

@@ -3,28 +3,27 @@ package spring.study.board.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Slice;
-import spring.study.common.search.KeyboardSearch;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.dto.BoardRequestDto;
+import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.dto.BoardSearchHit;
-import java.util.ArrayList;
-import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.entity.Board;
-import spring.study.board.dto.BoardBookmarkDto;
+import spring.study.board.repository.BoardRepository;
+import spring.study.common.dto.PageView;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.common.search.KeyboardSearch;
 import spring.study.member.entity.Member;
-import spring.study.board.repository.BoardRepository;
 
 import java.time.LocalDateTime;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Service
@@ -109,17 +108,9 @@ public class BoardService {
     }
 
     @Transactional(readOnly = true)
-    public HashMap<String, Object> findAll(Integer page, Integer size) {
-        HashMap<String, Object> resultMap = new HashMap<>();
-
+    public PageView<BoardResponseDto> findAll(Integer page, Integer size) {
         Page<Board> list = boardRepository.findAll(PageRequest.of(page, size, Sort.by("id").descending()));
-
-        resultMap.put("list", list.stream().map(BoardResponseDto::new).collect(Collectors.toList()));
-        resultMap.put("paging", list.getPageable());
-        resultMap.put("totalCnt", list.getTotalElements());
-        resultMap.put("totalPage", list.getTotalPages());
-
-        return resultMap;
+        return PageView.of(list.map(BoardResponseDto::new));
     }
 
     @Transactional(readOnly = true)

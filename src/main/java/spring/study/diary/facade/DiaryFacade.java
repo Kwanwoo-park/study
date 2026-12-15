@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.aws.service.ImageS3Service;
+import spring.study.common.component.ImageFiles;
 import spring.study.diary.dto.DiaryImageRequestDto;
 import spring.study.diary.dto.DiaryListResponseDto;
 import spring.study.diary.dto.DiaryRequestDto;
@@ -35,18 +36,11 @@ public class DiaryFacade {
     private final ImageS3Service imageS3Service;
 
     public ResponseEntity<?> uploadImages(List<MultipartFile> files) {
-        int fileCount = imageS3Service.fileSizeCheck(files);
-
-        if (fileCount == -1) {
-            throw new IllegalArgumentException("이미지 파일이 없습니다");
-        }
-
-        if (fileCount == -2) {
-            throw new IllegalArgumentException("이미지는 최대 10장까지 업로드할 수 있습니다");
-        }
-
-        if (imageS3Service.findFormatCheck(files)) {
-            throw new IllegalArgumentException("JPG, JPEG, PNG, GIF 이미지만 업로드할 수 있습니다");
+        switch (ImageFiles.check(files)) {
+            case EMPTY -> throw new IllegalArgumentException("이미지 파일이 없습니다");
+            case TOO_MANY -> throw new IllegalArgumentException("이미지는 최대 10장까지 업로드할 수 있습니다");
+            case UNSUPPORTED -> throw new IllegalArgumentException("JPG, JPEG, PNG, GIF 이미지만 업로드할 수 있습니다");
+            case OK -> { }
         }
 
         List<String> uploadedUrls = new ArrayList<>();

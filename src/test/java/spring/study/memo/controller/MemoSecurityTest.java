@@ -30,16 +30,13 @@ import spring.study.memo.facade.MemoFacade;
 import spring.study.memo.service.MemoService;
 import spring.study.memo.service.MemoDraftService;
 import spring.study.common.component.GlobalExceptionHandler;
-import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.component.JwtTokenProvider;
-import spring.study.jwt.component.RefreshTokenRotation;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
-import spring.study.jwt.service.RefreshTokenService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.service.MemberService;
 import spring.study.memo.dto.MemoDraft;
 
 import java.time.Duration;
@@ -176,7 +173,9 @@ class MemoSecurityTest {
         @Bean MemoDraftService drafts() { return mock(MemoDraftService.class); }
         @Bean JwtTokenProvider tokenProvider() { return new JwtTokenProvider(new ObjectMapper()); }
         @Bean MemberTokenCacheService members() { return mock(MemberTokenCacheService.class); }
-        @Bean JwtAuthenticationFilter jwtFilter(JwtTokenProvider provider, MemberTokenCacheService members) { return new JwtAuthenticationFilter(provider, mock(MemberService.class), new JwtCookieService(), mock(RefreshTokenService.class), members, mock(OnlineUserService.class), mock(RefreshTokenRotation.class)); }
+        @Bean JwtAuthenticationFilter jwtFilter(JwtTokenProvider provider, MemberTokenCacheService members) {
+            return JwtFilterFixture.bearer(provider, members);
+        }
         @Bean InternalResourceViewResolver views() { return new InternalResourceViewResolver("/templates/", ".html"); }
     }
 }

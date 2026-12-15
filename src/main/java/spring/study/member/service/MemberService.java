@@ -1,31 +1,31 @@
 package spring.study.member.service;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.common.dto.EntityIdProjection;
+import spring.study.common.dto.PageView;
+import spring.study.common.entity.CommonVisibility;
+import spring.study.common.search.KeyboardSearch;
+import spring.study.member.dto.MemberChangedEvent;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.dto.MemberChangedEvent;
-import spring.study.common.entity.CommonVisibility;
 import spring.study.member.repository.MemberRepository;
-import spring.study.common.dto.EntityIdProjection;
-import spring.study.common.search.KeyboardSearch;
 
 import java.time.LocalDateTime;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,17 +59,9 @@ public class MemberService implements UserDetailsService {
     }
 
     @Transactional(readOnly = true)
-    public HashMap<String, Object> findAll(Integer page, Integer size) {
-        HashMap<String, Object> member = new HashMap<>();
-
+    public PageView<MemberResponseDto> findAll(Integer page, Integer size) {
         Page<Member> list = memberRepository.findAll(PageRequest.of(page, size, Sort.by("id").ascending()));
-
-        member.put("list", list.stream().map(MemberResponseDto::new).collect(Collectors.toList()));
-        member.put("paging", list.getPageable());
-        member.put("totalCnt", list.getTotalElements());
-        member.put("totalPage", list.getTotalPages());
-
-        return member;
+        return PageView.of(list.map(MemberResponseDto::new));
     }
 
     @Transactional(readOnly = true)

@@ -6,13 +6,14 @@ import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.collection.dto.CollectionRequestDto;
 import spring.study.collection.dto.CollectionResponseDto;
 import spring.study.collection.entity.Collection;
 import spring.study.collection.service.CollectionService;
+import spring.study.common.component.ImageFiles;
 import spring.study.member.entity.Member;
 
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ public class CollectionFacade {
     }
 
     public ResponseEntity<?> saveImage(MultipartFile file) {
-        if (imageS3Service.fileFormatCheck(file)) {
+        if (!ImageFiles.supported(file)) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                     "result", -10L,
                     "message", "지원하지 않는 파일 포맷입니다"

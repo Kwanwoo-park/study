@@ -12,11 +12,18 @@ export const outfits = {
 export function wornAccessories(look) {
     return look.accessories ?? (look.accessory ? [look.accessory] : []);
 }
-const skin = [0xffe1c9, 0xf2bc96, 0xd59a69, 0xa76949, 0x724636];
-const hair = [0x392e38, 0x94583e, 0xefc37d, 0x969aaa, 0xc77987];
-const tops = [0x4baf94, 0xe78b56, 0xf5dfb7, 0x9487c1, 0x344865];
-const bottoms = [0x385978, 0xd4af79, 0x647959, 0x974f6a];
-const shoes = [0xffedcf, 0xc56150, 0x3e8b89, 0x454954];
+
+const presets = {
+    skin: [0xffe1c9, 0xf2bc96, 0xd59a69, 0xa76949, 0x724636],
+    hairColor: [0x392e38, 0x94583e, 0xefc37d, 0x969aaa, 0xc77987],
+    top: [0x4baf94, 0xe78b56, 0xf5dfb7, 0x9487c1, 0x344865],
+    bottom: [0x385978, 0xd4af79, 0x647959, 0x974f6a],
+    shoes: [0xffedcf, 0xc56150, 0x3e8b89, 0x454954]
+};
+
+export function outfitColor(look, part) {
+    return look.colors?.[part] ?? presets[part][look[part]];
+}
 
 export const shapes = {
     box: new THREE.BoxGeometry(1, 1, 1),
@@ -40,7 +47,7 @@ function group(parent, x, y, z) {
     return child;
 }
 function part(parent, shape, color, x, y, z, w, h, d) {
-    const mesh = new THREE.Mesh(shapes[shape], material(color));
+    const mesh = new THREE.Mesh(shapes[shape], color.isMaterial ? color : material(color));
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, d);
     parent.add(mesh);
@@ -51,7 +58,12 @@ export function makeAvatar(look) {
     const root = new THREE.Group();
     const body = group(root, 0, 0, 0);
     const head = group(body, 0, 1.54, 0);
-    const tone = skin[look.skin], locks = hair[look.hairColor], shirt = tops[look.top];
+    // Keep editable materials local to the avatar. Dragging the picker reuses these five.
+    const paints = {};
+    for (const key of Object.keys(presets)) {
+        paints[key] = new THREE.MeshLambertMaterial({color: outfitColor(look, key)});
+    }
+    const {skin: tone, hairColor: locks, top: shirt} = paints;
     part(head, 'ball', tone, 0, .03, 0, .82, .84, .74);
     for (const side of [-1, 1]) {
         part(head, 'ball', tone, side * .39, .02, .015, .15, .22, .14);
@@ -109,9 +121,9 @@ export function makeAvatar(look) {
         const leg = group(body, side * .155, .72, 0);
         legs.push(leg);
         const shorts = look.bottom === 1 || look.bottom === 3;
-        part(leg, 'cylinder', bottoms[look.bottom], 0, shorts ? -.14 : -.25, 0, .246, shorts ? .34 : .53, .263);
+        part(leg, 'cylinder', paints.bottom, 0, shorts ? -.14 : -.25, 0, .246, shorts ? .34 : .53, .263);
         if (shorts) part(leg, 'cylinder', tone, 0, -.39, 0, .18, .23, .19);
-        part(leg, 'ball', shoes[look.shoes], 0, -.56, .055, .26, .2, .37);
+        part(leg, 'ball', paints.shoes, 0, -.56, .055, .26, .2, .37);
         part(leg, 'box', 0xf5e4c9, 0, -.625, .055, .235, .052, .30);
     }
     function animate(t, walking, seated, waving) {
@@ -124,5 +136,12 @@ export function makeAvatar(look) {
         arms[1].rotation.z = waving ? 2.4 + Math.sin(t * 14) * .26 : .03;
         head.rotation.z = waving ? -.08 : Math.sin(t * 2) * .018;
     }
-    return {root, animate};
+    return {
+        root, animate,
+        recolor(key, color) { paints[key].color.setHex(color); },
+        dispose() {
+            root.removeFromParent();
+            for (const paint of Object.values(paints)) paint.dispose();
+        }
+    };
 }

@@ -4,7 +4,8 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/chat/chat.js'), 'utf8');
+const scripts = ['../common/read.js', 'message-view.js', 'chat.js'].map(file =>
+    readFileSync(join(__dirname, '../../main/resources/static/js/chat', file), 'utf8'));
 
 function setup(fetch) {
     const nodes = new Map();
@@ -27,7 +28,7 @@ function setup(fetch) {
         clearTimeout: id => timers.delete(id)
     });
     context.window = context;
-    vm.runInContext(script, context);
+    for (const script of scripts) vm.runInContext(script, context);
     return {context, getElementById, messages, timers};
 }
 
@@ -55,6 +56,30 @@ test('a missing storage receipt enables retry with the original ID, without chec
     assert.equal(app.getElementById('chat-send-retry').hidden, true);
 });
 
+test('history retries a short 429 once and ignores duplicate scroll requests during the wait', async () => {
+    const paths = [];
+    const app = setup(async path => {
+        paths.push(path);
+        if (paths.length === 2) return {status: 429, headers: new Map([['Retry-After', '1']])};
+        return {ok: true, json: async () => ({result: 1, message: [], nextCursor: paths.length === 1 ? 2 : 0})};
+    });
+    vm.runInContext('messageView.refresh = () => {}', app.context);
+    await app.context.loadHistory();
+    const loading = app.context.loadHistory({previous: true});
+    await app.context.loadHistory({previous: true});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(paths.length, 2);
+    assert.equal(app.timers.size, 1);
+    [...app.timers.values()][0]();
+    await loading;
+    await app.context.loadHistory({previous: true});
+    assert.deepEqual(paths, [
+        '/api/chat/load?roomId=room-1&cursor=0&limit=10',
+        '/api/chat/previous/load?roomId=room-1&cursor=1&limit=10',
+        '/api/chat/previous/load?roomId=room-1&cursor=1&limit=10',
+    ]);
+});
+
 test('reconnect follows the server cursor and renders each stored message once', async () => {
     const requests = [];
     const first = {id: 'a', registerTime: '2026-11-20T10:00:01'};
@@ -67,7 +92,7 @@ test('reconnect follows the server cursor and renders each stored message once',
     });
     const rendered = [];
     app.context.insertChatMessage = (_, item) => rendered.push(item.id);
-    app.context.refreshDateSeparators = () => {};
+    vm.runInContext('messageView.refresh = () => {}', app.context);
     await app.context.recoverMessages('last-seen');
     assert.deepEqual(requests, [
         '/api/chat/missed?roomId=room-1&after=last-seen',

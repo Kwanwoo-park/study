@@ -24,8 +24,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class MemberTokenCacheServiceTest {
-    private final RedisTemplate<String, String> redisTemplate = mock(RedisTemplate.class);
-    private final ValueOperations<String, String> valueOperations = mock(ValueOperations.class);
+    private final RedisTemplate<String, String> redisTemplate = mock();
+    private final ValueOperations<String, String> valueOperations = mock();
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
     private final MemberRepository memberRepository = mock(MemberRepository.class);
     private MemberTokenCacheService tokenCache;

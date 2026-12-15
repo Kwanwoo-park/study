@@ -5,6 +5,7 @@ import spring.study.notification.component.NotificationRealtimePublisher;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.redis.connection.DefaultMessage;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -32,7 +33,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 class NotificationRealtimeEventLogTest {
-    private final RedisTemplate<String, String> redis = mock(RedisTemplate.class);
+    private final RedisTemplate<String, String> redis = mock();
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final IntegrationEventLogService logs = mock(IntegrationEventLogService.class);
     private final NotificationRealtimePublisher publisher = new NotificationRealtimePublisher(redis, mapper, logs, new KafkaOperationsProperties());
@@ -47,7 +48,7 @@ class NotificationRealtimeEventLogTest {
     @Test
     void publishFailureStillPropagatesSoKafkaCanRetry() {
         RuntimeException failure = new IllegalStateException("Redis unavailable");
-        when(redis.execute(any(RedisScript.class), anyList(), anyString(), anyString(), anyString())).thenThrow(failure);
+        when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), anyList(), anyString(), anyString(), anyString())).thenThrow(failure);
         assertThatThrownBy(() -> publisher.publish(notification())).isSameAs(failure);
         verify(logs).record(IntegrationEventLogRoute.REALTIME_NOTIFICATION, IntegrationEventLogOperation.PUBLISH, IntegrationEventLogOutcome.FAILED, 9L, 1, failure);
     }

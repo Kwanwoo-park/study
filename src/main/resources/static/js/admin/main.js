@@ -31,7 +31,7 @@ async function loadActivityCards() {
 }
 
 async function loadActivityCard(path, elementId, config, toItem) {
-    const response = await fetchAdminRead('/api/admin' + path);
+    const response = await fetchRead('/api/admin' + path);
     const data = await response.json();
     if (data.count >= 0) {
         renderActivityCard(document.getElementById(elementId), {
@@ -45,7 +45,7 @@ async function loadRecentReports() {
     reportDiv.innerHTML = '<div class="admin-report-empty">신고 목록을 불러오는 중입니다.</div>';
 
     try {
-        const res = await fetchAdminRead('/api/admin/report');
+        const res = await fetchRead('/api/admin/report');
         const data = await res.json();
 
         if (!res.ok || data.result < 0) {
@@ -253,15 +253,6 @@ function formatReportReason(report) {
     }
 
     return label;
-}
-
-function escapeHtml(value) {
-    return String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
 }
 
 function fnBoardMove(id) {

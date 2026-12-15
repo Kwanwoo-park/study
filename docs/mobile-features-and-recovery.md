@@ -20,7 +20,7 @@
 
 [오늘의 명언](daily-quotes.md)은 웹과 앱에서 한국 시간 자정에 바뀝니다. 앱은 `dailyQuote`가 없는 서버에서 이 요청을 생략합니다.
 
-Android·iOS 하단의 **관리자의 추천**은 서버가 `recommendedVideo`를 제공할 때 표시됩니다. 회원 세션으로 영상 한 편을 열며 앱 안에서는 웹 하단 메뉴가 중복되지 않습니다. 설정은 **서비스 관리 → 관리 메뉴 → 관리자의 추천 영상 설정**에서 변경합니다. MySQL 스키마를 수동 관리한다면 서버 배포 전에 [추천 영상 테이블 SQL](../src/main/resources/db/mysql/V20261215_01__recommended_video.sql)을 적용합니다.
+Android·iOS 하단의 **관리자의 추천**은 서버가 `recommendedVideo`를 제공할 때 표시됩니다. 영상이 한 편이면 바로 재생하고, 여러 편이면 12편씩 목록을 엽니다. 영상 선택(`id`)과 페이지 이동(`page`) 시에도 `embedded=true`를 유지해 앱 안에서 웹 하단 메뉴가 중복되지 않습니다. 설정은 **서비스 관리 → 관리 메뉴 → 관리자의 추천 영상 설정**에서 변경합니다. MySQL 스키마를 수동 관리한다면 서버 배포 전에 [추천 영상 목록 SQL](../src/main/resources/db/mysql/V20261215_02__recommended_video_list.sql)을 적용합니다.
 
 관리자 목록의 `rooms`에는 `roomId`, `name`, `participantCount`가 들어갑니다. 웹 관리자 채팅 목록과 같은 쿼리로 최근 생성한 방부터 반환합니다. 로그인 전에는 401, 일반 회원에게는 403을 반환합니다.
 

@@ -29,10 +29,10 @@ public class FollowService {
     }
 
     @Transactional
-    public Follow save(Member member, Member search_member) {
+    public Follow save(Member member, Member target) {
         Follow follow = Follow.builder()
                 .follower(member)
-                .following(search_member)
+                .following(target)
                 .build();
 
         return followRepository.save(follow);

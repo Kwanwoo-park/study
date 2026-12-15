@@ -11,12 +11,13 @@ import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.service.BoardImgService;
 import spring.study.board.service.BoardService;
+import spring.study.common.component.ImageFiles;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
 
 @Service
 @RequiredArgsConstructor
@@ -27,25 +28,14 @@ public class BoardImgFacade {
     private final ImageS3Service imageS3Service;
 
     public ResponseEntity<Map<String, Object>> imageSave(List<MultipartFile> files, Long id, Member member) {
-        int check = imageS3Service.fileSizeCheck(files);
-
-        if (check == -1) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-               "result", -99,
-               "message", "이미지 파일이 없습니다"
-            ));
-        } else if (check == -2) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -99,
-                    "message", "최대 이미지 갯수를 초과하였습니다"
-            ));
-        }
-
-        if (imageS3Service.findFormatCheck(files)) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -99,
-                    "message", "지원하지 않는 파일 형식"
-            ));
+        String problem = switch (ImageFiles.check(files)) {
+            case EMPTY -> "이미지 파일이 없습니다";
+            case TOO_MANY -> "최대 이미지 갯수를 초과하였습니다";
+            case UNSUPPORTED -> "지원하지 않는 파일 형식";
+            case OK -> null;
+        };
+        if (problem != null) {
+            return ResponseEntity.badRequest().body(Map.of("result", -99, "message", problem));
         }
 
         Board board = boardService.findById(id);

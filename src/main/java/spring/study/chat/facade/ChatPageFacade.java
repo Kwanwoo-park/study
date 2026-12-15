@@ -2,24 +2,19 @@ package spring.study.chat.facade;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
-import spring.study.chat.service.ChatMessageService;
+import spring.study.chat.service.ChatRoomMemberService;
+import spring.study.chat.service.ChatRoomService;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.chat.service.ChatRoomMemberService;
-import spring.study.chat.service.ChatRoomService;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ChatPageFacade {
     private final JwtManager jwtManager;
     private final ChatRoomService roomService;
-    private final ChatMessageService messageService;
     private final ChatRoomMemberService roomMemberService;
 
     public String chatList(Model model, HttpServletRequest request) {
@@ -37,19 +31,13 @@ public class ChatPageFacade {
         model.addAttribute("profile", member.getProfile());
         model.addAttribute("email", member.getEmail());
 
-        if (member.getRole().equals(Role.ADMIN)) {
+        if (member.getRole() == Role.ADMIN) {
             model.addAttribute("roomList", roomService.adminRooms());
             return "chat/adminChatList";
         }
-        else {
-            List<ChatRoom> list = roomMemberService.find(member);
 
-            model.addAttribute("roomList", list);
-            model.addAttribute("member", roomMemberService.findMember(list, member));
-            model.addAttribute("unreadCount", unReadCount(member, list));
-
-            return "chat/chatList";
-        }
+        model.addAttribute("roomList", roomMemberService.directory(member));
+        return "chat/chatList";
     }
 
     public String chatRoom(String roomId, Model model, HttpServletRequest request) {
@@ -85,20 +73,5 @@ public class ChatPageFacade {
         }
 
         return names;
-    }
-
-    private Map<String, Long> unReadCount(Member member, List<ChatRoom> rooms) {
-        Map<String, Long> unreadCountMap = new HashMap<>();
-
-        for (ChatRoom room : rooms) {
-            ChatRoomMember roomMember = roomMemberService.find(member, room);
-            LocalDateTime lastReadAt = roomMember == null ? null : roomMember.getLastReadAt();
-
-            long unreadCount = messageService.countUnread(room, member, lastReadAt);
-
-            unreadCountMap.put(room.getRoomId(), unreadCount);
-        }
-
-        return unreadCountMap;
     }
 }

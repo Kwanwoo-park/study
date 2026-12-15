@@ -80,7 +80,8 @@ class MemoAutosaveTest {
     void storageErrorsKeepCauseAndReadableMessage() {
         IllegalStateException cause = new IllegalStateException("Redis AOF 설정 오류");
         doThrow(cause).when(redis).requireDurability();
-        ResponseStatusException failure = catchThrowableOfType(() -> facade.saveDraft(10L, request("보존할 내용", 0), owner), ResponseStatusException.class);
+        ResponseStatusException failure = catchThrowableOfType(ResponseStatusException.class,
+                () -> facade.saveDraft(10L, request("보존할 내용", 0), owner));
         assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(failure.getReason()).contains("잠시 후 다시 시도").doesNotContain("DB", "Redis", "AOF");
         assertThat(failure.getCause()).isSameAs(cause);

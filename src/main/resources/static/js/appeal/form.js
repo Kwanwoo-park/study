@@ -225,7 +225,7 @@
                 <strong>${escapeHtml(targetLabel(item.targetType))} 신고 · ${escapeHtml(actionLabel(item.sanctionType))}</strong>
                 <span>신고 사유: ${escapeHtml(reasonLabel(item.reportReason))}</span>
                 <span>제재 사유: ${escapeHtml(item.sanctionReason || '-')}</span>
-                <span>적용일: ${escapeHtml(formatDate(item.startedAt))}</span>
+                <span>적용일: ${escapeHtml(shortDateTime(item.startedAt))}</span>
             </article>`).join('');
     }
 
@@ -238,7 +238,7 @@
             <article class="appeal-history-item">
                 <details>
                     <summary><b>${escapeHtml(item.title)}</b> · ${escapeHtml(statusLabel(item.status))}
-                        <span>접수일 · ${escapeHtml(formatDate(item.registerTime))}</span>
+                        <span>접수일 · ${escapeHtml(shortDateTime(item.registerTime))}</span>
                     </summary>
                     <p class="appeal-history-content">${escapeHtml(item.content)}</p>
                 </details>
@@ -333,18 +333,5 @@
 
     function statusLabel(value) {
         return { PENDING: '검토 대기', REVIEWING: '검토 중', ACCEPTED: '승인', REJECTED: '반려' }[value] || value || '-';
-    }
-
-    function formatDate(value) {
-        return value ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '-';
-    }
-
-    function escapeHtml(value) {
-        return String(value ?? '')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
     }
 })();

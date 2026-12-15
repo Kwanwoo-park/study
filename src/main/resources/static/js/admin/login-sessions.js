@@ -10,7 +10,7 @@ async function loadTokenSessions() {
     const tokenList = document.getElementById('token-session-list');
     tokenList.setAttribute('aria-busy', 'true');
     try {
-        const response = await fetchAdminRead('/api/admin/token/sessions');
+        const response = await fetchRead('/api/admin/token/sessions');
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error('토큰 접속 정보 조회 실패');
         renderTokenSessions(data.list);
@@ -56,7 +56,7 @@ function renderTokenSessions(sessions) {
         member.innerText = session.memberEmail || `회원 ${session.memberId || '-'}`;
         ip.innerText = `IP ${session.ipAddress || 'UNKNOWN'} · ${location}`;
         if (session.expiresAt) expiry.dateTime = session.expiresAt;
-        expiry.innerText = `만료 ${formatDateTime(session.expiresAt)}`;
+        expiry.innerText = `만료 ${localDateTime(session.expiresAt)}`;
         identity.append(client, member);
         item.append(identity, ip, expiry);
         tokenList.append(item);

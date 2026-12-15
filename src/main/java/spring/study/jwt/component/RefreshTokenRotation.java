@@ -22,8 +22,8 @@ public class RefreshTokenRotation {
         members.findByIdForUpdate(member.getId());
         if (!refreshTokens.replace(oldJti, newJti, member, ttl, ipAddress)) return false;
 
-        members.updateLastLoginTime(member.getId());
-        cache.save(member, ttl);
+        Member updated = members.updateLastLoginTime(member.getId());
+        cache.save(updated, ttl);
         return true;
     }
 }

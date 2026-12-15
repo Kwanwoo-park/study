@@ -3,11 +3,13 @@ package spring.study.account.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import spring.study.account.component.TransactionAlerts;
+import spring.study.account.dto.AccountSettlementResult;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.account.entity.AccountType;
-import spring.study.account.dto.AccountSettlementResult;
 import spring.study.account.facade.SavingsAutoTransferFacade;
 import spring.study.account.repository.AccountTransactionRepository;
 import spring.study.member.entity.Member;
@@ -15,16 +17,15 @@ import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import org.mockito.InOrder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.inOrder;
 
 class SavingsAutoTransferFacadeTest {
     private final AccountTransactionRepository transactionRepository = mock(AccountTransactionRepository.class);
@@ -32,7 +33,8 @@ class SavingsAutoTransferFacadeTest {
     private final AccountService accountService = mock(AccountService.class);
     private final NotificationService notificationService = mock(NotificationService.class);
     private final AccountTransactionService accountTransactions = new AccountTransactionService(transactionRepository);
-    private final SavingsAutoTransferFacade service = new SavingsAutoTransferFacade(transferService, accountService, notificationService, accountTransactions);
+    private final SavingsAutoTransferFacade service = new SavingsAutoTransferFacade(transferService, accountService,
+            new TransactionAlerts(notificationService), accountTransactions);
 
     private Member member;
     private Account source;

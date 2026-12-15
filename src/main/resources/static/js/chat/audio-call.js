@@ -33,8 +33,9 @@
     let incomingCallTimeout = null;
     let durationInterval = null;
     let connectedAt = null;
-    let ringtoneContext = null;
-    let ringtoneInterval = null;
+    const ringtone = createRingtone({
+        frequency: 440, volume: 0.12, duration: 0.6, interval: 1800, vibration: [250, 150, 250],
+    });
     let wakeLock = null;
     let joinedCall = false;
     let autoAcceptCallId = new URLSearchParams(window.location.search).get('acceptAudioCall');
@@ -130,7 +131,7 @@
         const callId = activeCallId;
         const video = videoCall;
         acceptButton.disabled = true;
-        stopRingtone();
+        ringtone.stop();
         try {
             if (!await prepareLocalMedia(callId)) return;
             clearCallTimeout();
@@ -154,7 +155,7 @@
 
     function rejectCall() {
         sendSignal('REJECT');
-        stopRingtone();
+        ringtone.stop();
         cleanupCall();
     }
 
@@ -294,7 +295,7 @@
         acceptButton.textContent = videoCall ? '영상 통화 받기' : '받기';
         acceptButton.classList.remove('is-hidden');
         rejectButton.classList.remove('is-hidden');
-        startRingtone();
+        ringtone.start();
         startInviteTimeout();
         if (autoAcceptCallId === signal.callId) {
             autoAcceptCallId = null;
@@ -484,7 +485,7 @@
         clearInviteTimeout();
         stopKeepAlive();
         stopDurationTimer();
-        stopRingtone();
+        ringtone.stop();
         releaseWakeLock();
         window.clearTimeout(callNoticeTimeout);
         callNoticeTimeout = null;
@@ -625,40 +626,6 @@
     function clearInviteTimeout() {
         window.clearTimeout(incomingCallTimeout);
         incomingCallTimeout = null;
-    }
-
-    function startRingtone() {
-        stopRingtone();
-        if (navigator.vibrate) navigator.vibrate([250, 150, 250]);
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return;
-        try {
-            ringtoneContext = new AudioContextClass();
-            const playTone = () => {
-                if (!ringtoneContext) return;
-                const oscillator = ringtoneContext.createOscillator();
-                const gain = ringtoneContext.createGain();
-                oscillator.frequency.value = 440;
-                gain.gain.setValueAtTime(0.0001, ringtoneContext.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.12, ringtoneContext.currentTime + 0.03);
-                gain.gain.exponentialRampToValueAtTime(0.0001, ringtoneContext.currentTime + 0.55);
-                oscillator.connect(gain).connect(ringtoneContext.destination);
-                oscillator.start();
-                oscillator.stop(ringtoneContext.currentTime + 0.6);
-            };
-            ringtoneContext.resume().then(playTone).catch(() => {});
-            ringtoneInterval = window.setInterval(playTone, 1800);
-        } catch (error) {
-            ringtoneContext = null;
-        }
-    }
-
-    function stopRingtone() {
-        window.clearInterval(ringtoneInterval);
-        ringtoneInterval = null;
-        if (ringtoneContext) ringtoneContext.close().catch(() => {});
-        ringtoneContext = null;
-        if (navigator.vibrate) navigator.vibrate(0);
     }
 
     function startDurationTimer() {

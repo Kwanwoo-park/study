@@ -51,15 +51,8 @@ class JwtAuthenticationFilterBearerTest {
         cookieService = mock(JwtCookieService.class);
         tokenCache = mock(MemberTokenCacheService.class);
         onlineUserService = mock(OnlineUserService.class);
-        filter = new JwtAuthenticationFilter(
-                tokenProvider,
-                memberService,
-                cookieService,
-                mock(RefreshTokenService.class),
-                tokenCache,
-                onlineUserService,
-                mock(RefreshTokenRotation.class)
-        );
+        filter = JwtFilterFixture.create(tokenProvider, memberService, cookieService,
+                mock(RefreshTokenService.class), tokenCache, onlineUserService, mock(RefreshTokenRotation.class));
     }
 
     @AfterEach

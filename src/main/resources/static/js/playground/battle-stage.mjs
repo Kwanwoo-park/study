@@ -1,6 +1,6 @@
 import * as THREE from '../../lib/three-r180/three.module.min.js';
-import {makeAvatar, shapes} from './models.mjs?v=20261211-accessories';
-import {illuminate, rendererFor} from './scene.mjs?v=20261214-battle';
+import {makeAvatar, shapes} from './models.mjs?v=20261216-rgb';
+import {illuminate, rendererFor} from './scene.mjs?v=20261216-rgb';
 
 // Two small floating stages, independent of the players' saved garden positions.
 export function battleStage(canvas) {
@@ -47,7 +47,11 @@ export function battleStage(canvas) {
         }
         part(body, 'ball', 0x6e3b58, 0, .92, .523, .1, .065, .026);
         part(body, 'leaf', 0xffd167, 0, 1.42, .34, .19, .26, .12);
-        return {root, animate(t) { body.position.y = Math.sin(t * 3) * .085; body.rotation.z = Math.sin(t * 2) * .06; }};
+        return {
+            root,
+            animate(t) { body.position.y = Math.sin(t * 3) * .085; body.rotation.z = Math.sin(t * 2) * .06; },
+            dispose() { root.removeFromParent(); }
+        };
     }
 
     function side(sign, color) {
@@ -207,7 +211,7 @@ export function battleStage(canvas) {
                 const look = data.avatar.look;
                 const key = JSON.stringify(look ?? null);
                 if (actor.key !== key) {
-                    if (actor.avatar) actor.base.remove(actor.avatar.root);
+                    actor.avatar?.dispose();
                     actor.avatar = look ? makeAvatar(look) : cloud();
                     actor.avatar.root.rotation.y = actor.sign * (look ? .75 : .45);
                     actor.base.add(actor.avatar.root);

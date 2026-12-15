@@ -19,6 +19,7 @@ class VideoLinkTest {
     void onlyTheSelectedYoutubeVideoIsShared(String input) {
         var video = VideoLink.parse(input).orElseThrow();
         assertThat(video.url()).isEqualTo("https://www.youtube.com/watch?v=M7lc1UVf-VE");
+        assertThat(video.thumbnail()).isEqualTo("https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg");
         assertThat(video.playerUrl(false)).startsWith("https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?")
                 .doesNotContain("autoplay", "list=", "si=");
         assertThat(video.playerUrl(true)).endsWith("&autoplay=1&mute=1");
@@ -38,6 +39,7 @@ class VideoLinkTest {
         String url = "https://cdn.example.test/v/clip.MP4?x=a%2Fb&v=1";
         var video = VideoLink.parse("  " + url + " ").orElseThrow();
         assertThat(video.url()).isEqualTo(url);
+        assertThat(video.defaultTitle()).isEqualTo("clip.MP4");
         assertThat(video.playerUrl(true)).isNull();
     }
 

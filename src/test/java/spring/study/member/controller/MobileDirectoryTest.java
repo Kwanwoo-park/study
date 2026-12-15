@@ -51,6 +51,22 @@ class MobileDirectoryTest {
     }
 
     @Test
+    void guestAndMemberRejectionsPreserveTheLogoutPolicyOfEachAdminRoute() throws Exception {
+        String online = "/api/admin/member/online";
+        mvc.perform(get(online)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("유효하지 않은 세션"));
+        when(auth.getLoginMember(any())).thenReturn(Member.builder().role(Role.USER).build());
+        mvc.perform(get("/api/admin/system/processes")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("잘못된 접근입니다"));
+        mvc.perform(get("/api/admin/chat/rooms")).andExpect(status().isForbidden());
+        verify(auth, never()).logout(any());
+
+        mvc.perform(get(online)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("잘못된 접근입니다"));
+        verify(auth).logout(any());
+    }
+
+    @Test
     void onlyAdminsGetTheDirectoryAndTheWebViewUsesTheSameRows() throws Exception {
         String path = "/api/admin/chat/rooms";
         mvc.perform(get(path)).andExpect(status().isUnauthorized());

@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['member/boardModal', 'favorite/modal', 'comment/modal'].map(name =>
+const scripts = ['common/format', 'board/common-actions', 'board/editor', 'member/boardModal', 'favorite/modal', 'comment/modal'].map(name =>
     readFileSync(join(__dirname, `../../main/resources/static/js/${name}.js`), 'utf8'));
 
 function element(...classes) {

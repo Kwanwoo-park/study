@@ -14,8 +14,8 @@
 </head>
 <body class="standalone-page board-view-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
-<button type="button" th:unless="${previous == 0}" id="left" class="left" th:onclick="fnPrevious([[${previous}]])">←</button>
-<button type="button" th:unless="${next == 0}" id="right" class="right" th:onclick="fnNext([[${next}]])">→</button>
+<button type="button" th:unless="${previous == 0}" id="left" class="left" th:onclick="openAdjacentBoard([[${previous}]])">←</button>
+<button type="button" th:unless="${next == 0}" id="right" class="right" th:onclick="openAdjacentBoard([[${next}]])">→</button>
 	<div class="container">
 		<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
 		<th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
@@ -26,9 +26,9 @@
 				<span th:text="${board.member.name}" class="name"></span>
 			</div>
 			<div class="board-owner-actions" th:if="${#strings.equals(board.member.email, member)}">
-				<button type="button" id="edit" class="board-owner-action" onclick="fnEdit()">Edit</button>
+				<button type="button" id="edit" class="board-owner-action" onclick="boardEditor.edit()">Edit</button>
 				<button type="button" id="complete" class="board-owner-action is-hidden"
-						th:onclick="fnEditComplete([[${board.id}]])">Complete</button>
+						th:onclick="boardEditor.saveContent([[${board.id}]])">Complete</button>
 				<button type="button" id="delete" class="board-owner-action"
 						th:onclick="fnDelete([[${board.id}]])">Delete</button>
 				<div class="visibility-editor">
@@ -37,11 +37,11 @@
 						<button type="button"
 								id="visibilitySaveButton"
 								class="btn btn-primary btn-sm"
-								th:onclick="fnVisibilityComplete([[${board.id}]])">저장</button>
+								th:onclick="boardEditor.saveVisibility([[${board.id}]])">저장</button>
 						<button type="button"
 								id="visibilityCancelButton"
 								class="btn btn-outline-secondary btn-sm"
-								onclick="fnVisibilityCancel()">취소</button>
+								onclick="boardEditor.cancelVisibility()">취소</button>
 					</div>
 				</div>
 			</div>
@@ -92,14 +92,16 @@
 		    <script src="/js/lib/jquery.min.js"></script>
 		    <script src="/js/lib/bootstrap.min.js"></script>
             <script src="/js/follow/actions.js?v=20261116"></script>
-            <script src="/js/favorite/modal.js?v=20261206-modal-history"></script>
+            <script src="/js/common/format.js?v=20261216"></script>
+            <script src="/js/favorite/modal.js?v=20261216-format"></script>
 			<script src="/js/common/image-swipe.js"></script>
-			<script src="/js/board/common-actions.js?v=20261116-navigation"></script>
-			<script src="/js/comment/panel.js?v=20261118-thread"></script>
+			<script src="/js/board/common-actions.js?v=20261216-editor"></script>
+			<script src="/js/comment/panel.js?v=20261216-format"></script>
 			<script src="/js/comment/modal.js?v=20261206-modal-history"></script>
 			<script src="/js/board/content.js?v=20261011"></script>
 			<script src="/js/board/bookmarks.js?v=20261208-icon"></script>
-			<script src="/js/board/view.js?v=20261210-form-switch"></script>
+			<script src="/js/board/editor.js?v=20261216"></script>
+			<script src="/js/board/view.js?v=20261216-editor"></script>
 			<script th:replace="~{fragments/common :: commonScript}"></script>
 			<script th:if="${boardImages.size() > 1}" th:inline="javascript">
 				const boardImages = /*[[${boardImages}]]*/ [];

@@ -13,6 +13,7 @@ import spring.study.comment.dto.CommentListResponseDto;
 import spring.study.comment.dto.CommentRequestDto;
 import spring.study.comment.entity.Comment;
 import spring.study.comment.service.CommentService;
+import spring.study.common.dto.PageView;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -100,7 +101,7 @@ public class CommentFacade {
             ));
         }
 
-        replyService.deleteReplay(List.of(comment));
+        replyService.deleteByComments(List.of(comment));
         commentService.deleteById(commentId);
 
         return ResponseEntity.ok(Map.of(
@@ -117,7 +118,7 @@ public class CommentFacade {
 
         long totalCount = commentService.countComments(board);
         List<CommentListResponseDto> list = commentService.getComments(board, cursor, limit);
-        int nextCursor = (long) (cursor + 1) * limit >= totalCount ? 0 : cursor + 2;
+        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
 
         return ResponseEntity.ok(Map.of(
                 "result", 10L,

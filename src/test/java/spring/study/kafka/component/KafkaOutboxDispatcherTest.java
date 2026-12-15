@@ -3,6 +3,7 @@ package spring.study.kafka.component;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.domain.Pageable;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -34,15 +35,15 @@ class KafkaOutboxDispatcherTest {
     @Test
     void recordsBrokerSuccessBeforeOutboxDelete() {
         KafkaOutboxEventRepository repository = mock(KafkaOutboxEventRepository.class);
-        KafkaTemplate<String, Object> kafka = mock(KafkaTemplate.class);
+        KafkaTemplate<String, Object> kafka = mock();
         IntegrationEventLogService logs = mock(IntegrationEventLogService.class);
         KafkaOutboxDispatcher dispatcher = new KafkaOutboxDispatcher(new KafkaOutboxEventService(repository, mock(ApplicationEventPublisher.class)), mock(NotificationService.class), kafka, new ObjectMapper(), logs);
         KafkaOutboxEvent event = new KafkaOutboxEvent("topic", "room", KafkaOutboxPayloadType.CHAT_MESSAGE, "{}");
         when(repository.findForUpdateByDeadLetteredFalseAndNextAttemptAtIsNullOrDeadLetteredFalseAndNextAttemptAtLessThanEqualOrderByIdAsc(any(), any())).thenReturn(List.of(event));
-        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
+        when(kafka.send(ArgumentMatchers.<ProducerRecord<String, Object>>any())).thenReturn(CompletableFuture.completedFuture(null));
         assertFalse(dispatcher.publishPendingEvents().failed());
         InOrder order = org.mockito.Mockito.inOrder(kafka, logs, repository);
-        order.verify(kafka).send(any(ProducerRecord.class));
+        order.verify(kafka).send(ArgumentMatchers.<ProducerRecord<String, Object>>any());
         order.verify(logs).record(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.PUBLISH, IntegrationEventLogOutcome.SUCCESS, null, 1, 1, null, null);
         order.verify(repository).delete(event);
     }
@@ -50,14 +51,14 @@ class KafkaOutboxDispatcherTest {
     @Test
     void exhaustedOutboxLogsDeadLetter() {
         KafkaOutboxEventRepository repository = mock(KafkaOutboxEventRepository.class);
-        KafkaTemplate<String, Object> kafka = mock(KafkaTemplate.class);
+        KafkaTemplate<String, Object> kafka = mock();
         IntegrationEventLogService logs = mock(IntegrationEventLogService.class);
         KafkaOutboxDispatcher dispatcher = new KafkaOutboxDispatcher(new KafkaOutboxEventService(repository, mock(ApplicationEventPublisher.class)), mock(NotificationService.class), kafka, new ObjectMapper(), logs);
         KafkaOutboxEvent event = new KafkaOutboxEvent("topic", "room", KafkaOutboxPayloadType.CHAT_MESSAGE, "{}");
         for (int i = 0; i < 9; i++) event.recordFailure("failed", LocalDateTime.now());
         when(repository.findForUpdateByDeadLetteredFalseAndNextAttemptAtIsNullOrDeadLetteredFalseAndNextAttemptAtLessThanEqualOrderByIdAsc(any(), any())).thenReturn(List.of(event));
         RuntimeException failure = new IllegalStateException("Kafka down");
-        when(kafka.send(any(ProducerRecord.class))).thenThrow(failure);
+        when(kafka.send(ArgumentMatchers.<ProducerRecord<String, Object>>any())).thenThrow(failure);
         assertTrue(dispatcher.publishPendingEvents().failed());
         verify(logs).afterCommit(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.PUBLISH, IntegrationEventLogOutcome.DEAD_LETTER, null, 1, 10, failure);
     }
@@ -66,14 +67,14 @@ class KafkaOutboxDispatcherTest {
     void failedPublishShouldPersistFiveSecondBackoff() {
         KafkaOutboxEventRepository repository = mock(KafkaOutboxEventRepository.class);
         NotificationService notificationService = mock(NotificationService.class);
-        KafkaTemplate<String, Object> kafkaTemplate = mock(KafkaTemplate.class);
+        KafkaTemplate<String, Object> kafkaTemplate = mock();
         IntegrationEventLogService logs = mock(IntegrationEventLogService.class);
         KafkaOutboxDispatcher dispatcher = new KafkaOutboxDispatcher(new KafkaOutboxEventService(repository, mock(ApplicationEventPublisher.class)), notificationService, kafkaTemplate, new ObjectMapper(), logs);
         KafkaOutboxEvent event = new KafkaOutboxEvent("topic", "room-1", KafkaOutboxPayloadType.CHAT_MESSAGE, "{}");
         LocalDateTime beforeDispatch = LocalDateTime.now();
         when(repository.findForUpdateByDeadLetteredFalseAndNextAttemptAtIsNullOrDeadLetteredFalseAndNextAttemptAtLessThanEqualOrderByIdAsc(any(LocalDateTime.class), any(Pageable.class))).thenReturn(List.of(event));
         IllegalStateException failure = new IllegalStateException("Kafka unavailable");
-        when(kafkaTemplate.send(any(ProducerRecord.class))).thenThrow(failure);
+        when(kafkaTemplate.send(ArgumentMatchers.<ProducerRecord<String, Object>>any())).thenThrow(failure);
 
         KafkaDispatchResult result = dispatcher.publishPendingEvents();
 

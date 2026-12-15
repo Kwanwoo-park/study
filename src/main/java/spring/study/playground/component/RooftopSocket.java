@@ -233,7 +233,7 @@ public class RooftopSocket extends TextWebSocketHandler {
                 else close(client, SIGN_IN);
             }
             case "wear" -> {
-                AvatarLook outfit = readLook(data.path("look"));
+                AvatarLook outfit = OutfitReader.read(data.path("look"));
                 String name = data.has("characterName") ? field(data, "characterName") : null;
                 var avatar = avatars.save(member.getId(), outfit, name);
                 room.customize(id, avatar);
@@ -247,23 +247,6 @@ public class RooftopSocket extends TextWebSocketHandler {
         }
     }
 
-    static AvatarLook readLook(JsonNode look) {
-        Integer mask = null;
-        if (look.has("accessories")) {
-            JsonNode selected = look.get("accessories");
-            if (!selected.isArray()) throw new IllegalArgumentException("액세서리 선택 목록을 확인해 주세요.");
-            int bits = 0;
-            for (JsonNode item : selected) {
-                if (!item.isInt()) throw new IllegalArgumentException("액세서리 번호를 확인해 주세요.");
-                bits |= AvatarLook.accessoryBit(item.intValue());
-            }
-            mask = bits;
-        }
-        int primary = mask == null || look.has("accessory") ? option(look, "accessory") : AvatarLook.firstAccessory(mask);
-        return new AvatarLook(option(look, "skin"), option(look, "hair"), option(look, "hairColor"),
-                option(look, "top"), option(look, "bottom"), option(look, "shoes"), primary, mask);
-    }
-
     private static double axis(JsonNode data, String key) {
         JsonNode value = data.path(key);
         if (!value.isNumber() || !Double.isFinite(value.doubleValue()) || Math.abs(value.doubleValue()) > 1) {
@@ -275,12 +258,6 @@ public class RooftopSocket extends TextWebSocketHandler {
     private static String field(JsonNode data, String key) {
         if (data == null || !data.path(key).isTextual()) throw new IllegalArgumentException("입력값을 확인해 주세요.");
         return data.path(key).textValue();
-    }
-
-    private static int option(JsonNode data, String key) {
-        JsonNode value = data.path(key);
-        if (!value.isInt()) throw new IllegalArgumentException("옷장의 항목을 모두 선택해 주세요.");
-        return value.intValue();
     }
 
     void broadcast() {

@@ -1,18 +1,22 @@
 package spring.study.jwt.facade;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.stereotype.Service;
 import spring.study.common.exception.JwtValidationException;
-import spring.study.jwt.component.JwtTokenProvider;
-import spring.study.jwt.component.RefreshTokenRotation;
-import spring.study.jwt.dto.*;
-import spring.study.jwt.entity.RefreshToken;
-import spring.study.jwt.entity.TokenName;
 import spring.study.common.service.OnlineUserService;
+import spring.study.jwt.component.JwtTokenProvider;
+import spring.study.jwt.component.LoginSessions;
+import spring.study.jwt.component.SessionRenewal;
+import spring.study.jwt.dto.AuthenticationTokens;
+import spring.study.jwt.dto.MobileAuthRequest;
+import spring.study.jwt.dto.MobileAuthResponse;
+import spring.study.jwt.dto.MobileMemberResponse;
+import spring.study.jwt.dto.TokenClaims;
+import spring.study.jwt.entity.TokenName;
 import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.member.component.PasswordLoginGuard;
@@ -20,22 +24,19 @@ import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.OptionalLong;
 
 @Service
 @RequiredArgsConstructor
 public class MobileAuthFacade {
+    private final LoginSessions sessions;
     private final JwtTokenProvider tokenProvider;
     private final MemberService memberService;
     private final PasswordLoginGuard passwordLoginGuard;
     private final MemberTokenCacheService tokenCache;
     private final OnlineUserService onlineUserService;
     private final RefreshTokenService refreshTokenService;
-    private final RefreshTokenRotation rotation;
+    private final SessionRenewal renewal;
 
     public ResponseEntity<?> me(Member member) {
         if (member == null) return error(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다");
@@ -51,7 +52,7 @@ public class MobileAuthFacade {
         try {
             Member member = passwordLoginGuard.authenticate(request.getEmail(), request.getPassword(), ipAddress);
             member = memberService.updateLastLoginTime(member.getId());
-            AuthenticationTokens tokens = issue(member, ipAddress);
+            AuthenticationTokens tokens = sessions.startMobile(member, ipAddress);
             onlineUserService.markMobileActive(member.getId());
             return ResponseEntity.ok(new MobileAuthResponse(member, tokens));
         } catch (BadCredentialsException exception) {
@@ -80,54 +81,13 @@ public class MobileAuthFacade {
     }
 
     public ResponseEntity<?> logout(MobileAuthRequest request) {
-        revokeAndGetMemberId(request.refreshToken()).ifPresent(onlineUserService::markMobileInactive);
+        sessions.revoke(request.refreshToken()).ifPresent(onlineUserService::markMobileInactive);
 
         return ResponseEntity.ok(Map.of("result", 1));
     }
 
     private ResponseEntity<?> error(HttpStatus status, String message) {
         return ResponseEntity.status(status).body(Map.of("result", -1, "message", message));
-    }
-
-    public AuthenticationTokens issue(Member member, String ipAddress) {
-        String sessionId = java.util.UUID.randomUUID().toString();
-        IssuedToken accessToken = tokenProvider.createAccessToken(member, sessionId);
-        IssuedToken refreshToken = tokenProvider.createRefreshToken(member, sessionId);
-
-        memberService.updateLastLoginTime(member.getId());
-        refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "MOBILE");
-        tokenCache.save(member, tokenProvider.refreshTokenDuration());
-
-        return toAuthTokens(accessToken, refreshToken);
-    }
-
-    private AuthenticationTokens toAuthTokens(IssuedToken accessToken, IssuedToken refreshToken) {
-        return new AuthenticationTokens(
-                accessToken.value(),
-                refreshToken.value(),
-                accessToken.expiresAt(),
-                refreshToken.expiresAt()
-        );
-    }
-
-    public OptionalLong revokeAndGetMemberId(String refreshTokenValue) {
-        if (refreshTokenValue == null || refreshTokenValue.isBlank()) return OptionalLong.empty();
-        try {
-            TokenClaims claims = tokenProvider.parse(refreshTokenValue, TokenName.REFRESH.getValue());
-            RefreshToken oldToken = refreshTokenService.findOldToken(claims.jti());
-
-            if (oldToken != null) {
-                refreshTokenService.deleteOldToken(oldToken);
-
-                if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
-                    tokenCache.delete(oldToken.getMemberId());
-            }
-
-            return OptionalLong.of(claims.memberId());
-        } catch (JwtValidationException ignored) {
-            // Logout remains idempotent for expired or malformed client tokens.
-            return OptionalLong.empty();
-        }
     }
 
     private AuthenticationTokens refresh(String refreshTokenValue, String ipAddress) {
@@ -140,36 +100,11 @@ public class MobileAuthFacade {
                 .findOrLoad(claims.memberId(), tokenProvider.refreshTokenDuration())
                 .orElseThrow(() -> new JwtValidationException("Member not found"));
         if (member.isAccessBlocked() || !member.getEmail().equals(claims.email())) {
-            RefreshToken oldToken = refreshTokenService.findOldToken(claims.jti());
-
-            if (oldToken != null) {
-                refreshTokenService.deleteOldToken(oldToken);
-
-                if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now()))
-                    tokenCache.delete(oldToken.getMemberId());
-            }
-
+            sessions.revokeById(claims.jti());
             throw new JwtValidationException("Member access blocked");
         }
 
-        IssuedToken accessToken = claims.sessionId() == null ? tokenProvider.createAccessToken(member)
-                : tokenProvider.createAccessToken(member, claims.sessionId());
-        if (!tokenProvider.shouldRotateRefresh(claims.expiresAt())) {
-            refreshTokenService.touchSession(claims.sessionId(), member.getId());
-            if (member.getLastLoginTime() == null || !member.getLastLoginTime().isAfter(LocalDateTime.now().minusDays(1))) {
-                memberService.updateLastLoginTime(member.getId());
-                tokenCache.save(member, Duration.between(Instant.now(), claims.expiresAt()));
-            }
-
-            return new AuthenticationTokens(accessToken.value(), refreshTokenValue, accessToken.expiresAt(), claims.expiresAt());
-        }
-        IssuedToken refreshToken = claims.sessionId() == null ? tokenProvider.createRefreshToken(member)
-                : tokenProvider.createRefreshToken(member, claims.sessionId());
-        if (!rotation.rotate(
-                claims.jti(), refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress)) {
-            throw new JwtValidationException("Could not rotate refresh token");
-        }
-        return toAuthTokens(accessToken, refreshToken);
+        return renewal.renew(member, claims, refreshTokenValue, ipAddress)
+                .orElseThrow(() -> new JwtValidationException("Could not rotate refresh token"));
     }
-
 }

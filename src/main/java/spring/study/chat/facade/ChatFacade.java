@@ -5,32 +5,33 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import spring.study.aws.service.ImageS3Service;
+import spring.study.chat.dto.ChatMessageEventDto;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.dto.ChatMessageResponseDto;
-import spring.study.chat.dto.ChatMessageEventDto;
 import spring.study.chat.entity.ChatMessage;
-import spring.study.chat.entity.ChatMessageImg;
-import spring.study.chat.entity.ChatRoom;
-import spring.study.chat.entity.ChatRoomMember;
-import spring.study.chat.entity.MessageType;
 import spring.study.chat.entity.ChatMessageDeleteScope;
+import spring.study.chat.entity.ChatMessageImg;
 import spring.study.chat.entity.ChatMessageStatus;
+import spring.study.chat.entity.ChatRoom;
+import spring.study.chat.entity.MessageType;
 import spring.study.chat.service.*;
+import spring.study.common.component.ImageFiles;
 import spring.study.common.component.TransactionRunner;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
-import java.util.*;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -58,58 +59,36 @@ public class ChatFacade {
                 from == null ? null : from.atStartOfDay(), to == null ? null : to.atTime(LocalTime.MAX)));
     }
 
+    private enum HistoryPage { CURRENT, PREVIOUS }
+
     public ResponseEntity<?> loadChatting(String roomId, Member member, int cursor, int limit) {
-        ChatRoom room = roomService.find(roomId);
-
-        if (room == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -10L,
-                    "message", "채팅방이 존재하지 않습니다"
-            ));
-        }
-
-        requireParticipant(room, member);
-        List<ChatMessageResponseDto> list = messageService.loadChatting(cursor, limit, room, member);
-        ChatRoomMember roomMember = roomMemberService.find(member, room);
-        String lastReadAt = roomMember == null || roomMember.getLastReadAt() == null
-                ? ""
-                : roomMember.getLastReadAt().toString();
-
-        int nextCursor = list.isEmpty() ? 0 : cursor + 2;
-        roomMemberService.markRead(member, room);
-
-        return ResponseEntity.ok(Map.of(
-                "result", room.getId(),
-                "member", member,
-                "lastReadAt", lastReadAt,
-                "nextCursor", nextCursor,
-                "message", list.stream().sorted(Comparator.comparing(ChatMessageResponseDto::getRegisterTime).reversed()).toList(),
-                "img", messageImgService.findMessageImg(visibleImageMessages(list))
-        ));
+        return loadHistory(roomId, member, cursor, limit, HistoryPage.CURRENT);
     }
 
     public ResponseEntity<?> loadPreviousChatting(String roomId, Member member, int cursor, int limit) {
+        return loadHistory(roomId, member, cursor, limit, HistoryPage.PREVIOUS);
+    }
+
+    private ResponseEntity<?> loadHistory(String roomId, Member member, int cursor, int limit, HistoryPage page) {
         ChatRoom room = roomService.find(roomId);
-
         if (room == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -10L,
-                    "message", "채팅방이 존재하지 않습니다"
-            ));
+            return ResponseEntity.badRequest().body(Map.of("result", -10L, "message", "채팅방이 존재하지 않습니다"));
         }
-
         requireParticipant(room, member);
-        List<ChatMessageResponseDto> list = messageService.loadChatting(cursor, limit, room, member);
 
-        int nextCursor = list.isEmpty() ? 0 : cursor + 2;
-
-        return ResponseEntity.ok(Map.of(
-                "result", room.getId(),
-                "member", member,
-                "message", list,
-                "nextCursor", nextCursor,
-                "img", messageImgService.findMessageImg(visibleImageMessages(list))
-        ));
+        // Both endpoints use the repository's descending timestamp and ID order.
+        var messages = messageService.loadChatting(cursor, limit, room, member);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("result", room.getId());
+        result.put("member", member);
+        result.put("message", messages);
+        result.put("nextCursor", messages.isEmpty() ? 0 : cursor + 2);
+        if (page == HistoryPage.CURRENT) {
+            var previous = roomMemberService.markRead(member, room);
+            result.put("lastReadAt", previous.map(LocalDateTime::toString).orElse(""));
+        }
+        result.put("img", messageImgService.findMessageImg(visibleImageMessages(messages)));
+        return ResponseEntity.ok(result);
     }
 
     public ResponseEntity<?> loadMissedChatting(String roomId, String after, Member member) {
@@ -195,25 +174,14 @@ public class ChatFacade {
     public ResponseEntity<?> sendImage(List<MultipartFile> files, String roomId, Member member) {
         if (member.isAccessBlocked()) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         Long uploadRoomId = roomId == null ? null : requireAccessibleRoom(roomId, member).getId();
-        int check = imageS3Service.fileSizeCheck(files);
-
-        if (check == -1) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -99,
-                    "message", "이미지 파일이 없습니다"
-            ));
-        } else if (check == -2) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -99,
-                    "message", "최대 이미지 갯수를 초과하였습니다"
-            ));
-        }
-
-        if (imageS3Service.findFormatCheck(files)) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -99,
-                    "message", "지원하지 않는 파일 포맷입니다"
-            ));
+        String problem = switch (ImageFiles.check(files)) {
+            case EMPTY -> "이미지 파일이 없습니다";
+            case TOO_MANY -> "최대 이미지 갯수를 초과하였습니다";
+            case UNSUPPORTED -> "지원하지 않는 파일 포맷입니다";
+            case OK -> null;
+        };
+        if (problem != null) {
+            return ResponseEntity.badRequest().body(Map.of("result", -99, "message", problem));
         }
 
         List<ChatMessageImg> list = new ArrayList<>();

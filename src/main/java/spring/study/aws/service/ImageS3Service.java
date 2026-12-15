@@ -15,36 +15,17 @@ import spring.study.chat.entity.ChatMessageImg;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
-import java.util.Set;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class ImageS3Service {
-    private static final Set<String> IMAGE_FORMATS = Set.of("jpg", "jpeg", "png", "gif");
     private final AmazonS3 amazonS3;
 
     @Value("${cloud.aws.s3.bucketName}")
     private String bucketName;
-
-    public boolean fileFormatCheck(MultipartFile file) {
-        String format = StringUtils.getFilenameExtension(file.getOriginalFilename());
-        return format == null || !IMAGE_FORMATS.contains(format.toLowerCase());
-    }
-
-    public boolean findFormatCheck(List<MultipartFile> files) {
-        return files.stream().anyMatch(this::fileFormatCheck);
-    }
-
-    public int fileSizeCheck(List<MultipartFile> files) {
-        if (files == null || files.isEmpty())
-            return -1;
-        else if (files.size() > 10)
-            return -2;
-        else
-            return files.size();
-    }
 
     public String uploadImageToS3(MultipartFile image) throws IOException{
         String originName = image.getOriginalFilename();
@@ -66,7 +47,7 @@ public class ImageS3Service {
         String ext = StringUtils.getFilenameExtension(objectKey);
         if (ext == null || ext.isBlank()) throw new IOException("image extension is empty");
         ObjectMetadata metadata = new ObjectMetadata();
-        metadata.setContentType("image/" + ext.toLowerCase());
+        metadata.setContentType("image/" + ext.toLowerCase(Locale.ROOT));
         metadata.setContentLength(image.getSize());
 
         try (InputStream stream = image.getInputStream()) {

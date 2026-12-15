@@ -12,7 +12,7 @@ window.addEventListener('DOMContentLoaded', () => {
 async function loadSystemStatus() {
     const errorMessage = document.getElementById('system-status-error');
     try {
-        const response = await fetchAdminRead('/api/admin/system/status');
+        const response = await fetchRead('/api/admin/system/status');
         if (!response.ok) throw new Error('서버 상태 조회 실패');
         const data = await response.json();
         if (data.result !== 1) throw new Error('서버 상태 조회 실패');
@@ -44,7 +44,7 @@ function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, t
     setSystemText('memory-capacity', memory.usedPercent === null ? '—' : formatCapacity(memory.usedBytes, memory.totalBytes));
     setSystemText('heap-capacity', formatCapacity(jvm.heapUsedBytes, jvm.heapMaxBytes));
     setSystemText('uptime', jvm.uptime);
-    setSystemText('started-at', `시작 ${formatDateTime(jvm.startedAt)}`);
+    setSystemText('started-at', `시작 ${localDateTime(jvm.startedAt)}`);
     setSystemText('sessions', `${traffic.activeSessions}명`);
     setSystemText('websockets', `WebSocket ${traffic.activeWebSockets}개`);
     setSystemText('queue', `${queues.kafkaPending}건`);
@@ -57,7 +57,7 @@ function renderDeployment(info) {
     let version = info.commit ? info.commit.slice(0, 12) : '빌드 정보 없음';
     if (info.dirty) version += ' · 빌드 당시 미커밋 변경 포함';
     element.title = info.commit || '';
-    element.textContent = `실행 버전 ${version} · 서버 시작 ${formatDateTime(info.startedAt)}`;
+    element.textContent = `실행 버전 ${version} · 서버 시작 ${localDateTime(info.startedAt)}`;
 }
 
 function drawDiskUsage(disk) {

@@ -8,7 +8,7 @@ test('the server status response supplies the deployment version on the dashboar
     const scripts = join(__dirname, '../../main/resources/static/js/admin');
     const element = {};
     const context = vm.createContext({window: {addEventListener() {}}, document: {getElementById: () => element}});
-    vm.runInContext(readFileSync(join(scripts, 'read.js'), 'utf8'), context);
+    vm.runInContext(readFileSync(join(scripts, '../common/format.js'), 'utf8'), context);
     vm.runInContext(readFileSync(join(scripts, 'system-status.js'), 'utf8'), context);
     context.renderDeployment({commit: '123456789abcdef', dirty: true, startedAt: '2026-12-12T08:00:00'});
     assert.match(element.textContent, /실행 버전 123456789abc · 빌드 당시 미커밋 변경 포함 · 서버 시작/);

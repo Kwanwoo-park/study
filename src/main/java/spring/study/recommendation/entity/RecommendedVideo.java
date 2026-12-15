@@ -2,6 +2,8 @@ package spring.study.recommendation.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
@@ -13,16 +15,33 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RecommendedVideo {
-    public static final int SLOT = 1;
     public static final int URL_LIMIT = 2048;
+    public static final int TITLE_LIMIT = 120;
 
     @Id
-    private Integer id = SLOT;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer id;
 
     @Column(nullable = false, length = URL_LIMIT)
     private String url;
 
-    public RecommendedVideo(String url) {
+    @Column(length = TITLE_LIMIT)
+    private String title;
+
+    @Column(length = URL_LIMIT)
+    private String thumbnail;
+
+    // Only the atomic view counter query writes this column after insertion.
+    @Column(name = "view_count", nullable = false, updatable = false, columnDefinition = "BIGINT DEFAULT 0")
+    private long viewCount;
+
+    public RecommendedVideo(String url, String title, String thumbnail) {
+        update(url, title, thumbnail);
+    }
+
+    public void update(String url, String title, String thumbnail) {
         this.url = url;
+        this.title = title;
+        this.thumbnail = thumbnail;
     }
 }

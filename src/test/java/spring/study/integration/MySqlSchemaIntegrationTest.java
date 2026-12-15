@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import spring.study.recommendation.config.RecommendationSchema;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -16,6 +18,53 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Tag("infrastructure")
 class MySqlSchemaIntegrationTest {
+    @Test
+    void videoListUpgradePreservesLegacyRowAndAllowsManyVideos() throws Exception {
+        withSchema(connection -> {
+            try (var sql = connection.createStatement()) {
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261215_01__recommended_video.sql"));
+                sql.execute("INSERT INTO recommended_video (id, url) VALUES (1, 'https://example.test/original.mp4')");
+                var migration = new ClassPathResource("db/mysql/V20261215_02__recommended_video_list.sql");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("INSERT INTO recommended_video (url, title, thumbnail) VALUES "
+                        + "('https://vimeo.com/12345', '추가 영상', 'https://example.test/a.jpg')");
+                sql.execute("UPDATE recommended_video SET view_count = view_count + 1 WHERE id = 2");
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT * FROM recommended_video ORDER BY id")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt("id")).isOne();
+                    assertThat(rows.getString("url")).isEqualTo("https://example.test/original.mp4");
+                    assertThat(rows.getLong("view_count")).isZero();
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt("id")).isEqualTo(2);
+                    assertThat(rows.getString("title")).isEqualTo("추가 영상");
+                    assertThat(rows.getLong("view_count")).isOne();
+                    assertThat(rows.getString("thumbnail")).isEqualTo("https://example.test/a.jpg");
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+        });
+    }
+
+    @Test
+    void hibernateUpdateAlsoUpgradesTheOldNonGeneratedIdWithoutACheckConstraint() throws Exception {
+        withSchema(connection -> {
+            var upgrade = new RecommendationSchema(new SingleConnectionDataSource(connection, true));
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE recommended_video (id INT PRIMARY KEY, url VARCHAR(2048) NOT NULL, "
+                        + "title VARCHAR(120), thumbnail VARCHAR(2048))");
+                sql.execute("INSERT INTO recommended_video (id, url) VALUES (1, 'https://vimeo.com/12345')");
+                upgrade.run(null);
+                upgrade.run(null);
+                sql.execute("INSERT INTO recommended_video (url) VALUES ('https://example.test/new.webm')");
+                try (var rows = sql.executeQuery("SELECT count(*) FROM recommended_video")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isEqualTo(2);
+                }
+            }
+        });
+    }
+
     @Test
     void recommendationMigrationKeepsTheCurrentVideoAndRestrictsTheSlot() throws Exception {
         withSchema(connection -> {
@@ -84,6 +133,30 @@ class MySqlSchemaIntegrationTest {
                     assertThat(rows.getObject("series_id")).isNull();
                     assertThat(rows.getObject("scheduled_for")).isNull();
                     assertThat(rows.next()).isFalse();
+                }
+            }
+        });
+    }
+
+    @Test
+    void avatarColorMigrationPreservesPresetsAndExistingCustomColors() throws Exception {
+        withSchema(connection -> {
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE playground_avatar (member_id BIGINT PRIMARY KEY, top_style INT, hair_rgb INT)");
+                sql.execute("INSERT INTO playground_avatar VALUES (1, 4, 0), (2, 1, NULL)");
+                var migration = new ClassPathResource("db/mysql/V20261216_01__playground_avatar_colors.sql");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("UPDATE playground_avatar SET top_rgb = 16777215 WHERE member_id = 1");
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT * FROM playground_avatar ORDER BY member_id")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt("top_style")).isEqualTo(4);
+                    assertThat(rows.getObject("hair_rgb")).isEqualTo(0);
+                    assertThat(rows.getInt("top_rgb")).isEqualTo(0xffffff);
+                    assertThat(rows.next()).isTrue();
+                    for (String column : new String[]{"skin_rgb", "hair_rgb", "top_rgb", "bottom_rgb", "shoes_rgb"}) {
+                        assertThat(rows.getObject(column)).isNull();
+                    }
                 }
             }
         });

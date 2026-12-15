@@ -1,0 +1,26 @@
+package spring.study.chat.dto;
+
+import spring.study.chat.entity.ChatRoom;
+import spring.study.member.entity.Member;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+public record ChatRoomRow(ChatRoom room, List<Member> participants, long unreadCount) {
+    public List<Member> preview() {
+        return participants.subList(0, Math.min(4, participants.size()));
+    }
+
+    public String previewName() {
+        return preview().stream().map(Member::getName).collect(Collectors.joining(" "));
+    }
+
+    public String profileClass(int index) {
+        return switch (participants.size()) {
+            case 1 -> "profile";
+            case 2 -> "profile2";
+            case 3 -> index == 2 ? "profile1" : "profile3";
+            default -> "profile3";
+        };
+    }
+}

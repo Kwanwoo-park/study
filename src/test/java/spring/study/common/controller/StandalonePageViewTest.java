@@ -33,6 +33,7 @@ import spring.study.admin.service.AccountFlowService;
 import spring.study.appeal.controller.AppealViewController;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardBookmarkDto;
+import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.dto.BoardSearchHit;
@@ -44,9 +45,16 @@ import spring.study.common.component.DailyQuotes;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
+import spring.study.chat.controller.ChatViewController;
+import spring.study.chat.dto.ChatRoomRow;
+import spring.study.chat.entity.ChatRoom;
+import spring.study.chat.facade.ChatPageFacade;
+import spring.study.chat.service.ChatRoomMemberService;
+import spring.study.chat.service.ChatRoomService;
 import spring.study.comment.controller.CommentViewController;
 import spring.study.comment.service.CommentService;
 import spring.study.common.component.MobileViewModelAdvice;
+import spring.study.common.dto.PageView;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.controller.FavoriteViewController;
@@ -57,6 +65,7 @@ import spring.study.follow.service.FollowService;
 import spring.study.diary.controller.DiaryViewController;
 import spring.study.diary.facade.DiaryFacade;
 import spring.study.diary.service.DiaryService;
+import spring.study.member.dto.MemberResponseDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
@@ -325,13 +334,51 @@ class StandalonePageViewTest {
                 "/admin/system/incidents?status=5xx&amp;page=2");
     }
 
+    @Test
+    void adminListsPreservePageAndSizeWhenNavigating() throws Exception {
+        Member admin = Member.builder().id(4L).email("admin@example.test").name("관리자").role(Role.ADMIN).build();
+        when(jwtManager.getLoginMember(any())).thenReturn(admin);
+        var page = PageRequest.of(1, 2);
+        var board = Board.builder().id(9L).member(admin).content("내용").build();
+        when(boards.findAll(1, 2)).thenReturn(new PageView<>(List.of(new BoardResponseDto(board)), page, 3, 2));
+        when(context.getBean(MemberService.class).findAll(1, 2))
+                .thenReturn(new PageView<>(List.of(new MemberResponseDto(admin)), page, 3, 2));
+
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        for (String path : List.of("/board/all", "/admin/memberCheck")) {
+            String html = mvc.perform(get(path).param("page", "1").param("size", "2"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(html).contains("admin", path + "?page=0&amp;size=2", path + "?page=1&amp;size=2")
+                    .doesNotContain("page=0&amp;page=");
+        }
+    }
+
+    @Test
+    void chatListShowsFourProfilesAtMostAndOnlyPositiveUnreadCounts() throws Exception {
+        Member viewer = Member.builder().id(1L).email("viewer@example.test").profile("/viewer.png").role(Role.USER).build();
+        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        var peers = java.util.stream.IntStream.rangeClosed(1, 5)
+                .mapToObj(i -> Member.builder().name("친구" + i).profile("/peer-" + i + ".png").build()).toList();
+        var rows = java.util.stream.IntStream.rangeClosed(0, 5)
+                .mapToObj(i -> new ChatRoomRow(ChatRoom.builder().roomId("sample-" + i).build(),
+                        peers.subList(0, i), i == 1 ? 0 : i * 25L)).toList();
+        when(context.getBean(ChatRoomMemberService.class).directory(viewer)).thenReturn(rows);
+        String html = MockMvcBuilders.webAppContextSetup(context).build()
+                .perform(get("/chat/chatList")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("친구1 친구2 친구3 친구4", "sample-1", "sample-5", ">99+</span>",
+                        "class=\"profile1\"", "class=\"profile2\"", "class=\"profile3\"")
+                .doesNotContain("sample-0", "친구5", "peer-5.png", ">0</span>");
+    }
+
     @Configuration
     @EnableWebMvc
-    @Import({BoardViewController.class, BoardViewFacade.class, DailyQuotes.class, BoardBookmarkFacade.class, CommentViewController.class,
+    @Import({ChatViewController.class, ChatPageFacade.class, BoardViewController.class, BoardViewFacade.class, DailyQuotes.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
             TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
             AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {
+        @Bean ChatRoomMemberService roomMembers() { return mock(ChatRoomMemberService.class); }
+        @Bean ChatRoomService rooms() { return mock(ChatRoomService.class); }
         @Bean RooftopRoom rooftop() { return new RooftopRoom(); }
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }

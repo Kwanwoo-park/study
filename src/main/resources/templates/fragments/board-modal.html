@@ -15,4 +15,26 @@
   </div>
   <th:block th:replace="~{fragments/board-share :: picker}"></th:block>
 </th:block>
+<th:block th:fragment="profileGallery">
+  <th:block th:replace="~{fragments/board-modal :: boardModal}"></th:block>
+  <th:block th:replace="~{fragments/comment-modal :: commentModal}"></th:block>
+  <th:block th:replace="~{fragments/favorite-modal :: favoriteModal}"></th:block>
+  <th:block th:replace="~{fragments/follower-modal :: followerModal}"></th:block>
+  <th:block th:replace="~{fragments/following-modal :: followingModal}"></th:block>
+  <script src="/js/lib/jquery.min.js"></script>
+  <script src="/js/lib/bootstrap.min.js"></script>
+  <script src="/js/follow/actions.js?v=20261116"></script>
+  <script src="/js/common/format.js?v=20261216"></script>
+  <script src="/js/follow/modal.js?v=20261216-format"></script>
+  <script src="/js/comment/panel.js?v=20261216-format"></script>
+  <script src="/js/comment/modal.js?v=20261206-modal-history"></script>
+  <script src="/js/favorite/modal.js?v=20261216-format"></script>
+  <script src="/js/common/image-swipe.js"></script>
+  <script src="/js/board/content.js?v=20261011"></script>
+  <script src="/js/board/bookmarks.js?v=20261208-icon"></script>
+  <script src="/js/board/common-actions.js?v=20261216-editor"></script>
+  <script src="/js/board/editor.js?v=20261216"></script>
+  <script src="/js/member/boardModal.js?v=20261216-format"></script>
+  <script src="/js/member/profile.js?v=20261214-gallery"></script>
+</th:block>
 </html>

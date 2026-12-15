@@ -48,7 +48,7 @@ public class PlaygroundAvatar {
     }
 
     public void wear(AvatarLook look) {
-        this.look = look.resolveAccessories(this.look);
+        this.look = look.mergeWith(this.look);
     }
 
     public void rename(String name) {

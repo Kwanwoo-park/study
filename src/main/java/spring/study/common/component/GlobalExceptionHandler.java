@@ -57,7 +57,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<?> uploadTooLarge(MaxUploadSizeExceededException e) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of(
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(Map.of(
                 "result", -413,
                 "message", "업로드 가능한 파일 용량을 초과하였습니다"
         ));

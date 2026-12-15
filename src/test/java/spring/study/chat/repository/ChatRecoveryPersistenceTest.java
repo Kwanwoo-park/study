@@ -1,31 +1,34 @@
 package spring.study.chat.repository;
 
+import org.hibernate.Session;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
-import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.AdminChatRoom;
+import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.ChatPollResponse;
+import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageHidden;
+import spring.study.chat.entity.ChatMessageStatus;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
+import spring.study.chat.entity.MessageType;
 import spring.study.chat.facade.ChatPollFacade;
 import spring.study.chat.service.ChatPollService;
 import spring.study.chat.service.ChatPollVoteService;
-import spring.study.chat.service.ChatRoomService;
 import spring.study.chat.service.ChatRoomMemberService;
+import spring.study.chat.service.ChatRoomService;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.search.KeyboardSearch;
-import spring.study.chat.entity.MessageType;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
@@ -57,6 +60,60 @@ class ChatRecoveryPersistenceTest {
     @Autowired private ChatPollService polls;
     @Autowired private ChatPollVoteService votes;
     @Autowired private PlatformTransactionManager transactionManager;
+
+    @Test
+    void roomDirectoryBatchesParticipantsAndOnlyCountsVisibleIncomingMessages() {
+        Member viewer = chatMember("viewer", "01090100001");
+        Member friend = chatMember("friend", "01090100002");
+        Member stranger = chatMember("stranger", "01090100003");
+        LocalDateTime at = LocalDateTime.of(2026, 12, 1, 12, 30);
+        ChatRoom first = roomService.createRoom("first", 2L);
+        ChatRoom second = roomService.createRoom("second", 2L);
+        ChatRoom alone = roomService.createRoom("alone", 1L);
+        ChatRoom outside = roomService.createRoom("outside", 1L);
+        for (ChatRoom room : List.of(first, second)) {
+            em.persist(ChatRoomMember.builder().room(room).member(friend).build());
+        }
+        var mine = em.persist(ChatRoomMember.builder().room(first).member(viewer).build());
+        mine.markRead(at);
+        em.persist(ChatRoomMember.builder().room(second).member(viewer).build());
+        em.persist(ChatRoomMember.builder().room(alone).member(viewer).build());
+        em.persist(ChatRoomMember.builder().room(outside).member(stranger).build());
+
+        save("at-read-time", first, friend, at);
+        save("own", first, viewer, at.plusSeconds(1));
+        save("incoming", first, friend, at.plusSeconds(1));
+        save("removed", first, friend, at.plusSeconds(2)).setStatus(ChatMessageStatus.DELETED_FOR_ALL);
+        var hidden = save("hidden", first, friend, at.plusSeconds(3));
+        em.persist(ChatMessageHidden.builder().message(hidden).member(viewer).hiddenAt(at).build());
+        save("new-1", second, friend, at.minusDays(1));
+        save("new-2", second, friend, at.plusDays(1));
+        save("outside", outside, stranger, at);
+        first.setLastChatTime(at);
+        second.setLastChatTime(at.plusDays(1));
+        em.flush();
+        em.clear();
+
+        var stats = em.getEntityManager().unwrap(Session.class).getSessionFactory().getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            var rows = roomMembers.directory(viewer);
+            assertThat(rows).extracting(row -> row.room().getId())
+                    .containsExactly(second.getId(), first.getId(), alone.getId());
+            assertThat(rows).extracting(ChatRoomRow::unreadCount).containsExactly(2L, 1L, 0L);
+            assertThat(rows).extracting(ChatRoomRow::previewName).containsExactly("friend", "friend", "");
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(3);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    private Member chatMember(String name, String phone) {
+        return em.persist(Member.builder().email(name + "@example.test").pwd("unused").name(name)
+                .profile("profile.png").phone(phone).birth("2000-01-01").role(Role.USER).build());
+    }
 
     @Test
     void recoveryUsesTimeAndIdAndExcludesHiddenMessagesAndOtherRooms() {

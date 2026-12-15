@@ -134,6 +134,11 @@ function loadPage(path) {
     });
     context.window = context;
     vm.runInContext(helper, context);
+    if (path === 'chat/chat.js') {
+        for (const file of ['common/read.js', 'chat/message-view.js']) {
+            vm.runInContext(readFileSync(join(scripts, file), 'utf8'), context);
+        }
+    }
     vm.runInContext(readFileSync(join(scripts, path), 'utf8'), context, { filename: path });
     if (docEvents.DOMContentLoaded) docEvents.DOMContentLoaded();
     return { context, element, calls, alerts, messages, docEvents };

@@ -6,16 +6,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import spring.study.reply.dto.ReplyRequestDto;
-import spring.study.reply.dto.ReplyResponseDto;
 import spring.study.comment.entity.Comment;
 import spring.study.comment.service.CommentService;
+import spring.study.common.dto.PageView;
+import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.reply.entity.Reply;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
-import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.reply.dto.ReplyRequestDto;
+import spring.study.reply.dto.ReplyResponseDto;
+import spring.study.reply.entity.Reply;
 import spring.study.reply.service.ReplyService;
 
 import java.util.List;
@@ -59,7 +60,7 @@ public class ReplyFacade {
         long totalCount = replyService.countReplies(comment);
         List<ReplyResponseDto> list = replyService.getReplies(comment, cursor, limit)
                 .stream().map(ReplyResponseDto::new).toList();
-        int nextCursor = (long) (cursor + 1) * limit >= totalCount ? 0 : cursor + 2;
+        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
 
         return ResponseEntity.ok(Map.of(
                 "result", 10L,

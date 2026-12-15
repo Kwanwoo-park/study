@@ -59,7 +59,7 @@ public class ReplyService {
         replyRepository.deleteByMember(member);
     }
 
-    public void deleteReplay(List<Comment> list) {
+    public void deleteByComments(List<Comment> list) {
         for (Comment comment : list) {
             replyRepository.deleteByComment(comment);
         }

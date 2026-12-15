@@ -1,9 +1,11 @@
 package spring.study.playground.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,12 +19,17 @@ public record AvatarLook(
         @Column(name = "bottom_style", nullable = false) int bottom,
         @Column(name = "shoe_color", nullable = false) int shoes,
         @Column(name = "accessory", nullable = false) int accessory,
-        @JsonIgnore @Column(name = "accessory_mask") Integer accessoryMask) {
+        @JsonIgnore @Column(name = "accessory_mask") Integer accessoryMask,
+        @Embedded @JsonInclude(JsonInclude.Include.NON_NULL) AvatarColors colors) {
     private static final int ACCESSORY_COUNT = 3;
     public static final AvatarLook DEFAULT = new AvatarLook(1, 0, 0, 0, 0, 0, 0);
 
     public AvatarLook(int skin, int hair, int hairColor, int top, int bottom, int shoes, int accessory) {
         this(skin, hair, hairColor, top, bottom, shoes, accessory, null);
+    }
+
+    public AvatarLook(int skin, int hair, int hairColor, int top, int bottom, int shoes, int accessory, Integer mask) {
+        this(skin, hair, hairColor, top, bottom, shoes, accessory, mask, null);
     }
 
     public AvatarLook {
@@ -57,7 +64,7 @@ public record AvatarLook(
         return worn;
     }
 
-    AvatarLook resolveAccessories(AvatarLook previous) {
+    AvatarLook mergeWith(AvatarLook previous) {
         Integer mask = accessoryMask;
         if (mask == null && accessory == previous.accessory) {
             // A single-select client changed only the clothes or name.
@@ -67,7 +74,10 @@ public record AvatarLook(
             mask = null;
         }
         int primary = mask == null ? accessory : firstAccessory(mask);
-        return new AvatarLook(skin, hair, hairColor, top, bottom, shoes, primary, mask);
+        // Older clients omit colors. An explicit empty selection restores all presets.
+        AvatarColors next = colors == null ? previous.colors : colors;
+        if (AvatarColors.DEFAULTS.equals(next)) next = null;
+        return new AvatarLook(skin, hair, hairColor, top, bottom, shoes, primary, mask, next);
     }
 
     private static boolean valid(int index, int count) {

@@ -6,8 +6,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import spring.study.account.dto.AccountTranDto;
+import spring.study.account.component.TransactionAlerts;
 import spring.study.account.dto.AccountSettlementResult;
+import spring.study.account.dto.AccountTranDto;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransactionStatus;
@@ -33,7 +34,8 @@ class AccountMoneySafetyTest {
     private final AccountTransactionService transactionService = mock(AccountTransactionService.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final TransactionRunner transactions = mock(TransactionRunner.class);
-    private final AccountFacade facade = new AccountFacade(new AccountService(repository), transactionService, notifications, transactions);
+    private final AccountFacade facade = new AccountFacade(new AccountService(repository), transactionService,
+            new TransactionAlerts(notifications), transactions);
 
     @BeforeEach
     void setUp() {

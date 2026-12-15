@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
-const readScript = readFileSync(join(__dirname, '../../main/resources/static/js/admin/read.js'), 'utf8');
+const readScript = readFileSync(join(__dirname, '../../main/resources/static/js/common/read.js'), 'utf8');
 
 class Element {
     constructor() {
@@ -87,8 +87,8 @@ test('automatic admin reads wait for Retry-After and retry at most once', async 
         setTimeout(callback, delay) { delays.push(delay); callback(); }
     });
     vm.runInContext(readScript, context);
-    assert.equal(await context.fetchAdminRead('/api/admin/report'), limited);
-    assert.equal(await context.fetchAdminRead('/api/admin/report'), unavailable);
+    assert.equal(await context.fetchRead('/api/admin/report'), limited);
+    assert.equal(await context.fetchRead('/api/admin/report'), unavailable);
     assert.deepEqual(delays, [1000]);
     assert.equal(responses.length, 0);
 });

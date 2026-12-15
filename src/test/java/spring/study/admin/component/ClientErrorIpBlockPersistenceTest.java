@@ -28,16 +28,12 @@ import spring.study.common.component.RequestRateLimitFilter;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
-import spring.study.common.service.OnlineUserService;
-import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.component.JwtTokenProvider;
-import spring.study.jwt.component.RefreshTokenRotation;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
-import spring.study.jwt.service.RefreshTokenService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.service.MemberService;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -154,8 +150,7 @@ class ClientErrorIpBlockPersistenceTest {
         var admin = Member.builder().id(42L).email("admin@example.test").role(Role.ADMIN).build();
         var members = mock(MemberTokenCacheService.class);
         when(members.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
-        var auth = new JwtAuthenticationFilter(tokens, mock(MemberService.class), new JwtCookieService(),
-                mock(RefreshTokenService.class), members, mock(OnlineUserService.class), mock(RefreshTokenRotation.class));
+        var auth = JwtFilterFixture.bearer(tokens, members);
         String accessToken = tokens.createAccessToken(admin).value();
         String address = "203.0.113.33";
         String path = "/missing-admin-fixture";

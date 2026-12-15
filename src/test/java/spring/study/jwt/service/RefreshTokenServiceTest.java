@@ -1,31 +1,33 @@
 package spring.study.jwt.service;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.context.annotation.Import;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.common.service.IpLocationService;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.component.JwtTokenProvider;
+import spring.study.jwt.component.LoginSessions;
 import spring.study.jwt.component.RefreshTokenRotation;
-import spring.study.jwt.entity.RefreshToken;
+import spring.study.jwt.dto.IssuedToken;
 import spring.study.jwt.entity.TokenName;
 import spring.study.jwt.facade.JwtAuthenticationFacade;
 import spring.study.jwt.repository.RefreshTokenRepository;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.common.service.IpLocationService;
 import spring.study.member.service.MemberService;
 
 import java.time.Duration;
@@ -33,17 +35,16 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import spring.study.jwt.dto.IssuedToken;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop"
@@ -81,7 +82,8 @@ class RefreshTokenServiceTest {
         refreshTokenService.save(browser.jti(), member, provider.refreshTokenDuration());
         refreshTokenService.save(otherDevice.jti(), member, provider.refreshTokenDuration());
         JwtCookieService cookies = new JwtCookieService();
-        JwtAuthenticationFacade authentication = new JwtAuthenticationFacade(provider, memberService, memberTokenCacheService, refreshTokenService, cookies);
+        JwtAuthenticationFacade authentication = new JwtAuthenticationFacade(memberService,
+                new LoginSessions(provider, memberTokenCacheService, refreshTokenService, cookies));
         String previousToken = browser.value();
 
         for (int attempt = 0; attempt < 3; attempt++) {
@@ -113,8 +115,10 @@ class RefreshTokenServiceTest {
         when(memberTokenCacheService.findOrLoad(eq(member.getId()), any(Duration.class)))
                 .thenReturn(Optional.of(member));
         JwtCookieService cookies = new JwtCookieService();
-        JwtAuthenticationFacade authentication = new JwtAuthenticationFacade(provider, memberService, memberTokenCacheService, refreshTokenService, cookies);
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(provider, memberService, cookies, refreshTokenService, memberTokenCacheService, mock(OnlineUserService.class), rotation);
+        JwtAuthenticationFacade authentication = new JwtAuthenticationFacade(memberService,
+                new LoginSessions(provider, memberTokenCacheService, refreshTokenService, cookies));
+        JwtAuthenticationFilter filter = JwtFilterFixture.create(provider, memberService, cookies,
+                refreshTokenService, memberTokenCacheService, mock(OnlineUserService.class), rotation);
         MockHttpServletRequest request = new MockHttpServletRequest("PATCH", "/api/member/updatePassword/authenticated");
         request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -195,8 +199,8 @@ class RefreshTokenServiceTest {
         assertThat(refreshTokenService.isValid("rotated-device", member.getId())).isFalse();
 
         when(memberTokenCacheService.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
-        var filter = new JwtAuthenticationFilter(provider, memberService, new JwtCookieService(), refreshTokenService,
-                memberTokenCacheService, mock(OnlineUserService.class), rotation);
+        var filter = JwtFilterFixture.create(provider, memberService, new JwtCookieService(),
+                refreshTokenService, memberTokenCacheService, mock(OnlineUserService.class), rotation);
         for (String session : new String[]{removed, retained}) {
             var request = new MockHttpServletRequest();
             request.addHeader("Authorization", "Bearer " + provider.createAccessToken(member, session).value());
@@ -222,7 +226,7 @@ class RefreshTokenServiceTest {
     }
 
     private Member member(Long id) {
-        return Member.builder()
+        Member member = Member.builder()
                 .id(id)
                 .email("user@example.com")
                 .name("user")
@@ -231,5 +235,7 @@ class RefreshTokenServiceTest {
                 .birth("20000101")
                 .profile("profile.png")
                 .build();
+        when(memberService.updateLastLoginTime(id)).thenReturn(member);
+        return member;
     }
 }

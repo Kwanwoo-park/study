@@ -9,24 +9,18 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.common.exception.JwtValidationException;
-import spring.study.jwt.entity.RefreshToken;
+import spring.study.common.service.OnlineUserService;
+import spring.study.jwt.dto.TokenClaims;
 import spring.study.jwt.entity.TokenName;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.jwt.service.RefreshTokenService;
-import spring.study.common.service.OnlineUserService;
-import spring.study.common.component.ClientIpResolver;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.jwt.dto.IssuedToken;
-import spring.study.jwt.dto.TokenClaims;
-import spring.study.member.service.MemberService;
 
 import java.io.IOException;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Set;
 
 @Component
@@ -40,12 +34,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             "/api/mobile/auth/oauth/exchange"
     );
     private final JwtTokenProvider tokenProvider;
-    private final MemberService memberService;
     private final JwtCookieService cookieService;
     private final RefreshTokenService refreshTokenService;
     private final MemberTokenCacheService tokenCache;
     private final OnlineUserService onlineUserService;
-    private final RefreshTokenRotation rotation;
+    private final LoginSessions sessions;
+    private final SessionRenewal renewal;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -113,7 +107,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Member member = loadActiveMember(claims);
 
             if (member == null) {
-                revokeInactiveToken(claims);
+                sessions.revokeById(claims.jti());
                 cookieService.clearAuthCookies(response);
 
                 return null;
@@ -126,55 +120,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (TOKEN_MANAGEMENT_PATHS.contains(path) || path.startsWith("/login/oauth2/code/"))
                 return member;
 
-            IssuedToken accessToken = claims.sessionId() == null ? tokenProvider.createAccessToken(member)
-                    : tokenProvider.createAccessToken(member, claims.sessionId());
+            var renewed = renewal.renew(member, claims, token, ClientIpResolver.resolve(request));
+            // Another request may already have installed the replacement cookies.
+            if (renewed.isEmpty()) return null;
 
-            if (tokenProvider.shouldRotateRefresh(claims.expiresAt())) {
-                if (!rotateRefreshCookie(claims, member, request, response)) return null;
-            } else {
-                refreshLastLoginIfDue(member, claims.expiresAt());
-                refreshTokenService.touchSession(claims.sessionId(), member.getId());
+            var tokens = renewed.get();
+            if (!token.equals(tokens.refreshToken())) {
+                cookieService.writeRefreshToken(response, tokens.refreshToken(), tokenProvider.refreshTokenDuration());
+                cookieService.rememberRefreshToken(request, tokens.refreshToken());
             }
-
-            cookieService.writeAccessToken(response, accessToken.value(), tokenProvider.accessTokenDuration());
-
+            cookieService.writeAccessToken(response, tokens.accessToken(), tokenProvider.accessTokenDuration());
             return member;
         } catch (JwtValidationException ignored) {
             cookieService.clearAuthCookies(response);
 
             return null;
         }
-    }
-
-    private void revokeInactiveToken(TokenClaims claims) {
-        RefreshToken oldToken = refreshTokenService.findOldToken(claims.jti());
-        if (oldToken == null) return;
-
-        refreshTokenService.deleteOldToken(oldToken);
-        if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now())) {
-            tokenCache.delete(oldToken.getMemberId());
-        }
-    }
-
-    private boolean rotateRefreshCookie(TokenClaims claims, Member member, HttpServletRequest request, HttpServletResponse response) {
-        IssuedToken refreshToken = claims.sessionId() == null ? tokenProvider.createRefreshToken(member)
-                : tokenProvider.createRefreshToken(member, claims.sessionId());
-        boolean rotated = rotation.rotate(claims.jti(), refreshToken.jti(), member,
-                tokenProvider.refreshTokenDuration(), ClientIpResolver.resolve(request));
-        // An overlapping request may already have installed the replacement cookies.
-        if (!rotated) return false;
-
-        cookieService.writeRefreshToken(response, refreshToken.value(), tokenProvider.refreshTokenDuration());
-        cookieService.rememberRefreshToken(request, refreshToken.value());
-        return true;
-    }
-
-    private void refreshLastLoginIfDue(Member member, Instant expiration) {
-        LocalDateTime previous = member.getLastLoginTime();
-        if (previous != null && previous.isAfter(LocalDateTime.now().minusDays(1))) return;
-
-        memberService.updateLastLoginTime(member.getId());
-        tokenCache.save(member, Duration.between(Instant.now(), expiration));
     }
 
     private Member loadActiveMember(TokenClaims claims) {

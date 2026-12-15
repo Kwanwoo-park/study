@@ -8,6 +8,13 @@ const resources = join(__dirname, '../../main/resources');
 const source = name => readFileSync(join(resources, 'static/js', name), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+function loadCommon(context) {
+    vm.runInContext(source('common/read.js'), context);
+    vm.runInContext(source('common/ringtone.js'), context);
+    vm.runInContext(source('common/call-alerts.js'), context);
+    vm.runInContext(source('common/common.js'), context);
+}
+
 function walk(directory) {
     return readdirSync(directory, {withFileTypes: true})
         .flatMap(entry => entry.isDirectory() ? walk(join(directory, entry.name)) : [join(directory, entry.name)]);
@@ -64,7 +71,7 @@ test('the introduction links to the rooftop and password login resumes there', (
 
 test('bottom navigation replaces history while profile menus and notification targets preserve it', async () => {
     const {context, replaced, navigated} = environment();
-    vm.runInContext(source('common/common.js'), context);
+    loadCommon(context);
     const fragment = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
     for (const href of ['/board/main', '/member/search', '/board/write', '/chat/chatList', '/recommendation', '/notification/list']) {
         assert.ok(fragment.includes('data-nav-replace href="' + href + '"'));
@@ -97,8 +104,9 @@ test('a successful detail-page deletion replaces the deleted post in history', a
     context.alert = message => messages.push(message);
     context.document.getElementById = () => null;
     context.initBoardContent = context.initCommentModal = context.initFavoriteModal = () => {};
+    vm.runInContext(source('board/editor.js'), context);
     vm.runInContext(source('board/view.js'), context);
-    vm.runInContext(source('common/common.js'), context);
+    loadCommon(context);
 
     context.fetch = async () => ({ok: false, json: async () => ({result: -404})});
     await context.fnDelete(42);
@@ -145,7 +153,7 @@ test('settings switches show the confirmed value, block duplicate saves and pres
         const data = url.endsWith('/me') ? {visibility: 'PRIVATE'} : {result: 1, enabled: false};
         return Promise.resolve({ok: true, json: async () => data});
     };
-    vm.runInContext(source('common/common.js'), context);
+    loadCommon(context);
     context.fnInitSettingsMenu();
     toggle.listeners.click({stopPropagation() {}});
     await flush();

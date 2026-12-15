@@ -12,23 +12,11 @@ const chatSendDismiss = document.getElementById('chat-send-dismiss') ?? createDi
 
 const maxSize = 10;
 const CHAT_LIMIT = 10;
-const DELETE_FOR_ALL_LIMIT_MS = 30 * 60 * 1000;
-const EDIT_MESSAGE_LIMIT_MS = 24 * 60 * 60 * 1000;
 const CENSORED_MESSAGE = '<부적절한 내용이 포함되어 검열되었습니다>';
 const PRESENCE_INTERVAL_MS = 60 * 1000;
-const messageTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
-    hour: '2-digit',
-    minute: '2-digit',
-});
-const messageDateFormatter = new Intl.DateTimeFormat('ko-KR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'short',
-});
-
 const container = document.querySelector(".container");
-let nextCursor = 1;
+let nextCursor = 0;
+let loadingHistory = false;
 let presenceTimer = null;
 let lastKnownReadAt = '';
 let lastReadMarkAt = 0;
@@ -46,6 +34,13 @@ let receiptTimer = null;
 let sentFrames = [];
 let socketBlockedUntil = 0;
 
+const messageView = createMessageView({
+    roomId, email, isAdmin,
+    censoredMessage: CENSORED_MESSAGE,
+    openReference: jumpToChatReference,
+    getReadAt: () => lastKnownReadAt,
+});
+
 btn.addEventListener('click', () => upload.click());
 chatSendRetry.addEventListener('click', sendPendingMessage);
 chatSendDismiss.addEventListener('click', () => {
@@ -59,16 +54,16 @@ newMessageNotice.addEventListener('click', () => {
     markCurrentRoomRead();
 });
 
-document.addEventListener('click', closeChatActionMenus);
+document.addEventListener('click', messageView.closeMenus);
 
 window.onload = async function() {
     if (!await roomMembership) return;
-    loadMoreChat().then(() => {
-        activateChatPresence();
-        presenceTimer = setInterval(activateChatPresence, PRESENCE_INTERVAL_MS);
-        const messageId = new URLSearchParams(window.location.search).get('messageId');
-        if (messageId) jumpToChatReference(messageId);
-    });
+    await loadHistory();
+    if (pageLeaving) return;
+    activateChatPresence();
+    presenceTimer = setInterval(activateChatPresence, PRESENCE_INTERVAL_MS);
+    const messageId = new URLSearchParams(window.location.search).get('messageId');
+    if (messageId) jumpToChatReference(messageId);
 }
 
 window.addEventListener('pagehide', () => {
@@ -91,7 +86,7 @@ window.addEventListener('pageshow', event => {
 
 container.addEventListener('scroll', () => {
     if (container.scrollTop == 0) {
-        loadPreviousChat();
+        loadHistory({previous: true});
     }
 
     if (isScrolledToBottom()) {
@@ -207,7 +202,7 @@ function onMessageReceived(e) {
         return;
     }
     if (json.action) {
-        applyChatMessageEvent(json);
+        messageView.applyEvent(json);
         return;
     }
 
@@ -215,55 +210,37 @@ function onMessageReceived(e) {
     window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: {roomId, type: json.type}}));
 }
 
-async function loadMoreChat() {
+async function loadHistory({previous = false} = {}) {
+    if (loadingHistory || (previous && !nextCursor)) return;
+    loadingHistory = true;
     try {
-        const res = await fetch(`/api/chat/load?roomId=${encodeURIComponent(roomId)}&cursor=0&limit=${CHAT_LIMIT}`, {
-            credentials: "include",
-        });
-        const data = await res.json();
-
-        if (data['result'] > 0) {
-            lastKnownReadAt = data.lastReadAt || '';
-            fnLoadDraw(data)
-
-            scrollToBottom();
-            nextCursor = data.nextCursor;
+        const path = previous ? 'previous/load' : 'load';
+        const cursor = previous ? nextCursor - 1 : 0;
+        const response = await fetchRead(`/api/chat/${path}?roomId=${encodeURIComponent(roomId)}&cursor=${cursor}&limit=${CHAT_LIMIT}`);
+        const data = await response.json();
+        if (pageLeaving) return;
+        if (!response.ok || !(data.result > 0)) {
+            alert('다시 시도하여주십시오');
+            return;
         }
-        else
-            alert('다시 시도하여주십시오')
-    } catch (e) {
-        console.error('로드 오류', e);
-    }
-}
 
-async function loadPreviousChat() {
-    if (!nextCursor) return;
-
-    try {
-        const res = await fetch(`/api/chat/previous/load?roomId=${encodeURIComponent(roomId)}&cursor=${nextCursor - 1}&limit=${CHAT_LIMIT}`, {
-            credentials: "include",
-        });
-
-        const data = await res.json();
-        const height = container.scrollHeight;
-
-        if (data['result'] > 0) {
-            fnLoadDraw(data)
-
-            container.scrollTop = container.scrollHeight - height;
-            nextCursor = data.nextCursor;
-        }
-        else
-            alert('다시 시도하여주십시오')
-    } catch (e) {
-        console.error('로드 오류', e);
+        if (!previous) lastKnownReadAt = data.lastReadAt || '';
+        const oldHeight = container.scrollHeight;
+        prependMessages(data);
+        nextCursor = data.nextCursor;
+        if (previous) container.scrollTop = container.scrollHeight - oldHeight;
+        else scrollToBottom();
+    } catch (error) {
+        console.error('로드 오류', error);
+    } finally {
+        loadingHistory = false;
     }
 }
 
 async function recoverMessages(after) {
     if (recoveringMessages) return;
     if (!after) {
-        await loadMoreChat();
+        await loadHistory();
         return;
     }
     recoveringMessages = true;
@@ -272,7 +249,7 @@ async function recoverMessages(after) {
         const stickToBottom = isScrolledToBottom();
         do {
             const url = `/api/chat/missed?roomId=${encodeURIComponent(roomId)}&after=${encodeURIComponent(after)}`;
-            const response = await fetch(url, {credentials: 'include'});
+            const response = await fetchRead(url);
             if (!response.ok) throw new Error('누락된 메시지를 불러오지 못했습니다.');
             const data = await response.json();
             for (const item of data.message) {
@@ -280,7 +257,7 @@ async function recoverMessages(after) {
             }
             after = data.hasMore ? data.message.at(-1)?.id : null;
         } while (after && !pageLeaving);
-        refreshDateSeparators();
+        messageView.refresh();
         if (stickToBottom) {
             scrollToBottom();
             markCurrentRoomRead();
@@ -428,19 +405,16 @@ function fnDraw(data) {
     if (!trackRenderedMessage(data)) return;
 
     const msgArea = document.querySelector('.list-group-flush');
-    const mine = isMyMessage(data);
+    const mine = messageView.isMine(data);
     const shouldStickToBottom = isScrolledToBottom();
 
     insertChatMessage(msgArea, data, data.list);
-    refreshDateSeparators();
+    messageView.refresh();
     if (data.status === 'DELETED_FOR_ALL') return;
 
-    if (mine) {
+    if (mine || shouldStickToBottom) {
         scrollToBottom();
-        markCurrentRoomRead();
-    } else if (shouldStickToBottom) {
-        scrollToBottom();
-        hideNewMessageNotice();
+        if (!mine) hideNewMessageNotice();
         markCurrentRoomRead();
     } else {
         showNewMessageNotice(data);
@@ -448,7 +422,7 @@ function fnDraw(data) {
 }
 
 function insertChatMessage(list, data, images) {
-    const row = createChatMessage(data, images);
+    const row = messageView.createRow(data, images);
     const rows = list.querySelectorAll('.chat-message-row');
     if (!rows.length || !comesAfter(rows[rows.length - 1], row)) {
         list.append(row);
@@ -471,7 +445,7 @@ async function jumpToChatReference(id) {
             const list = document.querySelector('.list-group-flush');
             renderedMessageIds.add(id);
             insertChatMessage(list, message, img[id]);
-            refreshDateSeparators();
+            messageView.refresh();
         }
         const row = document.getElementById('chat-message-' + id);
         row.tabIndex = -1;
@@ -487,43 +461,21 @@ function comesAfter(item, earlier) {
         || (item.dataset.messageOrder === earlier.dataset.messageOrder && item.dataset.messageId > earlier.dataset.messageId);
 }
 
-function fnLoadDraw(json) {
+function prependMessages(json) {
     const msgArea = document.querySelector('.list-group-flush');
     json.message.forEach(data => {
         if (!trackRenderedMessage(data)) return;
-        msgArea.prepend(createChatMessage(data, json.img[data.id]));
+        msgArea.prepend(messageView.createRow(data, json.img[data.id]));
     });
 
-    refreshDateSeparators();
-}
-
-function createChatMessage(data, images) {
-    const row = document.createElement('li');
-    const area = document.createElement('span');
-    applyMessageDirection(row, area, data);
-    if (data.status === 'DELETED_FOR_ALL') {
-        renderDeletedMessage(row, area, data);
-    } else {
-        const profile = document.createElement('img');
-        profile.src = data.member.profile;
-        profile.className = 'profile';
-        const name = document.createElement('span');
-        name.innerText = data.member.name;
-        appendMessageHeader(area, profile, name, data);
-        if (data.replyToId && window.ChatQuotes) area.append(window.ChatQuotes.quote(data.replyToId, jumpToChatReference));
-        appendChatMessageMain(area, data, window.chatImagePreview.normalizeSources(images));
-        appendEditedIndicator(area, data);
-        appendMessageTime(area, data);
-    }
-    row.append(area);
-    return row;
+    messageView.refresh();
 }
 
 const renderedMessageIds = new Set();
 
 function trackRenderedMessage(data) {
     if (!data || !data.id) return true;
-    if (pendingMessage?.id === data.id && isMyMessage(data)) {
+    if (pendingMessage?.id === data.id && messageView.isMine(data)) {
         clearTimeout(receiptTimer);
         pendingMessage = null;
         setSendStatus('');
@@ -536,27 +488,6 @@ function trackRenderedMessage(data) {
         latestMessage = {id: data.id, time};
     }
     return true;
-}
-
-function applyMessageDirection(messageLi, messageArea, data) {
-    const directionClass = isMyMessage(data) ? 'mine' : 'other';
-
-    messageLi.className = "list-group-item chat-message-row " + directionClass;
-    messageLi.dataset.messageDate = getMessageDateKey(data);
-    messageLi.dataset.messageTime = getMessageDate(data).toISOString();
-    messageLi.dataset.messageOrder = data.registerTime;
-    messageLi.dataset.mine = String(isMyMessage(data));
-    messageLi.dataset.messageId = data.id || '';
-    messageLi.dataset.messageType = data.type || '';
-    messageLi.dataset.messageAuthor = data.member?.name || '';
-    messageLi.id = data.id ? 'chat-message-' + data.id : '';
-    messageArea.className = "chat-message-content";
-}
-
-function isMyMessage(data) {
-    const senderEmail = data.member?.email || data.email;
-
-    return senderEmail == email;
 }
 
 function scrollToBottom() {
@@ -579,369 +510,6 @@ function hideNewMessageNotice() {
     newMessageNotice.classList.add('is-hidden');
 }
 
-function appendChatImageCount(container, imageSources) {
-    if (imageSources.length <= 1) return;
-
-    const count = document.createElement('span');
-
-    count.className = 'chat-image-count';
-    count.innerText = `1 / ${imageSources.length}`;
-    container.append(count);
-}
-
-function appendMessageHeader(messageArea, profile, name, data) {
-    const header = document.createElement('span');
-
-    header.className = "chat-message-header";
-    if (!isMyMessage(data) && data.member && data.member.email) {
-        const memberLink = document.createElement('a');
-
-        memberLink.className = 'chat-message-member-link';
-        memberLink.href = `/member/search/detail?email=${encodeURIComponent(data.member.email)}&source=chat`;
-        memberLink.setAttribute('aria-label', `${data.member.name || '상대방'} 회원 상세 보기`);
-        memberLink.append(profile, name);
-        header.append(memberLink);
-    } else {
-        header.append(profile, name);
-    }
-    messageArea.append(header);
-}
-
-function appendChatMessageMain(messageArea, data, imageSources) {
-    const main = document.createElement('div');
-
-    main.className = 'chat-message-main';
-    appendChatMessageBody(main, data, imageSources);
-    appendMessageActions(main, data);
-    messageArea.append(main);
-}
-
-function appendChatMessageBody(messageMain, data, imageSources) {
-    const body = document.createElement('div');
-    body.className = 'chat-message-body';
-
-    if (data.sharedBoardId && data.type === 'TALK') {
-        body.append(window.ChatSharedBoards.card(data.sharedBoardId));
-    } else if (data.type === 'IMAGE' && imageSources.length > 0) {
-        const image = document.createElement('img');
-        image.src = imageSources[0];
-        image.id = 'img' + data.id;
-        image.className = 'chatimg';
-        window.chatImagePreview.configureThumbnail(image, imageSources, 0);
-        preloadAdjacentImages(imageSources, 0);
-
-        body.append(image);
-        appendChatImageCount(body, imageSources);
-    } else {
-        const text = document.createElement('pre');
-        text.className = 'chat-message-text';
-        text.innerText = data.message || '';
-        body.append(text);
-    }
-
-    messageMain.append(body);
-}
-
-function appendEditedIndicator(messageArea, data) {
-    if (!data.edited) return;
-
-    const indicator = document.createElement('span');
-    indicator.className = 'chat-message-edited';
-    indicator.innerText = data.editedByAdmin ? '관리자에 의해 수정됨' : '수정됨';
-    messageArea.append(indicator);
-}
-
-function appendMessageActions(messageArea, data) {
-    if (!data || !data.id || (data.type !== 'TALK' && data.type !== 'IMAGE')) return;
-
-    const actions = document.createElement('div');
-    const toggle = document.createElement('button');
-    const menu = document.createElement('div');
-
-    actions.className = 'chat-message-actions';
-    toggle.type = 'button';
-    toggle.className = 'chat-message-actions-toggle';
-    toggle.setAttribute('aria-label', '메시지 메뉴 열기');
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.innerText = '⋮';
-    menu.className = 'chat-message-actions-menu';
-    if (window.ChatQuotes) menu.append(createActionButton('답장', () => window.ChatQuotes.select(data.id)));
-    menu.append(createActionButton('할 일로 저장', () => {
-        const source = new URLSearchParams({roomId, messageId: data.id});
-        window.location.href = `/todo?${source}`;
-    }));
-
-    if (canEditMessage(data)) {
-        menu.append(createActionButton('수정', () => editChatMessage(data.id)));
-    }
-
-    if (!isMyMessage(data)) {
-        menu.append(createActionButton('신고', () => {
-            window.location.href = `/report?targetType=CHAT_MESSAGE&targetId=${encodeURIComponent(data.id)}`;
-        }));
-    }
-
-    menu.append(createActionButton('나만 삭제', () => deleteChatMessage(data.id, 'ME')));
-
-    if (isAdmin || (isMyMessage(data) && canDeleteForAll(data))) {
-        menu.append(createActionButton(
-                '모두에게 삭제',
-                () => deleteChatMessage(data.id, 'ALL'),
-                'danger'
-        ));
-    }
-
-    toggle.addEventListener('click', (event) => {
-        event.stopPropagation();
-        const shouldOpen = !actions.classList.contains('open');
-        closeChatActionMenus();
-        actions.classList.toggle('open', shouldOpen);
-        toggle.setAttribute('aria-expanded', String(shouldOpen));
-    });
-    menu.addEventListener('click', (event) => event.stopPropagation());
-
-    actions.append(toggle, menu);
-    messageArea.append(actions);
-}
-
-function canDeleteForAll(data) {
-    if (!data || !data.registerTime) return false;
-
-    const sentAt = getMessageDate(data).getTime();
-    const elapsed = Date.now() - sentAt;
-
-    return elapsed >= 0 && elapsed < DELETE_FOR_ALL_LIMIT_MS;
-}
-
-function canEditMessage(data) {
-    if (!data || (!isMyMessage(data) && !isAdmin) || data.type !== 'TALK' || data.sharedBoardId || isCensoredMessage(data)
-            || !data.registerTime) {
-        return false;
-    }
-
-    const sentAt = getMessageDate(data).getTime();
-    const elapsed = Date.now() - sentAt;
-    return elapsed >= 0 && elapsed < EDIT_MESSAGE_LIMIT_MS;
-}
-
-function isCensoredMessage(data) {
-    return Boolean(data && (data.censored || data.message === CENSORED_MESSAGE));
-}
-
-function createActionButton(label, handler, variant) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.innerText = label;
-    if (variant) button.classList.add(variant);
-    button.addEventListener('click', () => {
-        closeChatActionMenus();
-        handler();
-    });
-    return button;
-}
-
-function closeChatActionMenus() {
-    document.querySelectorAll('.chat-message-actions.open').forEach(actions => {
-        actions.classList.remove('open');
-        const toggle = actions.querySelector('.chat-message-actions-toggle');
-        if (toggle) toggle.setAttribute('aria-expanded', 'false');
-    });
-}
-
-async function editChatMessage(messageId) {
-    const row = document.getElementById('chat-message-' + messageId);
-    const messageText = row ? row.querySelector('.chat-message-text') : null;
-    if (!messageText) return;
-
-    const editedMessage = window.prompt('수정할 메시지를 입력해 주세요.', messageText.innerText);
-    if (editedMessage === null) return;
-    if (!editedMessage.trim()) {
-        alert('메시지를 입력해 주세요.');
-        return;
-    }
-
-    try {
-        const response = await fetch(`/api/chat/message/${encodeURIComponent(messageId)}`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json; charset=utf-8',
-            },
-            body: JSON.stringify({ message: editedMessage.trim() }),
-            credentials: 'include',
-        });
-        const json = await response.json();
-        if (!response.ok || !json.event) {
-            alert(json.message || '메시지 수정에 실패했습니다.');
-            return;
-        }
-        applyChatMessageEvent(json.event);
-    } catch (error) {
-        alert('메시지 수정에 실패했습니다.');
-    }
-}
-
-async function deleteChatMessage(messageId, scope) {
-    if (scope === 'ALL' && !isAdmin) {
-        const row = document.getElementById('chat-message-' + messageId);
-        const sentAt = row && row.dataset.messageTime
-            ? new Date(row.dataset.messageTime).getTime()
-            : Number.NaN;
-
-        if (!Number.isNaN(sentAt) && Date.now() - sentAt >= DELETE_FOR_ALL_LIMIT_MS) {
-            alert('전송 후 30분이 지난 메시지는 모두에게 삭제할 수 없습니다.');
-            return;
-        }
-    }
-
-    const confirmation = scope === 'ALL'
-        ? '이 메시지를 모두에게서 삭제할까요?'
-        : '이 메시지를 나에게만 보이지 않게 할까요?';
-    if (!window.confirm(confirmation)) return;
-
-    try {
-        const response = await fetch(
-                `/api/chat/message/${encodeURIComponent(messageId)}?scope=${encodeURIComponent(scope)}`,
-                {
-                    method: 'DELETE',
-                    credentials: 'include',
-                }
-        );
-        const json = await response.json();
-        if (!response.ok) {
-            alert(json.message || '메시지 삭제에 실패했습니다.');
-            return;
-        }
-
-        if (scope === 'ME') {
-            window.ChatQuotes?.invalidate(messageId);
-            removeChatMessageRow(messageId);
-            window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: {roomId, id: messageId, action: 'DELETED_FOR_ME'}}));
-        } else if (json.event) {
-            applyChatMessageEvent(json.event);
-        }
-    } catch (error) {
-        alert('메시지 삭제에 실패했습니다.');
-    }
-}
-
-function applyChatMessageEvent(event) {
-    if (!event || !event.id) return;
-
-    if (event.action === 'DELETED_FOR_ALL') {
-        window.ChatQuotes?.invalidate(event.id);
-        window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: event}));
-        const row = document.getElementById('chat-message-' + event.id);
-        const messageArea = row ? row.querySelector('.chat-message-content') : null;
-        if (row && messageArea) {
-            renderDeletedMessage(row, messageArea, event);
-            refreshDateSeparators();
-        }
-        return;
-    }
-
-    if (event.action !== 'UPDATED') return;
-
-    const row = document.getElementById('chat-message-' + event.id);
-    if (!row) return;
-
-    const messageText = row.querySelector('.chat-message-text');
-    if (messageText) messageText.innerText = event.message;
-    window.ChatQuotes?.refresh();
-
-    const messageArea = row.querySelector('.chat-message-content');
-    if (messageArea) {
-        let indicator = messageArea.querySelector('.chat-message-edited');
-        if (!indicator) {
-            indicator = document.createElement('span');
-            indicator.className = 'chat-message-edited';
-            const time = messageArea.querySelector('.chat-message-time');
-            messageArea.insertBefore(indicator, time);
-        }
-        indicator.innerText = event.editedByAdmin ? '관리자에 의해 수정됨' : '수정됨';
-    }
-}
-
-function renderDeletedMessage(row, messageArea, data) {
-    const deletedText = document.createElement('span');
-
-    row.classList.add('deleted');
-    deletedText.className = 'chat-message-deleted-text';
-    deletedText.innerText = data.deletedByAdmin
-        ? '관리자에 의해 삭제된 메시지입니다'
-        : '삭제된 메시지입니다';
-    messageArea.replaceChildren(deletedText);
-}
-
-function removeChatMessageRow(messageId) {
-    const row = document.getElementById('chat-message-' + messageId);
-    if (!row) return;
-
-    row.remove();
-    refreshDateSeparators();
-}
-
-function appendMessageTime(messageArea, data) {
-    const time = document.createElement('span');
-
-    time.className = "chat-message-time";
-    time.innerText = formatMessageTime(data);
-    messageArea.append(time);
-}
-
-function refreshDateSeparators() {
-    window.ChatQuotes?.refresh();
-    const msgArea = document.querySelector('.list-group-flush');
-    msgArea.querySelectorAll('.chat-date-separator').forEach(separator => separator.remove());
-
-    let previousDate = '';
-    msgArea.querySelectorAll('.chat-message-row').forEach(messageRow => {
-        const dateKey = messageRow.dataset.messageDate;
-        if (!dateKey || dateKey === previousDate) {
-            return;
-        }
-
-        const separator = document.createElement('li');
-        separator.className = "chat-date-separator";
-        separator.innerText = formatMessageDate(dateKey);
-        msgArea.insertBefore(separator, messageRow);
-        previousDate = dateKey;
-    });
-
-    refreshReadBoundary();
-}
-
-function refreshReadBoundary() {
-    const msgArea = document.querySelector('.list-group-flush');
-    msgArea.querySelectorAll('.chat-read-boundary').forEach(separator => separator.remove());
-
-    if (!lastKnownReadAt) {
-        return;
-    }
-
-    const readAt = new Date(lastKnownReadAt);
-    if (Number.isNaN(readAt.getTime())) {
-        return;
-    }
-
-    const firstUnreadMessage = Array.from(msgArea.querySelectorAll('.chat-message-row'))
-        .find(messageRow => {
-            const messageTime = new Date(messageRow.dataset.messageTime);
-
-            return messageRow.dataset.mine !== 'true'
-                && !Number.isNaN(messageTime.getTime())
-                && messageTime > readAt;
-        });
-
-    if (!firstUnreadMessage) {
-        return;
-    }
-
-    const separator = document.createElement('li');
-    separator.className = "chat-read-boundary";
-    separator.innerText = "여기까지 읽었습니다";
-    msgArea.insertBefore(separator, firstUnreadMessage);
-}
-
 function markCurrentRoomRead() {
     const now = Date.now();
 
@@ -951,34 +519,6 @@ function markCurrentRoomRead() {
 
     lastReadMarkAt = now;
     activateChatPresence();
-}
-
-function getMessageDateKey(data) {
-    const date = getMessageDate(data);
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
-}
-
-function formatMessageTime(data) {
-    return messageTimeFormatter.format(getMessageDate(data));
-}
-
-function formatMessageDate(dateKey) {
-    return messageDateFormatter.format(new Date(`${dateKey}T00:00:00`));
-}
-
-function getMessageDate(data) {
-    const value = data && data.registerTime ? data.registerTime : new Date().toISOString();
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return new Date();
-    }
-
-    return date;
 }
 
 async function fnLoad(input) {

@@ -68,7 +68,7 @@ class BoardFacadeRegressionTest {
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
         verify(favoriteService, never()).deleteByBoard(any());
-        verify(replyService, never()).deleteReplay(any());
+        verify(replyService, never()).deleteByComments(any());
         verify(commentService, never()).deleteComment(any());
         verify(boardImgService, never()).deleteBoard(any());
         verify(boardService, never()).deleteById(anyLong());

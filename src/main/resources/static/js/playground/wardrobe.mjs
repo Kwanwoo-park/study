@@ -1,11 +1,16 @@
-import {outfits, wornAccessories} from './models.mjs?v=20261211-accessories';
-import {createPreview} from './scene.mjs?v=20261211-accessories';
+import {outfitColor, outfits, wornAccessories} from './models.mjs?v=20261216-rgb';
+import {colorEditor, hex} from './color-editor.mjs?v=20261216-rgb';
+import {createPreview} from './scene.mjs?v=20261216-rgb';
 
 export function wardrobe(send) {
     const dialog = document.getElementById('wardrobe');
     const form = document.getElementById('avatar-form');
     const nameInput = document.getElementById('character-name');
     const fields = document.getElementById('outfit-fields');
+    const styleMode = document.getElementById('style-mode');
+    const colorMode = document.getElementById('color-mode');
+    const styles = document.getElementById('style-panel');
+    const colors = document.getElementById('color-panel');
     const accessories = document.getElementById('accessory-options');
     const checkboxes = Array.from(accessories.querySelectorAll('input'));
     const save = document.getElementById('save');
@@ -14,19 +19,66 @@ export function wardrobe(send) {
     const names = {skin: '피부', hair: '머리 모양', hairColor: '머리 색', top: '상의', bottom: '하의', shoes: '운동화'};
     const controls = new Map();
     let studio, draft, initialName;
+    const editor = colorEditor((key, color) => studio?.recolor(key, color));
+
+    function showColors(key) {
+        const editing = Boolean(key);
+        styleMode.setAttribute('aria-pressed', String(!editing));
+        colorMode.setAttribute('aria-pressed', String(editing));
+        styles.hidden = editing;
+        colors.hidden = colors.disabled = !editing;
+        if (editing) {
+            editor.edit(draft, key);
+        } else {
+            for (const part of controls.keys()) syncStyle(part);
+        }
+    }
+    styleMode.addEventListener('click', () => showColors());
+    colorMode.addEventListener('click', () => {
+        if (colors.hidden) showColors('top');
+    });
+
+    function syncStyle(key) {
+        const {select, chip, custom} = controls.get(key);
+        select.value = String(draft[key]);
+        if (!chip) return;
+        chip.style.setProperty('--chip', hex(outfitColor(draft, key)));
+        custom.hidden = draft.colors[key] == null;
+        if (!custom.hidden) {
+            const style = outfits[key][draft[key]].split(' ').at(-1);
+            custom.text = key === 'top' || key === 'bottom' ? style + ' · 내 색상' : '내 색상';
+            select.value = custom.value;
+        }
+    }
     for (const [key, choices] of Object.entries(outfits)) {
+        const row = document.createElement('div');
         const label = document.createElement('label');
         label.textContent = names[key];
         const select = document.createElement('select');
         select.name = key;
+        select.id = label.htmlFor = 'style-' + key;
         choices.forEach((name, i) => select.add(new Option(name, String(i))));
         select.addEventListener('change', () => {
             draft[key] = Number(select.value);
+            delete draft.colors[key];
+            syncStyle(key);
             studio?.wear(draft);
         });
-        label.append(select);
-        fields.append(label);
-        controls.set(key, select);
+        row.append(label, select);
+        let custom, chip;
+        if (key !== 'hair') {
+            custom = new Option('내 색상', 'custom');
+            custom.disabled = true;
+            select.add(custom);
+            chip = document.createElement('button');
+            chip.type = 'button';
+            chip.title = (key === 'hairColor' ? '머리' : names[key]) + ' 색상 편집';
+            chip.setAttribute('aria-label', chip.title);
+            chip.addEventListener('click', () => showColors(key));
+            row.append(chip);
+        }
+        fields.append(row);
+        controls.set(key, {select, chip, custom});
     }
     accessories.addEventListener('change', () => {
         draft.accessories = checkboxes.filter(box => box.checked).map(box => Number(box.value));
@@ -34,7 +86,12 @@ export function wardrobe(send) {
     });
     function busy(value) {
         save.disabled = nameInput.disabled = accessories.disabled = value;
-        for (const control of controls.values()) control.disabled = value;
+        styleMode.disabled = colorMode.disabled = value;
+        colors.disabled = value || colors.hidden;
+        for (const {select, chip} of controls.values()) {
+            select.disabled = value;
+            if (chip) chip.disabled = value;
+        }
     }
     form.addEventListener('submit', event => {
         event.preventDefault();
@@ -64,13 +121,13 @@ export function wardrobe(send) {
     return {
         open(player, characterName) {
             if (!player || dialog.open) return;
-            draft = {...player.look, accessories: [...wornAccessories(player.look)]};
+            draft = {...player.look, colors: {...player.look.colors}, accessories: [...wornAccessories(player.look)]};
             delete draft.accessory;
             for (const box of checkboxes) box.checked = draft.accessories.includes(Number(box.value));
             initialName = characterName ?? '';
             nameInput.value = initialName;
             nameInput.placeholder = initialName ? '기본 이름 사용' : player.name;
-            for (const [key, select] of controls) select.value = String(draft[key]);
+            showColors();
             busy(false);
             status.textContent = '';
             dialog.showModal();

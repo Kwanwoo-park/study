@@ -207,7 +207,7 @@ public class EmailVerificationService {
         if (bounceMailbox.hasBounced(address, registrationMessageId(attemptId))) {
             blockAddress(address);
             deleteMatchingValue(codeKey, saved);
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "인증 메일이 반송되어 이 주소의 이메일 인증이 영구 차단되었습니다.");
         }
     }
@@ -352,7 +352,7 @@ public class EmailVerificationService {
                     && (rejectsRecipient(failure.getCause(), recipient)
                     || Arrays.stream(failure.getMessageExceptions()).anyMatch(cause -> rejectsRecipient(cause, recipient)))) {
                 blockAddress(recipient.getAddress());
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                         "수신 주소가 인증 메일을 거절하여 이메일 인증이 영구 차단되었습니다.");
             }
             throw new IllegalStateException("인증 메일을 발송하지 못했습니다", exception);

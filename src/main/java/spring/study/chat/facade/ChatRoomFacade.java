@@ -10,14 +10,11 @@ import spring.study.chat.dto.ChatRoomDetailsResponse;
 import spring.study.chat.dto.ChatRoomImagesResponse;
 import spring.study.chat.dto.MobileChatRoomResponse;
 import spring.study.chat.entity.ChatRoom;
-import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.service.*;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 
-import java.time.LocalDateTime;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,20 +24,13 @@ public class ChatRoomFacade {
     private final ChatRoomService chatRoomService;
     private final ChatRoomMemberService chatRoomMemberService;
     private final ChatMessageImgService imgService;
-    private final ChatMessageService messageService;
     private final ChatPresenceService chatPresenceService;
     private final NotificationService notificationService;
 
     public ResponseEntity<?> rooms(Member member) {
-        List<ChatRoom> rooms = chatRoomMemberService.find(member);
-        Map<String, List<Member>> participants = chatRoomMemberService.findMember(rooms, member);
-        Map<String, Long> unreadCounts = unReadCount(member, rooms);
-        List<MobileChatRoomResponse> list = rooms.stream()
-                .map(room -> MobileChatRoomResponse.from(room,
-                        participants.getOrDefault(room.getRoomId(), List.of()),
-                        unreadCounts.getOrDefault(room.getRoomId(), 0L)))
+        List<MobileChatRoomResponse> list = chatRoomMemberService.directory(member).stream()
+                .map(row -> MobileChatRoomResponse.from(row.room(), row.participants(), row.unreadCount()))
                 .toList();
-
         return ResponseEntity.ok(Map.of("result", 1L, "list", list));
     }
 
@@ -74,21 +64,6 @@ public class ChatRoomFacade {
         chatPresenceService.inactive(roomId, member);
 
         return ResponseEntity.ok(Map.of("result", 1L));
-    }
-
-    private Map<String, Long> unReadCount(Member member, List<ChatRoom> rooms) {
-        Map<String, Long> unreadCountMap = new HashMap<>();
-
-        for (ChatRoom room : rooms) {
-            ChatRoomMember roomMember = chatRoomMemberService.find(member, room);
-            LocalDateTime lastReadAt = roomMember == null ? null : roomMember.getLastReadAt();
-
-            long unreadCount = messageService.countUnread(room, member, lastReadAt);
-
-            unreadCountMap.put(room.getRoomId(), unreadCount);
-        }
-
-        return unreadCountMap;
     }
 
     private ChatRoom requireParticipant(String roomId, Member viewer) {

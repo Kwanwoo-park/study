@@ -13,26 +13,43 @@ class RooftopOutfitTest {
     void newAndLegacyOutfitsExposeListAndFirstItem() {
         var look = clothing();
         look.put("accessory", 3);
-        assertThat(RooftopSocket.readLook(look).accessories()).containsExactly(3);
+        assertThat(OutfitReader.read(look).accessories()).containsExactly(3);
         look.remove("accessory");
         look.putArray("accessories").add(3).add(1).add(3);
-        var outfit = RooftopSocket.readLook(look);
+        var outfit = OutfitReader.read(look);
         assertThat(outfit.accessories()).containsExactly(1, 3);
         var json = mapper.valueToTree(outfit);
         assertThat(json.path("accessory").intValue()).isEqualTo(1);
         assertThat(json.path("accessories").toString()).isEqualTo("[1,3]");
         assertThat(json.has("accessoryMask")).isFalse();
         look.putArray("accessories");
-        assertThat(RooftopSocket.readLook(look).accessories()).isEmpty();
+        assertThat(OutfitReader.read(look).accessories()).isEmpty();
+    }
+
+    @Test
+    void rgbOverridesRoundTripThroughTheSocketWithoutLosingBlackOrDefaults() throws Exception {
+        var look = clothing().put("accessory", 0);
+        assertThat(OutfitReader.read(look).colors()).isNull();
+        var colors = look.putObject("colors");
+        colors.put("hairColor", 0).put("top", 0xffffff).put("shoes", 0x0011ff);
+        var outfit = OutfitReader.read(look);
+        assertThat(outfit.colors().skin()).isNull();
+        assertThat(outfit.colors().hairColor()).isZero();
+        assertThat(mapper.valueToTree(outfit).get("colors")).isEqualTo(colors);
+        for (String invalid : new String[]{"null", "[]", "1", "{\"top\":-1}", "{\"bottom\":16777216}",
+                "{\"skin\":3.2}", "{\"shoes\":\"0\"}", "{\"hairColor\":4294967296}"}) {
+            look.set("colors", mapper.readTree(invalid));
+            assertThatThrownBy(() -> OutfitReader.read(look)).as(invalid).isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
     void rejectsUnknownItemsAndMalformedSelections() throws Exception {
         var look = clothing();
-        assertThatThrownBy(() -> RooftopSocket.readLook(look)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> OutfitReader.read(look)).isInstanceOf(IllegalArgumentException.class);
         for (String invalid : new String[]{"null", "1", "{}", "[0]", "[-1]", "[4]", "[1.5]", "[\"2\"]", "[null]"}) {
             look.set("accessories", mapper.readTree(invalid));
-            assertThatThrownBy(() -> RooftopSocket.readLook(look)).as(invalid).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> OutfitReader.read(look)).as(invalid).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

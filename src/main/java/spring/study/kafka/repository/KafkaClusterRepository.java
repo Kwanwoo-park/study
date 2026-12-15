@@ -202,7 +202,7 @@ public class KafkaClusterRepository {
         boolean complete = !missingExpectedPartitions && !lags.isEmpty() && lags.stream().allMatch(lag -> lag.lag() != null);
         Long total = complete ? lags.stream().mapToLong(KafkaPartitionLag::lag).sum() : null;
 
-        return new KafkaConsumerGroupInfo(id, description == null ? "UNKNOWN" : description.state().name(),
+        return new KafkaConsumerGroupInfo(id, description == null ? "UNKNOWN" : description.groupState().name(),
                 description == null || description.coordinator() == null ? null : description.coordinator().id(),
                 description == null ? null : description.partitionAssignor(), description == null ? null : members.size(), total,
                 members, List.copyOf(lags), description == null || committed == null ? "소비자 그룹 정보를 일부 조회할 수 없습니다." : null);

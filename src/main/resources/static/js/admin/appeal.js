@@ -73,7 +73,7 @@
                     <span>${item.memberBlocked ? '계정 차단 중' : '현재 차단 없음'}</span>
                     <span>상소 번호 ${escapeHtml(item.id)}</span>
                     <span>관련 신고 ${escapeHtml(item.reportId || '-')}</span>
-                    <span>${escapeHtml(formatDate(item.registerTime))}</span>
+                    <span>${escapeHtml(shortDateTime(item.registerTime))}</span>
                 </div>
                 ${decisionButtons(item)}
             </article>`).join('');
@@ -138,18 +138,5 @@
         element.disabled = !enabled;
         element.addEventListener('click', handler);
         return element;
-    }
-
-    function formatDate(value) {
-        return value ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '-';
-    }
-
-    function escapeHtml(value) {
-        return String(value ?? '')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
     }
 })();

@@ -8,13 +8,16 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-public record VideoLink(String url, String frame, String provider) {
+public record VideoLink(String url, String frame, String provider, String defaultTitle, String thumbnail) {
     private static final Pattern YOUTUBE_PATH = Pattern.compile("/(?:shorts|live|embed)/([\\w-]{11})/?");
     private static final Pattern FILE_PATH = Pattern.compile("/[^/]+[.](mp4|webm|m4v)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern VIMEO_PATH = Pattern.compile("/(?:video/)?([1-9][0-9]{0,11})(?:/([A-Za-z0-9]{6,64}))?/?");
 
-    // Only known providers produce an iframe. A file URL is used solely as a video source.
-    public static Optional<VideoLink> parse(String input) {
+    public static Optional<String> imageUrl(String input) {
+        return httpsUrl(input).map(URI::toString);
+    }
+
+    private static Optional<URI> httpsUrl(String input) {
         if (input == null || input.isBlank() || input.length() > RecommendedVideo.URL_LIMIT) return Optional.empty();
         URI uri;
         try {
@@ -27,6 +30,15 @@ public record VideoLink(String url, String frame, String provider) {
             return Optional.empty();
         }
 
+        return Optional.of(uri);
+    }
+
+    public static Optional<VideoLink> parse(String input) {
+        return httpsUrl(input).flatMap(VideoLink::parseVideo);
+    }
+
+    // Only known providers produce an iframe. A file URL is used solely as a video source.
+    private static Optional<VideoLink> parseVideo(URI uri) {
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         String path = uri.getRawPath();
         return switch (host) {
@@ -40,7 +52,8 @@ public record VideoLink(String url, String frame, String provider) {
             case "vimeo.com", "www.vimeo.com", "player.vimeo.com" -> vimeo(uri);
             default -> {
                 if (!FILE_PATH.matcher(path).find()) yield Optional.empty();
-                yield Optional.of(new VideoLink(uri.toString(), null, "동영상 파일"));
+                String file = uri.getPath().substring(uri.getPath().lastIndexOf('/') + 1);
+                yield Optional.of(new VideoLink(uri.toString(), null, "동영상 파일", file, null));
             }
         };
     }
@@ -48,7 +61,8 @@ public record VideoLink(String url, String frame, String provider) {
     private static Optional<VideoLink> youtube(String id) {
         if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) return Optional.empty();
         return Optional.of(new VideoLink("https://www.youtube.com/watch?v=" + id,
-                "https://www.youtube-nocookie.com/embed/" + id + "?playsinline=1&rel=0", "YouTube"));
+                "https://www.youtube-nocookie.com/embed/" + id + "?playsinline=1&rel=0", "YouTube",
+                "YouTube 영상 · " + id, "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"));
     }
 
     private static Optional<VideoLink> vimeo(URI uri) {
@@ -59,7 +73,8 @@ public record VideoLink(String url, String frame, String provider) {
         if (hash != null && !hash.matches("[A-Za-z0-9]{6,64}")) return Optional.empty();
         String source = "https://vimeo.com/" + id + (hash == null ? "" : "/" + hash);
         String params = hash == null ? "?dnt=1" : "?h=" + hash + "&dnt=1";
-        return Optional.of(new VideoLink(source, "https://player.vimeo.com/video/" + id + params, "Vimeo"));
+        return Optional.of(new VideoLink(source, "https://player.vimeo.com/video/" + id + params,
+                "Vimeo", "Vimeo 영상 · " + id, null));
     }
 
     private static String parameter(URI uri, String name) {
@@ -72,6 +87,7 @@ public record VideoLink(String url, String frame, String provider) {
 
     public String playerUrl(boolean autoplay) {
         if (!autoplay || frame == null) return frame;
-        return frame + "&autoplay=1" + ("YouTube".equals(provider) ? "&mute=1" : "&muted=1");
+        return frame + ("YouTube".equals(provider)
+                ? "&enablejsapi=1&autoplay=1&mute=1" : "&autoplay=1&muted=1");
     }
 }

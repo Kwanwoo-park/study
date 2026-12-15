@@ -104,7 +104,7 @@ class ChatSendFacadeTest {
         when(roomService.findForUpdate("room")).thenReturn(room);
         when(memberService.findMember(sender.getEmail())).thenReturn(sender);
         when(roomMemberService.exist(sender, room)).thenReturn(true);
-        when(messageService.findExisting(id)).thenReturn(Optional.empty(), Optional.of(saved));
+        when(messageService.findExisting(id)).thenReturn(Optional.empty()).thenReturn(Optional.of(saved));
         when(messageService.save(any())).thenReturn(saved);
 
         for (int attempt = 0; attempt < 3; attempt++) {
@@ -191,7 +191,7 @@ class ChatSendFacadeTest {
         when(uploads.lock(id)).thenReturn(upload);
         when(chatMessageImgService.findMessage(id)).thenReturn(List.of(
                 ChatMessageImg.builder().messageId(id).imgSrc("https://images.example.test/stored.png").build()));
-        when(messageService.findExisting(id)).thenReturn(Optional.empty(), Optional.of(saved));
+        when(messageService.findExisting(id)).thenReturn(Optional.empty()).thenReturn(Optional.of(saved));
         when(messageService.save(any())).thenReturn(saved);
 
         var request = ChatMessageRequestDto.builder().id(id).type(MessageType.IMAGE).roomId("room")

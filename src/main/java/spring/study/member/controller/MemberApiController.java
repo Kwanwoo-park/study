@@ -4,28 +4,28 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
-import spring.study.common.component.ClientIpResolver;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.PasswordVerificationRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.facade.MemberFacade;
+import spring.study.member.facade.MemberWithdrawalFacade;
 import spring.study.member.facade.RegistrationEmailFacade;
 
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/member")
-@Slf4j
 public class MemberApiController {
     private final JwtManager jwtManager;
     private final CommonFacade commonFacade;
     private final MemberFacade memberFacade;
+    private final MemberWithdrawalFacade withdrawal;
 
     @PatchMapping("/login")
     public ResponseEntity<?> loginAction(@RequestBody MemberRequestDto dto, HttpServletRequest request, HttpServletResponse response) {
@@ -133,6 +133,6 @@ public class MemberApiController {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return memberFacade.withdraw(member, request, response);
+        return withdrawal.withdraw(member, request, response);
     }
 }

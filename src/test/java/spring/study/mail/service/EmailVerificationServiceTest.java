@@ -40,8 +40,8 @@ import static org.mockito.Mockito.*;
 class EmailVerificationServiceTest {
     private static final String EMAIL = "member@example.test";
     private static final String SESSION = "verification-session";
-    private final RedisTemplate<String, String> redis = mock(RedisTemplate.class);
-    private final ValueOperations<String, String> values = mock(ValueOperations.class);
+    private final RedisTemplate<String, String> redis = mock();
+    private final ValueOperations<String, String> values = mock();
     private final JavaMailSender sender = mock(JavaMailSender.class);
     private final Pop3BounceMailbox bounce = mock(Pop3BounceMailbox.class);
     private final EmailVerificationGuard guard = mock(EmailVerificationGuard.class);
@@ -192,7 +192,7 @@ class EmailVerificationServiceTest {
             if (purpose == EmailVerificationPurpose.REGISTRATION) service.sendRegistrationCode(EMAIL);
             else service.send(purpose, subject(purpose), EMAIL, browserSession(purpose));
         }).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         verify(guard).block(digest(EMAIL), EMAIL);
         verify(values, never()).set(anyString(), anyString(), any(Duration.class));
     }
@@ -315,7 +315,7 @@ class EmailVerificationServiceTest {
             if (verified) service.consumeRegistration("attempt", EMAIL);
             else service.verifyRegistrationCode("attempt", code);
         }).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         verify(guard).block(digest(EMAIL), EMAIL);
         verify(redis).execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(key)), eq(value));
     }

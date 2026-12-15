@@ -11,77 +11,22 @@
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
     <div class="container">
-        <div id="notification-banner" class="alert alert-info d-none position-fixed top-0 end-0 m-3" role="alert">
-            <span id="notification-message">새 알림</span>
-            <button type="button" class="btn-close" aria-label="Close">닫기</button>
-        </div>
+        <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <h1 class="simple-page-title">채팅</h1>
-        <div class="room" th:each="room : ${roomList}">
-            <div th:if="${#lists.size(member[room.roomId]) == 1}"
-                 class="room chat-room-list-item"
-                 th:classappend="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0} ? ' has-unread' : ''"
+        <div class="room" th:each="row : ${roomList}" th:unless="${row.participants.isEmpty()}"
+             th:with="room=${row.room}, unread=${row.unreadCount}">
+            <div class="room chat-room-list-item"
+                 th:classappend="${unread > 0} ? ' has-unread' : ''"
                  th:onclick="fnClick([[${room.roomId}]])">
-                <img th:src="${member[room.roomId][0].profile}" class="profile">
-                <div class="text">
-                    <label th:text="${member[room.roomId][0].name}" class="chatname"></label>
-                    <label class="chat-last-message" th:text="${room.lastMessage}"></label>
-<!--                    <label th:if="${#strings.equals(room.messages[room.messages.size-1].type, 'IMAGE')}" th:text="'사진을 보냈습니다'"></label>-->
-<!--                    <label th:unless="${#strings.equals(room.messages[room.messages.size-1].type, 'IMAGE')}" th:text="${room.messages[room.messages.size-1].message}"></label>-->
-                </div>
-                <span class="chat-unread-badge"
-                      th:if="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0}"
-                      th:text="${unreadCount[room.roomId] > 99 ? '99+' : unreadCount[room.roomId]}">1</span>
-            </div>
-            <div th:if="${#lists.size(member[room.roomId]) == 2}"
-                 class="room chat-room-list-item"
-                 th:classappend="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0} ? ' has-unread' : ''"
-                 th:onclick="fnClick([[${room.roomId}]])">
-                <div class="profile-div">
-                    <img th:src="${member[room.roomId][0].profile}" class="profile2">
-                    <img th:src="${member[room.roomId][1].profile}" class="profile2">
+                <div th:remove="${row.participants.size() == 1} ? tag : none" class="profile-div">
+                    <img th:each="person, index : ${row.preview()}" th:src="${person.profile}"
+                         th:class="${row.profileClass(index.index)}" alt="">
                 </div>
                 <div class="text">
-                    <label th:text="${member[room.roomId][0].name} + ' ' + ${member[room.roomId][1].name}" class="chatname"></label>
+                    <label class="chatname" th:text="${row.previewName()}"></label>
                     <label class="chat-last-message" th:text="${room.lastMessage}"></label>
                 </div>
-                <span class="chat-unread-badge"
-                      th:if="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0}"
-                      th:text="${unreadCount[room.roomId] > 99 ? '99+' : unreadCount[room.roomId]}">1</span>
-            </div>
-            <div th:if="${#lists.size(member[room.roomId]) == 3}"
-                 class="room chat-room-list-item"
-                 th:classappend="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0} ? ' has-unread' : ''"
-                 th:onclick="fnClick([[${room.roomId}]])">
-                <div class="profile-div">
-                    <img th:src="${member[room.roomId][0].profile}" class="profile3">
-                    <img th:src="${member[room.roomId][1].profile}" class="profile3">
-                    <img th:src="${member[room.roomId][2].profile}" class="profile1">
-                </div>
-                <div class="text">
-                    <label th:text="${member[room.roomId][0].name} + ' ' + ${member[room.roomId][1].name} + ' ' + ${member[room.roomId][2].name}" class="chatname"></label>
-                    <label class="chat-last-message" th:text="${room.lastMessage}"></label>
-                </div>
-                <span class="chat-unread-badge"
-                      th:if="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0}"
-                      th:text="${unreadCount[room.roomId] > 99 ? '99+' : unreadCount[room.roomId]}">1</span>
-            </div>
-            <div th:if="${#lists.size(member[room.roomId]) >= 4}"
-                 class="room chat-room-list-item"
-                 th:classappend="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0} ? ' has-unread' : ''"
-                 th:onclick="fnClick([[${room.roomId}]])">
-                <div class="profile-div">
-                    <img th:src="${member[room.roomId][0].profile}" class="profile3">
-                    <img th:src="${member[room.roomId][1].profile}" class="profile3">
-                    <img th:src="${member[room.roomId][2].profile}" class="profile3">
-                    <img th:src="${member[room.roomId][3].profile}" class="profile3">
-                </div>
-                <div class="text">
-                    <label th:text="${member[room.roomId][0].name} + ' ' + ${member[room.roomId][1].name} + ' ' + ${member[room.roomId][2].name} + ' ' + ${member[room.roomId][3].name}" class="chatname"></label>
-                    <label class="chat-last-message" th:text="${room.lastMessage}"></label>
-                </div>
-                <span class="chat-unread-badge"
-                      th:if="${unreadCount[room.roomId] != null and unreadCount[room.roomId] > 0}"
-                      th:text="${unreadCount[room.roomId] > 99 ? '99+' : unreadCount[room.roomId]}">1</span>
+                <span class="chat-unread-badge" th:if="${unread > 0}" th:text="${unread > 99 ? '99+' : unread}"></span>
             </div>
         </div>
     </div>
@@ -89,12 +34,6 @@
     <script src="/js/lib/bootstrap.min.js"></script>
     <script src="/js/chat/list.js?v=20261116-navigation"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
+    <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
-<footer>
-    <div class="card">
-        <div class="card-body text-center">
-            <p class="card-text"><small class="text-muted">Copyright Park Kwanwoo. All Rights Reserved.</small></p>
-        </div>
-    </div>
-</footer>
 </html>

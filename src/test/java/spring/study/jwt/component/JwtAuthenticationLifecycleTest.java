@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import spring.study.common.service.OnlineUserService;
+import spring.study.jwt.dto.IssuedToken;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.jwt.service.RefreshTokenService;
@@ -21,8 +22,8 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Optional;
-import spring.study.jwt.dto.IssuedToken;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -47,7 +48,8 @@ class JwtAuthenticationLifecycleTest {
         ReflectionTestUtils.setField(provider, "refreshTokenDays", 14L);
         provider.initializeSecret();
         provider = spy(provider);
-        filter = new JwtAuthenticationFilter(provider, memberService, cookies, refreshTokens, cache, mock(OnlineUserService.class), rotation);
+        filter = JwtFilterFixture.create(provider, memberService, cookies,
+                refreshTokens, cache, mock(OnlineUserService.class), rotation);
     }
 
     @AfterEach
@@ -76,6 +78,9 @@ class JwtAuthenticationLifecycleTest {
     @ParameterizedTest
     @ValueSource(longs = {1, 14})
     void expiredAccessRotatesRefreshOnlyInLastDay(long remainingDays) throws Exception {
+        Member updated = Member.builder().id(member.getId()).email(member.getEmail())
+                .role(member.getRole()).lastLoginTime(LocalDateTime.now()).build();
+        when(memberService.updateLastLoginTime(member.getId())).thenReturn(updated);
         ReflectionTestUtils.setField(provider, "accessTokenMinutes", -1L);
         String expiredAccess = provider.createAccessToken(member).value();
         ReflectionTestUtils.setField(provider, "accessTokenMinutes", 15L);
@@ -107,6 +112,7 @@ class JwtAuthenticationLifecycleTest {
             assertThat(response.getHeaders("Set-Cookie")).hasSize(1);
             assertThat(response.getCookie(JwtCookieService.REFRESH_COOKIE)).isNull();
             assertThat(cookies.currentRefreshToken(request)).isEqualTo(refresh.value());
+            verify(cache).save(same(updated), any(Duration.class));
             verify(provider, never()).createRefreshToken(any());
         }
     }

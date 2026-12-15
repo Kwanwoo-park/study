@@ -15,6 +15,7 @@ import spring.study.admin.entity.IntegrationEventLogRoute;
 import spring.study.admin.service.IntegrationEventLogService;
 import spring.study.admin.service.IpBlockService;
 import spring.study.common.component.IpBlockClientAddress;
+import spring.study.common.dto.PageView;
 import spring.study.common.service.EmitterService;
 import spring.study.common.service.OnlineUserService;
 import spring.study.member.entity.Member;
@@ -87,7 +88,7 @@ public class NotificationFacade {
                 "result", 10L,
                 "list", list,
                 "totalCount", totalCount,
-                "nextCursor", (long) (resolvedPage + 1) * resolvedSize >= totalCount ? 0 : resolvedPage + 2
+                "nextCursor", PageView.nextCursor(resolvedPage, resolvedSize, totalCount)
         ));
     }
 

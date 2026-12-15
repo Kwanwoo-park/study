@@ -15,6 +15,9 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +36,29 @@ class ChatFacadeMessageMutationTest {
     @Mock private ImageS3Service imageS3Service;
     @Mock private SimpMessagingTemplate messagingTemplate;
     @InjectMocks private ChatFacade chatFacade;
+
+    @Test
+    void onlyTheInitialPageMarksMessagesReadAndReturnsTheOldBoundary() {
+        Member member = member(1L);
+        ChatMessage original = message(member);
+        ChatRoom room = original.getRoom();
+        var boundary = LocalDateTime.of(2026, 12, 1, 9, 30);
+        when(roomService.find(room.getRoomId())).thenReturn(room);
+        when(roomMemberService.exist(member, room)).thenReturn(true);
+        when(roomMemberService.markRead(member, room)).thenReturn(Optional.of(boundary));
+        when(messageService.loadChatting(0, 10, room, member)).thenReturn(List.of(new ChatMessageResponseDto(original)));
+        when(messageService.loadChatting(1, 10, room, member)).thenReturn(List.of());
+
+        var first = (Map<?, ?>) chatFacade.loadChatting(room.getRoomId(), member, 0, 10).getBody();
+        var previous = (Map<?, ?>) chatFacade.loadPreviousChatting(room.getRoomId(), member, 1, 10).getBody();
+
+        assertThat(first.get("lastReadAt")).isEqualTo(boundary.toString());
+        assertThat(first.get("nextCursor")).isEqualTo(2);
+        assertThat(previous.containsKey("lastReadAt")).isFalse();
+        assertThat(previous.get("nextCursor")).isEqualTo(0);
+        verify(roomMemberService).markRead(member, room);
+        verify(roomMemberService, never()).find(member, room);
+    }
 
     @Test
     void deleteForMeShouldOnlyCreatePersonalHiddenState() {

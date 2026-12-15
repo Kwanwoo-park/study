@@ -50,13 +50,7 @@
   </table>
   <div class="row">
     <div class="col">
-      <ul class="pagination">
-        <li class="page-item" th:each="index : ${#numbers.sequence(1, member.totalPage, 1)}" th:with="paging=${member.paging}">
-          <a class="page-link" th:classappend="${paging.pageNumber ==  (index-1)} ? bg-primary : bg-secondary" th:href="@{./memberCheck(page=${index - 1},page=${paging.pageSize})}">
-            <span class="text-white" th:text="${index}"></span>
-          </a>
-        </li>
-      </ul>
+      <ul th:replace="~{fragments/admin-navigation :: pagination(${member}, '/admin/memberCheck')}"></ul>
     </div>
   </div>
 </div>

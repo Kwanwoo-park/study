@@ -1,6 +1,5 @@
 package spring.study.member.controller;
 
-import spring.study.common.component.RequestRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,22 +11,24 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
-import spring.study.jwt.service.JwtCookieService;
+import spring.study.jwt.component.LoginSessions;
+import spring.study.mail.entity.EmailVerificationPurpose;
+import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.facade.MemberFacade;
+import spring.study.member.facade.MemberWithdrawalFacade;
 import spring.study.member.service.MemberService;
-import spring.study.mail.entity.EmailVerificationPurpose;
-import spring.study.mail.service.EmailVerificationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MemberPasswordChangeControllerTest {
@@ -36,7 +37,7 @@ class MemberPasswordChangeControllerTest {
     @Mock private RequestRateLimiter limits;
     @Spy @InjectMocks private MemberFacade memberFacade;
     @Mock private MemberService memberService;
-    @Mock private JwtCookieService cookieService;
+    @Mock private LoginSessions sessions;
     @Mock private EmailVerificationService emailVerification;
     private final HttpServletRequest httpRequest = mock(HttpServletRequest.class);
     private final HttpServletResponse httpResponse = mock(HttpServletResponse.class);
@@ -48,7 +49,8 @@ class MemberPasswordChangeControllerTest {
         controller = new MemberApiController(
                 jwtManager,
                 commonFacade,
-                memberFacade
+                memberFacade,
+                mock(MemberWithdrawalFacade.class)
         );
         member = Member.builder().id(7L).email("member@example.com").build();
     }
@@ -63,7 +65,7 @@ class MemberPasswordChangeControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(memberFacade, never()).updatePassword("new-password", member);
-        verify(cookieService, never()).clearAuthCookies(httpResponse);
+        verify(sessions, never()).endWeb(httpRequest, httpResponse);
     }
 
     @Test

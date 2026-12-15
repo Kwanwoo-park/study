@@ -59,19 +59,19 @@ function renderHistory(reports) {
         item.innerHTML = `
             <div class="admin-report-item-header">
                 <div>
-                    <strong>#${escapeHtml(report.id)} ${escapeHtml(formatTargetType(report.targetType))}</strong>
-                    <span>${escapeHtml(formatReason(report))}</span>
+                    <strong>#${escapeHtml(report.id)} ${escapeHtml(ReportFormat.target(report.targetType))}</strong>
+                    <span>${escapeHtml(ReportFormat.historyReason(report))}</span>
                 </div>
                 <span class="admin-report-state admin-report-state-${String(report.status).toLowerCase()}">
-                    ${escapeHtml(formatStatus(report.status))}
+                    ${escapeHtml(ReportFormat.status(report.status))}
                 </span>
             </div>
             <dl class="admin-report-meta admin-report-history-meta">
                 <div><dt>대상 ID</dt><dd>${escapeHtml(report.targetId)}</dd></div>
                 <div><dt>신고자</dt><dd>${escapeHtml(report.reporterName)} (${escapeHtml(report.reporterEmail)})</dd></div>
-                <div><dt>신고일</dt><dd>${formatDateTime(report.registerTime)}</dd></div>
-                <div><dt>처리 조치</dt><dd>${escapeHtml(formatAction(report.action))}</dd></div>
-                <div><dt>처리일</dt><dd>${formatDateTime(report.updateTime)}</dd></div>
+                <div><dt>신고일</dt><dd>${escapeHtml(localDateTime(report.registerTime))}</dd></div>
+                <div><dt>처리 조치</dt><dd>${escapeHtml(ReportFormat.action(report.action))}</dd></div>
+                <div><dt>처리일</dt><dd>${escapeHtml(localDateTime(report.updateTime))}</dd></div>
             </dl>
             <p class="admin-report-description">${escapeHtml(report.description)}</p>
             ${report.snapshot ? `<pre class="admin-report-snapshot">${escapeHtml(report.snapshot)}</pre>` : ''}
@@ -107,43 +107,4 @@ function updateFilterButtons() {
         const active = button.dataset.status === historyState.status;
         button.className = active ? 'btn btn-primary btn-sm' : 'btn btn-outline-secondary btn-sm';
     });
-}
-
-function formatStatus(value) {
-    return { RESOLVED: '처리 완료', REJECTED: '반려' }[value] || value;
-}
-
-function formatAction(value) {
-    return {
-        NONE: '없음', CONTENT_DELETE: '콘텐츠 삭제', WARNING: '경고',
-        TEMPORARY_SUSPEND: '임시 정지', PERMANENT_BAN: '영구 정지'
-    }[value] || value;
-}
-
-function formatTargetType(value) {
-    return { MEMBER: '회원', BOARD: '게시글', COMMENT: '댓글', CHAT_MESSAGE: '채팅 메시지' }[value] || value;
-}
-
-function formatReason(report) {
-    const label = {
-        SPAM: '스팸/도배', ABUSE: '욕설/괴롭힘', HATE: '혐오 표현', SEXUAL: '성적인 콘텐츠',
-        FRAUD: '사기/허위 정보', PERSONAL_INFO: '개인정보 노출', COPYRIGHT: '저작권 침해', ETC: '기타'
-    }[report.reason] || report.reason;
-    return report.reasonDetail ? `${label} - ${report.reasonDetail}` : label;
-}
-
-function formatDateTime(value) {
-    if (!value) return '-';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return escapeHtml(value);
-    return date.toLocaleString('ko-KR');
-}
-
-function escapeHtml(value) {
-    return String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#039;');
 }

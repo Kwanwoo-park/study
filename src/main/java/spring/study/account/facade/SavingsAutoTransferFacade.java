@@ -1,26 +1,22 @@
 package spring.study.account.facade;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import spring.study.account.component.TransactionAlerts;
+import spring.study.account.dto.AccountSettlementResult;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountStatus;
 import spring.study.account.entity.AccountTransaction;
-import spring.study.account.entity.AccountTransactionStatus;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.account.entity.AccountType;
 import spring.study.account.service.AccountService;
 import spring.study.account.service.AccountTransactionService;
 import spring.study.account.service.SavingAutoTransferService;
-import spring.study.notification.entity.Group;
-import spring.study.notification.service.NotificationService;
 
-import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Locale;
-import spring.study.account.dto.AccountSettlementResult;
 
 @Service
 @RequiredArgsConstructor
@@ -29,7 +25,7 @@ public class SavingsAutoTransferFacade {
 
     private final SavingAutoTransferService transferService;
     private final AccountService accountService;
-    private final NotificationService notificationService;
+    private final TransactionAlerts alerts;
     private final AccountTransactionService accountTransactions;
 
     @Transactional(readOnly = true)
@@ -60,11 +56,8 @@ public class SavingsAutoTransferFacade {
         if (!processingDate.isBefore(terminationDate)) {
             AccountSettlementResult settlement = accountService.closeInterestAccount(savings, source, savings.getMember(), processingTime);
             accountTransactions.recordSettlement(savings, source, settlement, processingTime)
-                    .forEach(this::notifyMember);
-            notificationService.createNotification(savings.getMember(),
-                    savings.getName() + " 계좌가 자동이체일로부터 3일 동안 미납되어 자동 해지되었습니다.",
-                    Group.TRAN,
-                    savings.getAccount());
+                    .forEach(alerts::send);
+            alerts.savingsClosed(savings, PAYMENT_GRACE_DAYS);
             return;
         }
 
@@ -78,13 +71,7 @@ public class SavingsAutoTransferFacade {
 
         if (!processingDate.equals(savings.getLastSavingsFailureNotificationDate())) {
             savings.markFailureNotified(processingDate);
-            String amount = NumberFormat.getNumberInstance(Locale.KOREA).format(paymentAmount);
-            notificationService.createNotification(
-                    savings.getMember(),
-                    savings.getName() + " 계좌의 " + amount + "원 자동이체가 잔액 부족으로 실패했습니다. "
-                            + terminationDate + "까지 납입되지 않으면 자동 해지됩니다.",
-                    Group.TRAN,
-                    savings.getAccount());
+            alerts.paymentMissed(savings, paymentAmount, terminationDate);
         }
     }
 
@@ -95,7 +82,10 @@ public class SavingsAutoTransferFacade {
     }
 
     private boolean isValidSource(Account savings, Account source) {
-        return source != null && source.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL && source.getAccountStatus() == AccountStatus.ACTIVE && source.getMember() != null && savings.getMember() != null && source.getMember().getId().equals(savings.getMember().getId());
+        return source != null && source.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL
+                && source.getAccountStatus() == AccountStatus.ACTIVE
+                && source.getMember() != null && savings.getMember() != null
+                && source.getMember().getId().equals(savings.getMember().getId());
     }
 
     private void transferPayment(Account savings, Account source, long paymentAmount, LocalDateTime processingTime) {
@@ -106,33 +96,7 @@ public class SavingsAutoTransferFacade {
         AccountTransaction transaction = accountTransactions.recordAutoSaving(AccountTransactionType.SAVINGS_PAYMENT, savings, source, paymentAmount, processingTime);
 
         savings.completeSavingsPayment();
-        notifyMember(transaction);
+        alerts.send(transaction);
     }
 
-    private void notifyMember(AccountTransaction transaction) {
-        String amount = NumberFormat.getNumberInstance(Locale.KOREA).format(transaction.getAmount());
-        String status = transaction.getTransactionStatus() == AccountTransactionStatus.CANCELED ? "취소" : "완료";
-
-        Account account;
-
-        if (transaction.getWithdrawalAccount() != null && transaction.getWithdrawalAccount().getMember() != null) {
-            account = transaction.getWithdrawalAccount();
-            notificationService.createNotification(
-                    account.getMember(),
-                    account.getName() + " 계좌에서 " + amount + "원 출금 거래가 " + status  + "되었습니다.",
-                    Group.TRAN,
-                    account.getAccount()
-            );
-        }
-
-        if (transaction.getDepositAccount() != null && transaction.getDepositAccount().getMember() != null) {
-            account = transaction.getDepositAccount();
-            notificationService.createNotification(
-                    account.getMember(),
-                    account.getName() + " 계좌에서 " + amount + "원 입금 거래가 " + status + "되었습니다.",
-                    Group.TRAN,
-                    account.getAccount()
-            );
-        }
-    }
 }

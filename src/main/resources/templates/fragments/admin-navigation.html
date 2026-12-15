@@ -11,5 +11,15 @@
   <a href="/admin/login-sessions" th:attr="aria-current=${section == 'sessions' ? 'page' : null}">활성 로그인</a>
   <a href="/admin/menu" th:attr="aria-current=${section == 'menu' ? 'page' : (section == 'tools' ? 'location' : null)}">관리 메뉴</a>
 </nav>
+<ul class="pagination" th:fragment="pagination(data, path)" th:if="${data.totalPage > 0}">
+  <li class="page-item" th:each="index : ${#numbers.sequence(1, data.totalPage)}"
+      th:with="current=${data.paging.pageNumber == index - 1}">
+    <a class="page-link" th:classappend="${current} ? 'bg-primary' : 'bg-secondary'"
+       th:attr="aria-current=${current ? 'page' : null}"
+       th:href="@{${path}(page=${index - 1},size=${data.paging.pageSize})}">
+      <span class="text-white" th:text="${index}"></span>
+    </a>
+  </li>
+</ul>
 </body>
 </html>

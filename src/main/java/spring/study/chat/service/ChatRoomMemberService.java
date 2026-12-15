@@ -1,15 +1,17 @@
 package spring.study.chat.service;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.chat.dto.ChatRoomDetailsResponse;
 import spring.study.chat.dto.ChatRoomParticipant;
+import spring.study.chat.dto.ChatRoomRow;
+import spring.study.chat.entity.ChatMessageStatus;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
-import spring.study.member.entity.Member;
 import spring.study.chat.repository.ChatRoomMemberRepository;
+import spring.study.member.entity.Member;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -54,36 +56,34 @@ public class ChatRoomMemberService {
         return muted;
     }
 
+    /** Return the previous boundary so the first page can mark unread messages without a second lookup. */
     @Transactional
-    public void markRead(Member member, ChatRoom room) {
-        ChatRoomMember roomMember = find(member, room);
+    public Optional<LocalDateTime> markRead(Member member, ChatRoom room) {
+        ChatRoomMember membership = find(member, room);
+        if (membership == null) return Optional.empty();
 
-        if (roomMember != null) {
-            roomMember.markRead(LocalDateTime.now());
-        }
+        var previous = membership.getLastReadAt();
+        membership.markRead(LocalDateTime.now());
+        return Optional.ofNullable(previous);
     }
 
     @Transactional(readOnly = true)
-    public List<ChatRoom> find(Member member) {
-        List<ChatRoomMember> list = chatRoomMemberRepository.findByMember(member);
+    public List<ChatRoomRow> directory(Member viewer) {
+        List<ChatRoom> rooms = chatRoomMemberRepository.roomsOf(viewer);
+        if (rooms.isEmpty()) return List.of();
 
-        return list.stream().map(ChatRoomMember::getRoom)
-                .sorted(Comparator.comparing(
-                            ChatRoom::getLastChatTime,
-                            Comparator.nullsFirst(Comparator.naturalOrder())
-                    ).reversed()
-                ).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public HashMap<String, List<Member>> findMember(List<ChatRoom> rooms, Member member) {
-        HashMap<String, List<Member>> map = new HashMap<>();
-
-        for (ChatRoom room : rooms) {
-            map.put(room.getRoomId(), chatRoomMemberRepository.findByRoomAndMemberNot(room, member).stream().map(ChatRoomMember::getMember).toList());
+        Map<Long, List<Member>> participants = new HashMap<>();
+        for (ChatRoomMember peer : chatRoomMemberRepository.otherParticipants(viewer)) {
+            participants.computeIfAbsent(peer.getRoom().getId(), key -> new ArrayList<>()).add(peer.getMember());
+        }
+        Map<Long, Long> unread = new HashMap<>();
+        for (var count : chatRoomMemberRepository.unreadByRoom(viewer, ChatMessageStatus.ACTIVE)) {
+            unread.put(count.getRoomKey(), count.getUnread());
         }
 
-        return map;
+        return rooms.stream().map(room -> new ChatRoomRow(room,
+                participants.getOrDefault(room.getId(), List.of()),
+                unread.getOrDefault(room.getId(), 0L))).toList();
     }
 
     @Transactional(readOnly = true)

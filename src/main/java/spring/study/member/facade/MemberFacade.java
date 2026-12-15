@@ -1,8 +1,5 @@
 package spring.study.member.facade;
 
-import spring.study.common.component.RateLimit;
-import spring.study.common.component.RequestRateLimiter;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -12,58 +9,28 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
-import spring.study.account.service.AccountService;
-import spring.study.memo.service.MemoService;
-import spring.study.appeal.service.AppealService;
 import spring.study.aws.service.ImageS3Service;
-import spring.study.board.entity.Board;
-import spring.study.board.service.BoardImgService;
-import spring.study.board.service.BoardService;
-import spring.study.bookreview.service.BookReviewService;
-import spring.study.chat.service.ChatMessageService;
-import spring.study.chat.service.ChatRoomMemberService;
-import spring.study.collection.entity.Collection;
-import spring.study.collection.service.CollectionService;
-import spring.study.comment.service.CommentService;
+import spring.study.common.component.ImageFiles;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.component.TransactionRunner;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
-import spring.study.diary.entity.Diary;
-import spring.study.diary.entity.DiaryImage;
-import spring.study.favorite.service.FavoriteService;
-import spring.study.follow.service.FollowService;
 import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
+import spring.study.jwt.component.LoginSessions;
+import spring.study.mail.entity.EmailVerificationPurpose;
+import spring.study.mail.service.EmailVerificationService;
+import spring.study.member.component.PasswordLoginGuard;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
 import spring.study.member.entity.Member;
-import spring.study.jwt.component.JwtTokenProvider;
-import spring.study.jwt.dto.IssuedToken;
-import spring.study.jwt.dto.TokenClaims;
-import spring.study.jwt.entity.RefreshToken;
-import spring.study.jwt.entity.TokenName;
-import spring.study.jwt.service.JwtCookieService;
-import spring.study.jwt.service.MemberTokenCacheService;
-import spring.study.jwt.service.RefreshTokenService;
-import spring.study.common.exception.JwtValidationException;
-import spring.study.common.component.TransactionRunner;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.util.StringUtils;
-import java.time.Instant;
 import spring.study.member.service.MemberService;
 import spring.study.member.service.UserService;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
-import spring.study.report.service.ReportService;
-import spring.study.reply.service.ReplyService;
-import spring.study.todo.service.TodoService;
-import spring.study.mail.service.EmailVerificationService;
-import spring.study.mail.entity.EmailVerificationPurpose;
-import spring.study.member.component.PasswordLoginGuard;
-import spring.study.diary.service.DiaryService;
-import spring.study.diary.service.DiaryImageService;
-import spring.study.sanction.service.MemberSanctionService;
 
 import java.util.List;
 import java.util.Map;
@@ -72,46 +39,17 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class MemberFacade {
+    private final LoginSessions sessions;
     private final RequestRateLimiter limits;
     private final MemberService memberService;
     private final VisibilityAccessPolicy visibilityPolicy;
-    private final BoardService boardService;
-    private final BoardImgService boardImgService;
-    private final CommentService commentService;
-    private final ReplyService replyService;
-    private final FollowService followService;
-    private final FavoriteService favoriteService;
-    private final ChatRoomMemberService roomMemberService;
-    private final ChatMessageService messageService;
-    private final CollectionService collectionService;
-    private final AccountService accountService;
     private final UserService userService;
     private final ForbiddenService forbiddenService;
     private final NotificationService notificationService;
-    private final ReportService reportService;
-    private final AppealService appealService;
-    private final BookReviewService bookReviewService;
     private final ImageS3Service imageS3Service;
     private final PasswordLoginGuard passwordLoginGuard;
-    private final JwtTokenProvider tokenProvider;
-    private final MemberTokenCacheService tokenCache;
-    private final RefreshTokenService refreshTokenService;
-    private final JwtCookieService cookieService;
     private final TransactionRunner transactions;
-    private final TodoService todoService;
-    private final MemoService memoService;
     private final EmailVerificationService emailVerification;
-    private final DiaryService diaryService;
-    private final DiaryImageService diaryImageService;
-    private final MemberSanctionService sanctions;
-
-    public ResponseEntity<?> login(MemberRequestDto dto, HttpServletResponse response) {
-        return login(dto, response, null);
-    }
-
-    public ResponseEntity<?> login(MemberRequestDto dto, HttpServletResponse response, String ipAddress) {
-        return login(dto, null, response, ipAddress);
-    }
 
     public ResponseEntity<?> login(MemberRequestDto dto, HttpServletRequest request, HttpServletResponse response, String ipAddress) {
         if (!StringUtils.hasText(dto.getEmail())) return invalidInput("이메일이 입력되지 않았습니다");
@@ -127,7 +65,7 @@ public class MemberFacade {
         }
 
         member = memberService.updateLastLoginTime(member.getId());
-        establishSession(member, request, response, ipAddress);
+        sessions.startWeb(member, request, response, ipAddress);
         return memberResponse(member);
     }
 
@@ -143,7 +81,7 @@ public class MemberFacade {
         }
 
         if (forbiddenService.findWordList(Status.APPROVAL, dto.getName()) != 0) {
-            return failure(HttpStatus.UNPROCESSABLE_ENTITY, -1L, "금칙어를 사용하였습니다");
+            return failure(HttpStatus.UNPROCESSABLE_CONTENT, -1L, "금칙어를 사용하였습니다");
         }
 
         String email = dto.getEmail().trim();
@@ -174,7 +112,7 @@ public class MemberFacade {
     }
 
     public ResponseEntity<?> changeProfileImage(MultipartFile file, Member member) {
-        if (imageS3Service.fileFormatCheck(file)) {
+        if (!ImageFiles.supported(file)) {
             return invalidInput("지원하지 않는 파일 포맷입니다");
         }
 
@@ -267,91 +205,6 @@ public class MemberFacade {
         ));
     }
 
-    @Transactional
-    public ResponseEntity<?> deleteMember(Member member) {
-        removeMemberData(member);
-
-        return ResponseEntity.ok(Map.of("result", member.getId()));
-    }
-
-    @Transactional
-    public ResponseEntity<?> deleteMember(String email) {
-        Member member = memberService.findMember(email);
-        removeMemberData(member);
-        return ResponseEntity.ok(Map.of("result", member.getId()));
-    }
-
-    private void removeMemberData(Member member) {
-        // JWT authentication supplies a Redis-backed detached principal. Load
-        // the managed aggregate only for this account-deletion operation,
-        // which needs the member's lazy associations.
-        Member managedMember = memberService.findById(member.getId());
-
-        accountService.deleteByMember(managedMember);
-        removePostDependencies(managedMember);
-        removeModerationHistory(managedMember);
-        removeCommunityActivity(managedMember);
-        removeChatHistory(managedMember);
-        removePersonalContent(managedMember);
-
-        imageS3Service.deleteImage(managedMember.getProfile());
-        memberService.deleteById(managedMember.getId());
-    }
-
-    private void removePostDependencies(Member member) {
-        for (Board board : member.getBoard()) {
-            imageS3Service.deleteImage(board.getImg());
-            boardImgService.deleteBoard(board);
-            favoriteService.deleteByBoard(board);
-            replyService.deleteReplay(board.getComment());
-            commentService.deleteComment(board);
-        }
-    }
-
-    private void removeModerationHistory(Member member) {
-        appealService.detachSanctions(member);
-        appealService.deleteByMember(member);
-        sanctions.deleteRelatedSanctions(member);
-        reportService.deleteByReporter(member);
-    }
-
-    private void removeCommunityActivity(Member member) {
-        bookReviewService.deleteByAuthor(member);
-        notificationService.deleteByMember(member);
-        favoriteService.deleteByMember(member);
-        replyService.deleteReplay(member.getComment());
-        replyService.deleteReply(member);
-        commentService.deleteByMember(member);
-        boardService.deleteByMember(member);
-        followService.deleteByFollower(member);
-        followService.deleteByFollowing(member);
-    }
-
-    private void removeChatHistory(Member member) {
-        roomMemberService.subCount(member);
-        messageService.deleteByMember(member);
-        roomMemberService.delete(member);
-    }
-
-    private void removePersonalContent(Member member) {
-        List<String> collectionImages = collectionService.findByMember(member).stream()
-                .map(Collection::getImgSrc)
-                .toList();
-        imageS3Service.deleteImgSrc(collectionImages);
-        collectionService.deleteByMember(member);
-        removeDiaries(member);
-        todoService.deleteByMember(member);
-        memoService.deleteByMember(member);
-    }
-
-    private void removeDiaries(Member member) {
-        for (Diary diary : member.getDiaries()) {
-            imageS3Service.deleteImgSrc(diary.getImages().stream().map(DiaryImage::getImageUrl).toList());
-            diaryImageService.deleteByDiary(diary);
-        }
-        diaryService.deleteByMember(member);
-    }
-
     private ResponseEntity<?> invalidInput(String message) {
         return failure(HttpStatus.BAD_REQUEST, -10L, message);
     }
@@ -365,7 +218,7 @@ public class MemberFacade {
     }
 
     public ResponseEntity<?> logout(Member member, HttpServletRequest request, HttpServletResponse response) {
-        clearSession(request, response);
+        sessions.endWeb(request, response);
 
         return ResponseEntity.ok(Map.of(
                 "result", member == null ? 0L : member.getId()
@@ -417,61 +270,8 @@ public class MemberFacade {
 
         ResponseEntity<?> result = updatePassword(password, member);
 
-        clearSession(request, response);
+        sessions.endWeb(request, response);
 
         return result;
-    }
-
-    public ResponseEntity<?> withdraw(Member member, HttpServletRequest request, HttpServletResponse response) {
-        ResponseEntity<?> result = transactions.write(() -> deleteMember(member));
-
-        clearSession(request, response);
-
-        return result;
-    }
-
-    private void establishSession(Member member, HttpServletRequest request, HttpServletResponse response, String ipAddress) {
-        String sessionId = java.util.UUID.randomUUID().toString();
-        IssuedToken accessToken = tokenProvider.createAccessToken(member, sessionId);
-        IssuedToken refreshToken = tokenProvider.createRefreshToken(member, sessionId);
-
-        refreshTokenService.saveSession(refreshToken.jti(), member, tokenProvider.refreshTokenDuration(), ipAddress, sessionId, "WEB");
-        tokenCache.save(member, tokenProvider.refreshTokenDuration());
-
-        if (request != null) {
-            revokeSessionToken(cookieService.currentRefreshToken(request));
-            cookieService.rememberRefreshToken(request, refreshToken.value());
-        }
-
-        cookieService.writeAccessToken(response, accessToken.value(), tokenProvider.accessTokenDuration());
-        cookieService.writeRefreshToken(response, refreshToken.value(), tokenProvider.refreshTokenDuration());
-    }
-
-    private void clearSession(HttpServletRequest request, HttpServletResponse response) {
-        revokeSessionToken(cookieService.currentRefreshToken(request));
-
-        cookieService.clearAuthCookies(response);
-
-        SecurityContextHolder.clearContext();
-    }
-
-    private void revokeSessionToken(String tokenValue) {
-        if (tokenValue == null || tokenValue.isBlank())
-            return;
-
-        try {
-            TokenClaims claims = tokenProvider.parse(tokenValue, TokenName.REFRESH.getValue());
-            RefreshToken oldToken = refreshTokenService.findOldToken(claims.jti());
-
-            if (oldToken != null) {
-                refreshTokenService.deleteOldToken(oldToken);
-
-                if (!refreshTokenService.hasValidToken(oldToken.getMemberId(), Instant.now())) {
-                    tokenCache.delete(oldToken.getMemberId());
-                }
-            }
-        } catch (JwtValidationException ignored) {
-            // Logout remains idempotent for expired or malformed client tokens.
-        }
     }
 }

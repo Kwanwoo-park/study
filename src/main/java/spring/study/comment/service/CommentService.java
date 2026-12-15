@@ -1,22 +1,22 @@
 package spring.study.comment.service;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import spring.study.board.entity.Board;
 import spring.study.comment.dto.CommentListResponseDto;
 import spring.study.comment.dto.CommentResponseDto;
-import spring.study.board.entity.Board;
 import spring.study.comment.entity.Comment;
-import spring.study.member.entity.Member;
 import spring.study.comment.repository.CommentRepository;
+import spring.study.common.dto.PageView;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.member.entity.Member;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Service
@@ -29,17 +29,9 @@ public class CommentService {
     }
 
     @Transactional(readOnly = true)
-    public HashMap<String, Object> findAll(Integer page, Integer size) {
-        HashMap<String, Object> resultMap = new HashMap<>();
-
+    public PageView<CommentResponseDto> findAll(Integer page, Integer size) {
         Page<Comment> list = commentRepository.findAll(PageRequest.of(page, size, Sort.by("id").descending()));
-
-        resultMap.put("list", list.stream().map(CommentResponseDto::new).collect(Collectors.toList()));
-        resultMap.put("paging", list.getPageable());
-        resultMap.put("totalCnt", list.getTotalElements());
-        resultMap.put("totalPage", list.getTotalPages());
-
-        return resultMap;
+        return PageView.of(list.map(CommentResponseDto::new));
     }
 
     @Transactional(readOnly = true)

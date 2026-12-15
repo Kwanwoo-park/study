@@ -17,6 +17,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
 import spring.study.playground.component.AvatarNamePolicy;
+import spring.study.playground.entity.AvatarColors;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
@@ -58,6 +59,24 @@ class AvatarPersistenceTest {
         members.deleteById(first);
         assertThat(profiles.existsById(first)).isFalse();
         assertThatThrownBy(() -> new AvatarLook(0, 0, 0, 5, 0, 0, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void customColorsSurviveReloadAndLegacyEditsUntilExplicitlyReset() {
+        long id = member("palette");
+        var colors = new AvatarColors(0, 0x010203, 0xffffff, 0x0066cc, 0xd2a3b4);
+        var look = new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5, colors);
+        wardrobe.save(id, look, null);
+        assertThat(avatars.load(id).look()).isEqualTo(look);
+        wardrobe.save(id, new AvatarLook(2, 3, 1, 4, 3, 1, 1), "새 이름");
+        assertThat(avatars.load(id).look()).isEqualTo(look);
+
+        var partial = new AvatarColors(null, 0, null, null, null);
+        wardrobe.save(id, new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5, partial), null);
+        assertThat(avatars.load(id).look().colors()).isEqualTo(partial);
+        var reset = new AvatarColors(null, null, null, null, null);
+        wardrobe.save(id, new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5, reset), null);
+        assertThat(avatars.load(id).look()).isEqualTo(new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5));
     }
 
     @Test

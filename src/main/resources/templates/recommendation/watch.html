@@ -3,10 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>관리자의 추천</title>
+    <title th:text="${selected == null ? '관리자의 추천' : selected.displayTitle() + ' · 관리자의 추천'}">관리자의 추천</title>
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
     <link th:replace="~{fragments/common :: commonStyles}">
-    <link rel="stylesheet" href="/css/recommendation.css?v=20261215">
+    <link rel="stylesheet" href="/css/recommendation.css?v=20261215-views">
+    <th:block th:if="${selected != null}">
+        <meta name="video-csrf" th:content="${_csrf.token}">
+        <script defer src="/js/recommendation-views.js?v=20261215"></script>
+    </th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:unless="${embedded}">
@@ -19,12 +23,40 @@
     <div class="video-column">
         <th:block th:unless="${embedded}">
             <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-            <h1 class="simple-page-title">관리자의 추천</h1>
         </th:block>
-        <th:block th:if="${video != null}">
-            <figure th:replace="~{fragments/recommended-player :: player(${video}, true)}"></figure>
-        </th:block>
-        <section class="video-empty" th:if="${video == null}">
+        <header class="video-heading" th:if="${!embedded or (selected != null and videos.totalElements > 1)}">
+            <h1 class="simple-page-title" th:unless="${embedded}">관리자의 추천</h1>
+            <a class="video-back" th:if="${selected != null and videos.totalElements > 1}"
+               th:href="@{/recommendation(page=${videos.number},embedded=${embedded})}">← 전체 목록</a>
+        </header>
+        <p class="alert alert-info" role="status" th:if="${error}" th:text="${error}"></p>
+        <div th:classappend="${selected != null and videos.totalElements > 1} ? 'video-watch'">
+            <section class="video-current" th:if="${selected != null}" aria-labelledby="playing-title">
+                <figure th:replace="~{fragments/recommended-player :: player(${selected}, true)}"></figure>
+            </section>
+            <section class="video-catalog" th:if="${videos.totalElements > 1 or (selected == null and !videos.empty)}"
+                     aria-labelledby="video-list-title">
+                <div class="video-list-heading">
+                    <h2 id="video-list-title">추천 영상 <span th:text="|${videos.totalElements}편|"></span></h2>
+                    <small>최신 등록순</small>
+                </div>
+                <div class="video-grid">
+                    <a class="video-card" th:each="item : ${videos.content}" th:if="${item.link != null}"
+                       th:href="@{/recommendation(id=${item.id},page=${videos.number},embedded=${embedded})}"
+                       th:attr="aria-current=${selected != null and selected.id == item.id ? 'page' : null}">
+                        <span th:replace="~{fragments/recommended-player :: cover(${item})}"></span>
+                        <span class="video-info">
+                            <strong th:text="${item.displayTitle()}"></strong>
+                            <small th:text="${item.link.provider}"></small>
+                            <small th:replace="~{fragments/recommended-player :: views(${item})}"></small>
+                            <small class="video-selected" th:if="${selected != null and selected.id == item.id}">선택됨</small>
+                        </span>
+                    </a>
+                </div>
+                <nav th:replace="~{fragments/recommended-player :: pager(${videos}, false, ${embedded})}"></nav>
+            </section>
+        </div>
+        <section class="video-empty" th:if="${videos.empty}">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
                 <rect x="2" y="4" width="20" height="16" rx="4"></rect>
                 <path d="M10 9l5 3-5 3Z" stroke-linejoin="round"></path>

@@ -1,7 +1,7 @@
-import {createWorld, walkingDirection} from './scene.mjs?v=20261214-battle';
-import {rooftopBattle} from './battle.mjs?v=20261214-map';
+import {createWorld, walkingDirection} from './scene.mjs?v=20261216-rgb';
+import {rooftopBattle} from './battle.mjs?v=20261216-rgb';
 import {movement} from './controls.mjs';
-import {wardrobe} from './wardrobe.mjs?v=20261211-accessories';
+import {wardrobe} from './wardrobe.mjs?v=20261216-rgb';
 import {chatHistory} from './chat-history.mjs';
 import {rooftopVoice} from './voice.mjs?v=20261212';
 

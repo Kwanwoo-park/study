@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f7f4e9">
     <title>옥상 놀이터 · Kwanwoo Study</title>
-    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261212-voice">
+    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261216-rgb">
     <link rel="stylesheet" href="/css/playground/battle.css?v=20261214-map">
 </head>
 <body>
@@ -102,14 +102,47 @@
                 <div class="preview-tools"><button type="button" id="turn">회전</button><button type="button" id="walk" aria-pressed="false">걷기</button></div>
             </div>
             <div class="outfit-options">
-                <div id="outfit-fields"></div>
-                <fieldset id="accessory-options">
-                    <legend>액세서리 <small>여러 개 선택</small></legend>
-                    <div class="accessory-choices">
-                        <label><input type="checkbox" name="accessories" value="1">야구 모자</label>
-                        <label><input type="checkbox" name="accessories" value="2">동그란 안경</label>
-                        <label><input type="checkbox" name="accessories" value="3">미니 백팩</label>
+                <div class="outfit-modes" role="group" aria-label="꾸미기 메뉴">
+                    <button type="button" id="style-mode" aria-controls="style-panel" aria-pressed="true">스타일</button>
+                    <button type="button" id="color-mode" aria-controls="color-panel" aria-pressed="false">색상표 · RGB</button>
+                </div>
+                <div id="style-panel">
+                    <div id="outfit-fields"></div>
+                    <fieldset id="accessory-options">
+                        <legend>액세서리 <small>여러 개 선택</small></legend>
+                        <div class="accessory-choices">
+                            <label><input type="checkbox" name="accessories" value="1">야구 모자</label>
+                            <label><input type="checkbox" name="accessories" value="2">동그란 안경</label>
+                            <label><input type="checkbox" name="accessories" value="3">미니 백팩</label>
+                        </div>
+                    </fieldset>
+                </div>
+                <fieldset id="color-panel" aria-label="부위별 색상" hidden disabled>
+                    <div id="color-parts" role="group" aria-label="색상을 바꿀 부위">
+                        <button type="button" data-part="skin">피부</button>
+                        <button type="button" data-part="hairColor">머리</button>
+                        <button type="button" data-part="top">상의</button>
+                        <button type="button" data-part="bottom">하의</button>
+                        <button type="button" data-part="shoes">운동화</button>
                     </div>
+                    <div class="color-heading">
+                        <strong>색상표</strong>
+                        <button type="button" id="color-reset">기본색으로</button>
+                    </div>
+                    <div id="color-palette" role="group" aria-label="색상표"></div>
+                    <div class="color-heading">
+                        <strong>RGB 직접 입력</strong>
+                        <label class="color-picker">
+                            <input type="color" id="color-picker" aria-label="색상 선택기 열기">
+                            <span id="color-hex"></span>
+                        </label>
+                    </div>
+                    <div id="rgb-fields">
+                        <label>R<input type="number" min="0" max="255" step="1" inputmode="numeric" required aria-label="빨강 R" aria-describedby="rgb-hint"></label>
+                        <label>G<input type="number" min="0" max="255" step="1" inputmode="numeric" required aria-label="초록 G" aria-describedby="rgb-hint"></label>
+                        <label>B<input type="number" min="0" max="255" step="1" inputmode="numeric" required aria-label="파랑 B" aria-describedby="rgb-hint"></label>
+                    </div>
+                    <small id="rgb-hint" role="status">각 값은 0부터 255까지 입력할 수 있어요.</small>
                 </fieldset>
             </div>
         </div>
@@ -126,6 +159,6 @@
     <div class="dialog-foot"><span id="report-status" role="status"></span><button type="button" id="report-send">관리자에게 신고</button></div>
 </dialog>
 <th:block th:replace="~{playground/battle :: battle}"></th:block>
-<script type="module" src="/js/playground/rooftop.mjs?v=20261214-map"></script>
+<script type="module" src="/js/playground/rooftop.mjs?v=20261216-rgb"></script>
 </body>
 </html>

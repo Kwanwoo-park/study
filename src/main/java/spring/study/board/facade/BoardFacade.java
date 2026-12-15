@@ -1,16 +1,19 @@
 package spring.study.board.facade;
 
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.aws.service.ImageS3Service;
-import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.entity.Board;
@@ -19,7 +22,9 @@ import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardImgService;
 import spring.study.board.service.BoardService;
 import spring.study.comment.service.CommentService;
+import spring.study.common.component.ImageFiles;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.dto.PageView;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
@@ -28,9 +33,6 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 import spring.study.reply.service.ReplyService;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -68,7 +70,7 @@ public class BoardFacade {
 
         List<Board> list = boardService.getBoard(cursor, limit, memberList);
         long totalCount = boardService.countByMembers(memberList);
-        int nextCursor = (long) (cursor + 1) * limit >= totalCount ? 0 : cursor + 2;
+        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
 
         return feed(list, nextCursor, totalCount, member);
     }
@@ -109,7 +111,7 @@ public class BoardFacade {
                 .map(BoardResponseDto::new)
                 .toList();
         long totalCount = boardService.countByMember(targetMember, includePrivate);
-        int nextCursor = (long) (cursor + 1) * limit >= totalCount ? 0 : cursor + 2;
+        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
 
         return ResponseEntity.ok(Map.of(
                 "boards", list,
@@ -159,8 +161,9 @@ public class BoardFacade {
         if (files == null || files.isEmpty() || files.stream().anyMatch(MultipartFile::isEmpty)) {
             return photoError("사진을 한 장 이상 첨부해 주세요.");
         }
-        if (imageS3Service.fileSizeCheck(files) == -2) return photoError("사진은 최대 10장까지 첨부할 수 있습니다.");
-        if (imageS3Service.findFormatCheck(files) || !files.stream().allMatch(this::isPhoto)) {
+        ImageFiles.Check check = ImageFiles.check(files);
+        if (check == ImageFiles.Check.TOO_MANY) return photoError("사진은 최대 10장까지 첨부할 수 있습니다.");
+        if (check != ImageFiles.Check.OK || !files.stream().allMatch(this::isPhoto)) {
             return photoError("읽을 수 있는 JPG, JPEG, PNG 또는 GIF 사진을 첨부해 주세요.");
         }
 
@@ -262,7 +265,7 @@ public class BoardFacade {
             ));
 
         favoriteService.deleteByBoard(board);
-        replyService.deleteReplay(board.getComment());
+        replyService.deleteByComments(board.getComment());
         commentService.deleteComment(board);
         imageS3Service.deleteImage(board.getImg());
         boardImgService.deleteBoard(board);

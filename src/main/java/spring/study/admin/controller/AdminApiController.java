@@ -3,13 +3,12 @@ package spring.study.admin.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import spring.study.admin.facade.AdminFacade;
 import spring.study.admin.facade.AdminAppealFacade;
-import spring.study.chat.facade.AudioCallFacade;
+import spring.study.admin.facade.AdminFacade;
 import spring.study.appeal.entity.AppealStatus;
+import spring.study.chat.facade.AudioCallFacade;
 import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.forbidden.dto.ForbiddenChangeRequestDto;
@@ -19,181 +18,87 @@ import spring.study.forbidden.facade.ForbiddenFacade;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.facade.MemberFacade;
+import spring.study.member.facade.MemberWithdrawalFacade;
 import spring.study.report.dto.ReportProcessRequestDto;
 import spring.study.report.entity.ReportStatus;
 import spring.study.report.facade.ReportFacade;
 
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/admin")
-@Slf4j
 public class AdminApiController {
     private final JwtManager jwtManager;
     private final CommonFacade commonFacade;
     private final AdminFacade adminFacade;
     private final AdminAppealFacade appeals;
     private final AudioCallFacade audioCallFacade;
-    private final MemberFacade memberFacade;
+    private final MemberWithdrawalFacade withdrawal;
     private final ForbiddenFacade forbiddenFacade;
     private final ReportFacade reportFacade;
 
     @PatchMapping("/member/permit")
-    public ResponseEntity<?> memberPermit (@RequestBody MemberRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.memberPermit(requestDto);
+    public ResponseEntity<?> memberPermit(@RequestBody MemberRequestDto requestDto, HttpServletRequest request) {
+        return asAdmin(request, member -> adminFacade.memberPermit(requestDto));
     }
 
     @PatchMapping("/member/deny")
-    public ResponseEntity<?> memberDeny (@RequestBody MemberRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.memberDeny(requestDto);
+    public ResponseEntity<?> memberDeny(@RequestBody MemberRequestDto requestDto, HttpServletRequest request) {
+        return asAdmin(request, member -> adminFacade.memberDeny(requestDto));
     }
 
     @DeleteMapping("/member/withdrawal")
-    public ResponseEntity<?> memberWithdrawal (@RequestParam String email, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return memberFacade.deleteMember(email);
+    public ResponseEntity<?> memberWithdrawal(@RequestParam String email, HttpServletRequest request) {
+        return asAdmin(request, member -> withdrawal.deleteMember(email));
     }
 
     @PostMapping("/forbidden/word/save")
-    public ResponseEntity<?> forbiddenWordSave (@RequestBody ForbiddenRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return forbiddenFacade.wordSave(requestDto);
+    public ResponseEntity<?> forbiddenWordSave(@RequestBody ForbiddenRequestDto requestDto, HttpServletRequest request) {
+        return asAdmin(request, member -> forbiddenFacade.wordSave(requestDto));
     }
 
     @PatchMapping("/forbidden/word/change/examine")
     public ResponseEntity<?> changeToExamine(@RequestBody ForbiddenChangeRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return forbiddenFacade.updateStatus(Status.EXAMINE, requestDto);
+        return asAdmin(request, member -> forbiddenFacade.updateStatus(Status.EXAMINE, requestDto));
     }
 
     @PatchMapping("/forbidden/word/change/approval")
     public ResponseEntity<?> changeToApproval(@RequestBody ForbiddenChangeRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return forbiddenFacade.updateStatus(Status.APPROVAL, requestDto);
+        return asAdmin(request, member -> forbiddenFacade.updateStatus(Status.APPROVAL, requestDto));
     }
 
     @GetMapping("/report")
     public ResponseEntity<?> findReports(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return reportFacade.findAll(ReportStatus.PENDING, 0, 10);
+        return asAdmin(request, member -> reportFacade.findAll(ReportStatus.PENDING, 0, 10));
     }
 
     @GetMapping("/report/pending")
     public ResponseEntity<?> findPendingReports(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return reportFacade.findAllByStatus(ReportStatus.PENDING);
+        return asAdmin(request, member -> reportFacade.findAllByStatus(ReportStatus.PENDING));
     }
 
     @GetMapping("/report/reviewing")
     public ResponseEntity<?> findReviewingReports(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return reportFacade.findAllByStatus(ReportStatus.REVIEWING);
+        return asAdmin(request, member -> reportFacade.findAllByStatus(ReportStatus.REVIEWING));
     }
 
     @GetMapping("/report/history")
     public ResponseEntity<?> findReportHistory(@RequestParam(required = false) ReportStatus status,
                                                @RequestParam(defaultValue = "0") int page,
                                                @RequestParam(defaultValue = "10") int size, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return reportFacade.findHistory(status, page, size);
+        return asAdmin(request, member -> reportFacade.findHistory(status, page, size));
     }
 
     @GetMapping("/report/{id}")
     public ResponseEntity<?> findReport(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return reportFacade.findById(id);
+        return asAdmin(request, member -> reportFacade.findById(id));
     }
 
     @PatchMapping("/report/{id}")
     public ResponseEntity<?> processReport(@PathVariable Long id, @Valid @RequestBody ReportProcessRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return reportFacade.process(id, requestDto, member);
+        return asAdmin(request, member -> reportFacade.process(id, requestDto, member));
     }
 
     @GetMapping("/appeal")
@@ -202,80 +107,32 @@ public class AdminApiController {
                                          @RequestParam(defaultValue = "0") int page,
                                          @RequestParam(defaultValue = "20") int size,
                                          HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return appeals.findAppeals(history ? null : status, page, size);
+        return asAdmin(request, member -> appeals.findAppeals(history ? null : status, page, size));
     }
 
     @PatchMapping("/appeal/{appealId}/unblock")
     public ResponseEntity<?> acceptAppealAndUnblock(@PathVariable Long appealId, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return appeals.acceptAppeal(appealId);
+        return asAdmin(request, member -> appeals.acceptAppeal(appealId));
     }
 
     @PatchMapping("/appeal/{appealId}/reject")
     public ResponseEntity<?> rejectAppeal(@PathVariable Long appealId, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return appeals.rejectAppeal(appealId);
+        return asAdmin(request, member -> appeals.rejectAppeal(appealId));
     }
 
     @GetMapping("/member/online")
     public ResponseEntity<?> memberOnline(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.memberOnline();
+        return asAdmin(request, member -> adminFacade.memberOnline());
     }
 
     @GetMapping("/member/new")
     public ResponseEntity<?> newMember(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.newMember();
+        return asAdmin(request, member -> adminFacade.newMember());
     }
 
     @GetMapping("/board/new")
     public ResponseEntity<?> newBoard(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.newBoard();
+        return asAdmin(request, member -> adminFacade.newBoard());
     }
 
     @GetMapping("/chat/rooms")
@@ -288,36 +145,17 @@ public class AdminApiController {
 
     @GetMapping("/chat/active")
     public ResponseEntity<?> chattingActive(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.chattingActive();
+        return asAdmin(request, member -> adminFacade.chattingActive());
     }
 
     @GetMapping("/system/status")
     public ResponseEntity<?> systemStatus(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.systemStatus();
+        return asAdmin(request, member -> adminFacade.systemStatus());
     }
 
     @GetMapping("/system/processes")
     public ResponseEntity<?> systemProcesses(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-        if (member.getRole() != Role.ADMIN) return commonFacade.wrongAccess();
-        return adminFacade.systemProcesses();
+        return readSystem(request, () -> adminFacade.systemProcesses());
     }
 
     @GetMapping("/system/disk")
@@ -325,82 +163,54 @@ public class AdminApiController {
                                         @RequestParam(defaultValue = "") String path,
                                         @RequestParam(defaultValue = "0") int page,
                                         HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-        if (member.getRole() != Role.ADMIN) return commonFacade.wrongAccess();
-        return adminFacade.systemDisk(root, path, page);
+        return readSystem(request, () -> adminFacade.systemDisk(root, path, page));
     }
 
     @GetMapping("/system/incidents")
     public ResponseEntity<?> systemIncidents(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.systemIncidents();
+        return asAdmin(request, member -> adminFacade.systemIncidents());
     }
 
     @GetMapping("/system/incidents/{id}/location")
     public ResponseEntity<?> incidentLocation(@PathVariable long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-        if (member.getRole() != Role.ADMIN) return commonFacade.wrongAccess();
-        return adminFacade.incidentLocation(id);
+        return readSystem(request, () -> adminFacade.incidentLocation(id));
     }
 
     @GetMapping("/token/sessions")
     public ResponseEntity<?> tokenSessions(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.tokenSessions();
+        return asAdmin(request, member -> adminFacade.tokenSessions());
     }
 
     @PatchMapping("/system/incidents/{id}/acknowledge")
     public ResponseEntity<?> acknowledgeIncident(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.acknowledgeIncident(id);
+        return asAdmin(request, member -> adminFacade.acknowledgeIncident(id));
     }
 
     @PatchMapping("/system/incidents/acknowledge-all")
     public ResponseEntity<?> acknowledgeAllIncidents(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return commonFacade.wrongAccess();
-        }
-
-        return adminFacade.acknowledgeAllIncidents();
+        return asAdmin(request, member -> adminFacade.acknowledgeAllIncidents());
     }
 
     @DeleteMapping("/chat/audio-call/{callId}")
     public ResponseEntity<?> forceEndCall(@PathVariable String callId, HttpServletRequest request) {
+        return asAdmin(request, member -> audioCallFacade.forceEndAsAdmin(callId));
+    }
+
+    private ResponseEntity<?> asAdmin(HttpServletRequest request, Function<Member, ResponseEntity<?>> action) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
-
         if (member.getRole() != Role.ADMIN) {
             jwtManager.logout(request);
             return commonFacade.wrongAccess();
         }
+        return action.apply(member);
+    }
 
-        return audioCallFacade.forceEndAsAdmin(callId);
+    // System details reject access without clearing the current context.
+    private ResponseEntity<?> readSystem(HttpServletRequest request, Supplier<ResponseEntity<?>> action) {
+        Member member = jwtManager.getLoginMember(request);
+        if (member == null) return commonFacade.unauthorized();
+        if (member.getRole() != Role.ADMIN) return commonFacade.wrongAccess();
+        return action.get();
     }
 }

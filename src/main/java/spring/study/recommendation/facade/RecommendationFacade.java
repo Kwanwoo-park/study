@@ -3,46 +3,91 @@ package spring.study.recommendation.facade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
+import spring.study.recommendation.dto.VideoForm;
+import spring.study.recommendation.dto.VideoItem;
 import spring.study.recommendation.dto.VideoLink;
 import spring.study.recommendation.entity.RecommendedVideo;
 import spring.study.recommendation.service.RecommendationService;
 
+import java.util.Optional;
+
 @Service
 @RequiredArgsConstructor
 public class RecommendationFacade {
+    private static final String REDIRECT = "redirect:/admin/recommendation?";
+    private static final String MISSING = "이미 내려간 영상입니다. 다른 영상을 선택해 주세요.";
     private final RecommendationService recommendations;
 
-    public VideoLink current() {
-        return recommendations.current().orElse(null);
+    public Optional<Long> recordView(int id, long memberId) {
+        return recommendations.recordView(id, memberId);
     }
 
-    public String settings(Model model) {
-        VideoLink video = current();
-        return editor(model, video, video == null ? "" : video.url(), null);
-    }
-
-    public String update(String url, boolean preview, Model model) {
-        var video = VideoLink.parse(url);
-        if (video.isEmpty()) {
-            model.addAttribute("error", "지원하는 HTTPS 영상 주소를 확인해 주세요. 기존 추천은 그대로 유지됩니다.");
-            return editor(model, current(), url, null);
+    public String watch(Integer id, int page, Model model) {
+        var videos = recommendations.list(page);
+        model.addAttribute("videos", videos);
+        VideoItem selected = null;
+        if (id != null) {
+            selected = videos.stream().filter(item -> id.equals(item.id())).findFirst()
+                    .or(() -> recommendations.find(id)).orElse(null);
+            if (selected == null || selected.link() == null) model.addAttribute("error", MISSING);
+        } else if (videos.getTotalElements() == 1) {
+            selected = videos.getContent().get(0);
         }
-        if (preview) return editor(model, current(), url, video.get());
-
-        recommendations.replace(video.get());
-        return "redirect:/admin/recommendation?saved";
+        if (selected != null && selected.link() != null) model.addAttribute("selected", selected);
+        return "recommendation/watch";
     }
 
-    public void clear() {
-        recommendations.clear();
+    public String settings(Integer edit, int page, Model model) {
+        var draft = new VideoForm(null, "", "", "");
+        if (edit != null) {
+            var item = recommendations.find(edit);
+            if (item.isEmpty()) model.addAttribute("error", MISSING);
+            else draft = VideoForm.from(item.get());
+        }
+        return editor(draft, page, model);
     }
 
-    private String editor(Model model, VideoLink current, String input, VideoLink preview) {
+    public String update(VideoForm draft, boolean preview, int page, Model model) {
+        var link = VideoLink.parse(draft.url());
+        String title = clean(draft.title());
+        String thumbnail = clean(draft.thumbnail());
+        if (link.isEmpty()) {
+            model.addAttribute("error", "지원하는 HTTPS 영상 주소를 확인해 주세요. 기존 추천은 그대로 유지됩니다.");
+        } else if (title != null && title.length() > RecommendedVideo.TITLE_LIMIT) {
+            model.addAttribute("error", "제목은 " + RecommendedVideo.TITLE_LIMIT + "자까지 입력할 수 있습니다.");
+        } else if (thumbnail != null && VideoLink.imageUrl(thumbnail).isEmpty()) {
+            model.addAttribute("error", "썸네일에는 HTTPS 이미지 주소를 입력해 주세요.");
+        } else {
+            var item = new VideoItem(draft.id(), title, link.get(), thumbnail);
+            if (preview) {
+                model.addAttribute("preview", item);
+            } else {
+                switch (recommendations.save(item)) {
+                    case SAVED -> {
+                        return draft.id() == null ? REDIRECT + "saved" : REDIRECT + "updated&page=" + page;
+                    }
+                    case MISSING -> { return REDIRECT + "missing"; }
+                    case DUPLICATE -> model.addAttribute("error", "이미 등록한 영상입니다. 목록에서 해당 영상을 수정해 주세요.");
+                }
+            }
+        }
+        return editor(draft, page, model);
+    }
+
+    public String remove(Integer id, int page) {
+        if (id == null || !recommendations.remove(id)) return REDIRECT + "missing";
+        return REDIRECT + "removed&page=" + page;
+    }
+
+    private String editor(VideoForm draft, int page, Model model) {
+        model.addAttribute("draft", draft);
         model.addAttribute("urlLimit", RecommendedVideo.URL_LIMIT);
-        model.addAttribute("input", input);
-        model.addAttribute("published", current != null);
-        model.addAttribute("preview", preview != null);
-        model.addAttribute("video", preview == null ? current : preview);
+        model.addAttribute("titleLimit", RecommendedVideo.TITLE_LIMIT);
+        model.addAttribute("videos", recommendations.list(page));
         return "admin/recommendation";
+    }
+
+    private static String clean(String input) {
+        return input == null || input.isBlank() ? null : input.strip();
     }
 }

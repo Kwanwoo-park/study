@@ -1,6 +1,6 @@
 import * as THREE from '../../lib/three-r180/three.module.min.js';
-import {makeAvatar, shapes} from './models.mjs?v=20261211-accessories';
-import {buildGarden} from './garden.mjs?v=20261211-accessories';
+import {makeAvatar, shapes} from './models.mjs?v=20261216-rgb';
+import {buildGarden} from './garden.mjs?v=20261216-rgb';
 
 const yaw = .26;
 const east = Math.cos(yaw), south = Math.sin(yaw);
@@ -61,6 +61,7 @@ export function createWorld(canvas, labels) {
     function remove(id) {
         const actor = actors.get(id);
         actor.label.remove();
+        actor.avatar.dispose();
         scene.remove(actor.group);
         actors.delete(id);
     }
@@ -95,7 +96,7 @@ export function createWorld(canvas, labels) {
             }
             actor.name.classList.toggle('in-voice', Boolean(p.voiceId));
             if (actor.look !== look) {
-                if (actor.avatar) actor.group.remove(actor.avatar.root);
+                actor.avatar?.dispose();
                 actor.avatar = makeAvatar(p.look);
                 actor.avatar.root.rotation.y = p.angle;
                 actor.group.add(actor.avatar.root);
@@ -202,11 +203,12 @@ export function createPreview(canvas) {
     }
     return {
         wear(look) {
-            if (avatar) scene.remove(avatar.root);
+            avatar?.dispose();
             avatar = makeAvatar(look);
             scene.add(avatar.root);
             renderer.setAnimationLoop(render);
         },
+        recolor(key, color) { avatar.recolor(key, color); },
         rotate() { heading += Math.PI / 4; },
         walk(value) { walking = value; },
         pause() { renderer.setAnimationLoop(null); }

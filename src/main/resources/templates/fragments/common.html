@@ -88,7 +88,12 @@
 
 <link th:fragment="commonStyles" rel="stylesheet" href="/css/common/common.css?v=20261215-recommendation">
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261202-system"></script>
-<script th:fragment="commonScript" src="/js/common/common.js?v=20261210-switch"></script>
+<th:block th:fragment="commonScript">
+  <script src="/js/common/read.js?v=20261216"></script>
+  <script src="/js/common/ringtone.js?v=20261216"></script>
+  <script src="/js/common/call-alerts.js?v=20261216"></script>
+  <script src="/js/common/common.js?v=20261216"></script>
+</th:block>
 
 <th:block th:fragment="pageBack(fallback)">
   <link rel="stylesheet" href="/css/common/page-back.css?v=20260916">

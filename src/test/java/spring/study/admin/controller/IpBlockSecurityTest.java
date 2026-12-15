@@ -23,18 +23,13 @@ import spring.study.admin.entity.BlockedIp;
 import spring.study.admin.facade.IpBlockFacade;
 import spring.study.admin.service.IpBlockService;
 import spring.study.common.component.IpBlockClientAddress;
-import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
-import spring.study.jwt.component.JwtTokenProvider;
-import spring.study.jwt.component.RefreshTokenRotation;
+import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.service.JwtCookieService;
-import spring.study.jwt.service.MemberTokenCacheService;
-import spring.study.jwt.service.RefreshTokenService;
 import spring.study.mail.entity.EmailVerificationAttempt;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.service.MemberService;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -178,9 +173,7 @@ class IpBlockSecurityTest {
 
         @Bean
         JwtAuthenticationFilter jwtFilter() {
-            return new JwtAuthenticationFilter(mock(JwtTokenProvider.class), mock(MemberService.class),
-                    mock(JwtCookieService.class), mock(RefreshTokenService.class), mock(MemberTokenCacheService.class),
-                    mock(OnlineUserService.class), mock(RefreshTokenRotation.class));
+            return JwtFilterFixture.anonymous(mock(JwtCookieService.class));
         }
 
         @Bean
