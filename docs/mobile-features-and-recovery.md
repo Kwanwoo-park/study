@@ -2,9 +2,13 @@
 
 ## 배포 순서
 
+기존 MySQL을 Flyway로 전환할 때는 [스키마 이력 관리](schema-migrations.md)를 먼저 확인합니다. 이력 등록 뒤에는 아래의 수동 적용 안내와 중복 실행하지 않습니다.
+
 스키마를 수동 관리하는 MySQL은 `src/main/resources/db/mysql/`의 `V20261209_01`부터 `V20261209_05`까지 차례대로 적용합니다. 서버를 배포한 뒤 Android·iOS 앱을 업데이트합니다. 이 업데이트 이후 새로 로그인한 기기부터 로그인 기기 목록에서 조회하고 로그아웃할 수 있습니다.
 
 ## 서버 기능 조회
+
+[모바일 API 명세](mobile.openapi.json)는 기능 키별 HTTP 메서드, 경로, 쿼리 파라미터와 주요 조회 응답 예시를 정의합니다. `./gradlew test`가 실제 Spring 매핑, 응답 및 기능 키를 대조합니다. 변경할 때는 앱의 `shared/src/androidHostTest/resources/mobile.openapi.json`도 동기화합니다. 두 저장소가 나란히 있으면 앱 호스트 테스트가 두 명세를 직접 비교합니다.
 
 `GET /api/mobile/capabilities`는 서버가 지원하는 기능 키를 `features` 배열에 담아 반환합니다. 모바일 로그인 응답의 `member.features`와 `GET /api/mobile/auth/me`에서도 같은 값을 제공합니다. Android·iOS 앱은 이 정보를 최대 5분간 캐시합니다. 이전 서버의 로그인 응답에 이 필드가 없으면 북마크와 주간 회고 등은 처음부터 기존 웹 경로로 조회합니다.
 
@@ -13,6 +17,14 @@
 | `bookmarks`, `weekReview` | `/api/mobile/bookmarks`, `/api/mobile/week` |
 | `collectionTotal`, `memberContact`, `transferRecipients` | `/api/mobile/collection/total`, `/api/mobile/contact`, `/api/mobile/transfer/recipients` |
 | `adminChatRooms` | 관리자 전용 `GET /api/admin/chat/rooms` |
+| `adminRoomPages` | `GET /api/admin/chat/rooms?query=검색어&page=0` |
+| `profileInfo` | `GET /api/mobile/profile`에서 내 통계 조회, 다른 회원은 `email`로 지정 |
+| `rooftopCount` | `GET /api/mobile/rooftop/count` |
+| `boardMatches` | `GET /api/mobile/board/matches`의 `query`, `savedOnly`, `group`, `page` |
+| `deviceSessions` | `GET /api/member/devices`, `DELETE /api/member/devices/{id}` |
+| `pushPreferences` | `/api/mobile/push/preview`, `/api/mobile/push/rooms/{roomId}/mute` |
+| `mobilePush` | `/api/mobile/push/devices/{id}`, `/api/mobile/push/notifications/{id}` |
+| `chatReceipt` | `GET /api/chat/message/{id}/receipt?roomId=...` |
 | `recurringTodos` | `POST /api/todo/series`, `DELETE /api/todo/series/{id}` |
 | `bugReports` | 로그인 회원의 `POST /api/bug-reports` |
 | `dailyQuote` | 로그인 회원의 `GET /api/mobile/daily-quote` |
@@ -21,6 +33,13 @@
 [오늘의 명언](daily-quotes.md)은 웹과 앱에서 한국 시간 자정에 바뀝니다. 앱은 `dailyQuote`가 없는 서버에서 이 요청을 생략합니다.
 
 Android·iOS 하단의 **관리자의 추천**은 서버가 `recommendedVideo`를 제공할 때 표시됩니다. 영상이 한 편이면 바로 재생하고, 여러 편이면 12편씩 목록을 엽니다. 영상 선택(`id`)과 페이지 이동(`page`) 시에도 `embedded=true`를 유지해 앱 안에서 웹 하단 메뉴가 중복되지 않습니다. 설정은 **서비스 관리 → 관리 메뉴 → 관리자의 추천 영상 설정**에서 변경합니다. MySQL 스키마를 수동 관리한다면 서버 배포 전에 [추천 영상 목록 SQL](../src/main/resources/db/mysql/V20261215_02__recommended_video_list.sql)을 적용합니다.
+
+추가된 기능 키가 있는 서버를 먼저 배포합니다. 지원 목록에 없는 프로필 통계, 옥상 접속자 수, 게시글 검색은 기존 웹 페이지로 조회합니다. 로그인 기기, 푸시 관련 설정과 전송 확인 요청은 해당 키가 있을 때만 사용합니다.
+
+- 프로필 응답은 `followers`, `following`, `canTransfer`로 구성됩니다. 볼 수 없는 프로필은 403입니다. 옥상 접속자 수는 `count`로 제공합니다.
+- 게시글 검색은 `group`, `hits`, `hasNext`를 가진 배열입니다. 특정 그룹의 다음 페이지를 가져올 때는 동일한 검색 조건과 `CONTENT`, `AUTHOR`, `COMMENT`, `REPLY` 중 한 값을 함께 보냅니다.
+- 대화 검색 `GET /api/chat/messages/search`는 0부터 시작하는 `page`를 받고 페이지당 최대 50건을 배열로 돌려줍니다. `X-Has-Next: true`일 때만 다음 페이지를 요청합니다.
+- 관리자 목록은 인자 없이 호출하면 기존 전체 목록을 유지합니다. `query` 또는 `page`를 보내면 방 이름 일부 또는 정확한 방 ID로 검색하고, 30건씩 `offset`과 `hasNext`를 함께 반환합니다.
 
 관리자 목록의 `rooms`에는 `roomId`, `name`, `participantCount`가 들어갑니다. 웹 관리자 채팅 목록과 같은 쿼리로 최근 생성한 방부터 반환합니다. 로그인 전에는 401, 일반 회원에게는 403을 반환합니다.
 

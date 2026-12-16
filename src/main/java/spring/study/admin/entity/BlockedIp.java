@@ -34,6 +34,19 @@ public class BlockedIp {
     @Column(updatable = false)
     private Integer httpStatus;
 
+    private LocalDateTime firstErrorAt;
+    @Column(length = 500)
+    private String firstErrorPath;
+    private Integer firstErrorStatus;
+
+    public static BlockedIp repeated(ClientErrorIpAttempt first, String path, Integer status) {
+        BlockedIp block = new BlockedIp(first.getIpAddress(), null, "REPEATED_4XX", path, status);
+        block.firstErrorAt = LocalDateTime.ofInstant(first.getLastErrorAt(), java.time.ZoneId.systemDefault());
+        block.firstErrorPath = first.getLastErrorPath();
+        block.firstErrorStatus = first.getLastErrorStatus();
+        return block;
+    }
+
     public BlockedIp(String ipAddress, Long blockedByMemberId) {
         this(ipAddress, blockedByMemberId, "MANUAL", null, null);
     }

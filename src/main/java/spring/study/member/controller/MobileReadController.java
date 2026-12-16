@@ -1,5 +1,6 @@
 package spring.study.member.controller;
 
+import spring.study.board.dto.BoardSearchGroup;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -37,6 +38,26 @@ public class MobileReadController {
     public ResponseEntity<?> dailyQuote(HttpServletRequest request) {
         if (auth.getLoginMember(request) == null) return common.unauthorized();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(quotes.today());
+    }
+
+    @GetMapping("/profile")
+    public ResponseEntity<?> profile(@RequestParam(required = false) String email, HttpServletRequest request) {
+        Member viewer = auth.getLoginMember(request);
+        return viewer == null ? common.unauthorized() : mobileReads.profile(viewer, email);
+    }
+
+    @GetMapping("/rooftop/count")
+    public ResponseEntity<?> rooftopCount(HttpServletRequest request) {
+        return auth.getLoginMember(request) == null ? common.unauthorized() : mobileReads.rooftopCount();
+    }
+
+    @GetMapping("/board/matches")
+    public ResponseEntity<?> matches(@RequestParam(defaultValue = "") String query,
+                                     @RequestParam(defaultValue = "false") boolean savedOnly,
+                                     @RequestParam(required = false) BoardSearchGroup group,
+                                     @RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
+        Member viewer = auth.getLoginMember(request);
+        return viewer == null ? common.unauthorized() : mobileReads.matches(viewer, query.strip(), savedOnly, group, page);
     }
 
     @GetMapping("/bookmarks")

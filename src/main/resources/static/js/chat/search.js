@@ -11,6 +11,9 @@
     const pushStatus = document.getElementById('chat-push-status');
     const roomId = document.getElementById('room').value;
     const dateFormat = new Intl.DateTimeFormat('ko-KR', {dateStyle: 'medium', timeStyle: 'short'});
+    const more = document.getElementById('chat-search-more');
+    const displayed = new Set();
+    let nextPage;
     let request;
     let updatingMute = false;
 
@@ -28,6 +31,7 @@
     function cancelSearch() {
         if (!request) return;
         request.abort();
+        more.disabled = false;
         request = null;
         list.removeAttribute('aria-busy');
         status.textContent = '';
@@ -55,7 +59,7 @@
         if (event.target === from || event.target === to) period.open = true;
     }, true);
     query.addEventListener('input', () => query.setCustomValidity(''));
-    form.addEventListener('submit', async event => {
+    form.addEventListener('submit', event => {
         event.preventDefault();
         const term = query.value.trim();
         if (!term) {
@@ -65,12 +69,25 @@
         }
 
         cancelSearch();
-        const current = new AbortController();
-        request = current;
         const params = new URLSearchParams({roomId, query: term});
         if (from.value) params.set('from', from.value);
         if (to.value) params.set('to', to.value);
         list.replaceChildren();
+        displayed.clear();
+        nextPage = null;
+        more.hidden = true;
+        loadPage({params, term, page: 0});
+    });
+
+    more.addEventListener('click', () => {
+        if (nextPage && !request) loadPage(nextPage);
+    });
+
+    async function loadPage({params, term, page}) {
+        const current = new AbortController();
+        request = current;
+        more.disabled = true;
+        params.set('page', page);
         list.setAttribute('aria-busy', 'true');
         status.textContent = '검색 중입니다.';
 
@@ -82,18 +99,25 @@
             const matches = await response.json();
             if (current.signal.aborted || !dialog.open) return;
             const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
-            for (const match of matches) list.append(resultRow(match, pattern));
-            status.textContent = matches.length ? `최근 검색 결과 ${matches.length}개` : '검색 결과가 없습니다.';
+            for (const match of matches) {
+                if (displayed.has(match.id)) continue;
+                list.append(resultRow(match, pattern));
+                displayed.add(match.id);
+            }
+            nextPage = response.headers.get('X-Has-Next') === 'true' ? {params, term, page: page + 1} : null;
+            more.hidden = !nextPage;
+            status.textContent = displayed.size ? `검색 결과 ${displayed.size}개` : '검색 결과가 없습니다.';
         } catch {
             if (!current.signal.aborted && dialog.open) status.textContent = '검색 결과를 불러오지 못했습니다.';
         } finally {
             if (request === current) {
+                more.disabled = false;
                 list.removeAttribute('aria-busy');
                 if (!dialog.open) status.textContent = '';
                 request = null;
             }
         }
-    });
+    }
 
     function resultRow(match, pattern) {
         const item = document.createElement('li');

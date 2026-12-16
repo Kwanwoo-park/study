@@ -57,10 +57,13 @@
         <strong class="admin-incident-route" th:text="|${incident.requestMethod} ${incident.requestPath}|"></strong>
         <div class="admin-incident-ip">
           <span th:text="|IP ${incident.requestIp ?: '미기록'}|"></span>
-          <span th:attr="data-incident-id=${incident.id}, data-request-ip=${incident.requestIp}">· 지역 확인 불가</span>
+          <span th:attr="data-incident-id=${incident.id}, data-request-ip=${incident.requestIp}">· 지역 확인 불가</span> <span th:text="|· 장애 #${incident.id}|"></span>
         </div>
         <div class="admin-incident-type" th:text="|${incident.exceptionType} · ${incident.occurrenceCount}회 발생|"></div>
         <p class="admin-incident-message" th:text="${incident.errorMessage}"></p>
+        <p class="admin-incident-message" th:if="${incident.blockDecision != null}">
+          <strong>IP 차단 판정</strong> · <span th:text="${incident.blockDecision}"></span>
+        </p>
       </article>
     </div>
     <nav th:if="${incidents.totalPages > 1}" class="d-flex flex-wrap align-items-center justify-content-center gap-2 mt-3"

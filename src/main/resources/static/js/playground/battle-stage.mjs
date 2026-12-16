@@ -1,6 +1,6 @@
 import * as THREE from '../../lib/three-r180/three.module.min.js';
-import {makeAvatar, shapes} from './models.mjs?v=20261216-rgb';
-import {illuminate, rendererFor} from './scene.mjs?v=20261216-rgb';
+import {makeAvatar, shapes} from './models.mjs?v=20261216-growth';
+import {illuminate, rendererFor} from './scene.mjs?v=20261216-growth';
 
 // Two small floating stages, independent of the players' saved garden positions.
 export function battleStage(canvas) {

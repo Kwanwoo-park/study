@@ -1,5 +1,9 @@
 package spring.study.chat.service;
 
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -52,6 +56,14 @@ public class ChatRoomService {
     public PageView<ChatRoomResponseDto> findAll(Integer page, Integer size) {
         Page<ChatRoom> list = chatRoomRepository.findAll(PageRequest.of(page, size, Sort.by("id").descending()));
         return PageView.of(list.map(ChatRoomResponseDto::new));
+    }
+
+    @Transactional(readOnly = true)
+    public Slice<AdminChatRoom> adminRooms(String query, int page) {
+        if (query.length() > 100 || page < 0 || page > Integer.MAX_VALUE / 30) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어 또는 페이지를 확인해 주세요");
+        }
+        return chatRoomRepository.adminRooms(query.strip(), PageRequest.of(page, 30));
     }
 
     @Transactional(readOnly = true)

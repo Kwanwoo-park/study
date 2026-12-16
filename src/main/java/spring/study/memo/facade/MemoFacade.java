@@ -48,6 +48,14 @@ public class MemoFacade {
         return ok(memoService.list(member, query, pinnedOnly, color, page));
     }
 
+    public ResponseEntity<?> history(Long id, Member member) {
+        requireMember(member);
+        var draft = load(id, member);
+        if (draft.deleted()) throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
+        var saved = draft.conflicted() ? memoService.find(id, member) : draft.response();
+        return ok(Map.of("current", saved, "history", memoService.history(id, member)));
+    }
+
     public ResponseEntity<?> find(Long id, Member member) {
         requireMember(member);
 

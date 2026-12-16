@@ -6,11 +6,13 @@ import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
 import spring.study.playground.entity.BattleElement;
 
+import java.io.IOException;
 import java.util.*;
 
 import static spring.study.playground.component.RooftopMap.GARDEN;
 
 @Component
+@lombok.extern.slf4j.Slf4j
 public class RooftopRoom {
     public static final int CAPACITY = 8;
     private static final double WALK_SPEED = 4.4;
@@ -23,6 +25,15 @@ public class RooftopRoom {
     private long revision;
     private long lastTick;
     private RooftopLights.View lastLights = lights.view();
+
+    private final RooftopJournal journal;
+    private final Map<String, List<Outcome>> results = new LinkedHashMap<>();
+    private final Set<String> awaitingStorage = new HashSet<>();
+
+    public RooftopRoom(RooftopJournal journal) {
+        this.journal = journal;
+        for (var match : journal.recover()) results.put(match.get(0).id(), match);
+    }
 
     public record Pose(String id, String name, AvatarLook look, double x, double z, double angle,
                        boolean walking, boolean seated, boolean waving, String voiceId, boolean battling,
@@ -88,17 +99,26 @@ public class RooftopRoom {
         rosterChanged = true;
     }
 
-    synchronized Long leave(String connection) {
-        Player player = players.remove(connection);
-        if (player == null) return null;
-        if (player.battle != null) player.battle.leave(player.id);
-        rosterChanged = true;
-        if (players.isEmpty()) {
-            pendingChat.clear();
-            lights = new RooftopLights();
-            lastTick = 0;
+    Long leave(String connection) {
+        Player player;
+        List<Outcome> match = List.of();
+        synchronized (this) {
+            player = players.get(connection);
+            if (player == null) return null;
+            if (player.battle != null) {
+                player.battle.leave(player.id);
+                match = finish(player.battle);
+            }
+            players.remove(connection);
+            rosterChanged = true;
+            if (players.isEmpty()) {
+                pendingChat.clear();
+                lights = new RooftopLights();
+                lastTick = 0;
+            }
+            pendingPositions.put(player.member, player.position());
         }
-        pendingPositions.put(player.member, player.position());
+        persist(match);
         return player.member;
     }
 
@@ -217,22 +237,102 @@ public class RooftopRoom {
         rosterChanged = true;
     }
 
-    synchronized void battleAction(String connection, String match, String action, int turn, String move, long now) {
-        Player player = players.get(connection);
-        if (player == null || player.battle == null) throw new IllegalStateException("진행 중인 배틀이 없어요.");
-        player.battle.act(player.id, match, action, turn, move, now);
+    void battleAction(String connection, String match, String action, int turn, String move, long now) {
+        List<Outcome> result;
+        synchronized (this) {
+            Player player = players.get(connection);
+            if (player == null || player.battle == null) throw new IllegalStateException("진행 중인 배틀이 없어요.");
+            player.battle.act(player.id, match, action, turn, move, now);
+            result = finish(player.battle);
+        }
+        persist(result);
     }
 
-    // Keep each player's choice out of the public rooftop frame. No socket I/O while holding the lock.
-    synchronized List<BattleUpdate> battleUpdates(long now) {
+    record Outcome(String id, long member, Long opponent, long playedAt, int turns, String result,
+                   boolean practice, String rival, BattleElement element, BattleElement against) {}
+
+    // Freeze both perspectives before either player can leave or start the next match.
+    private List<Outcome> finish(RooftopBattle battle) {
+        if (!battle.claimResult()) return List.of();
+        long at = System.currentTimeMillis();
+        var sides = new ArrayList<Outcome>();
+        for (Player player : players.values()) {
+            if (player.battle != battle) continue;
+            var view = battle.view(player.id, 0);
+            Long opponent = players.values().stream()
+                    .filter(p -> p.id.equals(view.rival().avatar().id())).map(p -> p.member).findFirst().orElse(null);
+            var rival = view.rival().avatar();
+            sides.add(new Outcome(view.id(), player.member, opponent, at, view.resolved(), view.result(),
+                    "cloud".equals(rival.id()), rival.name(), view.me().avatar().element(), rival.element()));
+        }
+        awaitingStorage.add(sides.get(0).id());
+        return List.copyOf(sides);
+    }
+
+    // Disk I/O must not hold the room lock or expose the result before its durable copy.
+    private void persist(List<Outcome> sides) {
+        if (sides.isEmpty()) return;
+        String id = sides.get(0).id();
+        boolean saved = false;
+        try {
+            journal.save(sides);
+            saved = true;
+        } catch (IOException | SecurityException failure) {
+            log.error("옥상 경기 임시 저장 실패. DB 저장 후 결과를 표시합니다.", failure);
+        }
+        synchronized (this) {
+            results.put(id, sides);
+            if (saved) awaitingStorage.remove(id);
+        }
+    }
+
+    synchronized List<List<Outcome>> pendingResults() {
+        return List.copyOf(results.values());
+    }
+
+    void recorded(String match) {
+        synchronized (this) {
+            results.remove(match);
+            awaitingStorage.remove(match);
+        }
+        try {
+            journal.remove(match);
+        } catch (IOException | SecurityException failure) {
+            // A replay after restart is idempotent. Other matches can still be committed.
+            log.warn("DB 저장 완료 후 옥상 경기 임시 파일을 지우지 못했습니다.", failure);
+        }
+    }
+
+    synchronized String onlineId(Long member) {
+        if (member == null) return null;
+        return players.values().stream().filter(p -> p.member == member.longValue()).map(p -> p.id).findFirst().orElse(null);
+    }
+
+    List<BattleUpdate> battleUpdates(long now) {
+        var expired = new ArrayList<List<Outcome>>();
+        synchronized (this) {
+            for (Player player : players.values()) {
+                if (player.battle == null) continue;
+                player.battle.expire(now);
+                var match = finish(player.battle);
+                if (!match.isEmpty()) expired.add(match);
+            }
+        }
+        expired.forEach(this::persist);
+        return collectUpdates(now);
+    }
+
+    // Keep each player's choice out of the public rooftop frame.
+    private synchronized List<BattleUpdate> collectUpdates(long now) {
         var updates = new ArrayList<BattleUpdate>();
         for (var entry : players.entrySet()) {
             Player player = entry.getValue();
             RooftopBattle battle = player.battle;
             if (battle == null) continue;
-            battle.expire(now);
             if (player.battleRevision == battle.revision()) continue;
-            updates.add(new BattleUpdate(entry.getKey(), battle.view(player.id, now)));
+            var view = battle.view(player.id, now);
+            if (awaitingStorage.contains(view.id())) continue;
+            updates.add(new BattleUpdate(entry.getKey(), view));
             player.battleRevision = battle.revision();
             if (battle.finished()) {
                 player.battle = null;

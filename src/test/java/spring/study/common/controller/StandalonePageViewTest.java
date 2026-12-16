@@ -42,6 +42,7 @@ import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkFacade;
 import spring.study.board.facade.BoardViewFacade;
 import spring.study.common.component.DailyQuotes;
+import spring.study.playground.component.RooftopJournal;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
@@ -379,7 +380,7 @@ class StandalonePageViewTest {
     static class Config {
         @Bean ChatRoomMemberService roomMembers() { return mock(ChatRoomMemberService.class); }
         @Bean ChatRoomService rooms() { return mock(ChatRoomService.class); }
-        @Bean RooftopRoom rooftop() { return new RooftopRoom(); }
+        @Bean RooftopRoom rooftop() { return new RooftopRoom(mock(RooftopJournal.class)); }
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }
         @Bean BoardService boards() { return mock(BoardService.class); }

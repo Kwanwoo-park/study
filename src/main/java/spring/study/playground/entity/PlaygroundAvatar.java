@@ -9,6 +9,9 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import spring.study.member.entity.Member;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @Entity
 @Table(name = "playground_avatar")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -25,6 +28,21 @@ public class PlaygroundAvatar {
 
     @Embedded
     private AvatarLook look = AvatarLook.DEFAULT;
+
+    @ElementCollection
+    @CollectionTable(name = "roof_preset", joinColumns = @JoinColumn(name = "member_id"))
+    @MapKeyColumn(name = "slot_no")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private Map<Integer, AvatarLook> outfits = new HashMap<>();
+
+    public void store(int slot, AvatarLook outfit) {
+        if (slot < 1 || slot > 3) throw new IllegalArgumentException("옷장 칸을 선택해 주세요.");
+        outfits.put(slot, outfit.mergeWith(look));
+    }
+
+    public Map<Integer, AvatarLook> outfits() {
+        return Map.copyOf(outfits);
+    }
 
     @Embedded
     private AvatarPosition position;

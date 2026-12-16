@@ -36,8 +36,32 @@ public class RecommendationService {
         return result.map(VideoItem::from);
     }
 
+    public Page<VideoItem> saved(long memberId, int page) {
+        var result = videos.saved(memberId, PageRequest.of(Math.max(0, Math.min(page, Integer.MAX_VALUE / PAGE_SIZE)), PAGE_SIZE));
+        if (page > 0 && result.isEmpty()) {
+            result = videos.saved(memberId, PageRequest.of(Math.max(0, result.getTotalPages() - 1), PAGE_SIZE));
+        }
+        return result.map(VideoItem::from);
+    }
+
+    public java.util.List<Integer> savedIds(long memberId, java.util.List<Integer> ids) {
+        return ids.isEmpty() ? java.util.List.of() : videos.savedIds(memberId, ids);
+    }
+
+    @Transactional
+    public boolean setSaved(long memberId, int id, boolean saved) {
+        if (videos.findForUpdateById(id).isEmpty()) return false;
+        if (!saved) videos.forget(memberId, id);
+        else if (videos.savedIds(memberId, java.util.List.of(id)).isEmpty()) videos.remember(memberId, id);
+        return true;
+    }
+
     public Optional<VideoItem> find(int id) {
         return videos.findById(id).map(VideoItem::from);
+    }
+
+    public Optional<VideoItem> findSaved(long memberId, int id) {
+        return videos.findSaved(memberId, id).map(VideoItem::from);
     }
 
     @Transactional

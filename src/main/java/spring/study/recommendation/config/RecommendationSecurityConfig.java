@@ -31,7 +31,7 @@ public class RecommendationSecurityConfig {
     @Order(9)
     public SecurityFilterChain videoViews(HttpSecurity http, MemberRequestFilters filters) throws Exception {
         return protect(filters.apply(http), "VIDEO-VIEW-CSRF", "/recommendation")
-                .securityMatcher("/recommendation", "/recommendation/*/view")
+                .securityMatcher("/recommendation", "/recommendation/*/view", "/recommendation/*/save")
                 .authorizeHttpRequests(access -> access
                         .requestMatchers(HttpMethod.GET, "/recommendation").permitAll()
                         .anyRequest().hasAnyRole("USER", "ADMIN"))

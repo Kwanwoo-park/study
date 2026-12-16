@@ -23,27 +23,41 @@ public class ClientErrorIpBlocker {
     private final TransactionRunner transactions;
 
     public void record(String address, Instant occurredAt) {
-        record(address, occurredAt, null, null);
+        evaluate(address, occurredAt, null, null, null);
     }
 
-    public void record(String address, Instant occurredAt, String path, Integer status) {
-        if (blocks.isBlocked(address)) return;
+    public String evaluate(String address, Instant occurredAt, String path, Integer status, String exclusion) {
+        if (blocks.isBlocked(address)) return "이미 차단된 IP";
 
         try {
-            transactions.write(() -> {
+            return transactions.write(() -> {
                 attempts.ensureAttempt(address);
                 var attempt = attempts.findAttemptForUpdate(address);
                 Instant previous = attempt.getLastErrorAt();
-                if (previous != null && Duration.between(previous, occurredAt).abs().compareTo(WINDOW) <= 0) {
-                    blocks.blockForClientErrors(address, path, status);
+                Instant comparison = attempt.getComparisonAt() == null ? previous : attempt.getComparisonAt();
+                String old = repeated(comparison, occurredAt) ? "차단 기준 충족" : "1회 집계";
+                attempt.observe(occurredAt);
+
+                String current;
+                if (exclusion != null) {
+                    current = "제외 (" + exclusion + ")";
+                } else if (repeated(previous, occurredAt)) {
+                    blocks.blockForClientErrors(attempt, path, status);
+                    current = "영구 차단 (24시간 내 2회)";
                 } else {
-                    attempt.record(occurredAt);
+                    attempt.record(occurredAt, path, status);
+                    current = "1회 집계 (차단 대상 4xx)";
                 }
-                return null;
+                return "현재 " + current + " · 이전 기준 " + old;
             });
         } catch (DataIntegrityViolationException concurrentBlock) {
             if (!blocks.isBlocked(address)) throw concurrentBlock;
+            return "이미 차단된 IP";
         }
+    }
+
+    private boolean repeated(Instant previous, Instant time) {
+        return previous != null && Duration.between(previous, time).abs().compareTo(WINDOW) <= 0;
     }
 
     @Transactional

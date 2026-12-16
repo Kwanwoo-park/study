@@ -1,0 +1,89 @@
+package spring.study.migration;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Explicit release step for existing MySQL installations. No Spring configuration or default database. */
+public final class SchemaMigration {
+    private static final Path SQL = Path.of("src/main/resources/db/mysql");
+
+    private SchemaMigration() {}
+
+    public static void main(String[] args) throws Exception {
+        String operation = args[0];
+        String url = required("STUDY_MIGRATION_URL");
+        String user = required("STUDY_MIGRATION_USER");
+        String password = required("STUDY_MIGRATION_PASSWORD");
+        if (!url.matches("jdbc:mysql://[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9_-]+")) {
+            throw new IllegalArgumentException("Use jdbc:mysql://host[:port]/database without credentials or options");
+        }
+        if (!Files.isDirectory(SQL)) throw new IllegalStateException("Missing migration directory");
+        var config = Flyway.configure()
+                .dataSource(url, user, password)
+                .locations("filesystem:" + SQL.toAbsolutePath())
+                .baselineOnMigrate(false)
+                .cleanDisabled(true)
+                .validateMigrationNaming(true)
+                .validateOnMigrate(true)
+                .ignoreMigrationPatterns(new String[0]);
+
+        if ("migrationBaseline".equals(operation)) {
+            String version = required("STUDY_BASELINE_VERSION");
+            if (!version.matches("[0-9]{8}_[0-9]{2}")) throw new IllegalArgumentException("Use yyyyMMdd_NN");
+            try (var files = Files.list(SQL)) {
+                if (files.noneMatch(file -> file.getFileName().toString().startsWith("V" + version + "__"))) {
+                    throw new IllegalArgumentException("No script matches the confirmed baseline version");
+                }
+            }
+            config.baselineVersion(MigrationVersion.fromVersion(version));
+        }
+
+        var flyway = config.load();
+        if ("migrationInfo".equals(operation)) {
+            for (var item : flyway.info().all()) {
+                System.out.printf("%s  %s  %s%n", item.getVersion(), item.getState(), item.getDescription());
+            }
+            return;
+        }
+
+        // The SQL directory contains incremental changes, not a complete schema for an empty database.
+        var tables = new HashSet<String>();
+        try (var connection = DriverManager.getConnection(url, user, password);
+             var statement = connection.createStatement();
+             var rows = statement.executeQuery("SHOW TABLES")) {
+            while (rows.next()) tables.add(rows.getString(1));
+        }
+        if (!tables.containsAll(Set.of("member", "board", "room", "todo"))) {
+            throw new IllegalStateException("Expected an existing study database. A blank database is unsupported.");
+        }
+        boolean hasHistory = tables.contains("flyway_schema_history");
+        if ("migrationBaseline".equals(operation)) {
+            if (hasHistory) throw new IllegalStateException("History already exists. Do not repeat the baseline.");
+            flyway.baseline();
+            return;
+        }
+        if (!hasHistory || flyway.info().current() == null) {
+            throw new IllegalStateException("Confirm the last applied SQL and run migrationBaseline first.");
+        }
+        switch (operation) {
+            case "migrateDatabase" -> flyway.migrate();
+            case "validateMigrations" -> {
+                flyway.validate();
+                if (flyway.info().pending().length != 0) throw new IllegalStateException("Pending migrations");
+            }
+            default -> throw new IllegalArgumentException("Unknown migration operation");
+        }
+    }
+
+    private static String required(String key) {
+        String value = System.getenv(key);
+        if (value == null || value.isBlank()) throw new IllegalStateException("Set " + key);
+        return value;
+    }
+}

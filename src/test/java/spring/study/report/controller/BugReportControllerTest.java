@@ -93,6 +93,7 @@ class BugReportControllerTest {
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         verify(reports).submit(member, new BugReportRequest("전송 실패", null, "사진을 선택하면 멈춰요"));
         mvc.perform(get("/admin/report/bugs")).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/report/bugs/1").param("state", "FIXED")).andExpect(status().isForbidden());
         verifyNoMoreInteractions(reports);
     }
 
@@ -114,9 +115,13 @@ class BugReportControllerTest {
         var item = new BugReportItem(22L, "<제목>", "채팅방", "<script>bad()</script>",
                 LocalDateTime.of(2026, 12, 14, 10, 30), 7L, "작성자");
         when(reports.list(1)).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(1, 20), 41));
+        var fixed = new spring.study.report.entity.BugProgress(
+                spring.study.report.entity.BugProgress.State.FIXED, 7L, "release-5", 42L, "<처리 메모>");
+        when(reports.history(List.of(22L))).thenReturn(java.util.Map.of(22L, List.of(fixed)));
         String html = mvc.perform(get("/admin/report/bugs").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("수정 완료", "release-5", "&lt;처리 메모&gt;", "/admin/system/incidents?id=42");
         assertThat(html).contains("총 41건", "#22", "2026-12-14 10:30", "작성자 (회원 #7)", "채팅방",
                 "&lt;제목&gt;", "&lt;script&gt;bad()&lt;/script&gt;", "/admin/report/bugs?page=0", "/admin/report/bugs?page=2")
                 .doesNotContain("<script>bad()");

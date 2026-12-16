@@ -92,12 +92,24 @@
                     <p class="memo-editor-meta" id="memo-editor-meta">아직 저장하지 않은 메모입니다.</p>
                     <label class="memo-sr-only" for="memo-content">메모 내용</label><textarea id="memo-content" class="memo-content-input" maxlength="20000" placeholder="여기에 생각을 적어보세요.&#10;&#10;해야 할 일, 해결한 문제, 문득 떠오른 아이디어…&#10;어떤 이야기든 좋아요." spellcheck="false"></textarea>
                 </div>
-                <footer class="memo-editor-footer"><div><span id="memo-character-count">0 / 20,000자</span><small>자동 저장 · ⌘ / Ctrl + S로 바로 저장</small></div><div class="memo-save-actions"><button type="button" class="memo-tool-button" id="memo-reload" hidden>저장본 다시 열기</button><button type="submit" class="memo-button memo-button-primary" id="memo-save" disabled><svg aria-hidden="true"><use href="#memo-icon-check"/></svg><span id="memo-save-label">지금 저장</span></button></div></footer>
+                <footer class="memo-editor-footer"><div><span id="memo-character-count">0 / 20,000자</span><small>자동 저장 · ⌘ / Ctrl + S로 바로 저장</small></div><div class="memo-save-actions"><button type="button" class="memo-tool-button" id="memo-history" hidden>기록·복구</button><button type="button" class="memo-tool-button" id="memo-reload" hidden>저장본 다시 열기</button><button type="submit" class="memo-button memo-button-primary" id="memo-save" disabled><svg aria-hidden="true"><use href="#memo-icon-check"/></svg><span id="memo-save-label">지금 저장</span></button></div></footer>
             </form>
         </section>
     </div>
+    <dialog id="memo-versions" style="color:inherit;background:var(--bs-body-bg, Canvas);border:1px solid #8995ac66;border-radius:1rem;width:min(94vw,46rem)">
+        <form method="dialog" class="d-flex justify-content-between"><h2 class="h5">변경 기록</h2><button class="memo-tool-button">닫기</button></form>
+        <label for="memo-revision">서버 저장본과 이전 기록</label>
+        <select class="form-select" id="memo-revision"></select>
+        <div class="row my-3">
+            <div class="col-sm-6"><strong>선택한 기록</strong><pre id="memo-previous" style="white-space:pre-wrap;max-height:38vh"></pre></div>
+            <div class="col-sm-6"><strong>지금 작성한 내용</strong><pre id="memo-local" style="white-space:pre-wrap;max-height:38vh"></pre></div>
+        </div>
+        <button type="button" id="memo-restore" class="memo-button memo-button-primary">선택한 기록으로 새 메모 만들기</button>
+        <button type="button" id="memo-copy" class="memo-tool-button">내 내용으로 새 메모 만들기</button>
+        <p id="memo-restore-status" role="status"></p>
+    </dialog>
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
-<script src="/js/memo/memos.js?v=20261214-numbering" defer></script>
+<script src="/js/memo/memos.js?v=20261216-recovery" defer></script>
 </body>
 </html>

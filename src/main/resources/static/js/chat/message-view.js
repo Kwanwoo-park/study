@@ -1,4 +1,4 @@
-function createMessageView({roomId, email, isAdmin, censoredMessage, openReference, getReadAt}) {
+function createMessageView({roomId, email, isAdmin, censoredMessage, openReference, getReadAt, getReadId = () => ''}) {
     const DELETE_FOR_ALL_LIMIT_MS = 30 * 60 * 1000;
     const EDIT_MESSAGE_LIMIT_MS = 24 * 60 * 60 * 1000;
     const messageTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
@@ -393,7 +393,8 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
 
                 return messageRow.dataset.mine !== 'true'
                     && !Number.isNaN(messageTime.getTime())
-                    && messageTime > readAt;
+                    && (messageTime > readAt || (getReadId() && +messageTime === +readAt
+                        && messageRow.dataset.messageId > getReadId()));
             });
 
         if (!firstUnreadMessage) {

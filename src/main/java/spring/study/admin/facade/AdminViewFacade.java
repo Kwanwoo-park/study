@@ -59,6 +59,13 @@ public class AdminViewFacade {
         return "admin/administrator";
     }
 
+    public String incident(Model model, long id) {
+        model.addAttribute("incidentStatus", "all");
+        model.addAttribute("incidents", incidents.findOne(id));
+        model.addAttribute("pendingCount", incidents.countUnacknowledged());
+        return "admin/system_incidents";
+    }
+
     public String systemIncidentHistory(Model model, int page, String status) {
         HttpStatus.Series series = switch (status) {
             case "4xx" -> HttpStatus.Series.CLIENT_ERROR;

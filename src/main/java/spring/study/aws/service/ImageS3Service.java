@@ -9,11 +9,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import spring.study.aws.entity.ImageDeletion;
+import spring.study.aws.repository.ImageDeletionRepository;
 import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -23,6 +27,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ImageS3Service {
     private final AmazonS3 amazonS3;
+    private final ImageDeletionRepository deletions;
 
     @Value("${cloud.aws.s3.bucketName}")
     private String bucketName;
@@ -77,12 +82,33 @@ public class ImageS3Service {
     }
 
     public void deleteImage(String name) {
-        if (name == null || name.isBlank()) return;
-        String[] splitString = name.split("/");
-        String fileName = splitString[splitString.length-1];
+        if (name == null || name.isBlank() || name.startsWith("/img/")) return;
+        deletions.save(new ImageDeletion(name));
+    }
 
-        if (amazonS3.doesObjectExist(bucketName, fileName))
-            amazonS3.deleteObject(new DeleteObjectRequest(bucketName, fileName));
+    public void removeIfUnused(String location) {
+        String key = objectKey(location);
+        if (key.isBlank()) return;
+        // Upload cleanup queues keys, while existing rows and older jobs can contain full URLs.
+        var locations = new HashSet<String>();
+        locations.add(location);
+        locations.add(key);
+        locations.add(imageUrl(key));
+        if (deletions.inUse(locations)) return;
+        amazonS3.deleteObject(new DeleteObjectRequest(bucketName, key));
+    }
+
+    private String objectKey(String location) {
+        if (!location.startsWith("https://") && !location.startsWith("http://")) return location;
+        URI url = URI.create(location);
+        String path = url.getPath();
+        if (path == null || path.isEmpty()) return "";
+        String key = path.substring(1);
+        // Path-style S3 URLs include the bucket before the actual key.
+        if (key.startsWith(bucketName + "/") && !url.getHost().startsWith(bucketName + ".")) {
+            return key.substring(bucketName.length() + 1);
+        }
+        return key;
     }
 
     public void deleteImgSrc(List<String> list) {

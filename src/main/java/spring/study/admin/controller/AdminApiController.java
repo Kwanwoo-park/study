@@ -136,11 +136,13 @@ public class AdminApiController {
     }
 
     @GetMapping("/chat/rooms")
-    public ResponseEntity<?> chatRooms(HttpServletRequest request) {
+    public ResponseEntity<?> chatRooms(@RequestParam(required = false) Integer page,
+                                       @RequestParam(defaultValue = "") String query, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
         if (member.getRole() != Role.ADMIN) return ResponseEntity.status(403).build();
-        return adminFacade.chatRooms();
+        if (page == null && query.isEmpty()) return adminFacade.chatRooms();
+        return adminFacade.chatRooms(query, page == null ? 0 : page);
     }
 
     @GetMapping("/chat/active")

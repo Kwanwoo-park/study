@@ -1,0 +1,34 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('recovery coalesces disconnects, ignores stale peers and clears media on hangup', () => {
+    let timer, stops = 0, offers = 0, failures = 0, closed = 0;
+    const window = {setTimeout(fn) {timer = fn; return 1;}, clearTimeout() {timer = null;}};
+    const code = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/chat/call-media.js'), 'utf8');
+    const peer = () => ({offerer: true, connection: {close() { closed++; }}});
+    const peers = new Map([['test', peer()]]);
+    const media = vm.runInNewContext(code + '\ncallMedia', {window})(peers);
+    const retry = () => media.recover('test', () => offers++, () => failures++);
+    retry();
+    retry();
+    assert.equal(offers, 1);
+    const stale = timer;
+    media.remove('test');
+    peers.set('test', peer());
+    stale();
+    assert.equal(failures, 0);
+    retry();
+    timer();
+    assert.equal(failures, 1);
+    retry();
+    const audio = {srcObject: {}};
+    media.close({getTracks: () => [{stop() {stops++;}}]}, {querySelectorAll: () => [audio], replaceChildren() {}});
+    assert.equal(peers.size, 0);
+    assert.equal(timer, null);
+    assert.equal(stops, 1);
+    assert.equal(closed, 2);
+    assert.equal(audio.srcObject, null);
+});

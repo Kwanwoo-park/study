@@ -7,8 +7,10 @@
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
     <link th:replace="~{fragments/common :: commonStyles}">
     <link rel="stylesheet" href="/css/recommendation.css?v=20261215-views">
+    <meta name="video-csrf" th:content="${_csrf.token}">
+    <script defer src="/js/video-library.js"></script>
     <th:block th:if="${selected != null}">
-        <meta name="video-csrf" th:content="${_csrf.token}">
+
         <script defer src="/js/recommendation-views.js?v=20261215"></script>
     </th:block>
 </head>
@@ -27,11 +29,18 @@
         <header class="video-heading" th:if="${!embedded or (selected != null and videos.totalElements > 1)}">
             <h1 class="simple-page-title" th:unless="${embedded}">관리자의 추천</h1>
             <a class="video-back" th:if="${selected != null and videos.totalElements > 1}"
-               th:href="@{/recommendation(page=${videos.number},embedded=${embedded})}">← 전체 목록</a>
+               th:href="@{/recommendation(page=${videos.number},embedded=${embedded},saved=${savedOnly})}">← 전체 목록</a>
         </header>
+        <nav class="d-flex gap-2 mb-3" aria-label="추천 목록">
+            <a class="btn btn-sm" th:classappend="${savedOnly ? 'btn-outline-secondary' : 'btn-primary'}" th:href="@{/recommendation(embedded=${embedded})}">전체</a>
+            <a class="btn btn-sm" th:classappend="${savedOnly ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/recommendation(embedded=${embedded},saved=true)}">나중에 보기</a>
+        </nav>
         <p class="alert alert-info" role="status" th:if="${error}" th:text="${error}"></p>
         <div th:classappend="${selected != null and videos.totalElements > 1} ? 'video-watch'">
             <section class="video-current" th:if="${selected != null}" aria-labelledby="playing-title">
+                <button class="btn btn-sm btn-outline-primary mt-2" type="button"
+                          th:attr="data-save-video=${selected.id},aria-pressed=${savedIds.contains(selected.id)}"
+                          th:text="${savedIds.contains(selected.id) ? '저장 취소' : '나중에 보기'}"></button>
                 <figure th:replace="~{fragments/recommended-player :: player(${selected}, true)}"></figure>
             </section>
             <section class="video-catalog" th:if="${videos.totalElements > 1 or (selected == null and !videos.empty)}"
@@ -41,8 +50,9 @@
                     <small>최신 등록순</small>
                 </div>
                 <div class="video-grid">
-                    <a class="video-card" th:each="item : ${videos.content}" th:if="${item.link != null}"
-                       th:href="@{/recommendation(id=${item.id},page=${videos.number},embedded=${embedded})}"
+                    <div th:each="item : ${videos.content}" th:if="${item.link != null}">
+                    <a class="video-card"
+                       th:href="@{/recommendation(id=${item.id},page=${videos.number},embedded=${embedded},saved=${savedOnly})}"
                        th:attr="aria-current=${selected != null and selected.id == item.id ? 'page' : null}">
                         <span th:replace="~{fragments/recommended-player :: cover(${item})}"></span>
                         <span class="video-info">
@@ -52,6 +62,10 @@
                             <small class="video-selected" th:if="${selected != null and selected.id == item.id}">선택됨</small>
                         </span>
                     </a>
+                    <button class="btn btn-sm btn-outline-primary mt-2" type="button"
+                          th:attr="data-save-video=${item.id},aria-pressed=${savedIds.contains(item.id)}"
+                          th:text="${savedIds.contains(item.id) ? '저장 취소' : '나중에 보기'}"></button>
+                    </div>
                 </div>
                 <nav th:replace="~{fragments/recommended-player :: pager(${videos}, false, ${embedded})}"></nav>
             </section>
@@ -61,8 +75,8 @@
                 <rect x="2" y="4" width="20" height="16" rx="4"></rect>
                 <path d="M10 9l5 3-5 3Z" stroke-linejoin="round"></path>
             </svg>
-            <h2>아직 추천 영상이 없어요</h2>
-            <p>관리자가 영상을 등록하면 여기에서 볼 수 있어요.</p>
+            <h2 th:text="${savedOnly ? '저장한 영상이 없어요' : '아직 추천 영상이 없어요'}"></h2>
+            <p th:unless="${savedOnly}">관리자가 영상을 등록하면 여기에서 볼 수 있어요.</p>
         </section>
     </div>
 </main>

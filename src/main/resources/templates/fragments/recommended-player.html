@@ -37,10 +37,10 @@
 <nav th:fragment="pager(videos, admin, embedded)" class="video-pager" aria-label="추천 영상 페이지"
      th:if="${videos.totalPages > 1}">
     <a th:if="${videos.hasPrevious()}" rel="prev"
-       th:href="${admin} ? @{/admin/recommendation(page=${videos.number - 1})} : @{/recommendation(page=${videos.number - 1},embedded=${embedded})}">이전</a>
+       th:href="${admin} ? @{/admin/recommendation(page=${videos.number - 1})} : @{/recommendation(page=${videos.number - 1},embedded=${embedded},saved=${savedOnly})}">이전</a>
     <span th:text="|${videos.number + 1} / ${videos.totalPages}|"></span>
     <a th:if="${videos.hasNext()}" rel="next"
-       th:href="${admin} ? @{/admin/recommendation(page=${videos.number + 1})} : @{/recommendation(page=${videos.number + 1},embedded=${embedded})}">다음</a>
+       th:href="${admin} ? @{/admin/recommendation(page=${videos.number + 1})} : @{/recommendation(page=${videos.number + 1},embedded=${embedded},saved=${savedOnly})}">다음</a>
 </nav>
 </body>
 </html>

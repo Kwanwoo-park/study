@@ -39,6 +39,5 @@ public interface SystemIncidentRepository extends JpaRepository<SystemIncident, 
     long countByAcknowledgedFalse();
 
     @Transactional(readOnly = true)
-    Optional<EntityIdProjection> findFirstByHttpStatusAndRequestMethodAndRequestPathAndRequestIpAndExceptionTypeAndErrorMessageAndAcknowledgedFalseOrderByIdDesc(
-            int httpStatus, String requestMethod, String requestPath, String requestIp, String exceptionType, String errorMessage);
+    Optional<EntityIdProjection> findByOpenKey(String openKey);
 }

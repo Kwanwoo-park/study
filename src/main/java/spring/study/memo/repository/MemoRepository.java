@@ -17,6 +17,30 @@ import java.time.LocalDateTime;
 import spring.study.memo.entity.MemoColor;
 
 public interface MemoRepository extends JpaRepository<Memo, Long> {
+    @Modifying
+    @Query("""
+        insert into MemoRevision (memo, title, content, savedAt)
+        select m, m.title, m.content, m.updateTime from Memo m
+        where m.id = :id and m.owner.id = :owner and m.version = :version
+          and (m.title <> :title or m.content <> :content)
+          and (m.content <> '' or m.title <> '제목 없는 메모')
+        """)
+    void snapshot(@Param("id") Long id, @Param("owner") long owner, @Param("version") long version,
+                  @Param("title") String title, @Param("content") String content);
+
+    @Query("select r.id from MemoRevision r where r.memo.id = ?1 order by r.id desc")
+    java.util.List<Long> revisionIds(Long id, Pageable page);
+
+    @Modifying
+    @Query("delete from MemoRevision r where r.memo.id = ?1 and r.id < ?2")
+    void prune(Long id, Long keepFrom);
+
+    @Query("""
+        select new spring.study.memo.dto.MemoSnapshot(r.title, r.content, r.savedAt)
+        from MemoRevision r where r.memo.id = ?1 and r.memo.owner = ?2 order by r.id desc
+        """)
+    java.util.List<spring.study.memo.dto.MemoSnapshot> history(Long id, Member owner, Pageable page);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Memo m set m.title = :title, m.content = :content, m.color = :color, m.pinned = :pinned, " +
             "m.version = :version, m.updateTime = :updatedAt where m.id = :id and m.owner.id = :ownerId and m.version = :previousVersion")

@@ -19,6 +19,66 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("infrastructure")
 class MySqlSchemaIntegrationTest {
     @Test
+    void decisionAuditKeepsOldAttemptsAndIncidentsAcrossReapplication() throws Exception {
+        withSchema(connection -> {
+            var migration = new ClassPathResource("db/mysql/V20261216_03__ip_decision_audit.sql");
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE client_error_ip_attempt (ip_address VARCHAR(45) PRIMARY KEY, last_error_at TIMESTAMP(6))");
+                sql.execute("CREATE TABLE system_incident (id BIGINT PRIMARY KEY, error_message VARCHAR(1000))");
+                sql.execute("INSERT INTO client_error_ip_attempt VALUES ('192.0.2.1', '2026-12-16 12:00:00')");
+                sql.execute("INSERT INTO system_incident VALUES (1, 'Not Found')");
+                ScriptUtils.executeSqlScript(connection, migration);
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT last_error_at, comparison_at FROM client_error_ip_attempt")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).startsWith("2026-12-16 12:00:00");
+                    assertThat(rows.getString(2)).isNull();
+                }
+                try (var rows = sql.executeQuery("SELECT error_message, block_decision FROM system_incident")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("Not Found");
+                    assertThat(rows.getString(2)).isNull();
+                }
+            }
+        });
+    }
+
+    @Test
+    void freshHibernateSchemaAcceptsTheReleaseMigration() throws Exception {
+        withSchema(connection -> {
+            var scanner = new org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider(false);
+            scanner.addIncludeFilter(new org.springframework.core.type.filter.AnnotationTypeFilter(jakarta.persistence.Entity.class));
+            var registry = new org.hibernate.boot.registry.StandardServiceRegistryBuilder()
+                    .applySetting("hibernate.connection.datasource", new SingleConnectionDataSource(connection, true))
+                    .applySetting("hibernate.physical_naming_strategy", "org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl")
+                    .applySetting("hibernate.hbm2ddl.auto", "create-only")
+                    .applySetting("hibernate.hbm2ddl.halt_on_error", "true")
+                    .build();
+            try {
+                var sources = new org.hibernate.boot.MetadataSources(registry);
+                for (var entity : scanner.findCandidateComponents("spring.study")) {
+                    sources.addAnnotatedClass(Class.forName(entity.getBeanClassName()));
+                }
+                try (var factory = sources.buildMetadata().buildSessionFactory()) {
+                    assertThat(factory.isOpen()).isTrue();
+                    var migration = new ClassPathResource("db/mysql/V20261216_02__reliability_and_features.sql");
+                    ScriptUtils.executeSqlScript(connection, migration);
+                    ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261216_03__ip_decision_audit.sql"));
+                    try (var statement = connection.createStatement();
+                         var rows = statement.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE "
+                                 + "table_schema = DATABASE() AND table_name IN ('image_deletion','memo_revision',"
+                                 + "'saved_video','bug_progress','roof_record','roof_preset')")) {
+                        assertThat(rows.next()).isTrue();
+                        assertThat(rows.getInt(1)).isEqualTo(6);
+                    }
+                }
+            } finally {
+                org.hibernate.boot.registry.StandardServiceRegistryBuilder.destroy(registry);
+            }
+        });
+    }
+
+    @Test
     void videoListUpgradePreservesLegacyRowAndAllowsManyVideos() throws Exception {
         withSchema(connection -> {
             try (var sql = connection.createStatement()) {

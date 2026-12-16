@@ -98,6 +98,11 @@ export function makeAvatar(look) {
         for (const side of [-1, 1]) part(head, 'ring', 0x49434b, .163 * side, .055, .373, .3, .3, .3);
         part(head, 'box', 0x49434b, 0, .066, .377, .095, .031, .034);
     }
+    if (accessories.includes(4)) {
+        const halo = part(head, 'ring', 0xffc352, 0, .85, 0, .78, .78, .52);
+        halo.rotation.x = -Math.PI / 2;
+        for (const side of [-1, 1]) part(head, 'crown', 0xffeea5, side * .34, .87, .15, .085, .14, .085);
+    }
     if (accessories.includes(3)) {
         part(body, 'box', 0xba7148, 0, 1.02, -.255, .52, .55, .26);
         for (const side of [-1, 1]) part(body, 'box', 0xae6d49, .21 * side, 1.06, .17, .06, .43, .04);

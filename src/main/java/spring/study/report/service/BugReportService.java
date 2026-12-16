@@ -7,6 +7,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.BugReportItem;
+import spring.study.report.entity.BugProgress;
+import java.util.List;
+import java.util.Map;
 import spring.study.report.dto.BugReportRequest;
 import spring.study.report.entity.BugReport;
 import spring.study.report.repository.BugReportRepository;
@@ -16,6 +19,20 @@ import spring.study.report.repository.BugReportRepository;
 public class BugReportService {
     private static final int PAGE_SIZE = 20;
     private final BugReportRepository reports;
+
+    @Transactional
+    public void update(Long id, BugProgress entry) {
+        var report = reports.findForUpdateById(id).orElseThrow(() ->
+                new spring.study.common.exception.ResourceNotFoundException("신고 내역이 없습니다"));
+        report.getHistory().add(entry);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, List<BugProgress>> history(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return reports.withHistory(ids).stream().collect(java.util.stream.Collectors.toMap(
+                BugReport::getId, report -> List.copyOf(report.getHistory())));
+    }
 
     @Transactional
     public Long submit(Member reporter, BugReportRequest request) {

@@ -49,27 +49,35 @@ public class ChatFacade {
     private final ChatImageUploadService imageUploads;
     private final TransactionRunner transactions;
 
-    public ResponseEntity<?> search(String roomId, Member member, String query, LocalDate from, LocalDate to) {
+    public ResponseEntity<?> search(String roomId, Member member, String query, LocalDate from, LocalDate to, int page) {
         ChatRoom room = requireAccessibleRoom(roomId, member);
         String keyword = query.strip();
-        if (keyword.isEmpty() || keyword.length() > 80 || (from != null && to != null && from.isAfter(to))) {
+        if (page < 0 || page > Integer.MAX_VALUE / 50 || keyword.isEmpty() || keyword.length() > 80 || (from != null && to != null && from.isAfter(to))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어 또는 조회 기간을 확인해 주세요");
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(messageService.search(room, member, keyword,
-                from == null ? null : from.atStartOfDay(), to == null ? null : to.atTime(LocalTime.MAX)));
+        var hits = messageService.search(room, member, keyword, from == null ? null : from.atStartOfDay(),
+                to == null ? null : to.atTime(LocalTime.MAX), page);
+        // Preserve the array response expected by clients that only request the first page.
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header("X-Has-Next", Boolean.toString(hits.hasNext())).body(hits.getContent());
     }
 
     private enum HistoryPage { CURRENT, PREVIOUS }
 
     public ResponseEntity<?> loadChatting(String roomId, Member member, int cursor, int limit) {
-        return loadHistory(roomId, member, cursor, limit, HistoryPage.CURRENT);
+        return loadHistory(roomId, member, cursor, limit, HistoryPage.CURRENT, null);
     }
 
     public ResponseEntity<?> loadPreviousChatting(String roomId, Member member, int cursor, int limit) {
-        return loadHistory(roomId, member, cursor, limit, HistoryPage.PREVIOUS);
+        return loadHistory(roomId, member, cursor, limit, HistoryPage.PREVIOUS, null);
     }
 
-    private ResponseEntity<?> loadHistory(String roomId, Member member, int cursor, int limit, HistoryPage page) {
+    public ResponseEntity<?> loadBefore(String roomId, Member member, String before, int limit) {
+        return loadHistory(roomId, member, 0, limit, HistoryPage.PREVIOUS, before);
+    }
+
+    private ResponseEntity<?> loadHistory(String roomId, Member member, int cursor, int limit, HistoryPage page, String before) {
+        limit = Math.max(1, Math.min(limit, 100));
         ChatRoom room = roomService.find(roomId);
         if (room == null) {
             return ResponseEntity.badRequest().body(Map.of("result", -10L, "message", "채팅방이 존재하지 않습니다"));
@@ -77,15 +85,22 @@ public class ChatFacade {
         requireParticipant(room, member);
 
         // Both endpoints use the repository's descending timestamp and ID order.
-        var messages = messageService.loadChatting(cursor, limit, room, member);
+        var messages = before == null ? messageService.loadChatting(cursor, limit, room, member)
+                : messageService.loadBefore(room, member, before, limit);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("result", room.getId());
         result.put("member", member);
         result.put("message", messages);
         result.put("nextCursor", messages.isEmpty() ? 0 : cursor + 2);
+        if (!messages.isEmpty()) {
+            var oldest = messages.get(messages.size() - 1);
+            result.put("before", oldest.getRegisterTime() + "|" + oldest.getId());
+        }
         if (page == HistoryPage.CURRENT) {
-            var previous = roomMemberService.markRead(member, room);
-            result.put("lastReadAt", previous.map(LocalDateTime::toString).orElse(""));
+            var membership = roomMemberService.find(member, room);
+            result.put("lastReadAt", membership == null || membership.getLastReadAt() == null ? "" : membership.getLastReadAt().toString());
+            result.put("lastReadId", membership == null ? null : membership.getLastReadId());
+            result.put("serverTime", LocalDateTime.now().toString());
         }
         result.put("img", messageImgService.findMessageImg(visibleImageMessages(messages)));
         return ResponseEntity.ok(result);
@@ -110,7 +125,10 @@ public class ChatFacade {
     public ResponseEntity<?> messageReceipt(String roomId, String id, Member member) {
         ChatRoom room = requireAccessibleRoom(roomId, member);
         ChatMessage saved = messageService.findExisting(id).orElse(null);
-        if (saved == null || (saved.getType() != MessageType.TALK && saved.getType() != MessageType.IMAGE)
+        if (saved == null) {
+            return spring.study.common.component.BusinessResponse.CHAT_PENDING.expected(ResponseEntity.notFound().build());
+        }
+        if ((saved.getType() != MessageType.TALK && saved.getType() != MessageType.IMAGE)
                 || !room.getId().equals(saved.getRoom().getId())
                 || !member.getId().equals(saved.getMember().getId()) || messageHiddenService.existHiddenMessage(saved, member)) {
             return ResponseEntity.notFound().build();

@@ -50,6 +50,11 @@ class ChatRecoveryPersistenceTest {
         assertThat(roomService.adminRooms()).containsExactly(
                 new AdminChatRoom(newer.getRoomId(), "나중에 만든 방", 1L),
                 new AdminChatRoom(older.getRoomId(), "먼저 만든 방", 3L));
+        assertThat(roomService.adminRooms("나중", 0).getContent()).extracting(AdminChatRoom::roomId)
+                .containsExactly(newer.getRoomId());
+        assertThat(roomService.adminRooms(older.getRoomId(), 0).getContent()).extracting(AdminChatRoom::roomId)
+                .containsExactly(older.getRoomId());
+        assertThat(roomService.adminRooms("", 1).getContent()).isEmpty();
     }
 
     @Autowired private TestEntityManager em;
@@ -189,10 +194,141 @@ class ChatRecoveryPersistenceTest {
                 .extracting(result -> result.id()).containsExactly("visible test");
     }
 
+    @Test
+    void messageSearchReturnsTheRemainingHitsOnTheSecondPage() {
+        var member = chatMember("pages", "01090100123");
+        var room = em.persist(ChatRoom.builder().roomId("many-results").name("room").count(1L).build());
+        var now = LocalDateTime.of(2026, 12, 9, 12, 0);
+        for (int i = 0; i < 51; i++) save("match-" + i, room, member, now.plusSeconds(i));
+        em.flush();
+
+        var query = KeyboardSearch.containsPatterns("match");
+        var first = messages.searchVisible(room, member, query, ChatMessage.CENSORED_MESSAGE, null, null, PageRequest.of(0, 50));
+        var second = messages.searchVisible(room, member, query, ChatMessage.CENSORED_MESSAGE, null, null, PageRequest.of(1, 50));
+        assertThat(first.hasNext()).isTrue();
+        assertThat(first.getContent()).hasSize(50);
+        assertThat(first.getContent().get(0).id()).isEqualTo("match-50");
+        assertThat(second.hasNext()).isFalse();
+        assertThat(second.getContent()).extracting(hit -> hit.id()).containsExactly("match-0");
+    }
+
     private ChatMessage save(String id, ChatRoom room, Member member, LocalDateTime at) {
         ChatMessage message = em.persist(ChatMessage.builder().id(id).room(room).member(member)
                 .message(id).type(MessageType.TALK).build());
         message.changeRegisterTime(at);
         return message;
+    }
+
+    @Test
+    void hubShowsOnlyVisibleUnreadRepliesToMyOwnMessageInTheSameRoom() {
+        var viewer = chatMember("reader","01090100001");
+        var other = chatMember("friend","01090100002");
+        var room = roomService.createRoom("fixture", 2L);
+        var elsewhere = roomService.createRoom("other", 2L);
+        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
+        roomMembers.save(viewer, room).markRead(start);
+        roomMembers.save(viewer, elsewhere);
+        roomMembers.save(other, room);
+        save("mine", room, viewer, start.minusSeconds(2));
+        save("other", room, other, start.minusSeconds(1));
+        save("normal", room, other, start.plusSeconds(1));
+        save("not-for-me", room, other, start.plusSeconds(2)).setReplyToId("other");
+        save("different-room", elsewhere, other, start.plusSeconds(3)).setReplyToId("mine");
+        var hidden = save("hidden", room, other, start.plusSeconds(4));
+        hidden.setReplyToId("mine");
+        em.persist(ChatMessageHidden.builder().message(hidden).member(viewer).hiddenAt(start).build());
+        var deleted = save("deleted", room, other, start.plusSeconds(5));
+        deleted.setReplyToId("mine");
+        deleted.setStatus(ChatMessageStatus.DELETED_FOR_ALL);
+        assertThat(roomMembers.unreadReplies(viewer)).isEmpty();
+        save("reply", room, other, start.plusSeconds(6)).setReplyToId("mine");
+        assertThat(roomMembers.unreadReplies(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(1L);
+        roomMembers.advance(viewer, room, start.plusSeconds(6), "reply");
+        em.clear();
+        assertThat(roomMembers.unreadReplies(viewer)).isEmpty();
+    }
+
+    @Test
+    void webAndAppReadPositionsConvergeEvenWithLateUpdatesForTheSameTimestamp() {
+        var viewer = chatMember("reader","01090100001");
+        var other = chatMember("friend","01090100002");
+        var room = roomService.createRoom("shared", 2L);
+        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
+        roomMembers.save(viewer, room).markRead(start);
+        roomMembers.save(other, room);
+        save("a", room, other, start.plusMinutes(1));
+        save("b", room, other, start.plusMinutes(1));
+        em.flush();
+        var app = new spring.study.chat.facade.ChatRoomFacade(roomService, roomMembers, null,
+                mock(spring.study.chat.service.ChatPresenceService.class),
+                new spring.study.chat.service.ChatMessageService(messages),
+                mock(spring.study.notification.service.NotificationService.class));
+        var web = new spring.study.chat.facade.ChatRoomFacade(roomService, roomMembers, null,
+                mock(spring.study.chat.service.ChatPresenceService.class),
+                new spring.study.chat.service.ChatMessageService(messages),
+                mock(spring.study.notification.service.NotificationService.class));
+        app.active(room.getRoomId(), viewer, "a");
+        em.clear();
+        assertThat(roomMembers.directory(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(1L);
+        web.active(room.getRoomId(), viewer, "b");
+        em.clear();
+        app.active(room.getRoomId(), viewer, "a");
+        app.active(room.getRoomId(), viewer, null);
+        assertThat(roomMembers.directory(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(0L);
+        var body = (java.util.Map<?, ?>) app.rooms(viewer).getBody();
+        assertThat((List<?>) body.get("list"))
+                .singleElement().isInstanceOfSatisfying(spring.study.chat.dto.MobileChatRoomResponse.class,
+                        row -> assertThat(row.unreadCount()).isZero());
+    }
+
+    @Test
+    void onlyExplicitReadsAdvanceTheRoomDirectory() {
+        var reader = chatMember("reader","01090100001");
+        var sender = chatMember("sender","01090100002");
+        var room = roomService.createRoom("fixture", 2L);
+        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
+        roomMembers.save(reader,room).markRead(start);
+        roomMembers.save(sender,room);
+        save("unseen", room, sender, start.plusMinutes(1));
+        em.flush();
+        assertThat(roomMembers.directory(reader)).extracting(ChatRoomRow::unreadCount).containsExactly(1L);
+
+        var active = new spring.study.chat.facade.ChatRoomFacade(roomService, roomMembers, null,
+                mock(spring.study.chat.service.ChatPresenceService.class),
+                mock(spring.study.chat.service.ChatMessageService.class),
+                mock(spring.study.notification.service.NotificationService.class));
+        active.active(room.getRoomId(), reader, null);
+        em.flush();
+        em.clear();
+        assertThat(roomMembers.directory(reader)).extracting(ChatRoomRow::unreadCount).containsExactly(1L);
+        var timestamp = messages.findById("unseen").orElseThrow().getRegisterTime();
+        assertThat(roomMembers.advance(reader, room, timestamp, "unseen")).isTrue();
+        assertThat(roomMembers.advance(reader, room, start, "earlier")).isFalse();
+        em.clear();
+        assertThat(roomMembers.directory(reader)).extracting(ChatRoomRow::unreadCount).containsExactly(0L);
+    }
+
+    @Test
+    void cursorSurvivesHiddenMessagesAndIdenticalTimestamps() {
+        var reader = chatMember("reader","01090100001");
+        var sender = chatMember("sender","01090100002");
+        var room = roomService.createRoom("fixture", 2L);
+        roomMembers.save(reader,room);
+        roomMembers.save(sender,room);
+        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
+        save("m1",room,sender,start);
+        save("m2",room,sender,start.plusSeconds(1));
+        var boundary = save("m3",room,sender,start.plusSeconds(1));
+        var latest = save("m4",room,sender,start.plusSeconds(3));
+        em.flush();
+        var order = org.springframework.data.domain.Sort.by("registerTime","id").descending();
+        assertThat(messages.findVisibleByRoom(room, reader, PageRequest.of(0,2,order)))
+            .extracting(ChatMessage::getId).containsExactly("m4","m3");
+        em.persist(ChatMessageHidden.builder().message(latest).member(reader).hiddenAt(LocalDateTime.now()).build());
+        em.flush();
+        em.persist(ChatMessageHidden.builder().message(boundary).member(reader).hiddenAt(LocalDateTime.now()).build());
+        em.flush();
+        assertThat(messages.findVisibleBefore(room, reader, start.plusSeconds(1), "m3", PageRequest.of(0, 2)))
+                .extracting(ChatMessage::getId).containsExactly("m2", "m1");
     }
 }

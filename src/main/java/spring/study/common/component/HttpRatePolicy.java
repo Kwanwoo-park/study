@@ -81,7 +81,7 @@ final class HttpRatePolicy {
     private static boolean isSearch(HttpServletRequest request, String path) {
         if (SEARCH_PATHS.contains(path)) return true;
         String term = switch (path) {
-            case "/api/collection/load", "/api/memos" -> request.getParameter("query");
+            case "/api/collection/load", "/api/memos", "/api/member/hub" -> request.getParameter("query");
             case "/book-reviews", "/api/book-reviews" -> request.getParameter("keyword");
             default -> null;
         };

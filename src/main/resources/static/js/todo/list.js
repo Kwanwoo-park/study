@@ -6,6 +6,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const frequency = document.getElementById('todoFrequency');
     const dueFilter = document.getElementById('todoDueFilter');
     const message = document.getElementById('todoMessage');
+    if (typeof location !== 'undefined') {
+        const initialDue = new URLSearchParams(location.search).get('due');
+        if (['TODAY', 'OVERDUE'].includes(initialDue)) dueFilter.value = initialDue;
+    }
     const sections = [createSection('todoPending', false), createSection('todoCompleted', true)];
     let mutating = false;
 
@@ -63,13 +67,13 @@ document.addEventListener('DOMContentLoaded', function() {
         return element;
     }
 
-    function createRow(todo) {
+    function createRow(todo, prefix = 'todo-') {
         const row = document.createElement('li');
         row.className = `todo-row${todo.completed ? ' is-completed' : ''}`;
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'todo-checkbox';
-        checkbox.id = `todo-${todo.id}`;
+        checkbox.id = prefix + todo.id;
         checkbox.checked = todo.completed;
         const label = document.createElement('label');
         label.className = 'todo-label';
@@ -228,6 +232,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 options.body = JSON.stringify(payload);
             }
             await requestJson(url, options);
+            const selection = document.getElementById('selectedTask');
+            if (selection?.open) selection.close();
             onSuccess();
             const results = await Promise.all(sections.map(section => load(section)));
             const refreshed = results.every(Boolean);
@@ -298,5 +304,17 @@ document.addEventListener('DOMContentLoaded', function() {
     window.addEventListener('pageshow', event => {
         if (event.persisted && !mutating) sections.forEach(section => load(section));
     });
-    sections.forEach(section => load(section, 0));
+    const task = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('task');
+    const initial = Promise.all(sections.map(section => load(section, 0)));
+    if (/^[1-9][0-9]{0,17}$/.test(task)) {
+        initial.then(async () => {
+            try {
+                const {todo} = await requestJson('/api/todo/' + task);
+                document.getElementById('selectedTaskRow').replaceChildren(createRow(todo, 'selected-'));
+                document.getElementById('selectedTask').showModal();
+            } catch (error) {
+                showMessage(error.message || '선택한 할 일을 불러오지 못했어요.', true);
+            }
+        });
+    }
 });

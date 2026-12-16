@@ -22,6 +22,7 @@ public class ChatRoomMember implements Serializable {
     private ChatRoom room;
 
     private LocalDateTime lastReadAt;
+    private String lastReadId;
 
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean pushMuted;

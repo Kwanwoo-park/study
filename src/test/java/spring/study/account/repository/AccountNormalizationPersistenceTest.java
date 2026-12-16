@@ -131,4 +131,61 @@ class AccountNormalizationPersistenceTest {
                 .accountType(accountType)
                 .build();
     }
+
+    @Test
+    @org.springframework.test.annotation.DirtiesContext
+    void transferAndDepositRetriesReturnTheOriginalResult(
+            @Autowired org.springframework.transaction.PlatformTransactionManager manager) throws Exception {
+        var member = owner();
+        var debit = account("100", AccountType.DEPOSIT_WITHDRAWAL);
+        debit.setMember(member);
+        debit.setAmount(100_000L);
+        var credit = account("200", AccountType.DEPOSIT_WITHDRAWAL);
+        credit.setMember(member);
+        accountRepository.saveAllAndFlush(List.of(debit, credit));
+        long initial = transactions.count();
+        org.springframework.test.context.transaction.TestTransaction.flagForCommit();
+        org.springframework.test.context.transaction.TestTransaction.end();
+        var alerts = org.mockito.Mockito.mock(spring.study.account.component.TransactionAlerts.class);
+        var facade = new spring.study.account.facade.AccountFacade(accountService,
+                new spring.study.account.service.AccountTransactionService(transactions),
+                alerts,
+                new spring.study.common.component.TransactionRunner(manager));
+        var key = java.util.UUID.randomUUID();
+        var request = new spring.study.account.dto.AccountTranDto();
+        request.setOperationKey(key);
+        request.setAccount("100");
+        request.setTranAccount("200");
+        request.setAmount(10_000L);
+        var gate = new java.util.concurrent.CyclicBarrier(2);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> transfer = () -> {
+                gate.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return facade.tranAccount(request, member).getStatusCode().value();
+            };
+            var firstTransfer = pool.submit(transfer);
+            var retry = pool.submit(transfer);
+            assertThat(firstTransfer.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(retry.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(200);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(facade.tranAccount(request, member).getStatusCode().value()).isEqualTo(200);
+        assertThat(transactions.count()).isEqualTo(initial + 1L);
+        assertThat(accountRepository.findById("100").orElseThrow().getAmount()).isEqualTo(90_000L);
+        assertThat(accountRepository.findById("200").orElseThrow().getAmount()).isEqualTo(10_000L);
+        org.mockito.Mockito.verify(alerts).send(org.mockito.ArgumentMatchers.any());
+        var deposit = new spring.study.account.dto.AccountTranDto();
+        deposit.setAccount("100");
+        deposit.setOperationKey(key);
+        deposit.setAmount(10_000L);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> facade.deposit(deposit, member))
+                .isInstanceOf(spring.study.common.exception.BusinessStateException.class);
+        deposit.setOperationKey(java.util.UUID.randomUUID());
+        var first = facade.deposit(deposit, member);
+        assertThat(facade.deposit(deposit, member)).isEqualTo(first);
+        assertThat(transactions.count()).isEqualTo(initial + 2L);
+        assertThat(accountRepository.findById("100").orElseThrow().getAmount()).isEqualTo(100_000L);
+    }
 }

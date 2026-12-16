@@ -21,7 +21,7 @@ public record AvatarLook(
         @Column(name = "accessory", nullable = false) int accessory,
         @JsonIgnore @Column(name = "accessory_mask") Integer accessoryMask,
         @Embedded @JsonInclude(JsonInclude.Include.NON_NULL) AvatarColors colors) {
-    private static final int ACCESSORY_COUNT = 3;
+    private static final int ACCESSORY_COUNT = 4;
     public static final AvatarLook DEFAULT = new AvatarLook(1, 0, 0, 0, 0, 0, 0);
 
     public AvatarLook(int skin, int hair, int hairColor, int top, int bottom, int shoes, int accessory) {

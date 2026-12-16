@@ -14,6 +14,7 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.repository.NotificationRepository;
 import spring.study.notification.service.NotificationService;
 import spring.study.report.dto.BugReportRequest;
+import spring.study.report.entity.BugProgress;
 import spring.study.report.facade.BugReportFacade;
 import spring.study.report.repository.ReportRepository;
 
@@ -51,6 +52,23 @@ class BugReportPersistenceTest {
             assertThat(alert.getUrl()).isEqualTo("/admin/report/bugs");
             assertThat(alert.getMessage()).contains("#" + item.id()).doesNotContain("제목", "채팅방", "첫 줄", "신고자");
         });
+    }
+
+    @Test
+    void reportKeepsAnOrderedHistoryOfBuildAndIncidentReferences(@Autowired jakarta.persistence.EntityManager em) {
+        var author = member("회원", Role.USER);
+        var admin = member("담당자", Role.ADMIN);
+        reports.submit(author, new BugReportRequest("제목", "화면", "설명"));
+        var id = reports.list(0).getContent().get(0).id();
+        reports.update(id, new BugProgress(BugProgress.State.INVESTIGATING, admin.getId(), "", 9L, "확인 중"));
+        reports.update(id, new BugProgress(BugProgress.State.FIXED, admin.getId(), "build-42", 9L, "수정"));
+        em.flush();
+        em.clear();
+        var steps = reports.history(java.util.List.of(id)).get(id);
+        assertThat(steps).extracting(BugProgress::getState)
+                .containsExactly(BugProgress.State.INVESTIGATING, BugProgress.State.FIXED);
+        assertThat(steps.get(1).getBuildId()).isEqualTo("build-42");
+        assertThat(steps.get(1).getIncidentId()).isEqualTo(9L);
     }
 
     @Test

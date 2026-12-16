@@ -1,0 +1,232 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Study mobile capabilities and search", "version": "1.0.0"},
+  "paths": {
+    "/api/mobile/capabilities": {
+      "get": {
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/auth/me": {
+      "get": {
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/bookmarks": {
+      "get": {
+        "x-mobile-features": ["bookmarks"],
+        "parameters": [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/week": {
+      "get": {
+        "x-mobile-features": ["weekReview"],
+        "parameters": [{"name": "weeksAgo", "in": "query", "required": false, "schema": {"type": "integer"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/collection/total": {
+      "get": {
+        "x-mobile-features": ["collectionTotal"],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/contact": {
+      "get": {
+        "x-mobile-features": ["memberContact"],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/transfer/recipients": {
+      "get": {
+        "x-mobile-features": ["transferRecipients"],
+        "parameters": [{"name": "email", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/admin/chat/rooms": {
+      "get": {
+        "x-mobile-features": ["adminChatRooms", "adminRoomPages"],
+        "description": "No parameters returns the legacy list. The example uses adminRoomPages and page=0.",
+        "parameters": [{"name": "query", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object", "required": ["rooms", "offset", "hasNext"], "properties": {"rooms": {"type": "array", "items": {"type": "object", "required": ["roomId", "name", "participantCount"], "properties": {"roomId": {"type": "string"}, "name": {"type": "string"}, "participantCount": {"type": "integer", "format": "int64"}}}}, "offset": {"type": "integer", "format": "int64"}, "hasNext": {"type": "boolean"}}}, "example": {"rooms": [{"roomId": "new", "name": "최근 방", "participantCount": 3}, {"roomId": "old", "name": "이전 방", "participantCount": 2}], "offset": 0, "hasNext": true}}}}}
+      }
+    },
+    "/api/todo/series": {
+      "post": {
+        "x-mobile-features": ["recurringTodos"],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/todo/series/{id}": {
+      "delete": {
+        "x-mobile-features": ["recurringTodos"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/bug-reports": {
+      "post": {
+        "x-mobile-features": ["bugReports"],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/memos/{id}/history": {
+      "get": {
+        "x-mobile-features": ["memoHistory"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/member/hub": {
+      "get": {
+        "x-mobile-features": ["personalHub"],
+        "parameters": [{"name": "query", "in": "query", "required": false, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/daily-quote": {
+      "get": {
+        "x-mobile-features": ["dailyQuote"],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/recommendation": {
+      "get": {
+        "x-mobile-features": ["recommendedVideo"],
+        "parameters": [{"name": "saved", "in": "query", "required": false, "schema": {"type": "boolean"}}, {"name": "embedded", "in": "query", "required": false, "schema": {"type": "boolean"}}, {"name": "id", "in": "query", "required": false, "schema": {"type": "integer"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/recommendation/{id}/save": {
+      "post": {
+        "description": "회원의 나중에 보기 목록을 갱신합니다. 재생 횟수는 유지됩니다.",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}, {"name": "saved", "in": "query", "required": true, "schema": {"type": "boolean"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/chat/previous/load": {
+      "get": {
+        "description": "이전 응답의 before 값을 그대로 전달합니다. 구버전에는 cursor를 사용합니다.",
+        "parameters": [{"name": "roomId", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "before", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "cursor", "in": "query", "required": false, "schema": {"type": "integer"}}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/chat/presence/active": {
+      "post": {
+        "description": "through에 현재 보이는 마지막 메시지 ID를 지정한 경우에만 읽음 위치를 갱신합니다.",
+        "parameters": [{"name": "roomId", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "through", "in": "query", "required": false, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/todo/{id}": {
+      "get": {
+        "description": "선택한 본인 할 일을 조회합니다.",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/account/tran": {
+      "patch": {
+        "description": "거래마다 UUID를 발급하고 동일한 거래를 재시도할 때 같은 operationKey를 사용합니다.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"account": {"type": "string"}, "amount": {"type": "integer", "format": "int64"}, "operationKey": {"type": "string", "format": "uuid"}, "tranAccount": {"type": "string"}}, "required": ["account", "amount", "tranAccount"]}}}},
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/account/deposit": {
+      "patch": {
+        "description": "거래마다 UUID를 발급하고 동일한 거래를 재시도할 때 같은 operationKey를 사용합니다.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"account": {"type": "string"}, "amount": {"type": "integer", "format": "int64"}, "operationKey": {"type": "string", "format": "uuid"}}, "required": ["account", "amount"]}}}},
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/profile": {
+      "get": {
+        "x-mobile-features": ["profileInfo"],
+        "parameters": [{"name": "email", "in": "query", "required": false, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object", "required": ["followers", "following", "canTransfer"], "properties": {"followers": {"type": "integer", "format": "int64"}, "following": {"type": "integer", "format": "int64"}, "canTransfer": {"type": "boolean"}}}, "example": {"followers": 12, "following": 4, "canTransfer": false}}}}}
+      }
+    },
+    "/api/mobile/rooftop/count": {
+      "get": {
+        "x-mobile-features": ["rooftopCount"],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object", "required": ["count"], "properties": {"count": {"type": "integer", "format": "int64"}}}, "example": {"count": 7}}}}}
+      }
+    },
+    "/api/mobile/board/matches": {
+      "get": {
+        "x-mobile-features": ["boardMatches"],
+        "parameters": [{"name": "query", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "savedOnly", "in": "query", "required": false, "schema": {"type": "boolean"}}, {"name": "group", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "required": ["group", "hits", "hasNext"], "properties": {"group": {"type": "string"}, "hits": {"type": "array", "items": {"type": "object", "required": ["boardId", "author", "text"], "properties": {"boardId": {"type": "integer", "format": "int64"}, "author": {"type": "string"}, "text": {"type": "string"}}}}, "hasNext": {"type": "boolean"}}}}, "example": [{"group": "REPLY", "hits": [{"boardId": 42, "author": "회원", "text": "검색"}], "hasNext": true}]}}}}
+      }
+    },
+    "/api/member/devices": {
+      "get": {
+        "x-mobile-features": ["deviceSessions"],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/member/devices/{id}": {
+      "delete": {
+        "x-mobile-features": ["deviceSessions"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/push/preview": {
+      "get": {
+        "x-mobile-features": ["pushPreferences"],
+        "responses": {"default": {"description": "Server response"}}
+      },
+      "put": {
+        "x-mobile-features": ["pushPreferences"],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/push/rooms/{id}/mute": {
+      "get": {
+        "x-mobile-features": ["pushPreferences"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      },
+      "put": {
+        "x-mobile-features": ["pushPreferences"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/push/devices/{id}": {
+      "put": {
+        "x-mobile-features": ["mobilePush"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      },
+      "delete": {
+        "x-mobile-features": ["mobilePush"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/mobile/push/notifications/{id}": {
+      "get": {
+        "x-mobile-features": ["mobilePush"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/chat/message/{id}/receipt": {
+      "get": {
+        "x-mobile-features": ["chatReceipt"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "roomId", "in": "query", "required": true, "schema": {"type": "string"}}],
+        "responses": {"default": {"description": "Server response"}}
+      }
+    },
+    "/api/chat/messages/search": {
+      "get": {
+        "parameters": [{"name": "roomId", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "query", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}, {"name": "from", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "to", "in": "query", "required": false, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "required": ["id", "text", "sentAt"], "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "sentAt": {"type": "string"}}}}, "example": [{"id": "m1", "text": "검색", "sentAt": "2026-12-10T12:00:00"}]}}, "headers": {"X-Has-Next": {"schema": {"type": "boolean"}, "example": true}}}}
+      }
+    }
+  }
+}

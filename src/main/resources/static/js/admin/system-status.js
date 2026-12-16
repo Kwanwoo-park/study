@@ -26,13 +26,14 @@ async function loadSystemStatus() {
     }
 }
 
-function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, traffic, queues, deployment}) {
+function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, traffic, queues, deployment, mobileFeatures, schemaVersion, apiMetrics}) {
     const updated = document.getElementById('system-status-updated');
     const sampleTime = new Date(sampledAt);
     updated.dateTime = sampleTime.toISOString();
     updated.textContent = `최근 측정 ${sampleTime.toLocaleTimeString('ko-KR')}`;
 
     renderDeployment(deployment);
+    if (apiMetrics) renderApiSummary(apiMetrics, mobileFeatures, schemaVersion);
     drawResourceTrend(resourceHistory, sampledAt);
     drawDiskUsage(disk);
 
@@ -46,9 +47,22 @@ function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, t
     setSystemText('uptime', jvm.uptime);
     setSystemText('started-at', `시작 ${localDateTime(jvm.startedAt)}`);
     setSystemText('sessions', `${traffic.activeSessions}명`);
-    setSystemText('websockets', `WebSocket ${traffic.activeWebSockets}개`);
+    setSystemText('websockets', `채팅 참여 ${traffic.activeChatParticipants}건 · STOMP 연결 ${traffic.activeWebSockets}개`);
     setSystemText('queue', `${queues.kafkaPending}건`);
     setSystemText('failed', `Kafka 실패 ${queues.kafkaDeadLetters}건`);
+}
+
+function renderApiSummary({routes, trend}, features, schema) {
+    document.getElementById('release-info').textContent = 'DB 변경 버전 ' + schema + ' · 앱 지원 기능 ' + features.join(', ');
+    document.getElementById('rate-trend').textContent = '분당 429 건수 (오래된 순)  ' + trend.map(point => point.limited).join(' · ');
+    const body = document.getElementById('api-metrics');
+    body.replaceChildren();
+    for (const row of routes) {
+        const tr = body.insertRow();
+        for (const value of [row.route, row.calls, row.averageMs, row.limited, row.failed]) {
+            tr.insertCell().textContent = value;
+        }
+    }
 }
 
 function renderDeployment(info) {

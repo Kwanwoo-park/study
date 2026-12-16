@@ -2,10 +2,13 @@
 FROM bellsoft/liberica-openjdk-alpine:17 AS builder
 WORKDIR /app
 COPY . .
-RUN chmod +x gradlew && ./gradlew bootJar
+ARG GIT_COMMIT
+RUN chmod +x gradlew && ./gradlew bootJar -PbuildCommit="$GIT_COMMIT"
 
 # Install the renderer once; a browser starts only on a PDF cache miss.
 FROM node:24-bookworm-slim
+ARG GIT_COMMIT
+LABEL org.opencontainers.image.revision="$GIT_COMMIT"
 WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 COPY tools/portfolio-pdf/package*.json tools/portfolio-pdf/

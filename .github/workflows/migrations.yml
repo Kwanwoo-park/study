@@ -1,0 +1,66 @@
+name: Verify MySQL migrations
+on:
+  push:
+    paths:
+      - 'build.gradle'
+      - 'src/migration/**'
+      - 'src/main/resources/db/mysql/**'
+      - 'src/test/mysql/**'
+      - '.github/workflows/migrations.yml'
+  pull_request:
+    paths:
+      - 'build.gradle'
+      - 'src/migration/**'
+      - 'src/main/resources/db/mysql/**'
+      - 'src/test/mysql/**'
+      - '.github/workflows/migrations.yml'
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: rehearsal
+          MYSQL_USER: ci
+          MYSQL_PASSWORD: ephemeral
+          MYSQL_ROOT_PASSWORD: 'ephemeral-integration'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    env:
+      STUDY_MIGRATION_URL: jdbc:mysql://127.0.0.1:3306/rehearsal
+      STUDY_MIGRATION_USER: ci
+      STUDY_MIGRATION_PASSWORD: ephemeral
+      MYSQL_PWD: ephemeral
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Check Hibernate on a blank database and run MySQL integration tests
+        env:
+          STUDY_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/rehearsal
+          STUDY_TEST_MYSQL_USER: ci
+          STUDY_TEST_MYSQL_PASSWORD: ephemeral
+        run: |
+          docker exec -e MYSQL_PWD=ephemeral-integration "${{ job.services.mysql.id }}" mysql -uroot \
+            -e "GRANT ALL ON \`study\\_integration\\_%\`.* TO 'ci'@'%'"
+          bash gradlew infrastructureTest --tests '*MySqlSchemaIntegrationTest'
+      - name: Upgrade an existing schema and check repeat runs
+        run: |
+          mysql -h127.0.0.1 -uci rehearsal < src/test/mysql/pre-flyway.sql
+          STUDY_BASELINE_VERSION=20261214_02 bash gradlew migrationBaseline
+          bash gradlew migrateDatabase validateMigrations
+          bash gradlew migrateDatabase validateMigrations
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM playground_avatar WHERE skin_rgb IS NULL AND member_id = 1')" = 1
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM flyway_schema_history WHERE success AND type = "SQL"')" -ge 4
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM account_transaction WHERE operation_key IS NULL')" = 2
+          mysql -h127.0.0.1 -uci rehearsal -e "UPDATE account_transaction SET operation_key = 'test-request' WHERE id = 1"
+          if mysql -h127.0.0.1 -uci rehearsal -e "UPDATE account_transaction SET operation_key = 'test-request' WHERE id = 2"; then exit 1; fi

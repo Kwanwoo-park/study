@@ -52,6 +52,9 @@ public class SystemIncident {
     @Column(name = "error_message", nullable = false, length = 1000)
     private String errorMessage;
 
+    @Column(name = "block_decision", length = 160)
+    private String blockDecision;
+
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean acknowledged;
 
@@ -63,7 +66,7 @@ public class SystemIncident {
 
     @Builder
     public SystemIncident(LocalDateTime occurredAt, String requestMethod, String requestPath, String requestIp,
-                          int httpStatus, String exceptionType, String errorMessage, String openKey) {
+                          int httpStatus, String exceptionType, String errorMessage, String openKey, String blockDecision) {
         this.occurredAt = occurredAt;
         this.requestMethod = requestMethod;
         this.requestPath = requestPath;
@@ -71,6 +74,7 @@ public class SystemIncident {
         this.httpStatus = httpStatus;
         this.exceptionType = exceptionType;
         this.errorMessage = errorMessage;
+        this.blockDecision = blockDecision;
         this.occurrenceCount = 1L;
         this.openKey = openKey;
     }

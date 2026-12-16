@@ -26,21 +26,43 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
+@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "cloud.aws.s3.bucketName=test"}, showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({DiaryFacade.class, DiaryService.class, DiaryImageService.class})
+@Import({ImageS3Service.class, DiaryFacade.class, DiaryService.class, DiaryImageService.class})
 class DiaryImagePersistenceTest {
     @Autowired private DiaryFacade facade;
     @Autowired private DiaryRepository diaryRepository;
     @Autowired private DiaryImageRepository images;
     @Autowired private TestEntityManager em;
-    @MockitoBean private ImageS3Service s3;
+    @Autowired private spring.study.aws.repository.ImageDeletionRepository jobs;
+    @Autowired private ImageS3Service storage;
+    @MockitoBean private com.amazonaws.services.s3.AmazonS3 s3;
     private Member member;
 
     @BeforeEach
     void setUp() {
         member = em.persistAndFlush(Member.builder().email("diary@example.test").pwd("unused").name("writer")
                 .role(Role.USER).phone("01012345678").birth("2000-01-01").profile("profile.png").build());
+    }
+
+    @Test
+    void queuedKeysAndUrlsRespectLiveReferencesInBothDirections() throws Exception {
+        var url = new java.net.URL("https://test.example.test/folder/a%20b.png");
+        var key = "folder/a b.png";
+        org.mockito.Mockito.when(s3.getUrl("test", key)).thenReturn(url);
+        create(url.toString());
+        storage.deleteImage(key);
+        em.flush();
+        new spring.study.aws.component.ImageDeletionWorker(jobs, storage).run();
+        assertThat(jobs.count()).isZero();
+        images.deleteAll();
+        create(key);
+        storage.deleteImage(url.toString());
+        em.flush();
+        new spring.study.aws.component.ImageDeletionWorker(jobs, storage).run();
+        assertThat(jobs.count()).isZero();
+        org.mockito.Mockito.verify(s3, org.mockito.Mockito.never())
+                .deleteObject(org.mockito.ArgumentMatchers.any(com.amazonaws.services.s3.model.DeleteObjectRequest.class));
     }
 
     @Test
@@ -83,5 +105,24 @@ class DiaryImagePersistenceTest {
         return DiaryRequestDto.builder().id(id).title("제목").content("본문")
                 .images(java.util.Arrays.stream(urls).map(url -> DiaryImageRequestDto.builder().imageUrl(url).build()).toList())
                 .build();
+    }
+
+    @Test
+    @org.springframework.test.annotation.DirtiesContext
+    void rollbackKeepsTheImageAndDiscardsTheDeletionJob() {
+        var diary = create("fixture.png");
+        org.springframework.test.context.transaction.TestTransaction.flagForCommit();
+        org.springframework.test.context.transaction.TestTransaction.end();
+        org.springframework.test.context.transaction.TestTransaction.start();
+        facade.delete(diary.getId(), member);
+        em.flush();
+        assertThat(images.count()).isZero();
+        assertThat(jobs.count()).isOne();
+        org.springframework.test.context.transaction.TestTransaction.flagForRollback();
+        org.springframework.test.context.transaction.TestTransaction.end();
+        assertThat(diaryRepository.existsById(diary.getId())).isTrue();
+        assertThat(images.findAll()).extracting(DiaryImage::getImageUrl).containsExactly("fixture.png");
+        assertThat(jobs.count()).isZero();
+        org.mockito.Mockito.verifyNoInteractions(s3);
     }
 }

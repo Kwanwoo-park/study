@@ -77,3 +77,37 @@ test('a due date reminder opens the personal to-do list after marking it read', 
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.context.window.location.href, '/todo');
 });
+
+test('stream retries are bounded and a manual retry reopens the feed', async () => {
+    const {context, run} = setup();
+    const timers = [], streams = [];
+    const state = {setAttribute() {}, style: {}};
+    context.document.createElement = () => state;
+    context.setTimeout = (callback, delay) => timers.push({callback, delay});
+    context.EventSource = class {
+        constructor() {streams.push(this);}
+        addEventListener() {}
+        close() {this.closed = true;}
+    };
+    run('callAlerts.restore = async () => {};');
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+    const stop = context.startNotificationFeed();
+    await flush();
+    for (const delay of [3000, 6000, 12000, 24000, 48000]) {
+        streams.at(-1).onerror();
+        assert.equal(streams.at(-1).closed, true);
+        const timer = timers.shift();
+        assert.equal(timer.delay, delay);
+        timer.callback();
+        await flush();
+    }
+    streams.at(-1).onerror();
+    assert.equal(timers.length, 0);
+    assert.equal(state.disabled, false);
+    state.onclick();
+    await flush();
+    assert.equal(streams.length, 7);
+    streams.at(-1).onopen();
+    assert.equal(state.hidden, true);
+    stop();
+});

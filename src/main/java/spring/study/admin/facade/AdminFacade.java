@@ -6,6 +6,10 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import spring.study.admin.component.SystemResourceMonitor;
+import spring.study.admin.component.ApiMetrics;
+import spring.study.admin.component.ChatConnections;
+import spring.study.common.component.SchemaVersion;
+import spring.study.member.dto.MobileCapabilities;
 import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.dto.AdminNewBoardResponseDto;
 import spring.study.admin.dto.SystemIncidentResponseDto;
@@ -50,15 +54,17 @@ public class AdminFacade {
     private final OnlineUserService onlineUserService;
     private final RefreshTokenService refreshTokenService;
     private final ChatPresenceService chatPresenceService;
+    private final ChatConnections chatConnections;
     private final KafkaOutboxEventService outboxEventService;
     private final SystemDiagnosticsService diagnostics;
     private final SystemResourceMonitor resources;
     private final DeploymentMetadata deploymentMetadata;
+    private final ApiMetrics metrics;
+    private final SchemaVersion schemaVersion;
 
     public ResponseEntity<?> memberOnline() {
         List<Long> userIds = onlineUserService.findOnlineMemberIds().stream().toList();
         long count = userIds.size();
-        onlineUserService.syncOnlineTotal();
 
         List<Member> list = memberService.findMember(userIds);
 
@@ -97,6 +103,12 @@ public class AdminFacade {
         ));
     }
 
+    public ResponseEntity<?> chatRooms(String query, int page) {
+        var result = rooms.adminRooms(query, page);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+                "rooms", result.getContent(), "hasNext", result.hasNext(), "offset", result.getPageable().getOffset()));
+    }
+
     public ResponseEntity<?> chatRooms() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Map.of("rooms", rooms.adminRooms()));
@@ -125,6 +137,9 @@ public class AdminFacade {
         status.put("disk", DiskUsedPercent());
         status.put("jvm", JVMHeap());
         status.put("deployment", deploymentMetadata.snapshot());
+        status.put("apiMetrics", metrics.snapshot());
+        status.put("schemaVersion", schemaVersion.current());
+        status.put("mobileFeatures", MobileCapabilities.CURRENT.features());
         status.put("traffic", Traffic());
         status.put("queues", KafkaQueue());
 
@@ -267,7 +282,8 @@ public class AdminFacade {
     private Map<String, Object> Traffic() {
         return Map.of(
                 "activeSessions", onlineUserService.findOnlineMemberIds().size(),
-                "activeWebSockets", chatPresenceService.countActiveConnections()
+                "activeChatParticipants", chatPresenceService.countActiveConnections(),
+                "activeWebSockets", chatConnections.count()
         );
     }
 

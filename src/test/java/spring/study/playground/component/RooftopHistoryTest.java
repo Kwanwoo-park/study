@@ -79,7 +79,7 @@ class RooftopHistoryTest {
 
     @Test
     void emptyingTheRoomKeepsModeratedTextNamesOwnershipAndReports() {
-        var room = new RooftopRoom();
+        var room = new RooftopRoom(mock(RooftopJournal.class));
         var moderator = mock(ModerationPolicy.class);
         var reports = mock(ReportFacade.class);
         var chat = new RooftopChat(room, history, moderator, reports);
@@ -94,7 +94,7 @@ class RooftopHistoryTest {
         assertThat(sent).extracting(RooftopRoom.Line::text).containsExactly("안녕!", ChatMessage.CENSORED_MESSAGE);
         room.leave("old");
 
-        var newRoom = new RooftopRoom();
+        var newRoom = new RooftopRoom(mock(RooftopJournal.class));
         newRoom.enter("new", visitor.getId(), "바람", AvatarProfile.DEFAULT);
         var received = history.page(visitor.getId(), null);
         assertThat(received.lines()).extracting(RooftopHistoryService.Line::id)

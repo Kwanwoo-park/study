@@ -32,6 +32,12 @@ import java.util.UUID;
 public class MemoService {
     private final MemoRepository memoRepository;
 
+    public java.util.List<MemoSummaryDto> recent(Member member) {
+        requireMember(member);
+        return memoRepository.search(member, "", KeyboardSearch.containsPatterns(""), false, null,
+                PageRequest.of(0, 5, Sort.by("updateTime", "id").descending())).getContent();
+    }
+
     public MemoPageDto list(Member member, String query, boolean pinnedOnly, MemoColor color, int page) {
         requireMember(member);
 
@@ -91,13 +97,22 @@ public class MemoService {
         return memoRepository.findByCreationKeyAndOwner(creationKey, member).map(MemoResponseDto::new);
     }
 
+    public java.util.List<spring.study.memo.dto.MemoSnapshot> history(Long id, Member member) {
+        findOwned(id, member);
+        return memoRepository.history(id, member, PageRequest.of(0, 10));
+    }
+
     @Transactional(timeout = 10)
     public boolean persist(MemoDraft draft) {
         MemoResponseDto memo = draft.memo();
+        memoRepository.snapshot(memo.id(), draft.ownerId(), draft.persistedVersion(), memo.title(), memo.content());
         int changed = memoRepository.persistDraft(memo.id(), draft.ownerId(), draft.persistedVersion(), memo.version(), memo.title(), memo.content(), memo.color(), memo.pinned(), memo.updatedAt());
 
-        if (changed == 1)
+        if (changed == 1) {
+            var ids = memoRepository.revisionIds(memo.id(), PageRequest.of(0, 11));
+            if (ids.size() > 10) memoRepository.prune(memo.id(), ids.get(9));
             return true;
+        }
 
         Optional<Memo> current = memoRepository.findById(memo.id());
 

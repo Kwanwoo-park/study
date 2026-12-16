@@ -1,5 +1,8 @@
 package spring.study.chat.repository;
 
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,6 +22,14 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
             from room r order by r.id desc
             """)
     List<AdminChatRoom> adminRooms();
+
+    @Query("""
+            select new spring.study.chat.dto.AdminChatRoom(r.roomId, r.name, r.count)
+            from room r
+            where :term = '' or locate(lower(:term), lower(r.name)) > 0 or r.roomId = :term
+            order by r.id desc
+            """)
+    Slice<AdminChatRoom> adminRooms(@Param("term") String term, Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     ChatRoom findForUpdateByRoomId(String roomId);

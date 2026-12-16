@@ -6,10 +6,11 @@ import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.BattleElement;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RooftopBattleTest {
-    private final RooftopRoom room = new RooftopRoom();
+    private final RooftopRoom room = new RooftopRoom(mock(RooftopJournal.class));
     private final String host = enter("a", 1);
     private final String guest = enter("b", 2);
     private String match;
@@ -48,6 +49,22 @@ class RooftopBattleTest {
     }
 
     @Test
+    void failedJournalDefersFinalAnnouncementUntilCommit() throws Exception {
+        var journal = mock(RooftopJournal.class);
+        org.mockito.Mockito.doThrow(new java.io.IOException("unavailable")).when(journal).save(org.mockito.ArgumentMatchers.anyList());
+        var arena = new RooftopRoom(journal);
+        arena.enter("a", 1, "player", new AvatarProfile(AvatarLook.DEFAULT, null, null, BattleElement.FIRE));
+        arena.startBattle("a", null, 100);
+        String id = arena.battleUpdates(100).get(0).view().id();
+        arena.battleAction("a", id, "forfeit", 0, "", 200);
+        assertThat(arena.battleUpdates(200)).isEmpty();
+        assertThat(arena.pendingResults()).hasSize(1);
+        arena.recorded(id);
+        assertThat(arena.battleUpdates(300)).singleElement().satisfies(update ->
+                assertThat(update.view().result()).isEqualTo("loss"));
+    }
+
+    @Test
     void invitationRequiresConsentAndOnlyReservesThePair() {
         enter("c", 3);
         assertThatThrownBy(() -> room.startBattle("a", host, 0)).isInstanceOf(IllegalArgumentException.class);
@@ -65,6 +82,7 @@ class RooftopBattleTest {
         assertThatThrownBy(() -> room.battleAction("a", match, "cancel", 0, "", 11_100)).isInstanceOf(IllegalArgumentException.class);
         room.battleAction("a", newId, "cancel", 0, "", 11_101);
         assertThat(update("b", 11_101).result()).isEqualTo("cancelled");
+        assertThat(room.pendingResults()).isEmpty();
     }
 
     @Test

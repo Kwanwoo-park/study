@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f7f4e9">
     <title>옥상 놀이터 · Kwanwoo Study</title>
-    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261216-rgb">
+    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261216-growth">
+    <link rel="stylesheet" href="/css/playground/growth.css?v=20261216-growth">
     <link rel="stylesheet" href="/css/playground/battle.css?v=20261214-map">
 </head>
 <body>
@@ -18,6 +19,7 @@
         </div>
         <div class="header-actions">
             <span class="presence" id="presence" role="status"><i></i><span>연결 중</span></span>
+            <button type="button" id="growth-open" disabled>성장 기록</button>
             <button type="button" id="wardrobe-open" disabled>내 옷장</button>
         </div>
     </header>
@@ -88,6 +90,28 @@
     <noscript>옥상 놀이터에 입장하려면 JavaScript를 켜 주세요.</noscript>
 </main>
 
+<dialog id="growth" aria-labelledby="growth-heading">
+    <div class="dialog-head">
+        <h2 id="growth-heading">나의 성장 기록</h2>
+        <button type="button" data-close="growth" aria-label="성장 기록 닫기">×</button>
+    </div>
+    <p role="status" id="growth-status">기록을 불러오고 있어요.</p>
+    <section class="growth-meter">
+        <strong id="growth-level"></strong>
+        <progress id="growth-meter" aria-label="다음 레벨까지 경험치" max="50" value="0"></progress>
+        <small id="growth-mission"></small>
+        <small id="growth-reward"></small>
+    </section>
+    <div id="growth-mastery"></div>
+    <div class="growth-nav" role="group" aria-label="기록 종류">
+        <button type="button" data-list="battles" aria-pressed="true">내 대전</button>
+        <button type="button" data-list="practice" aria-pressed="false">연습전</button>
+        <button type="button" data-list="weekly" aria-pressed="false">주간 순위</button>
+    </div>
+    <p id="growth-note"></p>
+    <ol id="growth-list"></ol>
+</dialog>
+
 <dialog id="wardrobe" aria-labelledby="wardrobe-title">
     <div class="dialog-head"><h2 id="wardrobe-title">내 옷장</h2><button type="button" data-close="wardrobe" aria-label="옷장 닫기">×</button></div>
     <form id="avatar-form">
@@ -114,8 +138,16 @@
                             <label><input type="checkbox" name="accessories" value="1">야구 모자</label>
                             <label><input type="checkbox" name="accessories" value="2">동그란 안경</label>
                             <label><input type="checkbox" name="accessories" value="3">미니 백팩</label>
+                            <label><input type="checkbox" name="accessories" value="4" disabled>빛 고리 · Lv.2</label>
                         </div>
                     </fieldset>
+                    <div class="preset-actions">
+                        <select aria-label="옷차림 저장 위치" id="preset-slot">
+                            <option value="1">옷차림 1</option><option value="2">옷차림 2</option><option value="3">옷차림 3</option>
+                        </select>
+                        <button type="button" id="preset-load" disabled>불러오기</button>
+                        <button type="button" id="preset-save">보관</button>
+                    </div>
                 </div>
                 <fieldset id="color-panel" aria-label="부위별 색상" hidden disabled>
                     <div id="color-parts" role="group" aria-label="색상을 바꿀 부위">
@@ -159,6 +191,6 @@
     <div class="dialog-foot"><span id="report-status" role="status"></span><button type="button" id="report-send">관리자에게 신고</button></div>
 </dialog>
 <th:block th:replace="~{playground/battle :: battle}"></th:block>
-<script type="module" src="/js/playground/rooftop.mjs?v=20261216-rgb"></script>
+<script type="module" src="/js/playground/rooftop.mjs?v=20261216-growth"></script>
 </body>
 </html>

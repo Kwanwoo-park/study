@@ -38,6 +38,12 @@ public class TodoService {
         return todos.map(TodoResponseDto::new);
     }
 
+    public java.util.List<TodoResponseDto> searchOwn(Member viewer, String query) {
+        requireMember(viewer);
+        return todoRepository.searchOwn(viewer, spring.study.common.search.KeyboardSearch.containsPatterns(query),
+                PageRequest.of(0, 20)).stream().map(TodoResponseDto::new).toList();
+    }
+
     public TodoResponseDto findById(Long id, Member member) {
         return new TodoResponseDto(findOwnedTodo(id, member));
     }

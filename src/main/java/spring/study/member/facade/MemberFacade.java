@@ -3,6 +3,7 @@ package spring.study.member.facade;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import spring.study.common.component.BusinessResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -106,7 +107,7 @@ public class MemberFacade {
     public ResponseEntity<?> duplicateCheck(String email) {
         if (email.isBlank()) return invalidInput("이메일이 없습니다");
         if (memberService.existEmail(email)) {
-            return failure(HttpStatus.CONFLICT, -10L, "이미 존재하는 이메일입니다");
+            return BusinessResponse.DUPLICATE_EMAIL.expected(failure(HttpStatus.CONFLICT, -10L, "이미 존재하는 이메일입니다"));
         }
         return ResponseEntity.ok(Map.of("result", 10L));
     }
@@ -184,7 +185,7 @@ public class MemberFacade {
         int result = memberService.updatePhoneAndBirth(member.getId(), dto.getPhone(), dto.getBirth());
 
         if (result == -2) {
-            return failure(HttpStatus.CONFLICT, -2L, "이미 존재하는 전화번호입니다");
+            return BusinessResponse.DUPLICATE_PHONE.expected(failure(HttpStatus.CONFLICT, -2L, "이미 존재하는 전화번호입니다"));
         }
         return ResponseEntity.ok(Map.of("result", member.getId()));
     }

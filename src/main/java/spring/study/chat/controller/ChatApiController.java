@@ -104,10 +104,11 @@ public class ChatApiController {
     }
 
     @GetMapping("/previous/load")
-    public ResponseEntity<?> loadPreviousChatting(@RequestParam String roomId, @RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "100", name = "limit") int limit, HttpServletRequest request) {
+    public ResponseEntity<?> loadPreviousChatting(@RequestParam String roomId, @RequestParam(required = false) String before, @RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "100", name = "limit") int limit, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
+        if (before != null) return chatFacade.loadBefore(roomId, member, before, limit);
         return chatFacade.loadPreviousChatting(roomId, member, cursor, limit);
     }
 
@@ -145,11 +146,12 @@ public class ChatApiController {
 
     @GetMapping("/messages/search")
     public ResponseEntity<?> search(@RequestParam String roomId, @RequestParam String query,
+            @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
-        return member == null ? commonFacade.unauthorized() : chatFacade.search(roomId, member, query, from, to);
+        return member == null ? commonFacade.unauthorized() : chatFacade.search(roomId, member, query, from, to, page);
     }
 
     @PostMapping("/createRoom")
@@ -246,11 +248,11 @@ public class ChatApiController {
     }
 
     @PostMapping("/presence/active")
-    public ResponseEntity<?> activeRoom(@RequestParam String roomId, HttpServletRequest request) {
+    public ResponseEntity<?> activeRoom(@RequestParam String roomId, @RequestParam(required = false) String through, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return chatRoomFacade.active(roomId, member);
+        return chatRoomFacade.active(roomId, member, through);
     }
 
     @PostMapping("/presence/inactive")

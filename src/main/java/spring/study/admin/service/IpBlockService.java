@@ -36,8 +36,8 @@ public class IpBlockService {
     }
 
     @Transactional
-    public void blockForClientErrors(String address, String path, Integer status) {
-        save(new BlockedIp(address, null, "REPEATED_4XX", path, status));
+    public void blockForClientErrors(spring.study.admin.entity.ClientErrorIpAttempt first, String path, Integer status) {
+        save(BlockedIp.repeated(first, path, status));
     }
 
     @Transactional

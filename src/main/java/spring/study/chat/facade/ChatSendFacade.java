@@ -222,7 +222,7 @@ public class ChatSendFacade {
 
     private void notifyParticipants(ChatRoom room, Member member) {
         List<ChatRoomMember> targets = roomMemberService.findMember(room, member).stream()
-                .filter(roomMember -> !chatPresenceService.isActive(room.getRoomId(), roomMember.getMember()))
+                .filter(roomMember -> !chatPresenceService.watching(room.getRoomId(), roomMember.getMember()))
                 .toList();
         notificationService.createNotification(targets, member, Group.CHAT);
     }

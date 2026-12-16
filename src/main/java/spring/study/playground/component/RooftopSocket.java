@@ -47,6 +47,7 @@ public class RooftopSocket extends TextWebSocketHandler {
     private final AvatarFacade avatars;
     private final ObjectMapper mapper;
     private final RequestRateLimiter limits;
+    private final RooftopGrowth growth;
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
     private final ScheduledExecutorService clock = Executors.newScheduledThreadPool(3, task -> {
         Thread thread = new Thread(task, "rooftop");
@@ -59,6 +60,7 @@ public class RooftopSocket extends TextWebSocketHandler {
         // Movement never waits for the application's scheduled database jobs.
         clock.scheduleWithFixedDelay(this::broadcast, 100, 100, TimeUnit.MILLISECONDS);
         clock.scheduleWithFixedDelay(visits::checkpoint, 3, 3, TimeUnit.SECONDS);
+        clock.scheduleWithFixedDelay(this::flushResults, 0, 1, TimeUnit.SECONDS);
         clock.scheduleWithFixedDelay(this::checkConnections, 5, 5, TimeUnit.SECONDS);
     }
 
@@ -67,6 +69,7 @@ public class RooftopSocket extends TextWebSocketHandler {
         clock.shutdownNow();
         clients.values().forEach(client -> close(client, CloseStatus.GOING_AWAY));
         visits.checkpoint();
+        flushResults();
     }
 
     @Override
@@ -91,6 +94,7 @@ public class RooftopSocket extends TextWebSocketHandler {
             } catch (DataAccessException unavailable) {
                 send(client, "historyError", "대화를 불러오지 못했어요.");
             }
+            showProgress(client);
         } catch (RooftopRoom.AdmissionDenied denied) {
             close(client, new CloseStatus(denied.code, denied.getMessage()));
         } catch (RuntimeException | IOException failure) {
@@ -133,7 +137,7 @@ public class RooftopSocket extends TextWebSocketHandler {
                 case "sit" -> room.sit(id);
                 case "lights" -> room.startLights(id, now);
                 case "battle" -> handleBattle(id, data, now);
-                case "chat", "wear", "report", "history" -> handleAction(client, type, data, now);
+                case "chat", "wear", "report", "history", "progress", "savePreset" -> handleAction(client, type, data, now);
                 default -> throw new IllegalArgumentException("지원하지 않는 동작입니다.");
             }
         } catch (RateLimitExceeded exceeded) {
@@ -232,8 +236,14 @@ public class RooftopSocket extends TextWebSocketHandler {
                 if (chat.say(id, member, field(data, "text"))) send(client, "sent", true);
                 else close(client, SIGN_IN);
             }
+            case "progress" -> showProgress(client);
+            case "savePreset" -> {
+                growth.savePreset(member.getId(), data.path("slot").asInt(), OutfitReader.read(data.path("look")));
+                send(client, "presetSaved", growth.progress(member.getId()));
+            }
             case "wear" -> {
                 AvatarLook outfit = OutfitReader.read(data.path("look"));
+                growth.checkReward(member.getId(), outfit);
                 String name = data.has("characterName") ? field(data, "characterName") : null;
                 var avatar = avatars.save(member.getId(), outfit, name);
                 room.customize(id, avatar);
@@ -258,6 +268,37 @@ public class RooftopSocket extends TextWebSocketHandler {
     private static String field(JsonNode data, String key) {
         if (data == null || !data.path(key).isTextual()) throw new IllegalArgumentException("입력값을 확인해 주세요.");
         return data.path(key).textValue();
+    }
+
+    private void showProgress(Client client) {
+        try {
+            var snapshot = growth.progress(client.login.memberId());
+            if (snapshot != null) send(client, "progress", snapshot);
+        } catch (IOException | RuntimeException failure) {
+            log.warn("Unable to refresh rooftop progress", failure);
+            try {
+                send(client, "progressError", "성장 기록을 불러오지 못했어요.");
+            } catch (IOException | IllegalStateException closed) {
+                close(client, CloseStatus.SERVER_ERROR);
+            }
+        }
+    }
+
+    // Database work runs separately from room ticks. A retry uses the same match key.
+    private synchronized void flushResults() {
+        for (var match : room.pendingResults()) {
+            try {
+                growth.record(match);
+                room.recorded(match.get(0).id());
+                for (var side : match) {
+                    clients.values().stream().filter(c -> c.ready && c.login.memberId() == side.member())
+                            .forEach(this::showProgress);
+                }
+            } catch (RuntimeException failure) {
+                log.warn("Unable to save rooftop battle, retrying", failure);
+                return;
+            }
+        }
     }
 
     void broadcast() {

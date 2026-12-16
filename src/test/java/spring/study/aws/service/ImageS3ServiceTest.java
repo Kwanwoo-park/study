@@ -18,7 +18,9 @@ import static org.mockito.Mockito.*;
 
 class ImageS3ServiceTest {
     private final AmazonS3 s3 = mock(AmazonS3.class);
-    private final ImageS3Service service = new ImageS3Service(s3);
+    private final spring.study.aws.repository.ImageDeletionRepository jobs =
+            mock(spring.study.aws.repository.ImageDeletionRepository.class);
+    private final ImageS3Service service = new ImageS3Service(s3, jobs);
 
     @Test
     void singleAndBatchUploadsShareValidation() {
@@ -42,16 +44,53 @@ class ImageS3ServiceTest {
     @Test
     void allDeletesResolveStoredS3Key() {
         ReflectionTestUtils.setField(service, "bucketName", "test-images");
-        when(s3.doesObjectExist(eq("test-images"), anyString())).thenReturn(true);
+        service.deleteImage(spring.study.member.entity.Member.DEFAULT_PROFILE);
 
         service.deleteImage(List.of(BoardImg.builder().imgSrc("https://example.test/board.jpg").build()));
         service.deleteImg(List.of(ChatMessageImg.builder().imgSrc("https://example.test/chat.png").build()));
         service.deleteImgSrc(List.of("https://example.test/diary.gif"));
 
+        verifyNoInteractions(s3);
+        var queued = ArgumentCaptor.forClass(spring.study.aws.entity.ImageDeletion.class);
+        verify(jobs, times(3)).save(queued.capture());
+        stubUrls();
+        queued.getAllValues().forEach(job -> service.removeIfUnused(job.getLocation()));
         ArgumentCaptor<DeleteObjectRequest> requests = ArgumentCaptor.forClass(DeleteObjectRequest.class);
         verify(s3, times(3)).deleteObject(requests.capture());
         assertThat(requests.getAllValues()).extracting(DeleteObjectRequest::getKey)
                 .containsExactly("board.jpg", "chat.png", "diary.gif");
+    }
+
+    @Test
+    void workerLeavesSharedImagesAndRetriesStorageFailures() {
+        stubUrls();
+        var worker = new spring.study.aws.component.ImageDeletionWorker(jobs, service);
+        var shared = new spring.study.aws.entity.ImageDeletion("shared.jpg");
+        var failed = new spring.study.aws.entity.ImageDeletion("retry.jpg");
+        when(jobs.findFirst50ByDueAtLessThanEqualOrderByDueAtAscIdAsc(any())).thenReturn(List.of(shared, failed));
+        when(jobs.inUse(argThat(values -> values.contains("https://test-images.example.test/shared.jpg")))).thenReturn(true);
+        doThrow(new IllegalStateException("storage unavailable")).when(s3).deleteObject(any(DeleteObjectRequest.class));
+        worker.run();
+        verify(s3).deleteObject(argThat((DeleteObjectRequest r) -> r.getKey().equals("retry.jpg")));
+        verify(jobs).save(failed);
+        assertThat(failed.getAttempts()).isOne();
+        assertThat(failed.getDueAt()).isAfter(java.time.Instant.now());
+    }
+
+    @Test
+    void urlJobChecksRawKeyIncludingFoldersAndEscaping() {
+        stubUrls();
+        when(jobs.inUse(argThat(values -> values.contains("folder/a +b.jpg")))).thenReturn(true);
+        service.removeIfUnused("https://test-images.example.test/folder/a%20+b.jpg?version=2");
+        verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
+        service.removeIfUnused("https://s3.example.test/test-images/folder/other.jpg");
+        verify(s3).deleteObject(argThat((DeleteObjectRequest r) -> r.getKey().equals("folder/other.jpg")));
+    }
+
+    private void stubUrls() {
+        ReflectionTestUtils.setField(service, "bucketName", "test-images");
+        when(s3.getUrl(eq("test-images"), anyString())).thenAnswer(call ->
+                new java.net.URL("https://test-images.example.test/" + call.getArgument(1)));
     }
 
     private MockMultipartFile file(String name) {

@@ -16,10 +16,14 @@ const CENSORED_MESSAGE = '<부적절한 내용이 포함되어 검열되었습�
 const PRESENCE_INTERVAL_MS = 60 * 1000;
 const container = document.querySelector(".container");
 let nextCursor = 0;
+let before = null;
+let readTimer;
+let lastReadId = '';
 let loadingHistory = false;
 let presenceTimer = null;
 let lastKnownReadAt = '';
 let lastReadMarkAt = 0;
+let watchingLatest = false;
 let client = null;
 let reconnectTimer = null;
 let reconnectAttempt = 0;
@@ -39,6 +43,7 @@ const messageView = createMessageView({
     censoredMessage: CENSORED_MESSAGE,
     openReference: jumpToChatReference,
     getReadAt: () => lastKnownReadAt,
+    getReadId: () => lastReadId,
 });
 
 btn.addEventListener('click', () => upload.click());
@@ -61,9 +66,10 @@ window.onload = async function() {
     await loadHistory();
     if (pageLeaving) return;
     activateChatPresence();
-    presenceTimer = setInterval(activateChatPresence, PRESENCE_INTERVAL_MS);
+    presenceTimer = setInterval(refreshPresence, PRESENCE_INTERVAL_MS);
     const messageId = new URLSearchParams(window.location.search).get('messageId');
     if (messageId) jumpToChatReference(messageId);
+    else markCurrentRoomRead();
 }
 
 window.addEventListener('pagehide', () => {
@@ -81,7 +87,7 @@ window.addEventListener('pageshow', event => {
     else recoverMessages(latestMessage?.id);
     if (pendingMessage) checkMessageReceipt(pendingMessage);
     activateChatPresence();
-    presenceTimer = setInterval(activateChatPresence, PRESENCE_INTERVAL_MS);
+    presenceTimer = setInterval(refreshPresence, PRESENCE_INTERVAL_MS);
 });
 
 container.addEventListener('scroll', () => {
@@ -89,10 +95,8 @@ container.addEventListener('scroll', () => {
         loadHistory({previous: true});
     }
 
-    if (isScrolledToBottom()) {
-        hideNewMessageNotice();
-        markCurrentRoomRead();
-    }
+    if (isScrolledToBottom()) hideNewMessageNotice();
+    markCurrentRoomRead();
 })
 
 const roomMembership = prepareRoom();
@@ -164,8 +168,16 @@ function scheduleChatReconnect() {
     }, delay);
 }
 
-function activateChatPresence() {
-    fetch(`/api/chat/presence/active?roomId=${encodeURIComponent(roomId)}`, {
+function refreshPresence() {
+    if (pageLeaving) return;
+    activateChatPresence(!document.hidden && isScrolledToBottom() ? latestMessage?.id : null);
+}
+
+function activateChatPresence(through) {
+    watchingLatest = Boolean(through);
+    const query = new URLSearchParams({roomId});
+    if (through) query.set('through', through);
+    fetch('/api/chat/presence/active?' + query, {
         method: 'POST',
         headers: {
             "Content-Type": "application/json; charset=utf-8",
@@ -178,6 +190,7 @@ function activateChatPresence() {
 
 function deactivateChatPresence() {
     clearInterval(presenceTimer);
+    clearTimeout(readTimer);
 
     const url = `/api/chat/presence/inactive?roomId=${encodeURIComponent(roomId)}`;
     if (navigator.sendBeacon) {
@@ -216,7 +229,8 @@ async function loadHistory({previous = false} = {}) {
     try {
         const path = previous ? 'previous/load' : 'load';
         const cursor = previous ? nextCursor - 1 : 0;
-        const response = await fetchRead(`/api/chat/${path}?roomId=${encodeURIComponent(roomId)}&cursor=${cursor}&limit=${CHAT_LIMIT}`);
+        const older = previous && before ? '&before=' + encodeURIComponent(before) : '';
+        const response = await fetchRead(`/api/chat/${path}?roomId=${encodeURIComponent(roomId)}&cursor=${cursor}&limit=${CHAT_LIMIT}${older}`);
         const data = await response.json();
         if (pageLeaving) return;
         if (!response.ok || !(data.result > 0)) {
@@ -224,7 +238,11 @@ async function loadHistory({previous = false} = {}) {
             return;
         }
 
-        if (!previous) lastKnownReadAt = data.lastReadAt || '';
+        if (!previous) {
+            lastKnownReadAt = data.lastReadAt || '';
+            lastReadId = data.lastReadId || '';
+        }
+        before = data.before || null;
         const oldHeight = container.scrollHeight;
         prependMessages(data);
         nextCursor = data.nextCursor;
@@ -510,15 +528,22 @@ function hideNewMessageNotice() {
     newMessageNotice.classList.add('is-hidden');
 }
 
-function markCurrentRoomRead() {
-    const now = Date.now();
+document.addEventListener('visibilitychange', markCurrentRoomRead);
 
-    if (now - lastReadMarkAt < 2000) {
+function markCurrentRoomRead() {
+    clearTimeout(readTimer);
+    if (pageLeaving) return;
+    if (document.hidden || !latestMessage?.id || !isScrolledToBottom()) {
+        if (watchingLatest) activateChatPresence();
         return;
     }
-
-    lastReadMarkAt = now;
-    activateChatPresence();
+    const wait = lastReadMarkAt + 2000 - Date.now();
+    if (wait > 0) {
+        readTimer = setTimeout(markCurrentRoomRead, wait);
+        return;
+    }
+    lastReadMarkAt = Date.now();
+    activateChatPresence(latestMessage.id);
 }
 
 async function fnLoad(input) {

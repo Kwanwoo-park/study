@@ -42,7 +42,16 @@ final class RooftopBattle {
         if (practice) beginTurn(now);
     }
 
+    private boolean claimed;
+
     int revision() { return revision; }
+
+    boolean claimResult() {
+        if (claimed || !finished() || turn == 0) return false;
+        claimed = true;
+        return true;
+    }
+
     boolean finished() { return reason != null; }
 
     View view(String player, long now) {

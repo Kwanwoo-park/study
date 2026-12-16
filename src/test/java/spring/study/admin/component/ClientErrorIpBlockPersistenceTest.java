@@ -3,6 +3,8 @@ package spring.study.admin.component;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -233,5 +235,81 @@ class ClientErrorIpBlockPersistenceTest {
             incidents.record(request, 404, null);
             assertThat(blocked.existsById(address)).isFalse();
         }
+    }
+
+    @Test
+    void pendingChatReceiptsDoNotBanParticipants() {
+        var address = "203.0.113.201";
+        var member = Member.builder().id(99L).build();
+        var room = new spring.study.chat.entity.ChatRoom();
+        room.setRoomId("fixture-room");
+        var rooms = mock(spring.study.chat.service.ChatRoomService.class);
+        var members = mock(spring.study.chat.service.ChatRoomMemberService.class);
+        var messages = mock(spring.study.chat.service.ChatMessageService.class);
+        when(rooms.find(room.getRoomId())).thenReturn(room);
+        when(members.exist(member, room)).thenReturn(true);
+        when(messages.findExisting("fixture-pending")).thenReturn(Optional.empty());
+        var chat = new spring.study.chat.facade.ChatFacade(rooms, members, messages, null, null, null, null, null, null, null);
+        for (int n = 0; n < 2; ++n) {
+            var request = new MockHttpServletRequest("GET", "/api/chat/message/fixture-pending/receipt");
+            request.setRemoteAddr(address);
+            var previous = RequestContextHolder.getRequestAttributes();
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+            try {
+                var receipt = chat.messageReceipt(room.getRoomId(), "fixture-pending", member);
+                assertThat(receipt.getStatusCode().value()).isEqualTo(404);
+                incidents.record(request, receipt.getStatusCode().value(), null);
+            } finally {
+                RequestContextHolder.setRequestAttributes(previous);
+            }
+            assertThat(blocked.existsById(address)).isFalse();
+        }
+        assertThat(incidentService.recentPending()).filteredOn(i -> address.equals(i.getRequestIp()))
+                .extracting(i -> i.getBlockDecision()).containsExactlyInAnyOrder(
+                        "현재 제외 (채팅 메시지 저장 대기) · 이전 기준 1회 집계",
+                        "현재 제외 (채팅 메시지 저장 대기) · 이전 기준 차단 기준 충족");
+    }
+
+    @Test
+    void conflictIsLoggedButOnlyUnexpectedRequestsCount() {
+        var address = "203.0.113.202";
+        var request = new MockHttpServletRequest("PATCH", "/api/memos/1/draft");
+        request.setRemoteAddr(address);
+        var conflict = new spring.study.common.exception.BusinessStateException("fixture");
+        var previous = RequestContextHolder.getRequestAttributes();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            var response = new spring.study.common.component.GlobalExceptionHandler().handleBusinessState(conflict);
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            incidents.record(request, 409, conflict);
+        } finally {
+            RequestContextHolder.setRequestAttributes(previous);
+        }
+        for (String path : java.util.List.of("/not-found-one", "/not-found-two")) {
+            assertThat(blocked.existsById(address)).isFalse();
+            var unknown = new MockHttpServletRequest("GET", path);
+            unknown.setRemoteAddr(address);
+            incidents.record(unknown, 404, null);
+        }
+        var evidence = blocked.findById(address).orElseThrow();
+        assertThat(evidence.getRule()).isEqualTo("REPEATED_4XX");
+        assertThat(evidence.getFirstErrorPath()).isEqualTo("/not-found-one");
+        assertThat(evidence.getRequestPath()).isEqualTo("/not-found-two");
+        assertThat(incidentService.recentPending()).filteredOn(i -> address.equals(i.getRequestIp()))
+                .extracting(i -> i.getBlockDecision()).containsExactlyInAnyOrder(
+                        "현재 제외 (메모 동시 편집 충돌) · 이전 기준 1회 집계",
+                        "현재 1회 집계 (차단 대상 4xx) · 이전 기준 차단 기준 충족",
+                        "현재 영구 차단 (24시간 내 2회) · 이전 기준 차단 기준 충족");
+    }
+
+    @Test
+    void excludedEventsDoNotExtendTheRealWindow() {
+        String address = "203.0.113.203";
+        Instant start = Instant.now().minus(Duration.ofHours(26));
+        attempts.record(address, start);
+        attempts.evaluate(address, start.plus(Duration.ofHours(23)), "/api/memos/1/draft", 409, "메모 동시 편집 충돌");
+        String decision = attempts.evaluate(address, start.plus(Duration.ofHours(25)), "/unknown", 404, null);
+        assertThat(decision).contains("현재 1회 집계", "이전 기준 차단 기준 충족");
+        assertThat(blocked.existsById(address)).isFalse();
     }
 }

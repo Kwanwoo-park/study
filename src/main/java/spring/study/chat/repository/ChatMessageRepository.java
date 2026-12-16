@@ -1,5 +1,6 @@
 package spring.study.chat.repository;
 
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -32,7 +33,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
                 or lower(m.message) like :#{#pattern.korean()} escape '!')
             order by m.registerTime desc, m.id desc
             """)
-    List<ChatSearchResult> searchVisible(@Param("room") ChatRoom room, @Param("member") Member member,
+    Slice<ChatSearchResult> searchVisible(@Param("room") ChatRoom room, @Param("member") Member member,
             @Param("pattern") spring.study.common.search.KeyboardSearch.LikePatterns pattern,
             @Param("censored") String censored, @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end, Pageable pageable);
@@ -73,6 +74,23 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
             """)
     @Transactional(readOnly = true)
     List<ChatMessage> findVisibleAfter(@Param("room") ChatRoom room,
+                                       @Param("member") Member member,
+                                       @Param("time") LocalDateTime time,
+                                       @Param("id") String id,
+                                       Pageable pageable);
+
+    @Query("""
+            select m from message m
+            where m.room = :room
+              and (m.registerTime < :time or (m.registerTime = :time and m.id < :id))
+              and not exists (
+                  select h.id from ChatMessageHidden h
+                  where h.message = m and h.member = :member
+              )
+            order by m.registerTime desc, m.id desc
+            """)
+    @Transactional(readOnly = true)
+    List<ChatMessage> findVisibleBefore(@Param("room") ChatRoom room,
                                        @Param("member") Member member,
                                        @Param("time") LocalDateTime time,
                                        @Param("id") String id,

@@ -1,6 +1,6 @@
 import * as THREE from '../../lib/three-r180/three.module.min.js';
-import {makeAvatar, shapes} from './models.mjs?v=20261216-rgb';
-import {buildGarden} from './garden.mjs?v=20261216-rgb';
+import {makeAvatar, shapes} from './models.mjs?v=20261216-growth';
+import {buildGarden} from './garden.mjs?v=20261216-growth';
 
 const yaw = .26;
 const east = Math.cos(yaw), south = Math.sin(yaw);

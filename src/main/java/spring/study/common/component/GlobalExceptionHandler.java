@@ -70,10 +70,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessStateException.class)
     public ResponseEntity<?> handleBusinessState(BusinessStateException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                "result", -409,
-                "message", e.getMessage()
-        ));
+        return BusinessResponse.CONFLICT.expected(ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "result", -409, "message", e.getMessage())));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

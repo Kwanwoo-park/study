@@ -17,6 +17,7 @@ import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.BugReportRequest;
+import spring.study.report.entity.BugProgress;
 import spring.study.report.facade.BugReportFacade;
 
 @Controller
@@ -48,11 +49,26 @@ public class BugReportController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+    @PostMapping("/admin/report/bugs/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String change(@PathVariable long id, @RequestParam BugProgress.State state,
+                         @RequestParam(defaultValue = "") String buildId,
+                         @RequestParam(required = false) Long incidentId,
+                         @RequestParam(defaultValue = "") String note,
+                         @RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
+        var admin = auth.getLoginMember(request);
+        reports.update(id, new BugProgress(state, admin.getId(), buildId, incidentId, note));
+        return "redirect:/admin/report/bugs?page=" + Math.max(0, page) + "#bug-" + id;
+    }
+
     @GetMapping("/admin/report/bugs")
     @PreAuthorize("hasRole('ADMIN')")
     public String list(@RequestParam(defaultValue = "0") int page, Model model, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        model.addAttribute("reports", reports.list(page));
+        var results = reports.list(page);
+        model.addAttribute("reports", results);
+        model.addAttribute("states", BugProgress.State.values());
+        model.addAttribute("history", reports.history(results.stream().map(item -> item.id()).toList()));
         return "admin/bug-reports";
     }
 }

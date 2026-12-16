@@ -1,6 +1,7 @@
 package spring.study.chat.repository;
 
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -46,23 +47,46 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
             """)
     List<ChatRoomMember> otherParticipants(@Param("viewer") Member viewer);
 
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("""
+        update ChatRoomMember c set c.lastReadAt = :time, c.lastReadId = :id
+        where c.room = :room and c.member = :member
+          and (c.lastReadAt is null or c.lastReadAt < :time
+               or (c.lastReadAt = :time and (c.lastReadId is null or c.lastReadId < :id)))
+        """)
+    int advance(@Param("room") ChatRoom room, @Param("member") Member member,
+                @Param("time") java.time.LocalDateTime time, @Param("id") String id);
+
     interface RoomUnread {
         Long getRoomKey();
         long getUnread();
     }
 
-    @Query("""
+    String UNREAD = """
             select r.id as roomKey, count(m) as unread
             from ChatRoomMember mine join mine.room r join r.messages m
             where mine.member = :viewer and m.member <> :viewer
-              and (mine.lastReadAt is null or m.registerTime > mine.lastReadAt)
+              and (mine.lastReadAt is null or m.registerTime > mine.lastReadAt
+                   or (m.registerTime = mine.lastReadAt and m.id > mine.lastReadId))
               and (m.status is null or m.status = :active)
               and not exists (
                   select h.id from ChatMessageHidden h where h.message = m and h.member = :viewer
               )
-            group by r.id
-            """)
+            """;
+
+    @Query(UNREAD + " group by r.id")
     List<RoomUnread> unreadByRoom(@Param("viewer") Member viewer, @Param("active") ChatMessageStatus active);
+
+    @Query(UNREAD + """
+              and exists (select original.id from message original
+                  where original.id = m.replyToId and original.room = r and original.member = :viewer
+                    and (original.status is null or original.status = :active)
+                    and not exists (select h.id from ChatMessageHidden h
+                                    where h.message = original and h.member = :viewer))
+            group by r.id order by max(m.registerTime) desc, r.id
+            """)
+    List<RoomUnread> repliesByRoom(@Param("viewer") Member viewer, @Param("active") ChatMessageStatus active,
+                                   Pageable page);
 
     @Transactional(readOnly = true)
     ChatRoomMember findByMemberAndRoom(Member member, ChatRoom room);

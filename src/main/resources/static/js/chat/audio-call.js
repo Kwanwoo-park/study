@@ -40,6 +40,7 @@
     let joinedCall = false;
     let autoAcceptCallId = new URLSearchParams(window.location.search).get('acceptAudioCall');
     const peerConnections = new Map();
+    const media = callMedia(peerConnections);
     let pendingSignals = [];
     let signalTimer = null;
     const participantStates = new Map();
@@ -368,7 +369,7 @@
         connection.onconnectionstatechange = () => {
             if (peerConnections.get(peerEmail) !== metadata) return;
             if (connection.connectionState === 'connected') {
-                clearPeerTimeout(peerEmail);
+                media.cancel(peerEmail);
                 participantStates.set(peerEmail, {name: metadata.name, state: 'connected'});
                 renderParticipants();
                 updateGroupCallStatus();
@@ -489,14 +490,7 @@
         releaseWakeLock();
         window.clearTimeout(callNoticeTimeout);
         callNoticeTimeout = null;
-        peerConnections.forEach(metadata => {
-            window.clearTimeout(metadata.failureTimeout);
-            metadata.connection.close();
-        });
-        peerConnections.clear();
-        if (localStream) localStream.getTracks().forEach(track => track.stop());
-        remoteAudioContainer.replaceChildren();
-        videoGrid.replaceChildren();
+        media.close(localStream, remoteAudioContainer, videoGrid);
         videoGrid.classList.add('is-hidden');
         callVisual.classList.remove('is-hidden');
         localStream = null;
@@ -523,13 +517,7 @@
     }
 
     function removePeer(peerEmail, state) {
-        const metadata = peerConnections.get(peerEmail);
-        if (metadata) {
-            window.clearTimeout(metadata.failureTimeout);
-            metadata.videoTile?.remove();
-            metadata.connection.close();
-            peerConnections.delete(peerEmail);
-        }
+        media.remove(peerEmail);
         Array.from(remoteAudioContainer.querySelectorAll('audio'))
             .filter(audio => audio.dataset.peerEmail === peerEmail)
             .forEach(audio => audio.remove());
@@ -567,28 +555,17 @@
 
     function startPeerRecovery(peerEmail) {
         const metadata = peerConnections.get(peerEmail);
-        if (!metadata || metadata.failureTimeout || !activeCallId) return;
+        if (!metadata || !activeCallId) return;
+        const started = media.recover(peerEmail,
+            peer => createAndSendOffer(peerEmail, peer.name, true).catch(() => {}),
+            () => {
+                removePeer(peerEmail, 'failed');
+                updateGroupCallStatus();
+            });
+        if (!started) return;
         participantStates.set(peerEmail, {name: metadata.name, state: 'recovering'});
         renderParticipants();
         setConnectionStatus('일부 연결 복구 중', 'recovering');
-
-        if (metadata.offerer) {
-            createAndSendOffer(peerEmail, metadata.name, true).catch(() => {});
-        }
-
-        metadata.failureTimeout = window.setTimeout(() => {
-            const current = peerConnections.get(peerEmail);
-            if (!current || current.connection.connectionState === 'connected') return;
-            removePeer(peerEmail, 'failed');
-            updateGroupCallStatus();
-        }, 10000);
-    }
-
-    function clearPeerTimeout(peerEmail) {
-        const metadata = peerConnections.get(peerEmail);
-        if (!metadata || !metadata.failureTimeout) return;
-        window.clearTimeout(metadata.failureTimeout);
-        metadata.failureTimeout = null;
     }
 
     function startKeepAlive() {

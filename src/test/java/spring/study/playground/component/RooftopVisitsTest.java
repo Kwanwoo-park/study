@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 class RooftopVisitsTest {
     @Test
     void idleReconnectRestoresAndRetriesDeparture() {
-        var room = new RooftopRoom();
+        var room = new RooftopRoom(mock(RooftopJournal.class));
         var avatars = mock(AvatarService.class);
         var visits = new RooftopVisits(room, avatars);
         when(avatars.load(7L)).thenReturn(AvatarProfile.DEFAULT);
@@ -44,7 +44,7 @@ class RooftopVisitsTest {
         var left = new CountDownLatch(1);
         var writing = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
-        var room = new RooftopRoom() {
+        var room = new RooftopRoom(mock(RooftopJournal.class)) {
             @Override synchronized Long leave(String connection) {
                 Long member = super.leave(connection);
                 left.countDown();

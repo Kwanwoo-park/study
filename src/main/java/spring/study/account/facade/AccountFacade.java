@@ -70,45 +70,51 @@ public class AccountFacade {
     }
 
     public ResponseEntity<?> tranAccount(AccountTranDto dto, Member member) {
-        return write(() -> {
-            validateAmount(dto);
-
-            Account[] accounts = lockPair(dto.getAccount(), dto.getTranAccount());
-            Account source = accounts[0], target = accounts[1];
-
-            requireOwner(source, member);
-
-            LocalDateTime time = LocalDateTime.now();
-
-            accountService.tranAccount(source, target, dto.getAmount(), time);
-            alerts.send(accountTransactions.recordTransfer(source, target, dto.getAmount(), time));
-
-            return ResponseEntity.ok(Map.of(
-                    "result", 10L,
-                    "message", "정상적으로 이체되었습니다"
-            ));
-        });
+        return moveFunds(dto, member, true);
     }
 
     public ResponseEntity<?> deposit(AccountTranDto dto, Member member) {
+        return moveFunds(dto, member, false);
+    }
+
+    private ResponseEntity<?> moveFunds(AccountTranDto dto, Member member, boolean transfer) {
         return write(() -> {
             validateAmount(dto);
-
-            Account account = lock(dto.getAccount());
-
-            requireOwner(account, member);
-
+            Account[] accounts = transfer ? lockPair(dto.getAccount(), dto.getTranAccount())
+                    : new Account[]{lock(dto.getAccount()), null};
+            Account source = accounts[0], target = accounts[1];
+            requireOwner(source, member);
+            // A retry locks the same source first. The unique key also protects cross-account races.
+            String key = dto.getOperationKey() == null ? null : member.getId() + ":" + dto.getOperationKey();
+            AccountTransaction previous = key == null ? null : accountTransactions.previous(key);
+            if (previous != null) {
+                if (previous.getAmount() != dto.getAmount()
+                        || previous.getTransactionType() != (transfer ? AccountTransactionType.TRANSFER : AccountTransactionType.DEPOSIT)
+                        || !previous.getDepositAccount().getAccount().equals(transfer ? target.getAccount() : source.getAccount())
+                        || (transfer && !previous.getWithdrawalAccount().getAccount().equals(source.getAccount()))) {
+                    throw new spring.study.common.exception.BusinessStateException("이미 다른 거래에 사용된 요청 번호입니다");
+                }
+                return movementResult(previous, transfer);
+            }
             LocalDateTime time = LocalDateTime.now();
-
-            accountService.deposit(account, dto.getAmount(), time);
-            alerts.send(accountTransactions.recordDeposit(account, dto.getAmount(), time));
-
-            return ResponseEntity.ok(Map.of(
-                    "result", 10L,
-                    "amount", account.getAmount(),
-                    "message", "정상적으로 입금되었습니다"
-            ));
+            AccountTransaction entry;
+            if (transfer) {
+                accountService.tranAccount(source, target, dto.getAmount(), time);
+                entry = accountTransactions.recordTransfer(source, target, dto.getAmount(), time);
+            } else {
+                accountService.deposit(source, dto.getAmount(), time);
+                entry = accountTransactions.recordDeposit(source, dto.getAmount(), time);
+            }
+            entry.setOperationKey(key);
+            alerts.send(entry);
+            return movementResult(entry, transfer);
         });
+    }
+
+    private ResponseEntity<?> movementResult(AccountTransaction entry, boolean transfer) {
+        if (transfer) return ResponseEntity.ok(Map.of("result", 10L, "message", "정상적으로 이체되었습니다"));
+        return ResponseEntity.ok(Map.of("result", 10L, "amount", entry.getBalanceAfterTransaction(),
+                "message", "정상적으로 입금되었습니다"));
     }
 
     public ResponseEntity<?> changeAccountName(AccountRequestDto dto, Member member) {

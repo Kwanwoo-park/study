@@ -1,5 +1,6 @@
 package spring.study.chat.service;
 
+import org.springframework.data.domain.Slice;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -30,9 +31,9 @@ public class ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
 
     @Transactional(readOnly = true)
-    public List<ChatSearchResult> search(ChatRoom room, Member member, String query, LocalDateTime start, LocalDateTime end) {
+    public Slice<ChatSearchResult> search(ChatRoom room, Member member, String query, LocalDateTime start, LocalDateTime end, int page) {
         return chatMessageRepository.searchVisible(room, member, KeyboardSearch.containsPatterns(query),
-                ChatMessage.CENSORED_MESSAGE, start, end, PageRequest.of(0, 50));
+                ChatMessage.CENSORED_MESSAGE, start, end, PageRequest.of(page, 50));
     }
 
     @Transactional
@@ -144,6 +145,26 @@ public class ChatMessageService {
                 .stream()
                 .map(ChatMessageResponseDto::new)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponseDto> loadBefore(ChatRoom room, Member member, String cursor, int limit) {
+        int split = cursor.indexOf('|');
+        if (split < 1 || cursor.length() > 300 || split == cursor.length() - 1)
+            throw new IllegalArgumentException("채팅 조회 기준을 확인해 주세요");
+        try {
+            var time = LocalDateTime.parse(cursor.substring(0, split));
+            return chatMessageRepository.findVisibleBefore(room, member, time, cursor.substring(split + 1), PageRequest.of(0, limit))
+                    .stream().map(ChatMessageResponseDto::new).toList();
+        } catch (java.time.format.DateTimeParseException invalid) {
+            throw new IllegalArgumentException("채팅 조회 기준을 확인해 주세요");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasNewer(ChatRoom room, Member member, ChatMessage cursor) {
+        return !chatMessageRepository.findVisibleAfter(room, member, cursor.getRegisterTime(),
+                cursor.getId(), PageRequest.of(0, 1)).isEmpty();
     }
 
     @Transactional(readOnly = true)

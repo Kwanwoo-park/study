@@ -104,10 +104,23 @@ document.addEventListener('DOMContentLoaded', function() {
 function startNotificationFeed() {
     let closed = false;
     let stream = null;
+    let retryTimer;
+    let failures = 0;
+    const state = document.getElementById('notification-connection') || document.createElement?.('button');
+    if (state) {
+        state.id = 'notification-connection';
+        state.type = 'button';
+        state.disabled = true;
+        state.setAttribute('aria-live', 'polite');
+        state.className = 'position-fixed top-0 start-50 translate-middle-x badge text-bg-warning';
+        state.style.zIndex = '1080';
+        state.hidden = true;
+        document.body?.append?.(state);
+    }
     callAlerts.restore().catch(() => {});
 
     // EventSource cannot read Retry-After. Wait out a short burst limit on the count request first.
-    fnUpdateUnreadDot().then(() => {
+    const connect = () => fnUpdateUnreadDot().then(() => {
         if (closed) return;
         stream = new EventSource('/api/notification/stream');
         stream.addEventListener('notification-read', event => {
@@ -124,13 +137,46 @@ function startNotificationFeed() {
                 console.error('SSE 메시지 처리 오류:', error);
             }
         });
+        stream.onopen = () => {
+            if (closed) return;
+            if (state) state.hidden = true;
+            if (failures) fnUpdateUnreadDot();
+            failures = 0;
+        };
         stream.onerror = () => {
-            if (stream.readyState === EventSource.CLOSED) console.error('알림 연결이 닫혔습니다.');
+            if (closed) return;
+            if (state) {
+                state.textContent = '알림 다시 연결 중';
+                state.hidden = false;
+            }
+            if (retryTimer) return;
+            stream.close();
+            if (failures >= 5) {
+                if (state) {
+                    state.disabled = false;
+                    state.textContent = '알림 연결 끊김 · 다시 연결';
+                    state.onclick = () => {
+                        state.disabled = true;
+                        failures = 0;
+                        state.textContent = '알림 다시 연결 중';
+                        if (!closed) connect();
+                    };
+                }
+                return;
+            }
+            const delay = Math.min(60000, 3000 * 2 ** failures++);
+            retryTimer = setTimeout(() => {
+                retryTimer = null;
+                if (!closed) connect();
+            }, delay);
         };
     });
 
+    connect();
     return () => {
         closed = true;
+        if (retryTimer) clearTimeout(retryTimer);
+        if (state) state.hidden = true;
         stream?.close();
     };
 }

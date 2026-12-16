@@ -24,6 +24,10 @@ public interface ClientErrorIpAttemptRepository extends Repository<ClientErrorIp
     ClientErrorIpAttempt findAttemptForUpdate(@Param("address") String address);
 
     @Modifying
-    @Query("delete from ClientErrorIpAttempt attempt where attempt.lastErrorAt < :cutoff")
+    @Query("""
+            delete from ClientErrorIpAttempt attempt
+            where (attempt.lastErrorAt is null or attempt.lastErrorAt < :cutoff)
+              and (attempt.comparisonAt is null or attempt.comparisonAt < :cutoff)
+            """)
     void deleteExpired(@Param("cutoff") Instant cutoff);
 }

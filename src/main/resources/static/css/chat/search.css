@@ -156,6 +156,17 @@ body.dark-mode .chat-search { color-scheme: dark; }
     color: var(--text-secondary);
     font-size: .875rem;
 }
+#chat-search-more {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+}
+#chat-search-more:disabled { opacity: .6; }
 .chat-search-results { margin: 8px 0 0; padding: 0; list-style: none; }
 .chat-search-status:empty { margin: 0; }
 .chat-search-results:empty, #chat-push-status:empty { display: none; }

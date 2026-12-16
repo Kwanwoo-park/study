@@ -36,6 +36,23 @@ class RecommendationPersistenceTest {
     @MockitoBean ValueOperations<String, String> viewKeys;
 
     @Test
+    void savedVideoIsPrivateAndSavingDoesNotCountAsPlayback() {
+        var owner = spring.study.member.entity.Member.builder().email("watch@example.test").pwd("unused")
+                .name("tester").role(spring.study.member.entity.Role.USER).phone("01090000000")
+                .birth("2000-01-01").profile("avatar.png").build();
+        em.persist(owner);
+        recommendations.save(video(null, "https://vimeo.com/12345", "다시 볼 영상"));
+        int id = recommendations.list(0).getContent().get(0).id();
+        assertThat(recommendations.setSaved(owner.getId(), id, true)).isTrue();
+        assertThat(recommendations.setSaved(owner.getId(), id, true)).isTrue();
+        reload();
+        assertThat(recommendations.saved(owner.getId(), 0)).extracting(VideoItem::viewCount).containsExactly(0L);
+        assertThat(recommendations.saved(owner.getId() + 1, 0)).isEmpty();
+        recommendations.setSaved(owner.getId(), id, false);
+        assertThat(recommendations.saved(owner.getId(), 0)).isEmpty();
+    }
+
+    @Test
     void viewsArePerVideoAndMemberAndSurviveEditing() {
         recommendations.save(video(null, "https://vimeo.com/123", "처음"));
         recommendations.save(video(null, "https://vimeo.com/456", "다음"));

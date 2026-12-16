@@ -43,9 +43,9 @@ public class SystemIncidentService {
         // Client errors can include submitted values in their exception messages.
         String errorMessage = status >= 500 && cause != null
                 ? limit(sanitize(valueOrDefault(cause.getMessage(), reason)), 1000) : reason;
-        Long existingId = systemIncidentRepository
-                .findFirstByHttpStatusAndRequestMethodAndRequestPathAndRequestIpAndExceptionTypeAndErrorMessageAndAcknowledgedFalseOrderByIdDesc(
-                        status, requestMethod, requestPath, requestIp, exceptionType, errorMessage)
+        String key = openKey(Integer.toString(status), requestMethod, requestPath, requestIp, exceptionType, errorMessage);
+        if (request.blockDecision() != null) key = openKey(key, request.blockDecision());
+        Long existingId = systemIncidentRepository.findByOpenKey(key)
                 .map(EntityIdProjection::id).orElse(null);
 
         if (existingId != null && systemIncidentRepository.recordRecurrence(existingId, occurredAt) > 0) return;
@@ -58,13 +58,19 @@ public class SystemIncidentService {
                 .httpStatus(status)
                 .exceptionType(exceptionType)
                 .errorMessage(errorMessage)
-                .openKey(openKey(Integer.toString(status), requestMethod, requestPath, requestIp, exceptionType, errorMessage))
+                .openKey(key)
+                .blockDecision(request.blockDecision())
                 .build());
     }
 
     @Transactional(readOnly = true)
     public List<SystemIncident> recentPending() {
         return systemIncidentRepository.findTop30ByAcknowledgedFalseOrderByOccurredAtDesc();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SystemIncident> findOne(long id) {
+        return new org.springframework.data.domain.PageImpl<>(systemIncidentRepository.findById(id).stream().toList());
     }
 
     @Transactional(readOnly = true)

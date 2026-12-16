@@ -17,6 +17,16 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TodoRepository extends JpaRepository<Todo, Long> {
+    @Query("""
+        select t from todo t where t.member = :viewer and (
+            lower(t.content) like :#{#patterns.original()} escape '!'
+            or lower(t.content) like :#{#patterns.english()} escape '!'
+            or lower(t.content) like :#{#patterns.korean()} escape '!')
+        order by t.completed, t.id desc
+        """)
+    List<Todo> searchOwn(@Param("viewer") Member viewer,
+        @Param("patterns") spring.study.common.search.KeyboardSearch.LikePatterns patterns, Pageable page);
+
     @Transactional(readOnly = true)
     @EntityGraph(attributePaths = "series")
     Page<Todo> findByMember(Member member, Pageable pageable);

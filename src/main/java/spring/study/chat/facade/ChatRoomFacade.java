@@ -25,6 +25,7 @@ public class ChatRoomFacade {
     private final ChatRoomMemberService chatRoomMemberService;
     private final ChatMessageImgService imgService;
     private final ChatPresenceService chatPresenceService;
+    private final ChatMessageService messages;
     private final NotificationService notificationService;
 
     public ResponseEntity<?> rooms(Member member) {
@@ -48,15 +49,19 @@ public class ChatRoomFacade {
                 .body(imgService.images(room, member, cursor));
     }
 
-    public ResponseEntity<?> active(String roomId, Member member) {
-        chatPresenceService.active(roomId, member);
-        notificationService.markGroupUrlRead(member, Group.CHAT, roomId);
-        ChatRoom room = chatRoomService.find(roomId);
-
-        if (room != null) {
-            chatRoomMemberService.markRead(member, room);
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<?> active(String roomId, Member member, String through) {
+        ChatRoom room = requireParticipant(roomId, member);
+        var boundary = through == null || through.isBlank() ? null : messages.findExisting(through)
+                .filter(message -> message.getRoom().getId().equals(room.getId())).orElse(null);
+        var checkedAt = java.time.LocalDateTime.now();
+        boolean latest = boundary != null && !messages.hasNewer(room, member, boundary);
+        chatPresenceService.active(roomId, member, latest);
+        if (boundary != null && chatRoomMemberService.advance(member, room, boundary.getRegisterTime(), boundary.getId())) {
+            // A grouped alert is written just after its message. Bound it to the read request only at the live edge.
+            notificationService.markGroupUrlRead(member, Group.CHAT, roomId,
+                    latest ? checkedAt : boundary.getRegisterTime());
         }
-
         return ResponseEntity.ok(Map.of("result", 1L));
     }
 

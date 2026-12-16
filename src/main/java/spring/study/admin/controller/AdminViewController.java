@@ -55,11 +55,11 @@ public class AdminViewController {
 
     @GetMapping("/system/incidents")
     @PreAuthorize("hasRole('ADMIN')")
-    public String systemIncidentHistory(Model model, HttpServletResponse response,
+    public String systemIncidentHistory(Model model, HttpServletResponse response, @RequestParam(required = false) Long id,
                                         @RequestParam(defaultValue = "0") int page,
                                         @RequestParam(defaultValue = "all") String status) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        return facade.systemIncidentHistory(model, page, status);
+        return id == null ? facade.systemIncidentHistory(model, page, status) : facade.incident(model, id);
     }
 
     @GetMapping("/memberCheck")

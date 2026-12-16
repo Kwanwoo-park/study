@@ -24,7 +24,7 @@ public class ChatPageFacade {
     private final ChatRoomService roomService;
     private final ChatRoomMemberService roomMemberService;
 
-    public String chatList(Model model, HttpServletRequest request) {
+    public String chatList(Model model, String query, int page, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/chat/chatList";
 
@@ -32,7 +32,12 @@ public class ChatPageFacade {
         model.addAttribute("email", member.getEmail());
 
         if (member.getRole() == Role.ADMIN) {
-            model.addAttribute("roomList", roomService.adminRooms());
+            var result = roomService.adminRooms(query, page);
+            model.addAttribute("roomList", result.getContent());
+            model.addAttribute("query", query);
+            model.addAttribute("page", page);
+            model.addAttribute("offset", result.getPageable().getOffset());
+            model.addAttribute("hasNext", result.hasNext());
             return "chat/adminChatList";
         }
 

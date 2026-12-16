@@ -6,14 +6,13 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.HashSet;
-import java.util.Optional;
 import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class OnlineUserService {
-    private static final String WEB_KEY_PREFIX = "online:user:";
-    private static final String MOBILE_KEY_PREFIX = "online:mobile:user:";
+    private static final String WEB = "online:active:web";
+    private static final String MOBILE = "online:active:mobile";
     private static final String TOTAL_KEY = "online:total";
     private static final Duration WEB_TTL = Duration.ofHours(1L);
     private static final Duration MOBILE_ACTIVITY_TTL = Duration.ofMinutes(5L);
@@ -24,7 +23,7 @@ public class OnlineUserService {
         if (memberId == null)
             return;
 
-        redisTemplate.opsForValue().set(WEB_KEY_PREFIX + memberId, "1", WEB_TTL);
+        redisTemplate.opsForZSet().add(WEB, memberId, System.currentTimeMillis() + WEB_TTL.toMillis());
 
         syncOnlineTotal();
     }
@@ -33,7 +32,7 @@ public class OnlineUserService {
         if (memberId == null)
             return;
 
-        redisTemplate.delete(WEB_KEY_PREFIX + memberId);
+        redisTemplate.opsForZSet().remove(WEB, memberId);
 
         syncOnlineTotal();
     }
@@ -42,14 +41,14 @@ public class OnlineUserService {
         if (memberId == null)
             return;
 
-        redisTemplate.opsForValue().set(MOBILE_KEY_PREFIX + memberId, "1", MOBILE_ACTIVITY_TTL);
+        redisTemplate.opsForZSet().add(MOBILE, memberId.toString(), System.currentTimeMillis() + MOBILE_ACTIVITY_TTL.toMillis());
     }
 
     public void markMobileInactive(Long memberId) {
         if (memberId == null)
             return;
 
-        redisTemplate.delete(MOBILE_KEY_PREFIX + memberId);
+        redisTemplate.opsForZSet().remove(MOBILE, memberId.toString());
 
         syncOnlineTotal();
     }
@@ -57,9 +56,13 @@ public class OnlineUserService {
     public Set<Long> findOnlineMemberIds() {
         Set<Long> memberIds = new HashSet<>();
 
-        addMemberIds(memberIds, redisTemplate.keys(WEB_KEY_PREFIX + "*"), WEB_KEY_PREFIX);
-        addMemberIds(memberIds, redisTemplate.keys(MOBILE_KEY_PREFIX + "*"), MOBILE_KEY_PREFIX);
-
+        long now = System.currentTimeMillis();
+        for (String key : java.util.List.of(WEB, MOBILE)) {
+            var active = redisTemplate.opsForZSet();
+            active.removeRangeByScore(key, 0, now);
+            var ids = active.rangeByScore(key, now + 1, Double.POSITIVE_INFINITY);
+            if (ids != null) ids.forEach(id -> memberIds.add(Long.valueOf(id)));
+        }
         return Set.copyOf(memberIds);
     }
 
@@ -72,24 +75,5 @@ public class OnlineUserService {
         }
 
         redisTemplate.opsForValue().set(TOTAL_KEY, Long.toString(count));
-    }
-
-    private void addMemberIds(Set<Long> memberIds, Set<String> keys, String prefix) {
-        if (keys == null) return;
-        keys.stream()
-                .filter(key -> key.startsWith(prefix))
-                .map(key -> key.substring(prefix.length()))
-                .map(this::parseMemberId)
-                .filter(java.util.Optional::isPresent)
-                .map(java.util.Optional::get)
-                .forEach(memberIds::add);
-    }
-
-    private Optional<Long> parseMemberId(String value) {
-        try {
-            return java.util.Optional.of(Long.parseLong(value));
-        } catch (NumberFormatException exception) {
-            return java.util.Optional.empty();
-        }
     }
 }

@@ -11,4 +11,5 @@ public class AccountTranDto {
     private String account;
     private String tranAccount;
     private long amount;
+    private java.util.UUID operationKey;
 }

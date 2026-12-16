@@ -1,5 +1,11 @@
 package spring.study.member.facade;
 
+import spring.study.board.dto.BoardSearchGroup;
+import spring.study.board.service.BoardService;
+import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.follow.service.FollowService;
+import spring.study.playground.component.RooftopRoom;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +24,35 @@ public class MobileReadFacade {
     private final CollectionService collections;
     private final MemberService members;
     private final AccountService accounts;
+    private final FollowService follows;
+    private final VisibilityAccessPolicy visibility;
+    private final BoardService boards;
+    private final RooftopRoom rooftop;
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> profile(Member viewer, String email) {
+        boolean own = email == null || email.equals(viewer.getEmail());
+        Member target = own ? viewer : members.findMemberOrNull(email);
+        if (!own && !visibility.canViewMember(target, viewer)) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+                "followers", follows.countFollowers(target),
+                "following", follows.countFollowing(target),
+                "canTransfer", !own && !accounts.findActiveByMember(target).isEmpty()));
+    }
+
+    public ResponseEntity<?> rooftopCount() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("count", rooftop.size()));
+    }
+
+    public ResponseEntity<?> matches(Member viewer, String query, boolean savedOnly, BoardSearchGroup group, int page) {
+        if (query.length() > 255 || (query.isEmpty() && !savedOnly) || page < 0 || page > Integer.MAX_VALUE / 10) {
+            return ResponseEntity.badRequest().build();
+        }
+        var cards = boards.searchCards(viewer, query, savedOnly, group, group == null ? 0 : page).stream()
+                .map(card -> Map.of("group", card.group(), "hits", card.hits().getContent(), "hasNext", card.hits().hasNext()))
+                .toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cards);
+    }
 
     public ResponseEntity<?> collectionTotal(Member member) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

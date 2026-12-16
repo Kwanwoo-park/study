@@ -89,6 +89,8 @@ services:
   app:
     build:
       context: .
+      args:
+        GIT_COMMIT: "${GIT_COMMIT:-}"
       dockerfile: Dockerfile
     container_name: study
     restart: always
@@ -113,8 +115,10 @@ services:
       WEBRTC_TURN_URLS: ${WEBRTC_TURN_URLS}
       TURN_SHARED_SECRET: ${TURN_SHARED_SECRET}
       ADMIN_FILES_S3_BUCKET: ${ADMIN_FILES_S3_BUCKET:-}
+      STUDY_ROOFTOP_JOURNAL: /app/data/rooftop-results
     volumes:
       - app-data:/app/data/img
+      - rooftop-results:/app/data/rooftop-results
       - type: bind
         source: ${STUDY_CONFIG_DIR:-./config}
         target: /config
@@ -128,6 +132,7 @@ volumes:
   mysql:
   redis:
   app-data:
+  rooftop-results:
 
 networks:
   backend:

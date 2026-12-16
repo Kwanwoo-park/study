@@ -24,6 +24,16 @@
                 </nav>
             </div>
         </header>
+        <details id="personal-hub" class="card p-3 mb-3">
+            <summary class="fw-semibold">오늘 이어서 하기 · 내 기록 검색</summary>
+            <form class="input-group mt-3" role="search">
+                <input type="search" class="form-control" maxlength="120" aria-label="내 기록 검색" placeholder="저장한 글, 메모, 할 일 검색">
+                <button class="btn btn-primary">검색</button>
+                <button type="reset" class="btn btn-outline-secondary">오늘</button>
+            </form>
+            <div aria-live="polite" class="row g-3 mt-1"></div>
+        </details>
+        <script src="/js/board/personal-hub.js" defer></script>
         <figure class="daily-quote" th:attr="data-next-change=${quote.nextChangeAt}">
             <div class="quote-heading">
                 <span>오늘의 명언</span>

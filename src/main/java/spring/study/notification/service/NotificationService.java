@@ -74,11 +74,15 @@ public class NotificationService {
 
     @Transactional
     public void markGroupUrlRead(Member member, Group group, String url) {
+        markGroupUrlRead(member, group, url, LocalDateTime.now());
+    }
+
+    @Transactional
+    public void markGroupUrlRead(Member member, Group group, String url, LocalDateTime readBefore) {
         if (url == null || url.isBlank()) {
             return;
         }
 
-        LocalDateTime readBefore = LocalDateTime.now();
         notificationRepository.updateReadStatusByMemberAndGroupAndUrl(member, group, url, Status.UNREAD, Status.READ, readBefore);
         events.publishEvent(new NotificationReadState(member.getId(), null, group.name(), url, readBefore));
     }

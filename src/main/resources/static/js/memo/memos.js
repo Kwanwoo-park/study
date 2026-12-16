@@ -80,6 +80,7 @@
     }
 
     function updateControls() {
+        if (byId('history')) byId('history').hidden = !active?.id;
         const changed = dirty();
         const locked = busy || saving || Boolean(blocked);
         byId('save').disabled = locked || !active || (!changed && !active.pending);
@@ -528,6 +529,43 @@
         loadList(0);
     }
 
+    byId('history')?.addEventListener('click', async () => {
+        const id = active?.id;
+        if (!id || busy || saving) return;
+        try {
+            const {current, history} = await request('/' + id + '/history');
+            if (active?.id !== id) return;
+            const sources = [current, ...history];
+            const local = values();
+            const revision = byId('revision');
+            const label = memo => memo.title + '\n\n' + memo.content;
+            revision.replaceChildren(...sources.map((entry, i) => new Option(i ? date(entry.savedAt) + ' · ' + entry.title : '현재 저장본', i)));
+            byId('local').textContent = label(local);
+            revision.onchange = () => { byId('previous').textContent = label(sources[revision.selectedIndex]); };
+            revision.onchange();
+            const dialog = byId('versions');
+            const message = byId('restore-status');
+            message.textContent = '';
+            const keys = new Map();
+            async function copy(snapshot) {
+                const key = keys.get(snapshot) || crypto.randomUUID();
+                keys.set(snapshot, key);
+                byId('copy').disabled = byId('restore').disabled = true;
+                try {
+                    await request('', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({title: snapshot.title, content: snapshot.content, pinned: false,
+                            color: current.color, creationKey: key, operationKey: key})});
+                    dialog.close();
+                    status('새 메모에 복원했어요. 기존 글은 유지됩니다.');
+                    await loadList(0);
+                } catch (error) { message.textContent = error.message; }
+                finally { byId('copy').disabled = byId('restore').disabled = false; }
+            }
+            byId('copy').onclick = () => copy(local);
+            byId('restore').onclick = () => copy(sources[revision.selectedIndex]);
+            dialog.showModal();
+        } catch (error) { status(error.message, true); }
+    });
     byId('new').addEventListener('click', createDraft);
     byId('welcome-new').addEventListener('click', createDraft);
     form.addEventListener('submit', saveMemo);
@@ -587,5 +625,7 @@
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden' && dirty()) performSave('draft');
     });
+    const startMemo = new URLSearchParams(window.location?.search || '').get('memoId');
     loadList(0);
+    if (startMemo && /^\d+$/.test(startMemo)) openMemo(startMemo);
 })();

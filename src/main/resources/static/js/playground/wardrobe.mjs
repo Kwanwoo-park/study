@@ -1,6 +1,6 @@
-import {outfitColor, outfits, wornAccessories} from './models.mjs?v=20261216-rgb';
-import {colorEditor, hex} from './color-editor.mjs?v=20261216-rgb';
-import {createPreview} from './scene.mjs?v=20261216-rgb';
+import {outfitColor, outfits, wornAccessories} from './models.mjs?v=20261216-growth';
+import {colorEditor, hex} from './color-editor.mjs?v=20261216-growth';
+import {createPreview} from './scene.mjs?v=20261216-growth';
 
 export function wardrobe(send) {
     const dialog = document.getElementById('wardrobe');
@@ -84,8 +84,33 @@ export function wardrobe(send) {
         draft.accessories = checkboxes.filter(box => box.checked).map(box => Number(box.value));
         studio?.wear(draft);
     });
+    const slot = document.getElementById('preset-slot');
+    const loadPreset = document.getElementById('preset-load');
+    const savePreset = document.getElementById('preset-save');
+    let presets = {};
+    function updateSlot() {
+        loadPreset.disabled = save.disabled || !presets[slot.value];
+        savePreset.textContent = presets[slot.value] ? '덮어쓰기' : '보관';
+    }
+    slot.addEventListener('change', updateSlot);
+    savePreset.addEventListener('click', () => {
+        status.textContent = send('savePreset', {slot: Number(slot.value), look: draft})
+            ? '옷차림 보관 중…' : '잠시 후 다시 시도해 주세요.';
+    });
+    loadPreset.addEventListener('click', () => {
+        const look = presets[slot.value];
+        if (!look) return;
+        draft = {...look, colors: {...look.colors}, accessories: [...wornAccessories(look)]};
+        delete draft.accessory;
+        for (const box of checkboxes) box.checked = draft.accessories.includes(Number(box.value));
+        showColors();
+        studio?.wear(draft);
+        status.textContent = '저장하면 이 옷차림이 적용돼요.';
+    });
     function busy(value) {
+        slot.disabled = savePreset.disabled = value;
         save.disabled = nameInput.disabled = accessories.disabled = value;
+        updateSlot();
         styleMode.disabled = colorMode.disabled = value;
         colors.disabled = value || colors.hidden;
         for (const {select, chip} of controls.values()) {
@@ -137,6 +162,12 @@ export function wardrobe(send) {
             } catch {
                 status.textContent = '이 기기에서는 3D 미리보기를 열 수 없어요.';
             }
+        },
+        progress(data, saved) {
+            presets = data.presets;
+            checkboxes.find(box => box.value === '4').disabled = data.level < 2;
+            updateSlot();
+            if (saved) status.textContent = '옷차림을 보관했어요.';
         },
         saved() { busy(false); dialog.close(); },
         error(text) { busy(false); status.textContent = text; }

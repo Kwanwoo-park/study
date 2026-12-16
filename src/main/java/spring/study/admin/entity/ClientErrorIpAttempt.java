@@ -23,7 +23,23 @@ public class ClientErrorIpAttempt {
     @Column(name = "last_error_at")
     private Instant lastErrorAt;
 
-    public void record(Instant occurredAt) {
-        if (lastErrorAt == null || occurredAt.isAfter(lastErrorAt)) lastErrorAt = occurredAt;
+    // Comparison only. An expected response never changes lastErrorAt or the blocking evidence.
+    @Column(name = "comparison_at")
+    private Instant comparisonAt;
+
+    @Column(length = 500)
+    private String lastErrorPath;
+    private Integer lastErrorStatus;
+
+    public void observe(Instant time) {
+        if (comparisonAt == null || time.isAfter(comparisonAt)) comparisonAt = time;
+    }
+
+    public void record(Instant occurredAt, String path, Integer status) {
+        if (lastErrorAt == null || occurredAt.isAfter(lastErrorAt)) {
+            lastErrorAt = occurredAt;
+            lastErrorPath = path;
+            lastErrorStatus = status;
+        }
     }
 }

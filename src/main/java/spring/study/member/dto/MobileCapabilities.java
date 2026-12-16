@@ -5,5 +5,7 @@ import java.util.List;
 public record MobileCapabilities(List<String> features) {
     public static final MobileCapabilities CURRENT = new MobileCapabilities(List.of(
             "bookmarks", "weekReview", "collectionTotal", "memberContact", "transferRecipients",
-            "adminChatRooms", "recurringTodos", "bugReports", "dailyQuote", "recommendedVideo"));
+            "adminChatRooms", "recurringTodos", "bugReports", "memoHistory", "personalHub", "dailyQuote", "recommendedVideo",
+            "profileInfo", "rooftopCount", "boardMatches", "adminRoomPages",
+            "deviceSessions", "pushPreferences", "mobilePush", "chatReceipt"));
 }

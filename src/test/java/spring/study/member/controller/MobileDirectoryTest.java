@@ -1,5 +1,23 @@
 package spring.study.member.controller;
 
+import java.time.LocalDateTime;
+import spring.study.chat.controller.ChatApiController;
+import spring.study.chat.dto.ChatSearchResult;
+import spring.study.chat.entity.ChatRoom;
+import spring.study.chat.facade.ChatFacade;
+import spring.study.chat.service.ChatRoomMemberService;
+import spring.study.chat.service.ChatMessageService;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import spring.study.board.dto.BoardSearchCard;
+import spring.study.board.dto.BoardSearchGroup;
+import spring.study.board.dto.BoardSearchHit;
+import spring.study.board.service.BoardService;
+import spring.study.member.facade.MobileReadFacade;
+import spring.study.member.service.MemberService;
+import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.follow.service.FollowService;
+import spring.study.playground.component.RooftopRoom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +54,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MobileDirectoryTest {
     @Mock private JwtManager auth;
     @Mock private ChatRoomService rooms;
+    @Mock private ChatRoomMemberService membership;
+    @Mock private ChatMessageService messages;
+    @InjectMocks private ChatFacade chat;
+    @Mock private FollowService follows;
+    @Mock private MemberService members;
+    @Mock private VisibilityAccessPolicy visibility;
+    @Mock private BoardService boards;
+    @Mock private RooftopRoom rooftop;
+    @InjectMocks private MobileReadFacade reads;
     @InjectMocks private AdminFacade admin;
     @InjectMocks private ChatPageFacade chatPage;
     @InjectMocks private MobileAuthFacade mobileAuth;
@@ -46,8 +73,9 @@ class MobileDirectoryTest {
         var common = new CommonFacade();
         mvc = MockMvcBuilders.standaloneSetup(
                 new AdminApiController(auth, common, admin, null, null, null, null, null),
+                new ChatApiController(auth, common, chat, null, null, null, null),
                 new ChatViewController(chatPage), new MobileAuthController(mobileAuth, auth),
-                new MobileReadController(auth, common, null, null, null, new DailyQuotes())).build();
+                new MobileReadController(auth, common, null, null, reads, new DailyQuotes())).build();
     }
 
     @Test
@@ -77,6 +105,8 @@ class MobileDirectoryTest {
         when(auth.getLoginMember(any())).thenReturn(Member.builder().role(Role.ADMIN).build());
         var list = List.of(new AdminChatRoom("new", "최근 방", 3L), new AdminChatRoom("old", "이전 방", 2L));
         when(rooms.adminRooms()).thenReturn(list);
+        var page = new org.springframework.data.domain.SliceImpl<>(list, org.springframework.data.domain.PageRequest.of(0, 30), true);
+        when(rooms.adminRooms("", 0)).thenReturn(page);
         mvc.perform(get(path)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.rooms.length()").value(2))
                 .andExpect(jsonPath("$.rooms[0].roomId").value("new"))
@@ -86,7 +116,74 @@ class MobileDirectoryTest {
                 .andExpect(jsonPath("$.rooms[1].roomId").value("old"));
         mvc.perform(get("/chat/chatList")).andExpect(view().name("chat/adminChatList"))
                 .andExpect(model().attribute("roomList", list));
-        verify(rooms, times(2)).adminRooms();
+        mvc.perform(get(path).param("page", "0")).andExpect(MobileContractTest.example(path))
+                .andExpect(jsonPath("$.rooms[0].name").value("최근 방"))
+                .andExpect(jsonPath("$.hasNext").value(true))
+                .andExpect(jsonPath("$.offset").value(0));
+        verify(rooms).adminRooms();
+        verify(rooms, times(2)).adminRooms("", 0);
+    }
+
+    @Test
+    void chatSearchPreservesTheArrayAndAdvertisesTheNextPage() throws Exception {
+        var viewer = Member.builder().email("first@example.test").build();
+        var room = ChatRoom.builder().roomId("joined").name("공부").count(1L).build();
+        when(auth.getLoginMember(any())).thenReturn(viewer);
+        when(rooms.find("joined")).thenReturn(room);
+        when(membership.exist(viewer, room)).thenReturn(true);
+        var hit = new ChatSearchResult("m1", "검색", LocalDateTime.of(2026, 12, 10, 12, 0));
+        when(messages.search(room, viewer, "검색", null, null, 0))
+                .thenReturn(new SliceImpl<>(List.of(hit), PageRequest.of(0, 50), true));
+        String path = "/api/chat/messages/search";
+        mvc.perform(get(path).param("roomId", "joined").param("query", "검색"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Has-Next", "true"))
+                .andExpect(MobileContractTest.example(path));
+    }
+
+    @Test
+    void mobileStatsRequireLoginAndRespectProfileVisibility() throws Exception {
+        String profile = "/api/mobile/profile";
+        String rooftopPath = "/api/mobile/rooftop/count";
+        for (String path : List.of(profile, rooftopPath, "/api/mobile/board/matches")) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        }
+        var viewer = Member.builder().email("first@example.test").build();
+        var hidden = Member.builder().email("hidden@example.test").build();
+        when(auth.getLoginMember(any())).thenReturn(viewer);
+        when(members.findMemberOrNull("unknown@example.test")).thenReturn(null);
+        when(members.findMemberOrNull(hidden.getEmail())).thenReturn(hidden);
+        mvc.perform(get(profile).param("email", "unknown@example.test")).andExpect(status().isForbidden());
+        mvc.perform(get(profile).param("email", hidden.getEmail())).andExpect(status().isForbidden());
+        verify(visibility).canViewMember(hidden, viewer);
+        verifyNoInteractions(follows);
+        when(follows.countFollowers(viewer)).thenReturn(12L);
+        when(follows.countFollowing(viewer)).thenReturn(4L);
+        mvc.perform(get(profile)).andExpect(status().isOk()).andExpect(MobileContractTest.example(profile))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.followers").value(12)).andExpect(jsonPath("$.following").value(4))
+                .andExpect(jsonPath("$.canTransfer").value(false));
+        when(rooftop.size()).thenReturn(7);
+        mvc.perform(get(rooftopPath)).andExpect(status().isOk()).andExpect(MobileContractTest.example(rooftopPath)).andExpect(jsonPath("$.count").value(7));
+    }
+
+    @Test
+    void boardMatchesKeepTheGroupAndPageAndRejectInvalidQueries() throws Exception {
+        String path = "/api/mobile/board/matches";
+        var viewer = Member.builder().email("first@example.test").build();
+        when(auth.getLoginMember(any())).thenReturn(viewer);
+        mvc.perform(get(path)).andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("query", "x".repeat(256))).andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("query", "a").param("page", "-1")).andExpect(status().isBadRequest());
+        verifyNoInteractions(boards);
+        var hits = new SliceImpl<>(List.of(new BoardSearchHit(42L, "회원", "검색")), PageRequest.of(1, 10), true);
+        var group = BoardSearchGroup.REPLY;
+        when(boards.searchCards(viewer, "검색", true, group, 1)).thenReturn(List.of(new BoardSearchCard(group, hits)));
+        mvc.perform(get(path).param("query", " 검색 ").param("savedOnly", "true").param("group", "REPLY").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(MobileContractTest.example(path))
+                .andExpect(jsonPath("$[0].group").value("REPLY")).andExpect(jsonPath("$[0].hasNext").value(true))
+                .andExpect(jsonPath("$[0].hits[0].boardId").value(42));
     }
 
     @Test

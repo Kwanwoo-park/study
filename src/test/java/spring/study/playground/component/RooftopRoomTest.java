@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class RooftopRoomTest {
-    final RooftopRoom room = new RooftopRoom();
+    final RooftopRoom room = new RooftopRoom(mock(RooftopJournal.class));
 
     @Test
     void voiceRoutesRequireCurrentEnrollments() {
@@ -107,7 +107,7 @@ class RooftopRoomTest {
                 new AvatarPosition(Double.NaN, 0.0, 1.0), new AvatarPosition(0.0, 0.0, Double.POSITIVE_INFINITY),
                 new AvatarPosition(99.0, 0.0, 1.0), new AvatarPosition(lift.x(), lift.z(), 1.0)};
         for (var position : positions) {
-            var freshRoom = new RooftopRoom();
+            var freshRoom = new RooftopRoom(mock(RooftopJournal.class));
             var profile = new AvatarProfile(AvatarLook.DEFAULT, null, position);
             var pose = freshRoom.enter("a", 1, "주민", profile).state().players().get(0);
             assertThat(pose.x()).isEqualTo(-8.7);

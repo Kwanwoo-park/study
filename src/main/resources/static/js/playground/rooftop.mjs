@@ -1,7 +1,8 @@
-import {createWorld, walkingDirection} from './scene.mjs?v=20261216-rgb';
-import {rooftopBattle} from './battle.mjs?v=20261216-rgb';
+import {createWorld, walkingDirection} from './scene.mjs?v=20261216-growth';
+import {rooftopBattle} from './battle.mjs?v=20261216-growth';
+import {growthLog} from './growth.mjs?v=20261216-growth';
 import {movement} from './controls.mjs';
-import {wardrobe} from './wardrobe.mjs?v=20261216-rgb';
+import {wardrobe} from './wardrobe.mjs?v=20261216-growth';
 import {chatHistory} from './chat-history.mjs';
 import {rooftopVoice} from './voice.mjs?v=20261212';
 
@@ -13,6 +14,7 @@ let world, socket, online = false, self, mine, map, capacity, revision = 0, curr
 let selectedLine, draftInFlight, heartbeat, leaving = false;
 let characterName;
 let frameTimes = [];
+const growth = growthLog(send);
 const closet = wardrobe(send);
 const voice = rooftopVoice((type, data) => send(type, data, true));
 const history = chatHistory(log, chatRow, before => send('history', before ? {before} : {}), chatStatus);
@@ -42,7 +44,7 @@ function send(type, data = {}, quiet = false) {
 }
 function controls(enabled) {
     online = enabled;
-    wardrobeButton.disabled = wave.disabled = input.disabled = form.querySelector('button').disabled = !enabled;
+    el("growth-open").disabled = wardrobeButton.disabled = wave.disabled = input.disabled = form.querySelector('button').disabled = !enabled;
     if (!enabled) {
         action.disabled = true;
         battle.disconnect();
@@ -151,6 +153,11 @@ function receive({type, data}) {
         joinState.hidden = true;
         frame(data.state);
         if (!world) info('이 기기에서 3D 화면을 열 수 없어요. 옥상 대화는 이용할 수 있어요.');
+    } else if (type === 'progress' || type === 'presetSaved') {
+        growth.receive(data);
+        closet.progress(data, type === 'presetSaved');
+    } else if (type === 'progressError') {
+        growth.failed(data);
     } else if (type === 'frame') {
         frame(data);
     } else if (type === 'battle') {

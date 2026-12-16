@@ -15,6 +15,8 @@ import java.util.Optional;
 
 @Repository
 public interface AccountTransactionRepository extends JpaRepository<AccountTransaction, Long> {
+    Optional<AccountTransaction> findByOperationKey(String operationKey);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @EntityGraph(attributePaths = {"withdrawalAccount", "depositAccount"})
     Optional<AccountTransaction> findForUpdateById(Long id);

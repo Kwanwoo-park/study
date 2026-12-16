@@ -38,14 +38,16 @@ class ChatFacadeMessageMutationTest {
     @InjectMocks private ChatFacade chatFacade;
 
     @Test
-    void onlyTheInitialPageMarksMessagesReadAndReturnsTheOldBoundary() {
+    void loadingHistoryOnlyReportsThePreviousBoundary() {
         Member member = member(1L);
         ChatMessage original = message(member);
         ChatRoom room = original.getRoom();
         var boundary = LocalDateTime.of(2026, 12, 1, 9, 30);
         when(roomService.find(room.getRoomId())).thenReturn(room);
         when(roomMemberService.exist(member, room)).thenReturn(true);
-        when(roomMemberService.markRead(member, room)).thenReturn(Optional.of(boundary));
+        var membership = ChatRoomMember.builder().member(member).room(room).build();
+        membership.markRead(boundary);
+        when(roomMemberService.find(member, room)).thenReturn(membership);
         when(messageService.loadChatting(0, 10, room, member)).thenReturn(List.of(new ChatMessageResponseDto(original)));
         when(messageService.loadChatting(1, 10, room, member)).thenReturn(List.of());
 
@@ -56,8 +58,8 @@ class ChatFacadeMessageMutationTest {
         assertThat(first.get("nextCursor")).isEqualTo(2);
         assertThat(previous.containsKey("lastReadAt")).isFalse();
         assertThat(previous.get("nextCursor")).isEqualTo(0);
-        verify(roomMemberService).markRead(member, room);
-        verify(roomMemberService, never()).find(member, room);
+        verify(roomMemberService).find(member, room);
+        verify(roomMemberService, never()).advance(any(), any(), any(), any());
     }
 
     @Test

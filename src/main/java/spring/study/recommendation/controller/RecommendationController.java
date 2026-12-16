@@ -29,8 +29,20 @@ public class RecommendationController {
                 "frame-src https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'");
     }
 
+    @PostMapping("/recommendation/{id}/save")
+    @ResponseBody
+    public ResponseEntity<Void> save(@PathVariable int id, @RequestParam boolean saved, HttpServletRequest request) {
+        var viewer = auth.getLoginMember(request);
+        if (viewer == null) return ResponseEntity.status(401).build();
+        if (!recommendations.setSaved(viewer.getId(), id, saved)) {
+            return spring.study.common.component.BusinessResponse.VIDEO_MISSING.expected(ResponseEntity.notFound().build());
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/recommendation")
     public String watch(@RequestParam(defaultValue = "false") boolean embedded,
+                        @RequestParam(defaultValue = "false") boolean saved,
                         @RequestParam(required = false) Integer id,
                         @RequestParam(defaultValue = "0") int page,
                         HttpServletRequest request, Model model) {
@@ -44,7 +56,7 @@ public class RecommendationController {
         model.addAttribute("email", viewer.getEmail());
         model.addAttribute("profile", viewer.getProfile());
         model.addAttribute("embedded", embedded);
-        return recommendations.watch(id, page, model);
+        return recommendations.watch(id, page, model, viewer.getId(), saved);
     }
 
     @PostMapping("/recommendation/{id}/view")

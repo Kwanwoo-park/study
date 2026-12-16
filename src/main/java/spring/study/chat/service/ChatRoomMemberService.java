@@ -2,6 +2,7 @@ package spring.study.chat.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.chat.dto.ChatRoomDetailsResponse;
@@ -56,28 +57,37 @@ public class ChatRoomMemberService {
         return muted;
     }
 
-    /** Return the previous boundary so the first page can mark unread messages without a second lookup. */
     @Transactional
-    public Optional<LocalDateTime> markRead(Member member, ChatRoom room) {
-        ChatRoomMember membership = find(member, room);
-        if (membership == null) return Optional.empty();
-
-        var previous = membership.getLastReadAt();
-        membership.markRead(LocalDateTime.now());
-        return Optional.ofNullable(previous);
+    public boolean advance(Member member, ChatRoom room, LocalDateTime time, String id) {
+        return chatRoomMemberRepository.advance(room, member, time, id) > 0;
     }
 
     @Transactional(readOnly = true)
     public List<ChatRoomRow> directory(Member viewer) {
-        List<ChatRoom> rooms = chatRoomMemberRepository.roomsOf(viewer);
+        var rooms = chatRoomMemberRepository.roomsOf(viewer);
         if (rooms.isEmpty()) return List.of();
+        return rows(viewer, rooms, chatRoomMemberRepository.unreadByRoom(viewer, ChatMessageStatus.ACTIVE));
+    }
 
+    @Transactional(readOnly = true)
+    public List<ChatRoomRow> unreadReplies(Member viewer) {
+        var replies = chatRoomMemberRepository.repliesByRoom(viewer, ChatMessageStatus.ACTIVE,
+                PageRequest.of(0, 5));
+        if (replies.isEmpty()) return List.of();
+        Map<Long, ChatRoom> rooms = new HashMap<>();
+        chatRoomMemberRepository.roomsOf(viewer).forEach(room -> rooms.put(room.getId(), room));
+        var ordered = replies.stream().map(count -> rooms.get(count.getRoomKey())).filter(Objects::nonNull).toList();
+        return rows(viewer, ordered, replies);
+    }
+
+    private List<ChatRoomRow> rows(Member viewer, List<ChatRoom> rooms,
+                                   List<ChatRoomMemberRepository.RoomUnread> counts) {
         Map<Long, List<Member>> participants = new HashMap<>();
         for (ChatRoomMember peer : chatRoomMemberRepository.otherParticipants(viewer)) {
             participants.computeIfAbsent(peer.getRoom().getId(), key -> new ArrayList<>()).add(peer.getMember());
         }
         Map<Long, Long> unread = new HashMap<>();
-        for (var count : chatRoomMemberRepository.unreadByRoom(viewer, ChatMessageStatus.ACTIVE)) {
+        for (var count : counts) {
             unread.put(count.getRoomKey(), count.getUnread());
         }
 

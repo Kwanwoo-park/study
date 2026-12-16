@@ -32,6 +32,11 @@ public class MemoApiController {
         return memoFacade.list(member, query, pinnedOnly, color, page);
     }
 
+    @GetMapping("/{id}/history")
+    public ResponseEntity<?> history(@PathVariable Long id, @AuthenticationPrincipal Member member) {
+        return memoFacade.history(id, member);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<?> find(@PathVariable Long id, @AuthenticationPrincipal Member member) {
         return memoFacade.find(id, member);

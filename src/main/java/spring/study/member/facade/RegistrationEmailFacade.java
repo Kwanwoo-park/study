@@ -48,6 +48,7 @@ public class RegistrationEmailFacade {
         try {
             limits.check(RateLimit.SEND_CODE, RateLimit.email(email));
             if (memberService.existEmail(email.trim())) {
+                spring.study.common.component.BusinessResponse.DUPLICATE_EMAIL.expected(null);
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 존재하는 이메일입니다");
             }
             String previous = currentAttempt(request);

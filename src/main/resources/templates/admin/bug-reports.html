@@ -26,13 +26,15 @@
         <a th:if="${reports.number > 0}" href="/admin/report/bugs">첫 페이지로 이동</a>
     </div>
     <div class="report-list">
-        <details class="report-item bug-item" th:each="report : ${reports.content}">
+        <details class="report-item bug-item" th:each="report : ${reports.content}" th:id="|bug-${report.id}|"
+                 th:with="steps=${history.get(report.id)}, current=${#lists.isEmpty(steps) ? states[0] : steps[steps.size() - 1].state}">
             <summary>
                 <span class="bug-meta">
                     <b th:text="|#${report.id}|"></b>
                     <time th:datetime="${report.submittedAt}"
                           th:text="${#temporals.format(report.submittedAt, 'yyyy-MM-dd HH:mm')}"></time>
                 </span>
+                <span class="badge text-bg-primary" th:text="${current.label}"></span>
                 <strong th:text="${report.title}"></strong>
                 <span class="bug-meta">
                     <span th:text="|${report.reporterName} (회원 #${report.reporterId})|"></span>
@@ -40,6 +42,25 @@
                 </span>
             </summary>
             <p class="report-item-description" th:text="${report.description}"></p>
+            <ol class="small">
+                <li th:each="step : ${steps}">
+                    <b th:text="${step.state.label}"></b>
+                    <span th:text="|${#temporals.format(step.changedAt, 'yyyy-MM-dd HH:mm')} · 관리자 #${step.operatorId}|"></span>
+                    <a th:if="${step.incidentId != null}" th:href="@{/admin/system/incidents(id=${step.incidentId})}" th:text="|장애 #${step.incidentId}|"></a>
+                    <code th:text="${step.buildId}"></code>
+                    <p class="text-break" th:text="${step.note}"></p>
+                </li>
+            </ol>
+            <form class="d-flex flex-wrap gap-2 p-3" method="post" th:action="@{/admin/report/bugs/{id}(id=${report.id})}">
+                <input type="hidden" name="page" th:value="${reports.number}">
+                <select class="form-select w-auto" name="state" aria-label="처리 상태">
+                    <option th:each="state : ${states}" th:text="${state.label}" th:selected="${state == current}" th:value="${state.name()}"></option>
+                </select>
+                <input class="form-control w-auto" name="incidentId" type="number" min="1" aria-label="장애 번호" placeholder="장애 번호">
+                <input class="form-control w-auto" name="buildId" maxlength="64" placeholder="수정 빌드 번호" aria-label="수정 빌드 번호">
+                <textarea class="form-control" name="note" maxlength="500" rows="2" placeholder="재현 방법 또는 처리 메모" aria-label="처리 메모"></textarea>
+                <button class="btn btn-primary">이력 추가</button>
+            </form>
         </details>
     </div>
     <nav class="report-pagination" aria-label="버그 신고 페이지"

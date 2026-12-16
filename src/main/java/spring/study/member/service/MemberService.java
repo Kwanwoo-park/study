@@ -143,8 +143,7 @@ public class MemberService implements UserDetailsService {
     @Transactional
     public void deleteById(Long id) {
         memberRepository.deleteById(id);
-
-        publishMemberChanged(id);
+        eventPublisher.publishEvent(new spring.study.member.dto.MemberDeletedEvent(id));
     }
 
     @Transactional

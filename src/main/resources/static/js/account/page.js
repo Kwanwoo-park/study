@@ -503,20 +503,7 @@
         isLoading = true;
 
         try {
-            const response = await fetch('/api/account/tran', {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8',
-                },
-                body: JSON.stringify({
-                    account: account,
-                    tranAccount: tranAccount,
-                    amount: amount,
-                }),
-                credentials: 'include',
-            });
-            const json = await response.json();
-
+            const json = await window.AccountMoves.send(page.dataset.owner, 'tran', {account, tranAccount, amount});
             alert(json.message || '거래 결과 메시지가 없습니다');
 
             if (json.result > 0) {
@@ -525,7 +512,7 @@
             }
         } catch (error) {
             console.error(error);
-            alert('계좌이체 중 오류가 발생했습니다');
+            alert('이체 결과를 확인하지 못했어요. 거래 내역을 확인하고, 같은 기기에서 같은 내용으로 다시 시도해 주세요.');
         } finally {
             isLoading = false;
         }
@@ -547,19 +534,7 @@
         isLoading = true;
 
         try {
-            const response = await fetch('/api/account/deposit', {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8',
-                },
-                body: JSON.stringify({
-                    account: account,
-                    amount: amount,
-                }),
-                credentials: 'include',
-            });
-            const json = await response.json();
-
+            const json = await window.AccountMoves.send(page.dataset.owner, 'deposit', {account, amount});
             alert(json.message || '입금 결과 메시지가 없습니다');
 
             if (json.result > 0) {
@@ -568,7 +543,7 @@
             }
         } catch (error) {
             console.error(error);
-            alert('입금 중 오류가 발생했습니다');
+            alert('입금 결과를 확인하지 못했어요. 거래 내역을 확인하고, 같은 기기에서 같은 내용으로 다시 시도해 주세요.');
         } finally {
             isLoading = false;
         }

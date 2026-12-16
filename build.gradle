@@ -19,11 +19,21 @@ configurations {
 	}
 }
 
+springBoot { mainClass = 'spring.study.StudyApplication' }
+
 repositories {
 	mavenCentral()
 }
 
+// Deployment tools run in a separate JVM. Boot must never migrate an unbaselined installation on startup.
+sourceSets {
+    migration
+}
+
 dependencies {
+    migrationImplementation 'org.flywaydb:flyway-core:11.14.1'
+    migrationRuntimeOnly 'org.flywaydb:flyway-mysql:11.14.1'
+    migrationRuntimeOnly 'com.mysql:mysql-connector-j:8.0.33'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
@@ -60,6 +70,8 @@ dependencies {
 
 tasks.named('test', Test) {
 	useJUnitPlatform { excludeTags 'infrastructure' }
+	// Each cached @DataJpaTest context holds mappings for the entire application.
+	systemProperty 'spring.test.context.cache.maxSize', '6'
 	// Tests use embedded H2, independently of the deployment's MySQL settings.
 	systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.H2Dialect'
 	systemProperty 'spring.jpa.properties.hibernate.dialect', 'org.hibernate.dialect.H2Dialect'
@@ -83,10 +95,13 @@ tasks.register('jsTest', Exec) {
 }
 
 tasks.named('test') {
+    inputs.file('docs/mobile.openapi.json')
 	dependsOn tasks.named('jsTest')
 }
 
+def suppliedCommit = providers.gradleProperty('buildCommit').orElse(providers.environmentVariable('GIT_COMMIT')).orElse('')
 def buildRevision = providers.provider {
+    if (suppliedCommit.get() ==~ /[a-f0-9]{40,64}/ && !file('.git').exists()) return [commit: suppliedCommit.get(), dirty: false]
 	if (!file('.git').exists()) return [commit: '', dirty: false]
 	def readGit = { List<String> args ->
 		try {
@@ -129,4 +144,19 @@ tasks.register('regressionTest') {
 	group = 'verification'
 	description = 'Compatibility alias for the essential Java and JavaScript suite.'
 	dependsOn tasks.named('test')
+}
+
+['migrationInfo', 'migrationBaseline', 'migrateDatabase', 'validateMigrations'].each { operation ->
+    tasks.register(operation, JavaExec) {
+        group = 'database'
+        classpath = sourceSets.migration.runtimeClasspath
+        mainClass = 'spring.study.migration.SchemaMigration'
+        args operation
+        if (operation == 'migrateDatabase') mustRunAfter 'migrationBaseline'
+        if (operation == 'validateMigrations') mustRunAfter 'migrateDatabase'
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('migrationClasses')
 }

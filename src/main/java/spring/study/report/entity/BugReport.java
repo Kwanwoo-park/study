@@ -32,6 +32,12 @@ public class BugReport extends BasetimeEntity {
     @Column(nullable = false, length = 2000)
     private String description;
 
+    @ElementCollection
+    @CollectionTable(name = "bug_progress", joinColumns = @JoinColumn(name = "report_id"))
+    @OrderColumn(name = "step_no")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private java.util.List<BugProgress> history = new java.util.ArrayList<>();
+
     public BugReport(Member reporter, String title, String screen, String description) {
         this.reporter = reporter;
         this.title = title.strip();

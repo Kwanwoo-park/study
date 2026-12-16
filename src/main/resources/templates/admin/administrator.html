@@ -113,6 +113,15 @@
             <span id="system-failed" class="admin-system-unit">—</span>
           </article>
         </div>
+      <details class="mt-3 mb-3">
+          <summary class="fw-bold">배포 정보와 API 성능 · 최근 15분</summary>
+          <p id="release-info" class="text-break small mt-3"></p>
+          <div id="rate-trend" class="small mb-2 text-break"></div>
+          <div class="table-responsive" style="max-height:22rem">
+            <table class="table table-sm"><thead><tr><th>API</th><th>호출</th><th>평균(ms)</th><th>429</th><th>5xx</th></tr></thead>
+            <tbody id="api-metrics"></tbody></table>
+          </div>
+        </details>
       </section>
       <div id="system-details" class="admin-diagnostics-overlay" hidden>
         <section class="admin-diagnostics-dialog" role="dialog" aria-modal="true" aria-labelledby="system-details-title">
@@ -166,7 +175,7 @@
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <script src="/js/common/format.js?v=20261216"></script>
 <script src="/js/admin/system-details.js?v=20261208-refactor"></script>
-<script src="/js/admin/system-status.js?v=20261216"></script>
+<script src="/js/admin/system-status.js?v=20261216-recovery"></script>
 <script src="/js/admin/main.js?v=20261216-format"></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('dashboard')}"></nav>
 </body>

@@ -25,6 +25,11 @@ public class AccountTransactionService {
 
     private final AccountTransactionRepository accountTransactionRepository;
 
+    @Transactional(readOnly = true)
+    public AccountTransaction previous(String key) {
+        return key == null ? null : accountTransactionRepository.findByOperationKey(key).orElse(null);
+    }
+
     @Transactional
     public AccountTransaction save(AccountTransaction accountTransaction) {
         return accountTransactionRepository.save(accountTransaction);

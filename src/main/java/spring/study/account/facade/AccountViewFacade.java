@@ -29,6 +29,7 @@ public class AccountViewFacade {
 
         model.addAttribute("email", member.getEmail());
         model.addAttribute("profile", member.getProfile());
+        model.addAttribute("accountOwnerId", member.getId());
         model.addAttribute("tranAccount", tranAccount);
         model.addAttribute("tranName", tranName);
 

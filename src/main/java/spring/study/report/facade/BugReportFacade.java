@@ -9,6 +9,9 @@ import spring.study.member.service.MemberService;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 import spring.study.report.dto.BugReportItem;
+import spring.study.report.entity.BugProgress;
+import java.util.List;
+import java.util.Map;
 import spring.study.report.dto.BugReportRequest;
 import spring.study.report.service.BugReportService;
 
@@ -26,6 +29,14 @@ public class BugReportFacade {
         for (Member admin : members.findAdministrators()) {
             notifications.createNotification(admin, message, Group.ADMIN, "/admin/report/bugs");
         }
+    }
+
+    public void update(Long id, BugProgress entry) {
+        reports.update(id, entry);
+    }
+
+    public Map<Long, List<BugProgress>> history(List<Long> ids) {
+        return reports.history(ids);
     }
 
     public Page<BugReportItem> list(int page) {

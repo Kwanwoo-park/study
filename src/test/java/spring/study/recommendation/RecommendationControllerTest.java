@@ -150,6 +150,20 @@ class RecommendationControllerTest {
     }
 
     @Test
+    void savedLinksRespectMembershipEvenAfterRemovalOrPagination() throws Exception {
+        var viewer = user(member(Role.USER));
+        when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(FILE)));
+        when(videos.findSaved(7L, 2)).thenReturn(Optional.of(YOUTUBE), Optional.empty());
+        mvc.perform(get(WATCH).param("saved", "true").param("id", "2").with(viewer))
+                .andExpect(status().isOk()).andExpect(model().attribute("selected", YOUTUBE));
+        var html = mvc.perform(get(WATCH).param("saved", "true").param("id", "2").with(viewer))
+                .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("selected"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("나중에 보기 목록에 없는 영상").doesNotContain("<iframe", "<video");
+        verify(videos, never()).find(2);
+    }
+
+    @Test
     void aGalleryRendersOnlyTheChosenPlayerAndKeepsAppNavigationEmbedded() throws Exception {
         var viewer = user(member(Role.USER));
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(YOUTUBE, FILE), PageRequest.of(0, 2), 3));
@@ -166,6 +180,25 @@ class RecommendationControllerTest {
         var missing = mvc.perform(get(WATCH).param("id", "99").with(viewer))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(missing).contains("이미 내려간 영상", "video-card").doesNotContain("<iframe", "<video");
+    }
+
+    @Test
+    void savingFromTheEmbeddedCatalogRequiresCsrfAndDoesNotAutoplay() throws Exception {
+        var viewer = user(member(Role.USER));
+        when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(FILE)));
+        when(videos.savedIds(7L, List.of(1))).thenReturn(List.of(1));
+        var page = mvc.perform(get(WATCH).param("saved", "true").param("embedded", "true").with(viewer))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(page.getContentAsString()).contains("저장 취소", "saved=true", "data-save-video=\"1\"")
+                .doesNotContain("<iframe", "<video", "recommendation-views.js");
+        var token = Pattern.compile("name=\"video-csrf\"\\s+content=\"([^\"]+)\"").matcher(page.getContentAsString());
+        assertThat(token.find()).isTrue();
+        String path = WATCH + "/1/save";
+        mvc.perform(post(path).param("saved", "false").with(viewer)).andExpect(status().isForbidden());
+        when(videos.setSaved(7L, 1, false)).thenReturn(true);
+        mvc.perform(post(path).param("saved", "false").with(viewer).cookie(page.getCookie("VIDEO-VIEW-CSRF"))
+                        .header("X-XSRF-TOKEN", token.group(1))).andExpect(status().isNoContent());
+        verify(videos, never()).recordView(anyInt(), anyLong());
     }
 
     @Test

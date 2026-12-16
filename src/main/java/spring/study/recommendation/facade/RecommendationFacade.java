@@ -22,18 +22,29 @@ public class RecommendationFacade {
         return recommendations.recordView(id, memberId);
     }
 
-    public String watch(Integer id, int page, Model model) {
-        var videos = recommendations.list(page);
+    public boolean setSaved(long memberId, int id, boolean saved) {
+        return recommendations.setSaved(memberId, id, saved);
+    }
+
+    public String watch(Integer id, int page, Model model, long memberId, boolean saved) {
+        var videos = saved ? recommendations.saved(memberId, page) : recommendations.list(page);
+        model.addAttribute("savedOnly", saved);
         model.addAttribute("videos", videos);
         VideoItem selected = null;
         if (id != null) {
-            selected = videos.stream().filter(item -> id.equals(item.id())).findFirst()
-                    .or(() -> recommendations.find(id)).orElse(null);
-            if (selected == null || selected.link() == null) model.addAttribute("error", MISSING);
-        } else if (videos.getTotalElements() == 1) {
+            selected = saved ? recommendations.findSaved(memberId, id).orElse(null)
+                    : videos.stream().filter(item -> id.equals(item.id())).findFirst()
+                            .or(() -> recommendations.find(id)).orElse(null);
+            if (selected == null || selected.link() == null) {
+                model.addAttribute("error", saved ? "나중에 보기 목록에 없는 영상이에요." : MISSING);
+            }
+        } else if (!saved && videos.getTotalElements() == 1) {
             selected = videos.getContent().get(0);
         }
         if (selected != null && selected.link() != null) model.addAttribute("selected", selected);
+        var ids = new java.util.ArrayList<>(videos.stream().map(VideoItem::id).toList());
+        if (selected != null) ids.add(selected.id());
+        model.addAttribute("savedIds", recommendations.savedIds(memberId, ids));
         return "recommendation/watch";
     }
 

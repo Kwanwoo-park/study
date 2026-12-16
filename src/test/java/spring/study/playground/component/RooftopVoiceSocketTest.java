@@ -26,13 +26,13 @@ import static org.mockito.Mockito.*;
 
 class RooftopVoiceSocketTest {
     private final ObjectMapper mapper = new ObjectMapper();
-    private final RooftopRoom room = new RooftopRoom();
+    private final RooftopRoom room = new RooftopRoom(mock(RooftopJournal.class));
     private final RooftopAccess access = mock(RooftopAccess.class);
     private final AvatarService avatars = mock(AvatarService.class);
     private final RooftopHistoryService history = mock(RooftopHistoryService.class);
     private final RequestRateLimiter limits = mock(RequestRateLimiter.class);
     private final RooftopSocket socket = new RooftopSocket(access, room, new RooftopVisits(room, avatars),
-            mock(RooftopChat.class), history, mock(AvatarFacade.class), mapper, limits);
+            mock(RooftopChat.class), history, mock(AvatarFacade.class), mapper, limits, mock(RooftopGrowth.class));
 
     record Visitor(WebSocketSession session, String avatar, List<JsonNode> inbox) {}
 

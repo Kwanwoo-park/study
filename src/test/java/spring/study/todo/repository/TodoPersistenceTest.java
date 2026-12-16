@@ -157,6 +157,15 @@ class TodoPersistenceTest {
         assertThat(service.updateDueDate(dueToday, null, owner).dueDate()).isNull();
     }
 
+    @Test
+    void personalSearchHandlesKeyboardLayoutWithoutIncludingOtherMembers() {
+        Member owner = members.saveAndFlush(member("search-owner@example.test", "01022223335"));
+        Member other = members.saveAndFlush(member("search-other@example.test", "01033334446"));
+        Long task = service.create("test plan", LocalDate.now(), owner).id();
+        service.create("test plan", LocalDate.now(), other);
+        assertThat(service.searchOwn(owner, "ㅅㄷㄴㅅ")).extracting(item -> item.id()).containsExactly(task);
+    }
+
     private Todo create(Member member, String content, LocalDateTime createdAt, LocalDateTime completedAt) {
         Todo todo = repository.saveAndFlush(Todo.builder().member(member).content(content).completed(completedAt != null).build());
         entityManager.createQuery("update todo t set t.registerTime = :createdAt, t.completedAt = :completedAt where t.id = :id")

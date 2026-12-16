@@ -47,7 +47,7 @@ class RooftopOutfitTest {
     void rejectsUnknownItemsAndMalformedSelections() throws Exception {
         var look = clothing();
         assertThatThrownBy(() -> OutfitReader.read(look)).isInstanceOf(IllegalArgumentException.class);
-        for (String invalid : new String[]{"null", "1", "{}", "[0]", "[-1]", "[4]", "[1.5]", "[\"2\"]", "[null]"}) {
+        for (String invalid : new String[]{"null", "1", "{}", "[0]", "[-1]", "[5]", "[1.5]", "[\"2\"]", "[null]"}) {
             look.set("accessories", mapper.readTree(invalid));
             assertThatThrownBy(() -> OutfitReader.read(look)).as(invalid).isInstanceOf(IllegalArgumentException.class);
         }

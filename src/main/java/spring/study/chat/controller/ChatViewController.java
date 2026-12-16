@@ -17,8 +17,9 @@ public class ChatViewController {
     private final ChatPageFacade facade;
 
     @GetMapping("/chatList")
-    public String chatList(Model model, HttpServletRequest request) {
-        return facade.chatList(model, request);
+    public String chatList(Model model, @RequestParam(defaultValue = "") String query,
+                           @RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
+        return facade.chatList(model, query, page, request);
     }
 
     @GetMapping("/chatRoom")

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import spring.study.admin.component.ClientErrorIpBlocker;
 import spring.study.admin.dto.IncidentRequestContext;
 import spring.study.admin.service.SystemIncidentService;
+import spring.study.common.component.BusinessResponse;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.jwt.component.JwtAuthenticationFilter;
@@ -27,26 +28,38 @@ public class SystemIncidentFacade {
     private final ClientErrorIpBlocker clientErrorIpBlocks;
 
     public void record(HttpServletRequest request, int status, Throwable error) {
-        IncidentRequestContext context = request == null
-                ? new IncidentRequestContext(null, null, null)
-                : new IncidentRequestContext(request.getMethod(), request.getRequestURI(), clientAddress.resolve(request));
-        if (request != null && status >= 400 && status < 500 && !isExpectedNotFound(request, status)
-                && !RateLimitExceeded.isRejection(request, status)
-                && !JwtAuthenticationFilter.isAdminRequest(request)
-                && clientAddress.canAutoBlock(context.ipAddress())) {
-            try {
-                String path = context.path();
-                clientErrorIpBlocks.record(context.ipAddress(), Instant.now(), path.substring(0, Math.min(path.length(), 500)), status);
-            } catch (RuntimeException recordingFailure) {
-                log.error("4xx 자동 IP 차단 기록 저장 실패", recordingFailure);
-            }
-        }
+        IncidentRequestContext context = context(request, status);
         try {
             incidents.record(context, status, error);
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException concurrentWrite) {
             // Another transaction can create the open record before this transaction inserts it.
             incidents.record(context, status, error);
         }
+    }
+
+    private IncidentRequestContext context(HttpServletRequest request, int status) {
+        if (request == null) return new IncidentRequestContext(null, null, null);
+        String address = clientAddress.resolve(request);
+        String path = request.getRequestURI();
+        String decision = null;
+        if (status >= 400 && status < 500) {
+            try {
+                decision = decide(request, status, path, address);
+            } catch (RuntimeException failure) {
+                decision = "차단 판정 저장 실패";
+                log.error("4xx 자동 IP 차단 기록 저장 실패", failure);
+            }
+        }
+        return new IncidentRequestContext(request.getMethod(), path, address, decision);
+    }
+
+    private String decide(HttpServletRequest request, int status, String path, String address) {
+        if (isExpectedNotFound(request, status)) return "두 기준 모두 제외 · 정적 파일 또는 삭제된 게시글";
+        if (RateLimitExceeded.isRejection(request, status)) return "두 기준 모두 제외 · 요청 횟수 제한";
+        if (JwtAuthenticationFilter.isAdminRequest(request)) return "두 기준 모두 제외 · 관리자 요청";
+        if (!clientAddress.canAutoBlock(address)) return "두 기준 모두 제외 · 자동 차단 대상이 아닌 주소";
+        return clientErrorIpBlocks.evaluate(address, Instant.now(), path.substring(0, Math.min(path.length(), 500)),
+                status, BusinessResponse.reason(request, status));
     }
 
     private boolean isExpectedNotFound(HttpServletRequest request, int status) {

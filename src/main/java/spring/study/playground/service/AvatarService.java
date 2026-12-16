@@ -6,9 +6,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.member.entity.Member;
 import spring.study.playground.entity.AvatarPosition;
+import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarProfile;
 import spring.study.playground.entity.PlaygroundAvatar;
 import spring.study.playground.repository.PlaygroundAvatarRepository;
+
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -41,6 +44,11 @@ public class AvatarService {
             avatar.moveTo(position);
             avatars.save(avatar);
         });
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Integer, AvatarLook> outfits(long id) {
+        return avatars.findById(id).map(PlaygroundAvatar::outfits).orElseGet(Map::of);
     }
 
     private PlaygroundAvatar avatarOf(Member owner) {
