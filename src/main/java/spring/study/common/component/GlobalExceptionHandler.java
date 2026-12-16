@@ -40,27 +40,27 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<?> handleBadRequest(IllegalArgumentException e) {
-        return ResponseEntity.badRequest()
+        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest()
                 .body(Map.of(
                         "result", -10,
                         "message", e.getMessage()
-                ));
+                )));
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseEntity<?> missingRequestPart(MissingServletRequestPartException e) {
-        return ResponseEntity.badRequest().body(Map.of(
+        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of(
                 "result", -400,
                 "message", "업로드할 파일을 다시 선택하여 주십시오"
-        ));
+        )));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<?> uploadTooLarge(MaxUploadSizeExceededException e) {
-        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(Map.of(
+        return BusinessResponse.UPLOAD_LIMIT.expected(ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(Map.of(
                 "result", -413,
                 "message", "업로드 가능한 파일 용량을 초과하였습니다"
-        ));
+        )));
     }
 
     @ExceptionHandler(IllegalStateException.class)
@@ -126,8 +126,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<?> invalidFilter() {
-        return ResponseEntity.badRequest().cacheControl(CacheControl.noStore())
-                .body(Map.of("result", -400, "message", "조회 조건을 확인해 주세요"));
+        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().cacheControl(CacheControl.noStore())
+                .body(Map.of("result", -400, "message", "조회 조건을 확인해 주세요")));
     }
 
     @ExceptionHandler(DataAccessException.class)

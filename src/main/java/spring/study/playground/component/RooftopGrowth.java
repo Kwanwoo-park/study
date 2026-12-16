@@ -1,5 +1,7 @@
 package spring.study.playground.component;
 
+import spring.study.common.time.ServiceTime;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -18,7 +20,6 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class RooftopGrowth {
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int LEVEL_XP = 50;
     private final RoofRecordRepository records;
     private final PlaygroundAvatarRepository owners;
@@ -35,7 +36,7 @@ public class RooftopGrowth {
 
     @Transactional
     public Progress progress(long id) {
-        var now = LocalDateTime.now(SEOUL);
+        var now = ServiceTime.now();
         var day = now.toLocalDate().atStartOfDay();
         String key = id + ":visit:" + day.toLocalDate();
         var owner = owners.lockOwner(id).orElseThrow();
@@ -79,7 +80,7 @@ public class RooftopGrowth {
         var owner = owners.lockOwner(id);
         String key = id + ":" + outcome.id();
         if (owner.isEmpty() || records.existsById(key)) return;
-        var time = LocalDateTime.ofInstant(Instant.ofEpochMilli(outcome.playedAt()), SEOUL);
+        var time = LocalDateTime.ofInstant(Instant.ofEpochMilli(outcome.playedAt()), ServiceTime.ZONE);
         var day = time.toLocalDate().atStartOfDay();
         int xp = 0;
         if (outcome.turns() > 0) {

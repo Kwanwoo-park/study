@@ -26,7 +26,6 @@ import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
 
@@ -70,7 +69,7 @@ public class MemoFacade {
     public ResponseEntity<?> reload(Long id, Long version, Member member) {
         requireMember(member);
 
-        return locked(id, token -> {
+        return draftService.withLock(id, token -> {
             MemoDraft draft = load(id, member);
 
             if (draft.deleted())
@@ -122,7 +121,7 @@ public class MemoFacade {
             return memoService.create(initial, member);
         });
 
-        return locked(created.id(), token -> {
+        return draftService.withLock(created.id(), token -> {
             Optional<MemoDraft> cached = draftService.find(created.id());
 
             if (cached.isPresent()) {
@@ -151,7 +150,7 @@ public class MemoFacade {
 
         draftService.requireDurability();
 
-        return locked(id, token -> {
+        return draftService.withLock(id, token -> {
             MemoDraft current = editable(id, member, request.version(), request.operationKey());
             MemoDraft changed = change(current, title(request.title()), content(request.content()), current.memo().color(), current.memo().pinned(), request.operationKey());
 
@@ -164,7 +163,7 @@ public class MemoFacade {
     public ResponseEntity<?> update(Long id, MemoRequestDto request, Member member) {
         requireMember(member);
 
-        return locked(id, token -> {
+        return draftService.withLock(id, token -> {
             MemoDraft current = editable(id, member, request.version(), request.operationKey());
             MemoDraft changed = change(current, title(request.title()), content(request.content()), request.color(), request.pinned(), request.operationKey());
 
@@ -178,7 +177,7 @@ public class MemoFacade {
     public ResponseEntity<?> updateSettings(Long id, MemoSettingsRequestDto request, Member member) {
         requireMember(member);
 
-        return locked(id, token -> {
+        return draftService.withLock(id, token -> {
             MemoDraft current = editable(id, member, request.version(), request.operationKey());
             MemoDraft changed = change(current, current.memo().title(), current.memo().content(), request.color(), request.pinned(), request.operationKey());
 
@@ -191,7 +190,7 @@ public class MemoFacade {
 
     public ResponseEntity<?> delete(Long id, Long version, Member member) {
         requireMember(member);
-        return locked(id, token -> {
+        return draftService.withLock(id, token -> {
             MemoDraft draft = editable(id, member, version, null);
             MemoDraft deleting = new MemoDraft(draft.memo(), draft.ownerId(), draft.persistedVersion(), System.currentTimeMillis(), System.currentTimeMillis(), 0, 0, true, false, draft.operationKey());
 
@@ -207,7 +206,7 @@ public class MemoFacade {
     public void flushDue() {
         for (Long id : draftService.due()) {
             try {
-                locked(id, token -> {
+                draftService.withLock(id, token -> {
                     Optional<MemoDraft> current = draftService.find(id);
 
                     if (current.isEmpty()) {
@@ -336,22 +335,6 @@ public class MemoFacade {
         return new MemoDraft(new MemoResponseDto(memo.id(), title, content, color, pinned, memo.version() + 1,
                 memo.createdAt(), LocalDateTime.now()), draft.ownerId(), draft.persistedVersion(),
                 draft.pending() ? draft.dirtySince() : now, now, draft.retryAt(), draft.attempts(), false, false, operationKey);
-    }
-
-    private <T> T locked(Long id, Function<String, T> work) {
-        if (id == null || id < 1)
-            throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
-
-        String token = draftService.lock(id);
-        try {
-            return work.apply(token);
-        } finally {
-            try {
-                draftService.unlock(id, token);
-            } catch (RuntimeException exception) {
-                log.warn("Memo lock release failed. memoId={}", id);
-            }
-        }
     }
 
     private void requireMember(Member member) {

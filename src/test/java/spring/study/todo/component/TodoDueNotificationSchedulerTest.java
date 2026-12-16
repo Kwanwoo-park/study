@@ -1,5 +1,7 @@
 package spring.study.todo.component;
 
+import spring.study.common.time.ServiceTime;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -115,7 +117,7 @@ class TodoDueNotificationSchedulerTest {
     void weeklyOccurrencesKeepTheirOwnEditsCompletionAndReminders() {
         Member owner = createMember("weekly@example.test", "01044445555");
         Member other = createMember("weekly-other@example.test", "01055556666");
-        LocalDate today = LocalDate.now();
+        LocalDate today = ServiceTime.today();
         LocalDate sunday = today.with(TemporalAdjusters.next(DayOfWeek.SUNDAY));
         TodoResponseDto first = start(owner, TodoFrequency.WEEKLY, sunday);
         todos.updateDueDate(first.id(), sunday.plusDays(1), owner);
@@ -149,7 +151,7 @@ class TodoDueNotificationSchedulerTest {
     @Test
     void dailySeriesKeepsItsFirstDateAndCatchesUpFromRegistration() {
         Member owner = createMember("daily@example.test", "01066667777");
-        LocalDate today = LocalDate.now();
+        LocalDate today = ServiceTime.today();
         assertThatThrownBy(() -> start(owner, TodoFrequency.DAILY, null)).isInstanceOf(IllegalArgumentException.class);
         var first = start(owner, TodoFrequency.DAILY, today.minusWeeks(1));
         scheduler.sendDueNotifications(today.plusDays(1));

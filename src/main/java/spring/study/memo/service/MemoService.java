@@ -78,6 +78,7 @@ public class MemoService {
 
     @Transactional
     public void deleteByMember(Member member) {
+        memoRepository.queueDraftCleanup(member, java.time.Instant.now());
         memoRepository.deleteByOwner(member);
     }
 

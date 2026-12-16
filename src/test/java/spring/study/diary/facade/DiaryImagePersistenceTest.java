@@ -49,17 +49,19 @@ class DiaryImagePersistenceTest {
     void queuedKeysAndUrlsRespectLiveReferencesInBothDirections() throws Exception {
         var url = new java.net.URL("https://test.example.test/folder/a%20b.png");
         var key = "folder/a b.png";
+        var worker = new spring.study.aws.component.ImageDeletionWorker(jobs, storage);
+        // The database can round the creation timestamp up to the next microsecond.
         org.mockito.Mockito.when(s3.getUrl("test", key)).thenReturn(url);
         create(url.toString());
         storage.deleteImage(key);
         em.flush();
-        new spring.study.aws.component.ImageDeletionWorker(jobs, storage).run();
+        worker.runDue(java.time.Instant.now().plusSeconds(1));
         assertThat(jobs.count()).isZero();
         images.deleteAll();
         create(key);
         storage.deleteImage(url.toString());
         em.flush();
-        new spring.study.aws.component.ImageDeletionWorker(jobs, storage).run();
+        worker.runDue(java.time.Instant.now().plusSeconds(1));
         assertThat(jobs.count()).isZero();
         org.mockito.Mockito.verify(s3, org.mockito.Mockito.never())
                 .deleteObject(org.mockito.ArgumentMatchers.any(com.amazonaws.services.s3.model.DeleteObjectRequest.class));

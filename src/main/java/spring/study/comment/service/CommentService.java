@@ -16,6 +16,7 @@ import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.member.entity.Member;
 
 import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 
 @RequiredArgsConstructor
@@ -70,17 +71,12 @@ public class CommentService {
     }
 
     @Transactional(readOnly = true)
-    public HashMap<Long, Long> countComments(List<Board> boardList) {
-        HashMap<Long, Long> map = new HashMap<>();
-        boardList.forEach(board -> map.put(board.getId(), 0L));
-
-        if (boardList.isEmpty())
-            return map;
-
-        commentRepository.countByBoardIds(boardList.stream().map(Board::getId).toList())
-                .forEach(row -> map.put(row[0], row[1]));
-
-        return map;
+    public Map<Long, Long> countByBoardIds(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        Map<Long, Long> counts = new HashMap<>();
+        ids.forEach(id -> counts.put(id, 0L));
+        commentRepository.countByBoardIds(ids).forEach(row -> counts.put(row[0], row[1]));
+        return counts;
     }
 
     public void deleteComment(Board board) {

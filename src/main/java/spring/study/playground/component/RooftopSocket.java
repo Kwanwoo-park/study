@@ -48,6 +48,7 @@ public class RooftopSocket extends TextWebSocketHandler {
     private final ObjectMapper mapper;
     private final RequestRateLimiter limits;
     private final RooftopGrowth growth;
+    private final RooftopResultWriter results;
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
     private final ScheduledExecutorService clock = Executors.newScheduledThreadPool(3, task -> {
         Thread thread = new Thread(task, "rooftop");
@@ -284,20 +285,16 @@ public class RooftopSocket extends TextWebSocketHandler {
         }
     }
 
-    // Database work runs separately from room ticks. A retry uses the same match key.
-    private synchronized void flushResults() {
-        for (var match : room.pendingResults()) {
-            try {
-                growth.record(match);
-                room.recorded(match.get(0).id());
-                for (var side : match) {
-                    clients.values().stream().filter(c -> c.ready && c.login.memberId() == side.member())
-                            .forEach(this::showProgress);
-                }
-            } catch (RuntimeException failure) {
-                log.warn("Unable to save rooftop battle, retrying", failure);
-                return;
+    private void flushResults() {
+        try {
+            var updated = results.flush(now());
+            if (!updated.isEmpty()) {
+                clients.values().stream().filter(c -> c.ready && updated.contains(c.login.memberId()))
+                        .forEach(this::showProgress);
             }
+        } catch (RuntimeException failure) {
+            // A failed refresh must not cancel the executor's next scheduled flush.
+            log.warn("Unable to flush rooftop results", failure);
         }
     }
 

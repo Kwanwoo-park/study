@@ -107,11 +107,11 @@ STOMP /api/chat/message/send
             └─ 누락 복구용 안전 poll: 30초 → 1분 → 2분 → 4분 → 최대 5분
 ```
 
-- Dispatcher는 한 번에 최대 100건의 발행 가능한 이벤트만 잠금 조회합니다.
-- 이벤트가 생성되면 1개 scheduler thread에서 즉시 발행하므로 상시 1초 polling을 하지 않습니다.
+- Dispatcher는 토픽·키별로 가장 오래된 미처리 이벤트 ID를 한 번에 최대 100개 조회합니다. 한 건씩 짧은 트랜잭션으로 2분 동안 선점하고, DB 트랜잭션 밖에서 Kafka 응답을 기다립니다. 종료 시 같은 발행 토큰을 가진 작업자만 결과를 반영합니다.
+- 잘못된 JSON·직렬화 오류 등은 해당 키만 재시도합니다. 같은 방의 후속 메시지는 앞선 건이 성공하거나 dead letter로 분리될 때까지 대기합니다. 프로세스 중단 시 선점 만료 후 재시도하므로 소비자는 동일 이벤트 ID의 중복 전달을 허용해야 합니다.
+- 커밋 직후 발행, 실패 재시도, 안전 조회는 하나의 예약을 공유합니다. 새 이벤트가 들어오면 예약을 앞당기고, 이미 발행 중이면 완료 직후 한 번 더 확인합니다. Kafka 장애로 전체 발행을 멈춘 동안에는 새 이벤트가 들어와도 재시도 시각을 지킵니다.
 - 작업이 없을수록 안전 poll 간격을 늘리고, 작업이 발견되면 초기 간격으로 돌아갑니다.
-- Kafka 장애 중에는 다음 재시도 시각까지 전역 발행을 잠시 막아 반복 연결 비용을 줄입니다.
-- 성공한 outbox 행은 삭제하고, dead letter는 관리자 대시보드의 queue 지표로 확인합니다.
+- 성공한 행은 이벤트 ID와 발행 토큰이 모두 일치할 때만 삭제합니다. dead letter는 관리자 대시보드의 queue 지표로 확인합니다.
 
 안전 조회 주기는 다음 설정으로 조정할 수 있습니다.
 
@@ -179,6 +179,8 @@ Caller / Invitees
 - 댓글·대댓글 작성·수정·삭제와 전체 댓글 모달
 - 개인 컬렉션 저장
 - 이미지 다이어리 작성·검색·수정·삭제
+
+메인·프로필 피드는 첫 요청에 `cursor=0`을 사용합니다. 다음 요청에는 직전 응답의 `nextBefore`를 `before`로 전달하고, 기존 클라이언트와 호환되도록 `cursor=nextCursor-1`도 보냅니다. `nextCursor=0`이면 마지막 페이지입니다. `before`가 있으면 전체 건수를 다시 세지 않으므로 `totalCount`는 첫 응답의 값을 사용합니다.
 
 ### 관리자의 추천
 
@@ -457,6 +459,8 @@ Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`를 사용할 수 
 
 ### MySQL 스키마 변경
 
+기존 서버는 새 JAR를 시작하기 전에 [20261217_01 중복 점검과 배포 순서](docs/schema-migrations.md#20261217_01-배포-전-점검)를 확인합니다. 운영용 Compose 설정은 마이그레이션 검증 후에만 사용합니다.
+
 스키마를 별도로 관리하는 기존 MySQL 환경에서는 버전별 SQL을 배포 전에 적용합니다. 채팅 마이그레이션은 기존 방을 유지하면서 1:1 방 구분과 임시 첨부 테이블을 추가하고 `study_schema_migration`에 적용 버전을 기록합니다. 새 개발 DB는 Hibernate의 `ddl-auto=update`로 초기화할 수 있습니다. [채팅 마이그레이션](src/main/resources/db/mysql/V20261123_01__chat_access_and_image_upload.sql)
 
 ### 포트폴리오 PDF 저장
@@ -612,12 +616,15 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 `GET /api/admin/system/status`는 다음 항목을 제공합니다.
 
 - 시스템/process CPU
-- 시스템 메모리와 JVM heap
+- 시스템 메모리·캐시·스왑, JVM 힙 사용/확보/최대, 비힙, 누적 GC 횟수와 시간
+- Linux에서 JVM과 호스트의 총 메모리가 일치하면 사용량은 `MemTotal - MemAvailable`입니다. 컨테이너 한도가 다르거나 가용량을 읽지 못하면 JVM의 운영체제 지표를 사용합니다. 캐시는 별도 참고값이며 사용량에서 다시 빼지 않습니다.
+- 기본 Redis 인스턴스의 사용량·RSS는 1분마다 수집합니다. INFO 권한이나 연결이 없으면 측정 불가로 표시합니다.
 - disk 사용량과 JVM uptime
 - 온라인 session과 활성 채팅방 접속 수
-- Kafka outbox pending/dead letter 수
-- S3 image cleanup pending 수
+- Kafka outbox 대기·실패 수와 옥상 경기 저장 대기 수. 경기 저장 실패 시 해당 참가자의 순서를 유지하면서 최대 5분 간격으로 재시도합니다.
 - 서버 시작 시각과 JAR 빌드 시 기록한 Git 커밋. Git 정보가 있는 체크아웃에서 `bootJar`를 실행하면 미커밋 변경 여부도 기록합니다. 기본 Docker 빌드 컨텍스트는 `.git`을 제외하므로 이 경로로 빌드한 JAR의 커밋 값은 비어 있습니다.
+
+활동 카드에는 전체 수와 최대 20개 항목을 표시합니다. 활성 채팅방은 최근 1시간의 메시지를 DB에서 방별로 집계합니다. 특정 카드 조회가 실패해도 다른 카드와 신고 목록을 계속 불러옵니다.
 
 ### 서버 장애 기록
 
@@ -628,6 +635,8 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 - 예외 유형, 4xx 상태 설명, 서버 예외 메시지
 - 상태 코드를 포함한 정보가 일치하는 미확인 장애의 반복 발생 횟수
 - 관리자 확인 여부와 확인 시각
+
+서버가 업무 입력값 오류나 업로드 한도 초과로 분류한 응답은 장애 기록을 남기되 반복 4xx IP 차단 횟수에는 포함하지 않습니다. 좋아요와 팔로우는 같은 상태를 재요청해도 관계와 알림을 중복 생성하지 않습니다.
 
 관리자 하단의 **장애 로그** 탭(`/admin/system/incidents`)에서 상태 코드별 이력과 서버 기동 전후의 발생 시점을 조회하고 개별·전체 확인 처리를 할 수 있습니다. 최근 미확인 기록 최대 30건은 `GET /api/admin/system/incidents`, 개별 확인은 `PATCH /api/admin/system/incidents/{id}/acknowledge`에서 제공합니다.
 
@@ -640,5 +649,5 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 - 운영 `security.jwt.secret`은 최소 32바이트 난수로 설정합니다.
 - HTTPS 환경에서는 `security.jwt.secure-cookie=true`를 유지합니다.
 - OAuth, AWS, database, mail, JWT, TURN secret을 source code나 README에 기록하지 않습니다.
-- JPA 설정은 현재 `ddl-auto=update`이므로 운영에서는 migration 도구나 명시적 DDL 관리 방식으로 전환하는 것이 안전합니다.
+- 운영 스키마는 [Flyway 배포 절차](docs/schema-migrations.md)를 거친 후 Hibernate `validate` 모드로 확인합니다.
 - 만료된 Refresh Token과 비활성 회원 token은 scheduler가 정리합니다.

@@ -1,5 +1,7 @@
 package spring.study.game.service;
 
+import spring.study.common.time.ServiceTime;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -14,7 +16,6 @@ import spring.study.member.entity.Member;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +26,7 @@ public class WeeklyGameScoreService {
     private final WeeklyGameScoreRepository scores;
 
     public LocalDate weekStart() {
-        return LocalDate.now(ZoneId.of("Asia/Seoul")).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return ServiceTime.today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

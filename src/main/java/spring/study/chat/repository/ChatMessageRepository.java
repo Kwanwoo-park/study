@@ -2,6 +2,8 @@ package spring.study.chat.repository;
 
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
+import spring.study.admin.dto.ActiveRoom;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -106,7 +108,12 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     Optional<ChatMessage> findFirstByRoomAndStatusOrderByRegisterTimeDesc(ChatRoom room, ChatMessageStatus status);
 
     @Transactional(readOnly = true)
-    List<ChatMessage> findByRegisterTimeBetween(LocalDateTime start, LocalDateTime end);
+    @Query(value = """
+            select new spring.study.admin.dto.ActiveRoom(r.id, r.roomId, r.lastMessage)
+            from message m join m.room r where m.registerTime between :start and :end
+            group by r.id, r.roomId, r.lastMessage order by max(m.registerTime) desc, r.id desc
+            """, countQuery = "select count(distinct m.room.id) from message m where m.registerTime between :start and :end")
+    Page<ActiveRoom> activeRooms(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end, Pageable pageable);
 
     @Transactional
     void deleteByRoom(ChatRoom room);

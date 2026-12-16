@@ -15,6 +15,7 @@ import java.io.Serializable;
 @Getter
 @Setter
 @Entity(name="favorite")
+@Table(name = "favorite", uniqueConstraints = @UniqueConstraint(name = "uk_favorite_member_board", columnNames = {"member", "board"}))
 public class Favorite implements Serializable {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

@@ -68,6 +68,10 @@ class MemoSecurityTest {
     @BeforeEach
     void setUp() {
         reset(service, drafts, members);
+        when(drafts.withLock(anyLong(), any())).thenAnswer(call -> {
+            java.util.function.Function<String, ?> work = call.getArgument(1);
+            return work.apply("memo-test-lock");
+        });
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -124,7 +128,6 @@ class MemoSecurityTest {
         Cookie auth = new Cookie(JwtCookieService.ACCESS_COOKIE, tokenProvider.createAccessToken(member).value());
         AtomicReference<MemoDraft> draft = new AtomicReference<>(MemoDraft.persisted(new MemoResponseDto(5L, "메모", "원본", MemoColor.MINT, false, 0L, null, null), member.getId()));
         when(drafts.find(5L)).thenAnswer(invocation -> Optional.of(draft.get()));
-        when(drafts.lock(5L)).thenReturn("memo-test-lock");
         doAnswer(invocation -> { draft.set(invocation.getArgument(0)); return null; }).when(drafts).store(any(), anyString());
 
         MockHttpServletResponse csrfResponse = mvc.perform(get("/api/memos/csrf").secure(true).cookie(auth))

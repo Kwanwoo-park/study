@@ -1,6 +1,5 @@
 window.addEventListener('DOMContentLoaded', async () => {
-    await loadActivityCards();
-    await loadRecentReports();
+    await Promise.allSettled([loadActivityCards(), loadRecentReports()]);
 });
 
 async function loadActivityCards() {
@@ -31,12 +30,12 @@ async function loadActivityCards() {
 }
 
 async function loadActivityCard(path, elementId, config, toItem) {
-    const response = await fetchRead('/api/admin' + path);
-    const data = await response.json();
-    if (data.count >= 0) {
-        renderActivityCard(document.getElementById(elementId), {
-            ...config, count: data.count, items: data.list.map(toItem),
-        });
+    const target = document.getElementById(elementId);
+    try {
+        const data = await readJson('/api/admin' + path);
+        renderActivityCard(target, {...config, count: data.count, items: data.list.map(toItem)});
+    } catch (error) {
+        renderActivityCard(target, {...config, count: '—', unit: '', items: [], emptyMessage: '목록을 불러오지 못했습니다.'});
     }
 }
 
@@ -45,14 +44,7 @@ async function loadRecentReports() {
     reportDiv.innerHTML = '<div class="admin-report-empty">신고 목록을 불러오는 중입니다.</div>';
 
     try {
-        const res = await fetchRead('/api/admin/report');
-        const data = await res.json();
-
-        if (!res.ok || data.result < 0) {
-            reportDiv.innerHTML = '<div class="admin-report-empty">신고 목록을 불러오지 못했습니다.</div>';
-            return;
-        }
-
+        const data = await readJson('/api/admin/report');
         fnRecentReportDraw(data.list);
     } catch (error) {
         console.error(error);
@@ -142,6 +134,13 @@ function renderActivityCard(container, config) {
     heading.append(label, title);
     count.append(unit);
     header.append(heading, count);
+
+    if (config.count > config.items.length) {
+        const note = document.createElement('span');
+        note.className = 'admin-activity-label';
+        note.innerText = '목록 ' + config.items.length + config.unit + ' 표시';
+        heading.append(note);
+    }
 
     if (config.items.length === 0) {
         const empty = document.createElement('li');

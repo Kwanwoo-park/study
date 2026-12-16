@@ -4,6 +4,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,14 +84,25 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
             + " order by r.registerTime desc, r.id desc")
     Slice<BoardSearchHit> searchReplies(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
-    @Transactional(readOnly = true)
-    List<Board> findByMemberIn(List<Member> list, Pageable pageable);
+    String HOME_FEED = """
+            from board b where (b.member = :viewer or exists
+              (select f.id from follow f where f.follower = :viewer and f.following = b.member))
+            """;
+    String BEFORE = """
+            and (:time is null or b.registerTime < :time or (b.registerTime = :time and b.id < :id))
+            order by b.registerTime desc, b.id desc
+            """;
 
-    @Transactional(readOnly = true)
-    List<Board> findByMember(Member member, Pageable pageable);
+    @Query("select b " + HOME_FEED + BEFORE)
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "member")
+    Slice<Board> homeFeed(Member viewer, LocalDateTime time, Long id, Pageable pageable);
 
-    @Transactional(readOnly = true)
-    List<Board> findByMemberAndVisibility(Member member, CommonVisibility visibility, Pageable pageable);
+    @Query("select count(b) " + HOME_FEED)
+    long countHomeFeed(Member viewer);
+
+    @Query("select b from board b where b.member = :author and (:includePrivate = true or b.visibility = PUBLIC) " + BEFORE)
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "member")
+    Slice<Board> profileFeed(Member author, boolean includePrivate, LocalDateTime time, Long id, Pageable pageable);
 
     @Transactional(readOnly = true)
     List<Board> findByMember(Member member, Sort sort);
@@ -99,7 +111,7 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     List<Board> findByMember(Member members);
 
     @Transactional(readOnly = true)
-    List<Board> findByRegisterTimeBetween(LocalDateTime start, LocalDateTime end);
+    Page<Board> findByRegisterTimeBetweenOrderByRegisterTimeDescIdDesc(LocalDateTime start, LocalDateTime end, Pageable pageable);
 
     @Transactional(readOnly = true)
     long countByMember(Member member);
@@ -107,8 +119,6 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     @Transactional(readOnly = true)
     long countByMemberAndVisibility(Member member, CommonVisibility visibility);
 
-    @Transactional(readOnly = true)
-    long countByMemberIn(List<Member> members);
 
     @Transactional
     void deleteByMember(Member member);

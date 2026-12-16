@@ -53,29 +53,26 @@ public class BoardApiController {
     }
 
     @GetMapping("/load")
-    public ResponseEntity<?> getBoards(@RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "10", name = "limit") int limit, HttpServletRequest request) {
+    public ResponseEntity<?> getBoards(@RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "10", name = "limit") int limit, @RequestParam(required = false) String before, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return boardFacade.load(cursor, limit, member);
+        return boardFacade.load(cursor, limit, before, member);
     }
 
     @GetMapping("/search")
-    public ResponseEntity<?> search(@RequestParam(defaultValue = "") String query,
-                                    @RequestParam(defaultValue = "false") boolean savedOnly,
-                                    @RequestParam(defaultValue = "0") int cursor,
-                                    @RequestParam(defaultValue = "20") int limit, HttpServletRequest request) {
+    public ResponseEntity<?> search(@RequestParam(defaultValue = "") String query, @RequestParam(defaultValue = "false") boolean savedOnly, @RequestParam(defaultValue = "0") int cursor, @RequestParam(defaultValue = "20") int limit, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
         return boardFacade.search(cursor, limit, query, savedOnly, member);
     }
 
     @GetMapping("/member/detail")
-    public ResponseEntity<?> loadMemberBoards(@RequestParam String email, @RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "10", name = "limit") int limit, HttpServletRequest request) {
+    public ResponseEntity<?> loadMemberBoards(@RequestParam String email, @RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "10", name = "limit") int limit, @RequestParam(required = false) String before, HttpServletRequest request) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
 
-        return boardFacade.loadMemberBoards(cursor, limit, email, member);
+        return boardFacade.loadMemberBoards(cursor, limit, before, email, member);
     }
 
     @GetMapping("/detail")

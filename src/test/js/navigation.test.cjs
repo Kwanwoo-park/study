@@ -40,14 +40,15 @@ function environment() {
 }
 
 test('all application scripts parse and only bottom navigation uses location.replace', () => {
-    for (const path of walk(resources).filter(p => /\.(?:m?js|html)$/.test(p) && !p.includes('/lib/'))) {
+    for (const path of walk(resources).filter(p => /\.(?:m?js|html)$/.test(p) && !p.replaceAll('\\', '/').includes('/lib/'))) {
+        const normalized = path.replaceAll('\\', '/');
         let text = readFileSync(path, 'utf8');
         if (path.endsWith('.js')) assert.doesNotThrow(() => new vm.Script(text, {filename: path}));
         if (path.endsWith('.mjs')) execFileSync(process.execPath, ['--check', path]);
-        if (path.endsWith('/js/common/common.js')) {
+        if (normalized.endsWith('/js/common/common.js')) {
             text = text.replace(/^function (?:followNavLink|fnDetail|fnNavigationLogout)\([^]*?^\}/gm, '');
         }
-        if (path.endsWith('/templates/fragments/common.html')) {
+        if (normalized.endsWith('/templates/fragments/common.html')) {
             const start = text.indexOf('<nav class="navi">');
             const end = text.indexOf('</nav>', start) + '</nav>'.length;
             const navigation = text.slice(start, end);

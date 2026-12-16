@@ -286,6 +286,10 @@ public class RooftopRoom {
         }
     }
 
+    public synchronized int pendingCount() {
+        return results.size();
+    }
+
     synchronized List<List<Outcome>> pendingResults() {
         return List.copyOf(results.values());
     }

@@ -32,7 +32,7 @@ class RooftopVoiceSocketTest {
     private final RooftopHistoryService history = mock(RooftopHistoryService.class);
     private final RequestRateLimiter limits = mock(RequestRateLimiter.class);
     private final RooftopSocket socket = new RooftopSocket(access, room, new RooftopVisits(room, avatars),
-            mock(RooftopChat.class), history, mock(AvatarFacade.class), mapper, limits, mock(RooftopGrowth.class));
+            mock(RooftopChat.class), history, mock(AvatarFacade.class), mapper, limits, mock(RooftopGrowth.class), mock(RooftopResultWriter.class));
 
     record Visitor(WebSocketSession session, String avatar, List<JsonNode> inbox) {}
 

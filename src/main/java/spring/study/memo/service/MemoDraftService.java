@@ -1,9 +1,12 @@
 package spring.study.memo.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.memo.config.MemoAutosaveProperties;
 import spring.study.memo.dto.MemoDraft;
 import spring.study.memo.repository.MemoDraftRepository;
@@ -11,10 +14,11 @@ import spring.study.memo.repository.MemoDraftRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
-import org.springframework.dao.DataAccessException;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class MemoDraftService {
     private final MemoDraftRepository draftRepository;
@@ -24,17 +28,30 @@ public class MemoDraftService {
         return redis(() -> draftRepository.find(id));
     }
 
-    public String lock(Long id) {
+    public <T> T withLock(Long id, Function<String, T> work) {
+        if (id == null || id < 1) throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
         String token = UUID.randomUUID().toString();
-
         if (!redis(() -> draftRepository.lock(id, token, properties.getLockMs())))
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "메모를 저장하고 있습니다. 잠시 후 다시 시도해 주세요");
 
-        return token;
+        try {
+            return work.apply(token);
+        } finally {
+            try {
+                draftRepository.unlock(id, token);
+            } catch (RuntimeException failure) {
+                // The token has a TTL. Never hide a save error or replay a successful write on unlock failure.
+                log.warn("Memo lock release failed. memoId={}", id);
+            }
+        }
     }
 
-    public void unlock(Long id, String token) {
-        draftRepository.unlock(id, token);
+    public void removeForWithdrawal(Long id, long ownerId) {
+        withLock(id, token -> {
+            var current = find(id);
+            if (current.isEmpty() || current.get().ownerId() == ownerId) remove(id, token);
+            return null;
+        });
     }
 
     public void requireDurability() {

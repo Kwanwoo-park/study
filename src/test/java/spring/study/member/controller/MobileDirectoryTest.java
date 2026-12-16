@@ -72,7 +72,7 @@ class MobileDirectoryTest {
     void setUp() throws Exception {
         var common = new CommonFacade();
         mvc = MockMvcBuilders.standaloneSetup(
-                new AdminApiController(auth, common, admin, null, null, null, null, null),
+                new AdminApiController(auth, common, admin, null, null, null, null, null, null),
                 new ChatApiController(auth, common, chat, null, null, null, null),
                 new ChatViewController(chatPage), new MobileAuthController(mobileAuth, auth),
                 new MobileReadController(auth, common, null, null, reads, new DailyQuotes())).build();

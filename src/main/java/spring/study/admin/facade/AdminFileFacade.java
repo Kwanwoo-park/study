@@ -32,7 +32,6 @@ public class AdminFileFacade {
     }
 
     public ResponseEntity<?> upload(MultipartFile file, Member member) {
-        if (file != null) adminFileService.pinExistingVersion(file.getOriginalFilename());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(adminFileService.upload(file, member.getId()));

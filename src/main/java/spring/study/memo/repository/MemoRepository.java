@@ -78,7 +78,16 @@ public interface MemoRepository extends JpaRepository<Memo, Long> {
     @Transactional(readOnly = true)
     long countByOwnerAndPinnedTrue(Member owner);
 
-    void deleteByOwner(Member owner);
+    @Modifying
+    @Query("""
+            insert into MemoDraftCleanup (id, ownerId, dueAt)
+            select m.id, m.owner.id, :now from Memo m where m.owner = :owner
+            """)
+    void queueDraftCleanup(@Param("owner") Member owner, @Param("now") java.time.Instant now);
+
+    @Modifying
+    @Query("delete from Memo m where m.owner = :owner")
+    void deleteByOwner(@Param("owner") Member owner);
 
     void deleteByIdAndOwner_Id(Long id, Long ownerId);
 }

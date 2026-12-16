@@ -1,5 +1,7 @@
 package spring.study.common.component;
 
+import spring.study.common.time.ServiceTime;
+
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -8,12 +10,10 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 
 @Component
 public class DailyQuotes {
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private final List<Entry> entries;
 
     public DailyQuotes() throws IOException {
@@ -26,14 +26,14 @@ public class DailyQuotes {
     }
 
     public DailyQuote today() {
-        return at(Instant.now());
+        return at(ServiceTime.CLOCK.instant());
     }
 
     DailyQuote at(Instant instant) {
-        var date = instant.atZone(SEOUL).toLocalDate();
+        var date = instant.atZone(ServiceTime.ZONE).toLocalDate();
         // The file already alternates East and West. All servers follow the same cycle.
         var entry = entries.get(Math.floorMod(date.toEpochDay(), entries.size()));
-        long nextChangeAt = date.plusDays(1).atStartOfDay(SEOUL).toInstant().toEpochMilli();
+        long nextChangeAt = date.plusDays(1).atStartOfDay(ServiceTime.ZONE).toInstant().toEpochMilli();
         return new DailyQuote(date.toString(), nextChangeAt, entry.text(), entry.author(),
                 entry.source(), entry.url(), entry.paraphrased());
     }

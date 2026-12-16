@@ -44,11 +44,15 @@ function fnOnlyLike(listId) {
     return changeBoardLike(listId, true);
 }
 
+const pendingBoardLikes = new Set();
+
 async function changeBoardLike(listId, onlyLike) {
     const icon = document.getElementById('like' + listId);
     const count = document.getElementById('like_cnt' + listId);
     const liked = icon.src.endsWith('ic_favorite.png');
-    if (onlyLike && liked) return;
+    const key = String(listId);
+    if ((onlyLike && liked) || pendingBoardLikes.has(key)) return;
+    pendingBoardLikes.add(key);
 
     const action = liked ? 'delete' : 'like';
     try {
@@ -57,15 +61,17 @@ async function changeBoardLike(listId, onlyLike) {
             headers: {'Content-Type': 'application/json; charset=utf-8'},
             credentials: 'include',
         });
-        const {result} = await response.json();
+        const {result, count: total, liked: confirmed} = await response.json();
         if (result > 0) {
-            count.innerText = String(parseInt(count.innerText, 10) + (liked ? -1 : 1));
-            icon.src = liked ? '/img/ic_favorite_border.png' : '/img/ic_favorite.png';
+            count.innerText = String(total ?? Math.max(0, parseInt(count.innerText, 10) + (liked ? -1 : 1)));
+            icon.src = (confirmed ?? !liked) ? '/img/ic_favorite.png' : '/img/ic_favorite_border.png';
         } else if (!onlyLike || result === -10) {
             alert('다시 시도하여주십시오');
         }
     } catch {
         alert('다시 시도하여주십시오.');
+    } finally {
+        pendingBoardLikes.delete(key);
     }
 }
 

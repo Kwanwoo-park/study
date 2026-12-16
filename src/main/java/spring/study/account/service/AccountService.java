@@ -195,10 +195,16 @@ public class AccountService {
         return new AccountSettlementResult(number, settlementNumber, principal, interest, total, matured);
     }
 
+    @Transactional(readOnly = true)
+    public List<String> dueForMaturity(LocalDateTime now, String after, int size) {
+        return accountRepository.dueForMaturity(AccountStatus.ACTIVE, now, after, org.springframework.data.domain.PageRequest.of(0, size));
+    }
+
     @Transactional
-    public void markMaturedAccounts(LocalDateTime now) {
-        accountRepository.findByAccountStatusAndInterestDetail_MaturityAtLessThanEqual(AccountStatus.ACTIVE, now)
-                .forEach(account -> account.accrueInterestUntil(now));
+    public void markMatured(String number, LocalDateTime now) {
+        Account account = findByAccountForUpdate(number);
+        if (account.getAccountStatus() != AccountStatus.ACTIVE || account.getMaturityAt() == null || account.getMaturityAt().isAfter(now)) return;
+        account.accrueInterestUntil(now);
     }
 
     public void accrueInterest(Account account, LocalDateTime calculationTime) {

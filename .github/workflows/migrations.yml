@@ -64,3 +64,8 @@ jobs:
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM account_transaction WHERE operation_key IS NULL')" = 2
           mysql -h127.0.0.1 -uci rehearsal -e "UPDATE account_transaction SET operation_key = 'test-request' WHERE id = 1"
           if mysql -h127.0.0.1 -uci rehearsal -e "UPDATE account_transaction SET operation_key = 'test-request' WHERE id = 2"; then exit 1; fi
+          mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO favorite VALUES (1, 1, 2); INSERT INTO follow VALUES (1, 1, 2)"
+          if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO favorite VALUES (2, 1, 2)"; then exit 1; fi
+          if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO follow VALUES (2, 1, 2)"; then exit 1; fi
+          mysql -h127.0.0.1 -uci rehearsal -e "SELECT dispatch_token FROM kafka_outbox_event; SELECT id, owner_id, due_at FROM memo_draft_cleanup"
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name IN ('idx_outbox_stream','idx_admin_file_name','idx_board_feed','idx_board_profile','idx_message_activity','idx_memo_cleanup_due')")" = 6

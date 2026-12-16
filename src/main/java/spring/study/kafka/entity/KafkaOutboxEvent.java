@@ -11,14 +11,22 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Getter
 @Entity
-@Table(name = "kafka_outbox_event", indexes = @Index(name = "idx_kafka_outbox_dispatch", columnList = "dead_lettered,next_attempt_at,id"))
+@Table(name = "kafka_outbox_event", indexes = {
+        @Index(name = "idx_kafka_outbox_dispatch", columnList = "dead_lettered,next_attempt_at,id"),
+        @Index(name = "idx_outbox_stream", columnList = "topic,event_key,dead_lettered,id")
+})
 @NoArgsConstructor
 public class KafkaOutboxEvent {
     private static final int MAX_ATTEMPT_COUNT = 10;
+    private static final Duration LEASE = Duration.ofMinutes(2);
+    private static final Duration FIRST_RETRY = Duration.ofSeconds(5);
+    private static final Duration MAX_RETRY = Duration.ofMinutes(30);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,6 +56,9 @@ public class KafkaOutboxEvent {
     @Column(name = "next_attempt_at")
     private LocalDateTime nextAttemptAt;
 
+    @Column(name = "dispatch_token", length = 36)
+    private String dispatchToken;
+
     @Column(name = "dead_lettered", nullable = false)
     private boolean deadLettered;
 
@@ -65,7 +76,20 @@ public class KafkaOutboxEvent {
         return KafkaOutboxPayloadType.valueOf(payloadType);
     }
 
+    public boolean claim(LocalDateTime now) {
+        if (deadLettered || (nextAttemptAt != null && nextAttemptAt.isAfter(now))) return false;
+        dispatchToken = UUID.randomUUID().toString();
+        nextAttemptAt = now.plus(LEASE);
+        return true;
+    }
+
+    public void scheduleFailure(String error, LocalDateTime now) {
+        Duration delay = FIRST_RETRY.multipliedBy(1L << Math.min(attemptCount, MAX_ATTEMPT_COUNT));
+        recordFailure(error, now.plus(delay.compareTo(MAX_RETRY) < 0 ? delay : MAX_RETRY));
+    }
+
     public void recordFailure(String error, LocalDateTime retryAt) {
+        dispatchToken = null;
         attemptCount++;
         lastError = error == null ? "unknown error" : error.substring(0, Math.min(error.length(), 1000));
         deadLettered = attemptCount >= MAX_ATTEMPT_COUNT;
@@ -73,6 +97,7 @@ public class KafkaOutboxEvent {
     }
 
     public void requeue(LocalDateTime now) {
+        dispatchToken = null;
         attemptCount = 0;
         lastError = null;
         deadLettered = false;

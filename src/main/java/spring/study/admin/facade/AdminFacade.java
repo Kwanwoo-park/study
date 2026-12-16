@@ -1,50 +1,37 @@
 package spring.study.admin.facade;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import spring.study.admin.component.SystemResourceMonitor;
-import spring.study.admin.component.ApiMetrics;
-import spring.study.admin.component.ChatConnections;
-import spring.study.common.component.SchemaVersion;
-import spring.study.member.dto.MobileCapabilities;
 import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.dto.AdminNewBoardResponseDto;
 import spring.study.admin.dto.SystemIncidentResponseDto;
 import spring.study.admin.service.SystemIncidentService;
-import spring.study.admin.service.SystemDiagnosticsService;
 import spring.study.board.service.BoardService;
-import spring.study.chat.entity.ChatMessage;
-import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.service.ChatMessageService;
-import spring.study.chat.service.ChatPresenceService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.common.service.IpLocationService;
 import spring.study.jwt.dto.AdminTokenSessionResponse;
 import spring.study.jwt.entity.RefreshToken;
-import spring.study.kafka.service.KafkaOutboxEventService;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.service.RefreshTokenService;
-import spring.study.kafka.dto.KafkaQueueCounts;
 
-import java.io.File;
-import java.lang.management.ManagementFactory;
-import java.lang.management.RuntimeMXBean;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class AdminFacade {
+    private static final PageRequest ACTIVITY = PageRequest.of(0, 20);
+
     private final ChatRoomService rooms;
     private final MemberService memberService;
     private final BoardService boardService;
@@ -53,54 +40,29 @@ public class AdminFacade {
     private final SystemIncidentService incidents;
     private final OnlineUserService onlineUserService;
     private final RefreshTokenService refreshTokenService;
-    private final ChatPresenceService chatPresenceService;
-    private final ChatConnections chatConnections;
-    private final KafkaOutboxEventService outboxEventService;
-    private final SystemDiagnosticsService diagnostics;
-    private final SystemResourceMonitor resources;
     private final DeploymentMetadata deploymentMetadata;
-    private final ApiMetrics metrics;
-    private final SchemaVersion schemaVersion;
+
+    private ResponseEntity<?> activity(Page<?> page) {
+        return activity(page.getTotalElements(), page.getContent());
+    }
+
+    private ResponseEntity<?> activity(long count, List<?> items) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", 1L, "count", count, "list", items));
+    }
 
     public ResponseEntity<?> memberOnline() {
-        List<Long> userIds = onlineUserService.findOnlineMemberIds().stream().toList();
-        long count = userIds.size();
-
-        List<Member> list = memberService.findMember(userIds);
-
-        return ResponseEntity.ok(Map.of(
-                "result", 1L,
-                "count", count,
-                "list", list
-        ));
+        var ids = onlineUserService.findOnlineMemberIds();
+        return activity(ids.size(), memberService.findMember(ids.stream().limit(ACTIVITY.getPageSize()).toList()));
     }
 
     public ResponseEntity<?> newMember() {
-        LocalDateTime end = LocalDateTime.now(), start = end.minusDays(1);
-
-        List<Member> list = memberService.findNewUser(start, end);
-        int count = list.size();
-
-        return ResponseEntity.ok(Map.of(
-                "result", 1L,
-                "count", count,
-                "list", list
-        ));
+        var now = LocalDateTime.now();
+        return activity(memberService.findNewUser(now.minusDays(1), now, ACTIVITY));
     }
 
     public ResponseEntity<?> newBoard() {
-        LocalDateTime end = LocalDateTime.now(), start = end.minusDays(7);
-
-        List<AdminNewBoardResponseDto> list = boardService.findNewBoard(start, end).stream()
-                .map(AdminNewBoardResponseDto::new)
-                .toList();
-        int count = list.size();
-
-        return ResponseEntity.ok(Map.of(
-                "result", 1L,
-                "count", count,
-                "list", list
-        ));
+        var now = LocalDateTime.now();
+        return activity(boardService.findNewBoard(now.minusDays(7), now, ACTIVITY).map(AdminNewBoardResponseDto::new));
     }
 
     public ResponseEntity<?> chatRooms(String query, int page) {
@@ -115,53 +77,8 @@ public class AdminFacade {
     }
 
     public ResponseEntity<?> chattingActive() {
-        LocalDateTime end = LocalDateTime.now(), start = end.minusHours(1);
-
-        List<ChatRoom> list = chatMessageService.findActiveChatting(start, end).stream()
-                .map(ChatMessage::getRoom)
-                .distinct()
-                .toList();
-        int count = list.size();
-
-        return ResponseEntity.ok(Map.of(
-                "result", 1L,
-                "count", count,
-                "list", list
-        ));
-    }
-
-    public ResponseEntity<?> systemStatus() {
-        Map<String, Object> status = resources.status();
-
-        status.put("result", 1L);
-        status.put("disk", DiskUsedPercent());
-        status.put("jvm", JVMHeap());
-        status.put("deployment", deploymentMetadata.snapshot());
-        status.put("apiMetrics", metrics.snapshot());
-        status.put("schemaVersion", schemaVersion.current());
-        status.put("mobileFeatures", MobileCapabilities.CURRENT.features());
-        status.put("traffic", Traffic());
-        status.put("queues", KafkaQueue());
-
-        return ResponseEntity.ok(status);
-    }
-
-    public ResponseEntity<?> systemProcesses() {
-        return ResponseEntity.ok(Map.of(
-                "result", 1L,
-                "process", diagnostics.processes()
-        ));
-    }
-
-    public ResponseEntity<?> systemDisk(String root, String path, int page) {
-        try {
-            return ResponseEntity.ok(Map.of(
-                    "result", 1L,
-                    "disk", diagnostics.disk(root, path, page)
-            ));
-        } catch (IllegalArgumentException error) {
-            return ResponseEntity.badRequest().body(Map.of("message", error.getMessage()));
-        }
+        var now = LocalDateTime.now();
+        return activity(chatMessageService.findActiveChatting(now.minusHours(1), now, ACTIVITY));
     }
 
     public ResponseEntity<?> systemIncidents() {
@@ -221,102 +138,20 @@ public class AdminFacade {
     }
 
     public ResponseEntity<?> memberPermit(MemberRequestDto requestDto) {
-        Long targetMemberId = requestDto.getId();
-
-        if (targetMemberId == null && requestDto.getEmail() != null && !requestDto.getEmail().isBlank()) {
-            targetMemberId = memberService.findMember(requestDto.getEmail()).getId();
-        }
-
-        memberService.activate(targetMemberId);
-
-        return ResponseEntity.ok(Map.of(
-                "result", memberService.updateRole(targetMemberId, Role.USER)
-        ));
+        Long id = memberId(requestDto);
+        memberService.activate(id);
+        return ResponseEntity.ok(Map.of("result", memberService.updateRole(id, Role.USER)));
     }
 
     public ResponseEntity<?> memberDeny(MemberRequestDto requestDto) {
-        Long targetMemberId = requestDto.getId();
-
-        if (targetMemberId == null && requestDto.getEmail() != null && !requestDto.getEmail().isBlank()) {
-            targetMemberId = memberService.findMember(requestDto.getEmail()).getId();
-        }
-
-        memberService.ban(targetMemberId);
-
-        return ResponseEntity.ok(Map.of(
-                "result", memberService.updateRole(targetMemberId, Role.DENIED)
-        ));
+        Long id = memberId(requestDto);
+        memberService.ban(id);
+        return ResponseEntity.ok(Map.of("result", memberService.updateRole(id, Role.DENIED)));
     }
 
-    private Map<String, Object> DiskUsedPercent() {
-        File root = new File("/");
-
-        long totalDisk = root.getTotalSpace();
-        long freeDisk = root.getFreeSpace();
-        long usedDisk = totalDisk - freeDisk;
-
-        return Map.of(
-                "usedBytes", usedDisk,
-                "totalBytes", totalDisk,
-                "usedPercent", percent(usedDisk, totalDisk)
-        );
-    }
-
-    private Map<String, Object> JVMHeap() {
-        Runtime runtime = Runtime.getRuntime();
-        RuntimeMXBean runtimeMxBean = ManagementFactory.getRuntimeMXBean();
-
-        long maxHeap = runtime.maxMemory();
-        long usedHeap = runtime.totalMemory() - runtime.freeMemory();
-
-        return Map.of(
-                "heapUsedBytes", usedHeap,
-                "heapMaxBytes", maxHeap,
-                "heapUsedPercent", percent(usedHeap, maxHeap),
-                "uptimeMillis", runtimeMxBean.getUptime(),
-                "uptime", formatDuration(Duration.ofMillis(runtimeMxBean.getUptime())),
-                "startedAt", LocalDateTime.now().minus(Duration.ofMillis(runtimeMxBean.getUptime())).toString()
-        );
-    }
-
-    private Map<String, Object> Traffic() {
-        return Map.of(
-                "activeSessions", onlineUserService.findOnlineMemberIds().size(),
-                "activeChatParticipants", chatPresenceService.countActiveConnections(),
-                "activeWebSockets", chatConnections.count()
-        );
-    }
-
-    private Map<String, Object> KafkaQueue() {
-        KafkaQueueCounts kafka = outboxEventService.counts();
-
-        return Map.of(
-                "kafkaPending", kafka.pending(),
-                "kafkaDeadLetters", kafka.failed()
-        );
-    }
-
-    private double percent(long used, long total) {
-        if (total <= 0) {
-            return 0D;
-        }
-
-        return Math.round((used * 1000D) / total) / 10D;
-    }
-
-    private String formatDuration(Duration duration) {
-        long days = duration.toDays();
-        long hours = duration.toHoursPart();
-        long minutes = duration.toMinutesPart();
-
-        if (days > 0) {
-            return days + "일 " + hours + "시간 " + minutes + "분";
-        }
-
-        if (hours > 0) {
-            return hours + "시간 " + minutes + "분";
-        }
-
-        return minutes + "분";
+    private Long memberId(MemberRequestDto request) {
+        if (request.getId() != null) return request.getId();
+        if (request.getEmail() == null || request.getEmail().isBlank()) throw new IllegalArgumentException("회원 정보가 필요합니다.");
+        return memberService.findMember(request.getEmail()).getId();
     }
 }

@@ -15,7 +15,10 @@ import java.time.LocalDateTime;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
-@Table(name = "admin_file", indexes = @Index(name = "idx_admin_file_created", columnList = "created_at,id"))
+@Table(name = "admin_file", indexes = {
+        @Index(name = "idx_admin_file_created", columnList = "created_at,id"),
+        @Index(name = "idx_admin_file_name", columnList = "original_filename,created_at,id")
+})
 public class AdminFile {
     @Id
     @Column(length = 36)

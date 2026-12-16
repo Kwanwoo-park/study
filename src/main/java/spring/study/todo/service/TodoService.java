@@ -1,5 +1,7 @@
 package spring.study.todo.service;
 
+import spring.study.common.time.ServiceTime;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,7 +52,7 @@ public class TodoService {
 
     public Page<TodoResponseDto> findByDueDate(Member member, TodoDueFilter due, int page, int size) {
         requireMember(member);
-        LocalDate today = LocalDate.now();
+        LocalDate today = ServiceTime.today();
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
                 Sort.by("dueDate", "id"));
         Page<Todo> todos = switch (due) {

@@ -1,37 +1,31 @@
 package spring.study.board.dto;
 
 import lombok.Getter;
-import lombok.NoArgsConstructor;
 import spring.study.board.entity.Board;
-import spring.study.board.entity.BoardImg;
 import spring.study.common.entity.CommonVisibility;
-import spring.study.member.entity.Member;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
-@NoArgsConstructor
-public class BoardResponseDto {
-    private Long id;
-    private String content;
-    private Member member;
-    private CommonVisibility visibility;
-    private List<BoardImg> img;
-    private LocalDateTime registerTime;
+public final class BoardResponseDto {
+    public record Author(Long id, String email, String name, String profile) {}
+    public record Photo(Long id, String imgSrc) {}
+
+    private final Long id;
+    private final String content;
+    private final Author member;
+    private final CommonVisibility visibility;
+    private final List<Photo> img;
+    private final LocalDateTime registerTime;
 
     public BoardResponseDto(Board entity) {
         this.id = entity.getId();
         this.content = entity.getContent();
-        this.member = entity.getMember();
+        var author = entity.getMember();
+        this.member = new Author(author.getId(), author.getEmail(), author.getName(), author.getProfile());
         this.visibility = entity.getVisibility();
-        this.img = entity.getImg();
+        this.img = entity.getImg().stream().map(image -> new Photo(image.getId(), image.getImgSrc())).toList();
         this.registerTime = entity.getRegisterTime();
-    }
-
-    @Override
-    public String toString() {
-        return "BoardListDto [id=" + id + ", content=" + content
-                + ", member=" + member.getId() + ", registerTime=" + registerTime +"]";
     }
 }

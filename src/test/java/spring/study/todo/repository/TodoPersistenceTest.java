@@ -1,5 +1,7 @@
 package spring.study.todo.repository;
 
+import spring.study.common.time.ServiceTime;
+
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -132,7 +134,7 @@ class TodoPersistenceTest {
     void dueFiltersAndWeeklyReviewShowOnlyTheOwnersMatchingRecords() {
         Member owner = members.saveAndFlush(member("week-owner@example.test", "01022223333"));
         Member other = members.saveAndFlush(member("week-other@example.test", "01033334444"));
-        LocalDate today = LocalDate.now();
+        LocalDate today = ServiceTime.today();
         Long dueToday = service.create("오늘 할 일", today, owner).id();
         Long overdue = service.create("지난 일", today.minusDays(1), owner).id();
         Long future = service.create("다음 일", today.plusDays(1), owner).id();
@@ -161,8 +163,8 @@ class TodoPersistenceTest {
     void personalSearchHandlesKeyboardLayoutWithoutIncludingOtherMembers() {
         Member owner = members.saveAndFlush(member("search-owner@example.test", "01022223335"));
         Member other = members.saveAndFlush(member("search-other@example.test", "01033334446"));
-        Long task = service.create("test plan", LocalDate.now(), owner).id();
-        service.create("test plan", LocalDate.now(), other);
+        Long task = service.create("test plan", ServiceTime.today(), owner).id();
+        service.create("test plan", ServiceTime.today(), other);
         assertThat(service.searchOwn(owner, "ㅅㄷㄴㅅ")).extracting(item -> item.id()).containsExactly(task);
     }
 

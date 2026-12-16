@@ -14,6 +14,7 @@ import java.io.Serializable;
 @Getter
 @Setter
 @Entity(name="follow")
+@Table(name = "follow", uniqueConstraints = @UniqueConstraint(name = "uk_follow_pair", columnNames = {"follower", "following"}))
 public class Follow implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

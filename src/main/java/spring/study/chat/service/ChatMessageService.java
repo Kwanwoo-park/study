@@ -4,6 +4,9 @@ import org.springframework.data.domain.Slice;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
+import spring.study.admin.dto.ActiveRoom;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -131,8 +134,8 @@ public class ChatMessageService {
     }
 
     @Transactional(readOnly = true)
-    public List<ChatMessage> findActiveChatting(LocalDateTime start, LocalDateTime end) {
-        return chatMessageRepository.findByRegisterTimeBetween(start, end);
+    public Page<ActiveRoom> findActiveChatting(LocalDateTime start, LocalDateTime end, Pageable pageable) {
+        return chatMessageRepository.activeRooms(start, end, pageable);
     }
 
     @Transactional(readOnly = true)

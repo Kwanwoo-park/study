@@ -55,7 +55,7 @@ class WithdrawalEventsTest {
         @Bean
         RooftopSocket socket(RooftopAccess access, RooftopRoom room, AvatarService avatars, RooftopHistoryService history) {
             return new RooftopSocket(access, room, new RooftopVisits(room, avatars), mock(RooftopChat.class), history,
-                    mock(AvatarFacade.class), new ObjectMapper(), mock(RequestRateLimiter.class), mock(RooftopGrowth.class)) {
+                    mock(AvatarFacade.class), new ObjectMapper(), mock(RequestRateLimiter.class), mock(RooftopGrowth.class), mock(RooftopResultWriter.class)) {
                 @Override void start() {} // No background ticks during transaction assertions.
             };
         }

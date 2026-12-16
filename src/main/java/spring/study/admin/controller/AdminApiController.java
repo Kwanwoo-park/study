@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.admin.facade.AdminAppealFacade;
 import spring.study.admin.facade.AdminFacade;
+import spring.study.admin.facade.AdminSystemFacade;
 import spring.study.appeal.entity.AppealStatus;
 import spring.study.chat.facade.AudioCallFacade;
 import spring.study.common.facade.CommonFacade;
@@ -33,6 +34,7 @@ public class AdminApiController {
     private final JwtManager jwtManager;
     private final CommonFacade commonFacade;
     private final AdminFacade adminFacade;
+    private final AdminSystemFacade system;
     private final AdminAppealFacade appeals;
     private final AudioCallFacade audioCallFacade;
     private final MemberWithdrawalFacade withdrawal;
@@ -152,20 +154,17 @@ public class AdminApiController {
 
     @GetMapping("/system/status")
     public ResponseEntity<?> systemStatus(HttpServletRequest request) {
-        return asAdmin(request, member -> adminFacade.systemStatus());
+        return asAdmin(request, member -> system.systemStatus());
     }
 
     @GetMapping("/system/processes")
     public ResponseEntity<?> systemProcesses(HttpServletRequest request) {
-        return readSystem(request, () -> adminFacade.systemProcesses());
+        return readSystem(request, () -> system.systemProcesses());
     }
 
     @GetMapping("/system/disk")
-    public ResponseEntity<?> systemDisk(@RequestParam(defaultValue = "project") String root,
-                                        @RequestParam(defaultValue = "") String path,
-                                        @RequestParam(defaultValue = "0") int page,
-                                        HttpServletRequest request) {
-        return readSystem(request, () -> adminFacade.systemDisk(root, path, page));
+    public ResponseEntity<?> systemDisk(@RequestParam(defaultValue = "project") String root, @RequestParam(defaultValue = "") String path, @RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
+        return readSystem(request, () -> system.systemDisk(root, path, page));
     }
 
     @GetMapping("/system/incidents")

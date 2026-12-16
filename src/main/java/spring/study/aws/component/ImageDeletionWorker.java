@@ -18,7 +18,11 @@ public class ImageDeletionWorker {
 
     @Scheduled(fixedDelay = 15000, initialDelay = 15000)
     public void run() {
-        for (ImageDeletion job : jobs.findFirst50ByDueAtLessThanEqualOrderByDueAtAscIdAsc(Instant.now())) {
+        runDue(Instant.now());
+    }
+
+    public void runDue(Instant cutoff) {
+        for (ImageDeletion job : jobs.findFirst50ByDueAtLessThanEqualOrderByDueAtAscIdAsc(cutoff)) {
             try {
                 images.removeIfUnused(job.getLocation());
                 jobs.deleteById(job.getId());

@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -118,8 +119,8 @@ public class MemberService implements UserDetailsService {
     }
 
     @Transactional(readOnly = true)
-    public List<Member> findNewUser(LocalDateTime start, LocalDateTime end) {
-        return memberRepository.findByRegisterTimeBetween(start, end);
+    public Page<Member> findNewUser(LocalDateTime start, LocalDateTime end, Pageable pageable) {
+        return memberRepository.findByRegisterTimeBetweenOrderByRegisterTimeDescIdDesc(start, end, pageable);
     }
 
     @Transactional(readOnly = true)

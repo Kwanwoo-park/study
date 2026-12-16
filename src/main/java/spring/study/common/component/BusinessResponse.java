@@ -6,6 +6,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 /** Only server code can mark an expected outcome. Keep logging the actual HTTP response. */
 public enum BusinessResponse {
+    INVALID_INPUT(400, "업무 입력값 검증"),
+    UPLOAD_LIMIT(413, "업로드 용량 초과"),
     CHAT_PENDING(404, "채팅 메시지 저장 대기"),
     VIDEO_MISSING(404, "추천 영상 삭제됨"),
     DUPLICATE_EMAIL(409, "이미 등록된 이메일"),

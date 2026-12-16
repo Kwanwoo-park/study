@@ -89,6 +89,9 @@
               <div class="admin-system-ring admin-usage-memory" id="system-memory-ring"><strong id="system-memory-percent">—</strong></div>
               <div><strong id="system-memory-capacity">—</strong><span class="admin-system-unit">사용 / 전체</span></div>
             </div>
+            <span id="system-memory-info" class="admin-system-unit d-block mt-1">—</span>
+            <span id="system-swap" class="admin-system-unit d-block mt-1">—</span>
+            <span id="system-redis" class="admin-system-unit d-block mt-1">—</span>
           </article>
           <article class="admin-system-card">
             <div class="admin-system-card-heading"><h3>JVM 힙</h3></div>
@@ -96,6 +99,8 @@
               <div class="admin-system-ring admin-usage-heap" id="system-heap-ring"><strong id="system-heap-percent">—</strong></div>
               <div><strong id="system-heap-capacity">—</strong><span class="admin-system-unit">사용 / 최대</span></div>
             </div>
+            <span id="system-heap-info" class="admin-system-unit d-block mt-1">—</span>
+            <span id="system-gc" class="admin-system-unit d-block mt-1">—</span>
           </article>
           <article class="admin-system-card admin-system-summary">
             <h3>가동 시간</h3>
@@ -111,6 +116,7 @@
             <h3>작업 대기열</h3>
             <strong id="system-queue" class="admin-system-value">—</strong>
             <span id="system-failed" class="admin-system-unit">—</span>
+            <span id="system-rooftop" class="admin-system-unit d-block mt-1">—</span>
           </article>
         </div>
       <details class="mt-3 mb-3">
@@ -175,8 +181,8 @@
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <script src="/js/common/format.js?v=20261216"></script>
 <script src="/js/admin/system-details.js?v=20261208-refactor"></script>
-<script src="/js/admin/system-status.js?v=20261216-recovery"></script>
-<script src="/js/admin/main.js?v=20261216-format"></script>
+<script src="/js/admin/system-status.js?v=20261217-runtime"></script>
+<script src="/js/admin/main.js?v=20261217-activity"></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('dashboard')}"></nav>
 </body>
 </html>

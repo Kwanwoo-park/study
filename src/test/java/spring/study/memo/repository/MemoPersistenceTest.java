@@ -31,6 +31,21 @@ class MemoPersistenceTest {
     @Autowired MemoRepository memos;
     @Autowired MemberRepository members;
     @Autowired TestEntityManager entityManager;
+    @Autowired MemoDraftCleanupRepository cleanup;
+
+    @Test
+    void withdrawalQueuesOnlyTheOwnersRedisKeysAndDeletesTheirMemos() {
+        Member owner = member("owner");
+        var memo = service.create(request("remove", "private", false, null), owner);
+        var other = service.create(request("keep", "private", false, null), member("other"));
+        service.deleteByMember(owner);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(memos.existsById(memo.id())).isFalse();
+        assertThat(memos.existsById(other.id())).isTrue();
+        assertThat(cleanup.findById(memo.id()).orElseThrow().getOwnerId()).isEqualTo(owner.getId());
+        assertThat(cleanup.existsById(other.id())).isFalse();
+    }
 
     @Test
     void searchesTitleAndBodyLiterallyAndKeepsEveryResultOwnerScoped() {

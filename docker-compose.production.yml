@@ -1,0 +1,5 @@
+# Use only after the existing schema has been migrated and rehearsed on a copy.
+services:
+  app:
+    environment:
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate

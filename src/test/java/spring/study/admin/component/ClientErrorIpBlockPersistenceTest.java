@@ -70,6 +70,25 @@ class ClientErrorIpBlockPersistenceTest {
     @Autowired IpBlockClientAddress clientAddress;
 
     @Test
+    void businessValidationStillRecordsIncidentsWithoutBlocking() {
+        String address = "203.0.113.182";
+        var request = new MockHttpServletRequest("POST", "/validation-fixture");
+        request.setRemoteAddr(address);
+        var attributes = new org.springframework.web.context.request.ServletRequestAttributes(request);
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(attributes);
+        try {
+            var response = new spring.study.common.component.GlobalExceptionHandler().handleBadRequest(new IllegalArgumentException("invalid"));
+            for (int i = 0; i < 2; i++) incidents.record(request, response.getStatusCode().value(), null);
+            assertThat(blocked.existsById(address)).isFalse();
+            var records = incidentService.recentPending().stream().filter(row -> "/validation-fixture".equals(row.getRequestPath())).toList();
+            assertThat(records).allSatisfy(row -> assertThat(row.getBlockDecision()).contains("제외 (업무 입력값 검증)"));
+            assertThat(records.stream().mapToLong(row -> row.getOccurrenceCount()).sum()).isEqualTo(2);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
     void secondClientErrorBlocksTheForwardedClientOnSubsequentRequests() throws Exception {
         var request = new MockHttpServletRequest("GET", "/fixture");
         request.setRemoteAddr("192.0.2.10");

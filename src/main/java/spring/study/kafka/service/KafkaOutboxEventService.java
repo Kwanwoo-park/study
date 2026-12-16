@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.kafka.dto.KafkaQueueCounts;
+import spring.study.kafka.dto.KafkaOutboxClaim;
 import spring.study.kafka.dto.KafkaOutboxDispatchRequestedEvent;
 import spring.study.kafka.dto.KafkaOutboxFailure;
 import spring.study.kafka.dto.OutboxCreatedAtProjection;
@@ -27,8 +28,21 @@ public class KafkaOutboxEventService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
-    public List<KafkaOutboxEvent> find(LocalDateTime time, Pageable pageable) {
-        return outboxEventRepository.findForUpdateByDeadLetteredFalseAndNextAttemptAtIsNullOrDeadLetteredFalseAndNextAttemptAtLessThanEqualOrderByIdAsc(time, pageable);
+    public List<Long> readyIds(LocalDateTime time, Pageable pageable) {
+        return outboxEventRepository.readyIds(time, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public LocalDateTime nextWakeup(LocalDateTime now) {
+        return outboxEventRepository.nextWakeup(now);
+    }
+
+    @Transactional
+    public KafkaOutboxClaim claim(long id) {
+        return outboxEventRepository.findForUpdateById(id)
+                .filter(event -> event.claim(LocalDateTime.now()))
+                .map(KafkaOutboxClaim::from)
+                .orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -72,7 +86,21 @@ public class KafkaOutboxEventService {
         return event;
     }
 
-    public void delete(KafkaOutboxEvent event) {
-        outboxEventRepository.delete(event);
+    // Fence both paths: a delayed response must not modify a newer worker's lease.
+    @Transactional
+    public boolean complete(KafkaOutboxClaim claim) {
+        return outboxEventRepository.deleteClaim(claim.id(), claim.token()) == 1;
+    }
+
+    public record Failure(boolean deadLettered, LocalDateTime retryAt) {}
+
+    @Transactional
+    public Failure fail(KafkaOutboxClaim claim, String error, LocalDateTime now) {
+        return outboxEventRepository.findForUpdateById(claim.id())
+                .filter(row -> claim.token().equals(row.getDispatchToken()))
+                .map(row -> {
+                    row.scheduleFailure(error, now);
+                    return new Failure(row.isDeadLettered(), row.getNextAttemptAt());
+                }).orElse(null);
     }
 }

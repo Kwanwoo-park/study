@@ -13,7 +13,10 @@ public record PageView<T>(List<T> list, Pageable paging, long totalCnt, int tota
 
     public static int nextCursor(int page, int size, long total) {
         long consumed = (page + 1L) * size;
-        if (consumed >= total || page >= Integer.MAX_VALUE - 1) return 0;
-        return page + 2;
+        return nextCursor(page, consumed < total);
+    }
+
+    public static int nextCursor(int page, boolean hasNext) {
+        return hasNext && page < Integer.MAX_VALUE - 1 ? page + 2 : 0;
     }
 }

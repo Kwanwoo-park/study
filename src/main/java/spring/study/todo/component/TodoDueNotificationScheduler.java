@@ -1,5 +1,7 @@
 package spring.study.todo.component;
 
+import spring.study.common.time.ServiceTime;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -32,7 +34,7 @@ public class TodoDueNotificationScheduler {
 
     @Scheduled(fixedDelay = 60_000)
     public void sendDueNotifications() {
-        sendDueNotifications(LocalDate.now());
+        sendDueNotifications(ServiceTime.today());
     }
 
     void sendDueNotifications(LocalDate date) {

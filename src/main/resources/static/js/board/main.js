@@ -1,41 +1,19 @@
 const container = document.querySelector('.container');
-let nextCursor = 1;
-let loading = false;
 
-window.onload = function() {
+window.addEventListener('load', () => {
     initCommentModal();
     initFavoriteModal();
-    loadMorePosts();
-};
-
-container.addEventListener('scroll', () => {
-    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) loadMorePosts();
-});
-
-async function loadMorePosts() {
-    if (loading || !nextCursor) return;
-    loading = true;
-    try {
-        const params = new URLSearchParams({cursor: nextCursor - 1, limit: 10});
-        const res = await fetch(`/api/board/load?${params}`, {credentials: 'include'});
-        const data = await res.json();
-        if (!res.ok || !(data.result > 0)) {
-            alert('다시 시도하여주십시오');
-            return;
-        }
-        renderPosts(data);
-        nextCursor = data.nextCursor;
-        if (!nextCursor) {
+    bindBoardPager(container, {
+        path: '/api/board/load',
+        params: {limit: 10},
+        render: renderPosts,
+        onEnd() {
             const status = postElement('span', '', '모든 게시물을 불러왔습니다');
             status.id = 'loading';
             container.append(status);
-        }
-    } catch (error) {
-        console.error('로드 오류', error);
-    } finally {
-        loading = false;
-    }
-}
+        },
+    });
+});
 
 function renderPosts(data) {
     for (const board of data.boards) {

@@ -10,7 +10,6 @@ import spring.study.follow.entity.Follow;
 import spring.study.member.entity.Member;
 import spring.study.follow.repository.FollowRepository;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @RequiredArgsConstructor
@@ -48,19 +47,6 @@ public class FollowService {
         return followRepository.existsByFollowerAndFollowing(follower, following);
     }
 
-    @Transactional(readOnly = true)
-    public List<Member> getMemberList(Member member) {
-        List<Follow> list = followRepository.findByFollower(member);
-        List<Member> memberList = new ArrayList<>();
-
-        memberList.add(member);
-
-        for (Follow follow : list) {
-            memberList.add(follow.getFollowing());
-        }
-
-        return memberList;
-    }
 
     @Transactional(readOnly = true)
     public List<Follow> findByFollower(Member member) {

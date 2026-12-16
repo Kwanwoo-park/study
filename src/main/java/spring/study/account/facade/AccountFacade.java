@@ -14,6 +14,7 @@ import spring.study.account.entity.*;
 import spring.study.account.service.AccountService;
 import spring.study.account.service.AccountTransactionService;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.component.BusinessResponse;
 import spring.study.member.entity.Member;
 
 import java.time.LocalDateTime;
@@ -180,7 +181,7 @@ public class AccountFacade {
         } catch (SecurityException error) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("result", -10L, "message", error.getMessage()));
         } catch (IllegalArgumentException | ArithmeticException error) {
-            return ResponseEntity.badRequest().body(Map.of("result", -10L, "message", error.getMessage()));
+            return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of("result", -10L, "message", error.getMessage())));
         }
     }
 
@@ -263,10 +264,10 @@ public class AccountFacade {
                     "message", e.getMessage()
             ));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+            return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                     "result", -10L,
                     "message", e.getMessage()
-            ));
+            )));
         }
     }
 
@@ -289,10 +290,10 @@ public class AccountFacade {
     }
 
     private ResponseEntity<?> accountNotFound() {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                 "result", -10L,
                 "message", "존재하지 않는 계좌입니다"
-        ));
+        )));
     }
 
     private void requireOwner(Account account, Member member) {
@@ -311,7 +312,7 @@ public class AccountFacade {
         } catch (SecurityException error) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("result", -10L, "message", error.getMessage()));
         } catch (IllegalArgumentException | ArithmeticException error) {
-            return ResponseEntity.badRequest().body(Map.of("result", -10L, "message", error.getMessage()));
+            return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of("result", -10L, "message", error.getMessage())));
         }
     }
 

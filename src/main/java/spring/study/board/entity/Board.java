@@ -2,6 +2,7 @@ package spring.study.board.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import spring.study.common.entity.BasetimeEntity;
@@ -19,7 +20,10 @@ import java.util.List;
 @Getter
 @Setter
 @Entity(name = "board")
-@Table(uniqueConstraints = @UniqueConstraint(name = "uk_board_member_publish_id", columnNames = {"member_id", "publish_id"}))
+@Table(indexes = {
+        @Index(name = "idx_board_feed", columnList = "register_time,board_id"),
+        @Index(name = "idx_board_profile", columnList = "member_id,register_time,board_id")
+}, uniqueConstraints = @UniqueConstraint(name = "uk_board_member_publish_id", columnNames = {"member_id", "publish_id"}))
 public class Board extends BasetimeEntity implements Serializable {
     @Serial
     private static final long serialVersionUID = 2L;
@@ -61,6 +65,7 @@ public class Board extends BasetimeEntity implements Serializable {
 
     @JsonIgnore
     @OneToMany(mappedBy = "board", fetch = FetchType.EAGER)
+    @BatchSize(size = 50)
     private List<BoardImg> img = new ArrayList<>();
 
     @Builder

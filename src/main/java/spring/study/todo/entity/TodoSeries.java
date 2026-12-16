@@ -1,5 +1,7 @@
 package spring.study.todo.entity;
 
+import spring.study.common.time.ServiceTime;
+
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -44,7 +46,7 @@ public class TodoSeries {
         this.content = Todo.validateContent(content);
         this.sourceUrl = sourceUrl;
         this.frequency = frequency;
-        this.nextDue = frequency.next(firstDue, LocalDate.now());
+        this.nextDue = frequency.next(firstDue, ServiceTime.today());
     }
 
     public void advance() {

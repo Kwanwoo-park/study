@@ -1,6 +1,10 @@
 -- Disposable CI database only. Minimal legacy tables needed by the incremental migrations.
 CREATE TABLE member (member_id BIGINT PRIMARY KEY);
-CREATE TABLE board (id BIGINT PRIMARY KEY);
+CREATE TABLE board (board_id BIGINT PRIMARY KEY, member_id BIGINT, register_time DATETIME(6));
+CREATE TABLE message (id VARCHAR(255) PRIMARY KEY, room_id BIGINT, register_time DATETIME(6));
+CREATE TABLE favorite (id BIGINT PRIMARY KEY, `member` BIGINT, board BIGINT);
+CREATE TABLE follow (id BIGINT PRIMARY KEY, follower BIGINT, `following` BIGINT);
+CREATE TABLE kafka_outbox_event (id BIGINT PRIMARY KEY, topic VARCHAR(100), event_key VARCHAR(255), dead_lettered BIT);
 CREATE TABLE room (id BIGINT PRIMARY KEY);
 CREATE TABLE todo (id BIGINT PRIMARY KEY);
 CREATE TABLE playground_avatar (member_id BIGINT PRIMARY KEY, character_name VARCHAR(48));
@@ -12,5 +16,6 @@ CREATE TABLE system_incident (id BIGINT PRIMARY KEY);
 CREATE TABLE account_transaction (id BIGINT PRIMARY KEY);
 CREATE TABLE chat_room_member (member_id BIGINT, room_id BIGINT, PRIMARY KEY (member_id, room_id));
 CREATE TABLE bug_report (id BIGINT PRIMARY KEY);
+CREATE TABLE admin_file (id VARCHAR(36) PRIMARY KEY, original_filename VARCHAR(255), created_at DATETIME(6));
 CREATE TABLE admin_memo (id BIGINT PRIMARY KEY);
 INSERT INTO account_transaction VALUES (1), (2);

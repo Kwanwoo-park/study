@@ -4,6 +4,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountStatus;
@@ -25,8 +26,12 @@ public interface AccountRepository extends JpaRepository<Account, String> {
     @Transactional(readOnly = true)
     boolean existsBySavingsAutoTransfer_SourceAccountAndAccountStatusIn(Account sourceAccount, Collection<AccountStatus> statuses);
 
-    @Transactional(readOnly = true)
-    List<Account> findByAccountStatusAndInterestDetail_MaturityAtLessThanEqual(AccountStatus accountStatus, LocalDateTime maturityAt);
+    @Query("""
+            select a.account from account a where a.accountStatus = :status
+              and a.interestDetail.maturityAt <= :now and a.account > :after
+            order by a.account
+            """)
+    List<String> dueForMaturity(AccountStatus status, LocalDateTime now, String after, org.springframework.data.domain.Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Transactional(readOnly = true)

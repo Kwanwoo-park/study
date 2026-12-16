@@ -5,6 +5,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import spring.study.common.component.BusinessResponse;
 import spring.study.common.dto.PageView;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.follow.dto.FollowResponseDto;
@@ -79,11 +81,12 @@ public class FollowFacade {
 
     private enum Direction { FOLLOWERS, FOLLOWING }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<?> follow(MemberRequestDto dto, Member member) {
         return setFollowing(dto.getEmail(), member, true);
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<?> unfollow(MemberRequestDto dto, Member member) {
         return setFollowing(dto.getEmail(), member, false);
     }
@@ -93,22 +96,21 @@ public class FollowFacade {
 
         Member target = memberService.findMember(email);
         if (member.getId().equals(target.getId())) return badRequest("동일인입니다");
-        if (followService.existFollow(member, target) == following) {
-            return badRequest(following ? "이미 팔로우된 회원입니다" : "이미 팔로우 취소된 회원입니다");
+        // Reciprocal follows take the same lock order. Read the link only after both locks are held.
+        long actorId = member.getId(), targetId = target.getId();
+        memberService.findByIdForUpdate(Math.min(actorId, targetId)).orElseThrow();
+        memberService.findByIdForUpdate(Math.max(actorId, targetId)).orElseThrow();
+        Follow link = followService.findFollow(member, target);
+        if (following && link == null) {
+            link = followService.save(member, target);
+            notificationService.createNotification(target, member.getName() + "님이 팔로우하기 시작하였습니다", Group.FOLLOW).addMember(target);
+        } else if (!following && link != null) {
+            followService.delete(link);
         }
-
-        if (!following) {
-            followService.delete(followService.findFollow(member, target));
-            return ResponseEntity.ok(Map.of("result", 1L));
-        }
-
-        Follow follow = followService.save(member, target);
-        notificationService.createNotification(target, member.getName() + "님이 팔로우하기 시작하였습니다", Group.FOLLOW)
-                .addMember(target);
-        return ResponseEntity.ok(Map.of("result", follow.getId()));
+        return ResponseEntity.ok(Map.of("result", following ? link.getId() : 1L, "following", following));
     }
 
     private ResponseEntity<?> badRequest(String message) {
-        return ResponseEntity.badRequest().body(Map.of("result", -10L, "message", message));
+        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of("result", -10L, "message", message)));
     }
 }

@@ -1,5 +1,7 @@
 package spring.study.todo.entity;
 
+import spring.study.common.time.ServiceTime;
+
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -98,6 +100,6 @@ public class Todo extends BasetimeEntity {
 
         this.completed = completed;
         this.completedAt = null;
-        if (completed) this.completedAt = LocalDateTime.now();
+        if (completed) this.completedAt = ServiceTime.now();
     }
 }

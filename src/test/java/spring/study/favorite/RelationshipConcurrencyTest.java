@@ -1,0 +1,93 @@
+package spring.study.favorite;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import spring.study.board.entity.Board;
+import spring.study.board.service.BoardService;
+import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.favorite.facade.FavoriteFacade;
+import spring.study.favorite.service.FavoriteService;
+import spring.study.follow.facade.FollowFacade;
+import spring.study.follow.service.FollowService;
+import spring.study.member.dto.MemberRequestDto;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
+import spring.study.member.repository.MemberRepository;
+import spring.study.member.service.MemberService;
+import spring.study.notification.entity.Group;
+import spring.study.notification.entity.Notification;
+import spring.study.notification.service.NotificationService;
+import java.util.List;
+import java.util.concurrent.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+
+@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@Import({MemberService.class, BoardService.class, FavoriteService.class, FollowService.class, FavoriteFacade.class, FollowFacade.class, VisibilityAccessPolicy.class})
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class RelationshipConcurrencyTest {
+    @Autowired MemberRepository members;
+    @Autowired BoardService boards;
+    @Autowired FavoriteFacade likes;
+    @Autowired FavoriteService favorites;
+    @Autowired FollowFacade follows;
+    @Autowired FollowService links;
+    @MockitoBean NotificationService notifications;
+
+    @Test
+    void repeatedConcurrentChangesCreateOneRowAndOneNotificationPerTransition() throws Exception {
+        Member reader = member("reader", "01012340001");
+        Member author = member("author", "01012340002");
+        Board post = boards.save(Board.builder().member(author).content("post").build());
+        var request = MemberRequestDto.builder().email(author.getEmail()).build();
+        when(notifications.createNotification(any(), anyString(), eq(Group.FAVORITE), anyString())).thenReturn(mock(Notification.class));
+        when(notifications.createNotification(any(), anyString(), eq(Group.FOLLOW))).thenReturn(mock(Notification.class));
+
+        twice(() -> likes.like(post.getId(), reader));
+        assertThat(favorites.countFavorites(post)).isOne();
+        var ids = List.of(post.getId(), -1L);
+        var summary = favorites.summarize(reader, ids);
+        assertThat(summary.counts()).containsEntry(post.getId(), 1L).containsEntry(-1L, 0L);
+        assertThat(summary.liked()).containsEntry(post.getId(), true).containsEntry(-1L, false);
+        assertThat(favorites.summarize(author, ids).liked()).containsEntry(post.getId(), false);
+        twice(() -> follows.follow(request, reader));
+        assertThat(links.existFollow(reader, author)).isTrue();
+        verify(notifications).createNotification(any(), anyString(), eq(Group.FAVORITE), anyString());
+        verify(notifications).createNotification(any(), anyString(), eq(Group.FOLLOW));
+        twice(() -> likes.unlike(post.getId(), reader));
+        twice(() -> follows.unfollow(request, reader));
+        assertThat(favorites.countFavorites(post)).isZero();
+        assertThat(links.existFollow(reader, author)).isFalse();
+    }
+
+    private Member member(String name, String phone) {
+        return members.saveAndFlush(Member.builder().name(name).phone(phone).email(name + "@example.test")
+                .pwd("unused").role(Role.USER).birth("2000-01-01").profile("profile.png").build());
+    }
+
+    private void twice(Callable<ResponseEntity<?>> action) throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        var ready = new CyclicBarrier(2);
+        Callable<ResponseEntity<?>> simultaneous = () -> {
+            ready.await(5, TimeUnit.SECONDS);
+            return action.call();
+        };
+        try {
+            var first = pool.submit(simultaneous);
+            var second = pool.submit(simultaneous);
+            assertThat(first.get(10, TimeUnit.SECONDS).getStatusCode().is2xxSuccessful()).isTrue();
+            assertThat(second.get(10, TimeUnit.SECONDS).getStatusCode().is2xxSuccessful()).isTrue();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+}

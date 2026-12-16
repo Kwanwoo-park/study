@@ -73,6 +73,8 @@ tasks.named('test', Test) {
 	// Each cached @DataJpaTest context holds mappings for the entire application.
 	systemProperty 'spring.test.context.cache.maxSize', '6'
 	// Tests use embedded H2, independently of the deployment's MySQL settings.
+	systemProperty 'spring.config.location', 'optional:classpath:/application-test.properties'
+	systemProperty 'spring.datasource.driver-class-name', 'org.h2.Driver'
 	systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.H2Dialect'
 	systemProperty 'spring.jpa.properties.hibernate.dialect', 'org.hibernate.dialect.H2Dialect'
 }

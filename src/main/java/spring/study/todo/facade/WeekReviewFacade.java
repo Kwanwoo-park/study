@@ -1,5 +1,7 @@
 package spring.study.todo.facade;
 
+import spring.study.common.time.ServiceTime;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
@@ -45,7 +47,7 @@ public class WeekReviewFacade {
 
     public Week load(Member member, int weeksAgo) {
         int offset = Math.max(0, Math.min(weeksAgo, 52));
-        LocalDate start = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(offset);
+        LocalDate start = ServiceTime.today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(offset);
         LocalDate end = start.plusWeeks(1);
         return new Week(start, end.minusDays(1), offset, todoService.findCompletedForWeek(member, start, end),
                 diaryService.findForWeek(member, start, end));

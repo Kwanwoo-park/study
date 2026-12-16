@@ -3,6 +3,7 @@ package spring.study.board.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -10,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.dto.BoardResponseDto;
+import spring.study.board.dto.BoardCursor;
+import spring.study.board.dto.BoardFeedPage;
 import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.dto.BoardSearchHit;
@@ -82,29 +85,20 @@ public class BoardService {
     }
 
     @Transactional(readOnly = true)
-    public List<Board> findNewBoard(LocalDateTime start, LocalDateTime end) {
-        return boardRepository.findByRegisterTimeBetween(start, end);
+    public Page<Board> findNewBoard(LocalDateTime start, LocalDateTime end, Pageable pageable) {
+        return boardRepository.findByRegisterTimeBetweenOrderByRegisterTimeDescIdDesc(start, end, pageable);
     }
 
     @Transactional(readOnly = true)
-    public List<Board> getBoard(int cursor, int limit, List<Member> list) {
-        return boardRepository.findByMemberIn(list, PageRequest.of(cursor, limit, Sort.by("registerTime").descending()));
+    public BoardFeedPage homeFeed(Member viewer, BoardCursor cursor) {
+        var slice = boardRepository.homeFeed(viewer, cursor.time(), cursor.id(), cursor.pageable());
+        return BoardFeedPage.from(slice, cursor, () -> boardRepository.countHomeFeed(viewer));
     }
 
     @Transactional(readOnly = true)
-    public List<Board> getBoardByMember(int cursor, int limit, Member member) {
-        return getBoardByMember(cursor, limit, member, true);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Board> getBoardByMember(int cursor, int limit, Member member, boolean includePrivate) {
-        PageRequest pageable = PageRequest.of(cursor, limit, Sort.by("registerTime").descending());
-
-        if (includePrivate) {
-            return boardRepository.findByMember(member, pageable);
-        }
-
-        return boardRepository.findByMemberAndVisibility(member, CommonVisibility.PUBLIC, pageable);
+    public BoardFeedPage profileFeed(Member author, boolean includePrivate, BoardCursor cursor) {
+        var slice = boardRepository.profileFeed(author, includePrivate, cursor.time(), cursor.id(), cursor.pageable());
+        return BoardFeedPage.from(slice, cursor, () -> countByMember(author, includePrivate));
     }
 
     @Transactional(readOnly = true)
@@ -145,11 +139,6 @@ public class BoardService {
         }
 
         return boardRepository.countByMemberAndVisibility(member, CommonVisibility.PUBLIC);
-    }
-
-    @Transactional(readOnly = true)
-    public long countByMembers(List<Member> members) {
-        return members.isEmpty() ? 0L : boardRepository.countByMemberIn(members);
     }
 
     @Transactional(readOnly = true)

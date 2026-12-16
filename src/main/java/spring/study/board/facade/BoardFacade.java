@@ -24,7 +24,9 @@ import spring.study.board.service.BoardService;
 import spring.study.comment.service.CommentService;
 import spring.study.common.component.ImageFiles;
 import spring.study.common.component.TransactionRunner;
-import spring.study.common.dto.PageView;
+import spring.study.board.dto.BoardCursor;
+import spring.study.board.dto.BoardFeedPage;
+import spring.study.common.component.BusinessResponse;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
@@ -36,7 +38,6 @@ import spring.study.reply.service.ReplyService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -65,60 +66,40 @@ public class BoardFacade {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(boardService.sharedPreviews(ids, viewer));
     }
 
-    public ResponseEntity<?> load(int cursor, int limit, Member member) {
-        List<Member> memberList = followService.getMemberList(member);
-
-        List<Board> list = boardService.getBoard(cursor, limit, memberList);
-        long totalCount = boardService.countByMembers(memberList);
-        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
-
-        return feed(list, nextCursor, totalCount, member);
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> load(int cursor, int limit, String before, Member member) {
+        return feed(boardService.homeFeed(member, BoardCursor.parse(cursor, limit, before)), member);
     }
 
+    @Transactional(readOnly = true)
     public ResponseEntity<?> search(int page, int limit, String query, boolean savedOnly, Member member) {
         String keyword = query.strip();
-        if (keyword.length() > 255) return photoError("검색어는 255자 이내로 입력해 주세요.");
-        int size = Math.max(1, Math.min(limit, 50));
-        var results = boardService.search(member, keyword, savedOnly, Math.max(0, page), size);
-        return feed(results.getContent(), results.hasNext() ? results.getNumber() + 2 : 0, null, member);
+        if (keyword.length() > 255) return inputError("검색어는 255자 이내로 입력해 주세요.");
+        var cursor = BoardCursor.parse(page, limit, null);
+        var results = boardService.search(member, keyword, savedOnly, cursor.page(), cursor.limit());
+        return feed(BoardFeedPage.search(results), member);
     }
 
-    private ResponseEntity<?> feed(List<Board> list, int nextCursor, Long totalCount, Member member) {
-        Map<String, Object> data = new HashMap<>(Map.of(
-                "boards", list.stream().map(BoardResponseDto::new).toList(),
-                "nextCursor", nextCursor,
-                "like", checkFavorite(list, member),
-                "bookmarkedIds", bookmarkService.findSavedIds(member, list.stream().map(Board::getId).toList()),
-                "like_count", favoriteService.countFavorites(list),
-                "comment_count", commentService.countComments(list),
-                "email", member.getEmail(),
-                "result", 10L
-        ));
-        if (totalCount != null) data.put("totalCount", totalCount);
+    private ResponseEntity<?> feed(BoardFeedPage page, Member member) {
+        var ids = page.ids();
+        var favorites = favoriteService.summarize(member, ids);
+        var data = page.response();
+        data.put("like", favorites.liked());
+        data.put("like_count", favorites.counts());
+        data.put("bookmarkedIds", bookmarkService.findSavedIds(member, ids));
+        data.put("comment_count", commentService.countByBoardIds(ids));
+        data.put("email", member.getEmail());
         return ResponseEntity.ok(data);
     }
 
-    public ResponseEntity<?> loadMemberBoards(int cursor, int limit, String email, Member loginMember) {
-        Member targetMember = memberService.findMember(email);
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> loadMemberBoards(int cursor, int limit, String before, String email, Member loginMember) {
+        Member author = memberService.findMember(email);
+        if (!visibilityPolicy.canViewMember(author, loginMember)) return forbiddenVisibility();
 
-        if (!visibilityPolicy.canViewMember(targetMember, loginMember)) {
-            return forbiddenVisibility();
-        }
-
-        boolean includePrivate = isOwnerOrFollower(loginMember, targetMember);
-        List<BoardResponseDto> list = boardService.getBoardByMember(cursor, limit, targetMember, includePrivate)
-                .stream()
-                .map(BoardResponseDto::new)
-                .toList();
-        long totalCount = boardService.countByMember(targetMember, includePrivate);
-        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
-
-        return ResponseEntity.ok(Map.of(
-                "boards", list,
-                "totalCount", totalCount,
-                "nextCursor", nextCursor,
-                "result", 10L
-        ));
+        boolean includePrivate = isOwnerOrFollower(loginMember, author);
+        var page = boardService.profileFeed(author, includePrivate, BoardCursor.parse(cursor, limit, before));
+        return ResponseEntity.ok(page.response());
     }
 
     public ResponseEntity<?> detail(Long id, Member member) {
@@ -159,12 +140,12 @@ public class BoardFacade {
         Long existing = publishedId(member, dto.getPublishId());
         if (existing != null) return ResponseEntity.ok(Map.of("result", existing));
         if (files == null || files.isEmpty() || files.stream().anyMatch(MultipartFile::isEmpty)) {
-            return photoError("사진을 한 장 이상 첨부해 주세요.");
+            return inputError("사진을 한 장 이상 첨부해 주세요.");
         }
         ImageFiles.Check check = ImageFiles.check(files);
-        if (check == ImageFiles.Check.TOO_MANY) return photoError("사진은 최대 10장까지 첨부할 수 있습니다.");
+        if (check == ImageFiles.Check.TOO_MANY) return inputError("사진은 최대 10장까지 첨부할 수 있습니다.");
         if (check != ImageFiles.Check.OK || !files.stream().allMatch(this::isPhoto)) {
-            return photoError("읽을 수 있는 JPG, JPEG, PNG 또는 GIF 사진을 첨부해 주세요.");
+            return inputError("읽을 수 있는 JPG, JPEG, PNG 또는 GIF 사진을 첨부해 주세요.");
         }
 
         List<String> keys = new ArrayList<>(files.size());
@@ -227,8 +208,8 @@ public class BoardFacade {
         }
     }
 
-    private ResponseEntity<?> photoError(String message) {
-        return ResponseEntity.badRequest().body(Map.of("result", -99, "message", message));
+    private ResponseEntity<?> inputError(String message) {
+        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of("result", -99, "message", message)));
     }
 
     public ResponseEntity<?> validateUpdate(Long id, Member member) {
@@ -275,14 +256,6 @@ public class BoardFacade {
                 "result", 1L,
                 "email", member.getEmail()
         ));
-    }
-
-    private HashMap<Long, Boolean> checkFavorite(List<Board> boardList, Member member) {
-        HashMap<Long, Boolean> map = new HashMap<>();
-        boardList.forEach(board -> map.put(board.getId(), false));
-        favoriteService.findLikedBoardIds(member, boardList).forEach(boardId -> map.put(boardId, true));
-
-        return map;
     }
 
     private boolean isOwnerOrFollower(Member viewer, Member author) {

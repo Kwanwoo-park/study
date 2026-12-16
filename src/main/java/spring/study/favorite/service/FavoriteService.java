@@ -7,7 +7,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import spring.study.board.entity.Board;
 import spring.study.favorite.entity.Favorite;
-import spring.study.favorite.dto.FavoriteBoardIdProjection;
 import spring.study.member.entity.Member;
 import spring.study.favorite.repository.FavoriteRepository;
 
@@ -63,28 +62,22 @@ public class FavoriteService {
         return favoriteRepository.countByBoard(board);
     }
 
-    @Transactional(readOnly = true)
-    public HashMap<Long, Long> countFavorites(List<Board> boardList) {
-        HashMap<Long, Long> map = new HashMap<>();
-
-        if (boardList.isEmpty())
-            return map;
-
-        boardList.forEach(board -> map.put(board.getId(), 0L));
-
-        favoriteRepository.countByBoardIds(boardList.stream().map(Board::getId).toList())
-                .forEach(row -> map.put(row[0], row[1]));
-
-        return map;
-    }
+    public record Summary(Map<Long, Boolean> liked, Map<Long, Long> counts) {}
 
     @Transactional(readOnly = true)
-    public List<Long> findLikedBoardIds(Member member, List<Board> boards) {
-        if (boards.isEmpty())
-            return List.of();
-
-        return favoriteRepository.findByMemberAndBoard_IdIn(member, boards.stream().map(Board::getId).toList())
-                .stream().map(FavoriteBoardIdProjection::boardId).toList();
+    public Summary summarize(Member viewer, List<Long> boardIds) {
+        if (boardIds.isEmpty()) return new Summary(Map.of(), Map.of());
+        Map<Long, Boolean> liked = new HashMap<>();
+        Map<Long, Long> counts = new HashMap<>();
+        for (long id : boardIds) {
+            liked.put(id, false);
+            counts.put(id, 0L);
+        }
+        for (var row : favoriteRepository.summarize(viewer, boardIds)) {
+            liked.put(row.boardId(), row.viewerMatches() > 0);
+            counts.put(row.boardId(), row.total());
+        }
+        return new Summary(liked, counts);
     }
 
     @Transactional

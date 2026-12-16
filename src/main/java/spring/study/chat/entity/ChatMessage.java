@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Entity(name = "message")
+@Table(name = "message", indexes = @Index(name = "idx_message_activity", columnList = "register_time,room_id"))
 public class ChatMessage extends BasetimeEntity implements Serializable, Persistable<String> {
     @Serial
     private static final long serialVersionUID = 10L;

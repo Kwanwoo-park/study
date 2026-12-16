@@ -21,6 +21,16 @@ class AccountServiceTest {
     private final AccountService accountService = new AccountService(accountRepository);
 
     @Test
+    void maturitySkipsAnAccountTerminatedAfterTheBatchWasRead() {
+        Account account = mock(Account.class);
+        when(accountRepository.findByAccount("already-closed")).thenReturn(java.util.Optional.of(account));
+        when(account.getAccountStatus()).thenReturn(AccountStatus.TERMINATED);
+        accountService.markMatured("already-closed", java.time.LocalDateTime.now());
+        verify(accountRepository).findByAccount("already-closed");
+        verify(account, never()).accrueInterestUntil(any());
+    }
+
+    @Test
     void lowSourceBalancePreventsOpeningSavings() {
         Member member = Member.builder().id(1L).email("member@test.com").build();
         Account checking = Account.builder()

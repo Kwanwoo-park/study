@@ -1,7 +1,6 @@
 package spring.study.kafka.component;
 
-import spring.study.kafka.dto.KafkaDispatchResult;
-
+import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -9,13 +8,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
+import spring.study.kafka.dto.KafkaDispatchResult;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
 
+@Slf4j
 @Component
 @ConditionalOnProperty(name = "spring.study.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class KafkaOutboxDispatchCoordinator {
@@ -23,161 +24,89 @@ public class KafkaOutboxDispatchCoordinator {
     private final TaskScheduler taskScheduler;
     private final Duration initialSafetyDelay;
     private final Duration maxSafetyDelay;
-    private final AtomicBoolean immediateRequested = new AtomicBoolean();
-    private final AtomicBoolean immediateScheduled = new AtomicBoolean();
-    private final Object scheduleMonitor = new Object();
-    private volatile Duration nextIdlePollDelay;
-    private volatile Instant blockedUntil = Instant.MIN;
-    private ScheduledFuture<?> safetyFuture;
-    private ScheduledFuture<?> retryFuture;
-    private Instant retryScheduledAt;
+    private final Clock clock;
+
+    // One timer for immediate dispatch, retries and the idle safety poll. Only state
+    // transitions use the monitor: commits can request delivery while Kafka is slow.
+    private ScheduledFuture<?> timer;
+    private Instant scheduledAt;
+    private Instant blockedUntil = Instant.MIN;
+    private Duration idleDelay;
+    private long generation;
+    private boolean running;
+    private boolean requested;
+    private boolean stopped;
 
     public KafkaOutboxDispatchCoordinator(KafkaOutboxDispatcher dispatcher, @Qualifier("kafkaOutboxTaskScheduler") TaskScheduler taskScheduler, @Value("${kafka.outbox.safety-poll-initial-ms:30000}") long initialSafetyDelayMs, @Value("${kafka.outbox.safety-poll-max-ms:300000}") long maxSafetyDelayMs) {
         this.dispatcher = dispatcher;
         this.taskScheduler = taskScheduler;
         this.initialSafetyDelay = Duration.ofMillis(Math.max(initialSafetyDelayMs, 1000L));
         this.maxSafetyDelay = Duration.ofMillis(Math.max(maxSafetyDelayMs, this.initialSafetyDelay.toMillis()));
-        this.nextIdlePollDelay = this.initialSafetyDelay;
+        this.clock = taskScheduler.getClock();
+        this.idleDelay = initialSafetyDelay;
     }
 
     @PostConstruct
     public void start() {
-        scheduleSafetyPoll(Duration.ZERO);
-    }
-
-    @PreDestroy
-    public void stop() {
-        synchronized (scheduleMonitor) {
-            if (safetyFuture != null)
-                safetyFuture.cancel(false);
-
-            if (retryFuture != null)
-                retryFuture.cancel(false);
-        }
-    }
-
-    public void requestDispatch() {
-        immediateRequested.set(true);
-        scheduleDispatchIfIdle();
-    }
-
-    private void scheduleDispatchIfIdle() {
-        Instant now = Instant.now();
-
-        if (now.isBefore(blockedUntil)) {
-            scheduleRetry(blockedUntil);
-            return;
-        }
-
-        if (!immediateScheduled.compareAndSet(false, true))
-            return;
-
-        taskScheduler.schedule(this::runImmediateDispatch, now);
-    }
-
-    private void runImmediateDispatch() {
-        try {
-            do {
-                immediateRequested.set(false);
-
-                KafkaDispatchResult result = dispatcher.publishPendingEvents();
-
-                handleDispatchResult(result);
-
-                if (result.failed() && result.retryAt() != null)
-                    break;
-
-                if (result.batchFull() || (result.failed() && result.retryAt() == null))
-                    immediateRequested.set(true);
-            } while (immediateRequested.get());
-        } finally {
-            immediateScheduled.set(false);
-
-            if (immediateRequested.get())
-                scheduleDispatchIfIdle();
-        }
-    }
-
-    private void runSafetyPoll() {
-        synchronized (scheduleMonitor) {
-            safetyFuture = null;
-        }
-
-        boolean hasWork = false;
-
-        if (Instant.now().isBefore(blockedUntil)) {
-            scheduleRetry(blockedUntil);
-        } else {
-            KafkaDispatchResult result = dispatcher.publishPendingEvents();
-
-            hasWork = result.hasWork();
-
-            handleDispatchResult(result);
-
-            if (result.batchFull() || (result.failed() && result.retryAt() == null))
-                requestDispatch();
-        }
-
-        Duration nextDelay = hasWork ? initialSafetyDelay : nextIdlePollDelay;
-        nextIdlePollDelay = hasWork ? initialSafetyDelay : doubleDelay(nextIdlePollDelay);
-
-        scheduleSafetyPoll(nextDelay);
-    }
-
-    private void handleDispatchResult(KafkaDispatchResult result) {
-        if (!result.failed()) {
-            blockedUntil = Instant.MIN;
-
-            return;
-        }
-
-        if (result.retryAt() == null) {
-            blockedUntil = Instant.MIN;
-
-            return;
-        }
-
-        Duration retryDelay = Duration.between(LocalDateTime.now(), result.retryAt());
-
-        blockedUntil = Instant.now().plus(retryDelay.isNegative() ? Duration.ZERO : retryDelay);
-
-        scheduleRetry(blockedUntil);
-    }
-
-    private void scheduleSafetyPoll(Duration delay) {
-        synchronized (scheduleMonitor) {
-            if (safetyFuture != null && !safetyFuture.isDone())
-                return;
-
-            safetyFuture = taskScheduler.schedule(this::runSafetyPoll, Instant.now().plus(delay));
-        }
-    }
-
-    private void scheduleRetry(Instant retryAt) {
-        synchronized (scheduleMonitor) {
-            if (retryFuture != null && !retryFuture.isDone() && retryScheduledAt != null && !retryAt.isBefore(retryScheduledAt))
-                return;
-
-            if (retryFuture != null)
-                retryFuture.cancel(false);
-
-            retryScheduledAt = retryAt;
-            retryFuture = taskScheduler.schedule(this::runRetry, retryAt);
-        }
-    }
-
-    private void runRetry() {
-        synchronized (scheduleMonitor) {
-            retryFuture = null;
-            retryScheduledAt = null;
-        }
-
         requestDispatch();
     }
 
-    private Duration doubleDelay(Duration delay) {
-        long doubledMillis = Math.min(delay.toMillis() * 2L, maxSafetyDelay.toMillis());
+    @PreDestroy
+    public synchronized void stop() {
+        stopped = true;
+        if (timer != null) timer.cancel(false);
+    }
 
-        return Duration.ofMillis(doubledMillis);
+    public synchronized void requestDispatch() {
+        if (stopped) return;
+        if (running) requested = true;
+        else schedule(clock.instant());
+    }
+
+    private void schedule(Instant target) {
+        Instant at = target.isBefore(blockedUntil) ? blockedUntil : target;
+        if (timer != null) {
+            if (!at.isBefore(scheduledAt)) return;
+            timer.cancel(false);
+        }
+        long ticket = ++generation;
+        scheduledAt = at;
+        timer = taskScheduler.schedule(() -> dispatch(ticket), at);
+    }
+
+    private void dispatch(long ticket) {
+        synchronized (this) {
+            if (stopped || ticket != generation) return;
+            timer = null;
+            running = true;
+        }
+        KafkaDispatchResult result;
+        try {
+            result = dispatcher.publishPendingEvents();
+        } catch (RuntimeException failure) {
+            log.warn("Outbox dispatch interrupted; scheduling recovery", failure);
+            result = KafkaDispatchResult.failed(0, LocalDateTime.now(clock).plus(initialSafetyDelay));
+        }
+        reschedule(result);
+    }
+
+    private synchronized void reschedule(KafkaDispatchResult result) {
+        running = false;
+        if (stopped) return;
+
+        Instant now = clock.instant();
+        Instant retry = result.retryAt() == null ? null : result.retryAt().atZone(clock.getZone()).toInstant();
+        blockedUntil = result.failed() && retry != null ? retry : Instant.MIN;
+        boolean idle = result.next() == KafkaDispatchResult.Next.WAIT && !requested;
+        requested = false;
+        if (!idle) {
+            idleDelay = initialSafetyDelay;
+            schedule(now);
+            return;
+        }
+
+        Instant safety = now.plus(idleDelay);
+        idleDelay = Duration.ofMillis(Math.min(idleDelay.toMillis() * 2, maxSafetyDelay.toMillis()));
+        schedule(retry != null && retry.isBefore(safety) ? retry : safety);
     }
 }

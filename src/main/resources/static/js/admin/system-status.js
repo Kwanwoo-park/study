@@ -12,9 +12,7 @@ window.addEventListener('DOMContentLoaded', () => {
 async function loadSystemStatus() {
     const errorMessage = document.getElementById('system-status-error');
     try {
-        const response = await fetchRead('/api/admin/system/status');
-        if (!response.ok) throw new Error('서버 상태 조회 실패');
-        const data = await response.json();
+        const data = await readJson('/api/admin/system/status');
         if (data.result !== 1) throw new Error('서버 상태 조회 실패');
 
         drawSystemStatus(data);
@@ -26,7 +24,7 @@ async function loadSystemStatus() {
     }
 }
 
-function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, traffic, queues, deployment, mobileFeatures, schemaVersion, apiMetrics}) {
+function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, redis, traffic, queues, deployment, mobileFeatures, schemaVersion, apiMetrics}) {
     const updated = document.getElementById('system-status-updated');
     const sampleTime = new Date(sampledAt);
     updated.dateTime = sampleTime.toISOString();
@@ -44,11 +42,20 @@ function drawSystemStatus({sampledAt, resourceHistory, cpu, memory, disk, jvm, t
     setSystemText('cpu-process', `앱 프로세스 ${formatUsagePercent(cpu.processPercent)}`);
     setSystemText('memory-capacity', memory.usedPercent === null ? '—' : formatCapacity(memory.usedBytes, memory.totalBytes));
     setSystemText('heap-capacity', formatCapacity(jvm.heapUsedBytes, jvm.heapMaxBytes));
+    const bytes = value => Number.isFinite(value) && value >= 0 ? formatBytes(value) : '—';
+    setSystemText('memory-info', (memory.basis === 'available' ? '가용 ' : '여유 ') + bytes(memory.availableBytes)
+        + ' · 캐시 ' + bytes(memory.cacheBytes));
+    setSystemText('swap', '스왑 ' + (memory.swapUsedBytes == null ? '—' : formatCapacity(memory.swapUsedBytes, memory.swapTotalBytes)));
+    setSystemText('redis', redis?.available ? 'Redis 사용 ' + bytes(redis.usedBytes) + ' · RSS ' + bytes(redis.rssBytes) : 'Redis 측정 불가');
+    setSystemText('heap-info', '확보 ' + bytes(jvm.heapCommittedBytes) + ' · 비힙 ' + bytes(jvm.nonHeapUsedBytes));
+    setSystemText('gc', '누적 GC ' + jvm.gcCount + '회 · ' + (jvm.gcMillis / 1000).toFixed(1) + '초');
     setSystemText('uptime', jvm.uptime);
     setSystemText('started-at', `시작 ${localDateTime(jvm.startedAt)}`);
-    setSystemText('sessions', `${traffic.activeSessions}명`);
-    setSystemText('websockets', `채팅 참여 ${traffic.activeChatParticipants}건 · STOMP 연결 ${traffic.activeWebSockets}개`);
-    setSystemText('queue', `${queues.kafkaPending}건`);
+    setSystemText('sessions', traffic.activeSessions == null ? '측정 불가' : traffic.activeSessions + '명');
+    const chats = traffic.activeChatParticipants == null ? '—' : traffic.activeChatParticipants + '건';
+    setSystemText('websockets', `채팅 참여 ${chats} · STOMP 연결 ${traffic.activeWebSockets}개`);
+    setSystemText('queue', `Kafka ${queues.kafkaPending}건`);
+    setSystemText('rooftop', '옥상 경기 저장 대기 ' + (queues.rooftopPending ?? 0) + '건');
     setSystemText('failed', `Kafka 실패 ${queues.kafkaDeadLetters}건`);
 }
 
