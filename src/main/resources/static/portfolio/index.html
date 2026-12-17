@@ -39,7 +39,7 @@
                     <p class="eyebrow">Spring Boot Realtime Social Platform</p>
                     <h1>커뮤니티에서 실시간 통신과 운영 도구까지</h1>
                     <p class="lead">
-                        웹·Android·iOS에서 소셜 피드, JWT 인증, 실시간 채팅을 제공합니다. 웹에는 WebRTC 음성·영상 통화, 개인 기록, 비공개 S3 보관함과 관리자 운영 도구를 구현했습니다.
+                        웹·Android·iOS에서 소셜 피드, JWT 인증, 실시간 채팅을 제공합니다. 웹에서는 통화 중 화면을 공유하고 채팅방에서 회의 일정과 회의록을 관리할 수 있습니다.
                     </p>
                     <div class="hero-actions">
                         <a href="https://www.kwanwoo.site" target="_blank" rel="noreferrer">운영 서비스 보기</a>
@@ -290,7 +290,7 @@
             <div class="endpoint-layout">
                 <div>
                     <h3>사용자 화면</h3>
-                    <p>피드·채팅·개인 기록 외에 미니게임 3종을 제공합니다. 회원 최고 기록은 DB에 저장해 랭킹에 반영하고, 비회원 기록은 브라우저에 저장합니다.</p>
+                    <p>개인 홈에서 새 답장과 오늘 마감인 할 일을 보고, 통합 검색으로 내 자료를 찾습니다. 채팅방에서는 공유 링크, 회의 참석 여부와 회의록을 관리합니다.</p>
                     <code>/board/main · /chat/chatList · /todo · /games</code>
                 </div>
                 <div>
@@ -303,6 +303,22 @@
                     <p>SockJS/STOMP 메시지·통화 시그널링, 사용자 전용 통화 큐, SSE 알림, REST ICE 설정을 함께 제공합니다.</p>
                     <code>/ws/chat · /api/chat/message/send · /api/audio/signal · /api/notification/stream</code>
                 </div>
+            </div>
+        </article>
+
+        <article class="slide" data-title="Room List Benchmark">
+            <p class="eyebrow">Performance · Local H2</p>
+            <h2>채팅방 25개의 이름을 SQL 한 번으로 조회</h2>
+            <div class="deployment">
+                <div class="deploy-step">기존 · 목록 1회 + 방별 참여자 25회</div>
+                <div class="deploy-step main">개선 · 방과 상대 이름을 한 번에 조회</div>
+                <div class="deploy-step">조회당 SQL 26개 → 1개</div>
+            </div>
+            <div class="ops-list">
+                <span>로컬 H2 · 1:1 방 25개 · 동시 작업자 4개 · 방식별 20회 예열 후 160회 측정</span>
+                <span>총 SQL <strong>4,160 → 160</strong> · 모든 요청의 채팅방 목록과 표시 이름 일치</span>
+                <span>중앙값 4.94 → 1.75 ms · <strong>p95 12.53 → 5.63 ms</strong> · 처리량 612.3 → 1,810.2회/초</span>
+                <span>2026-12-17 · Gradle workspaceBenchmark · DB 조회 단일 실행 예시로, 운영 HTTP 성능과는 다릅니다.</span>
             </div>
         </article>
 
@@ -325,7 +341,7 @@
                 </div>
             </div>
             <div class="ops-list">
-                <span>Docker Compose로 MySQL, Redis, Kafka, Coturn, Application 실행 환경 구성</span>
+                <span>배포별 메모리·GC 비교, 예약 작업 상태와 Outbox → Kafka → Redis·WebSocket 처리 단계 추적</span>
                 <span>회귀 테스트 전용 Gradle task: <strong>regressionTest</strong></span>
                 <span>정적 UI 동작은 Node.js 테스트로 검증하며 슬라이드는 좌우 키·버튼과 목차로 이동</span>
                 <span>사진 누락, S3 업로드 실패, DB 저장 실패 시 게시글이 남지 않는지 검증</span>

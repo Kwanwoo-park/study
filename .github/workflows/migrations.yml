@@ -67,5 +67,7 @@ jobs:
           mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO favorite VALUES (1, 1, 2); INSERT INTO follow VALUES (1, 1, 2)"
           if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO favorite VALUES (2, 1, 2)"; then exit 1; fi
           if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO follow VALUES (2, 1, 2)"; then exit 1; fi
-          mysql -h127.0.0.1 -uci rehearsal -e "SELECT dispatch_token FROM kafka_outbox_event; SELECT id, owner_id, due_at FROM memo_draft_cleanup"
+          mysql -h127.0.0.1 -uci rehearsal -e "SELECT dispatch_token, trace_id FROM kafka_outbox_event; SELECT id, owner_id, due_at FROM memo_draft_cleanup"
+          mysql -h127.0.0.1 -uci rehearsal -e "SELECT meeting_notes, meeting_revision, meeting_reminded_at FROM chat_poll; SELECT member_id, answer FROM meeting_attendance"
+          mysql -h127.0.0.1 -uci rehearsal -e "SELECT samples, hourly, gc_count FROM resource_point; SELECT trace_id, started_at, elapsed_ms FROM trace_step"
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name IN ('idx_outbox_stream','idx_admin_file_name','idx_board_feed','idx_board_profile','idx_message_activity','idx_memo_cleanup_due')")" = 6

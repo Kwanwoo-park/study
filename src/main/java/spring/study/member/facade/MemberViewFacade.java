@@ -137,6 +137,11 @@ public class MemberViewFacade {
 
         String memberEmail = member.getEmail();
 
+        if (memberRequestDto.getEmail() == null && memberRequestDto.getId() != null) {
+            var profile = memberService.findById(memberRequestDto.getId());
+            if (!visibilityPolicy.canViewMember(profile, member)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "비공개 회원입니다.");
+            memberRequestDto.setEmail(profile.getEmail());
+        }
         if (memberEmail.equals(memberRequestDto.getEmail()))
             return "redirect:/member/detail?email=" + memberEmail;
 

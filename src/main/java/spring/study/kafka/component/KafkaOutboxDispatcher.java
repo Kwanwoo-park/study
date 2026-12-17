@@ -1,5 +1,6 @@
 package spring.study.kafka.component;
 
+import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -17,13 +18,11 @@ import spring.study.admin.entity.IntegrationEventLogOutcome;
 import spring.study.admin.entity.IntegrationEventLogRoute;
 import spring.study.admin.service.IntegrationEventLogService;
 import spring.study.chat.dto.ChatMessageRequestDto;
-import spring.study.kafka.config.KafkaTopics;
 import spring.study.kafka.dto.KafkaDispatchResult;
 import spring.study.kafka.dto.KafkaOutboxClaim;
 import spring.study.kafka.service.KafkaOutboxEventService;
 import spring.study.notification.service.NotificationService;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -41,6 +40,7 @@ public class KafkaOutboxDispatcher {
     private final KafkaTemplate<String, Object> kafka;
     private final ObjectMapper mapper;
     private final IntegrationEventLogService logs;
+    private final TraceFlow traces;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public KafkaDispatchResult publishPendingEvents() {
@@ -53,14 +53,18 @@ public class KafkaOutboxDispatcher {
             var claim = outbox.claim(id);
             if (claim == null) continue;
 
+            long start = System.currentTimeMillis();
             boolean published;
             try {
                 published = publish(claim);
+                traces.add(claim.traceId(), start, TraceFlow.Stage.KAFKA_SEND, published ? TraceFlow.Result.OK : TraceFlow.Result.SKIPPED);
             } catch (InterruptedException interrupted) {
+                traces.add(claim.traceId(), start, TraceFlow.Stage.KAFKA_SEND, TraceFlow.Result.FAILED);
                 Thread.currentThread().interrupt();
                 return KafkaDispatchResult.failed(processed, claim.expiresAt());
             } catch (Exception error) {
                 var failure = recordFailure(claim, error);
+                traces.add(claim.traceId(), start, TraceFlow.Stage.KAFKA_SEND, failureResult(failure));
                 if (failure != null && !isEventFailure(error))
                     return KafkaDispatchResult.failed(processed, failure.retryAt());
                 continue;
@@ -81,7 +85,7 @@ public class KafkaOutboxDispatcher {
         if (payload == null) return false;
 
         var record = new ProducerRecord<>(claim.topic(), claim.key(), payload);
-        record.headers().add(KafkaTopics.EVENT_ID_HEADER, ("outbox-" + claim.id()).getBytes(StandardCharsets.UTF_8));
+        KafkaEventHeaders.write(record.headers(), claim.id(), claim.traceId());
         kafka.send(record).get(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         return true;
     }
@@ -101,6 +105,11 @@ public class KafkaOutboxDispatcher {
         logs.afterCommit(IntegrationEventLogRoute.kafka(claim.topic()), IntegrationEventLogOperation.PUBLISH, outcome, claim.id(), 1, claim.attempt(), error);
         log.warn("Kafka outbox publish failed. eventId={}, attempt={}, retryAt={}, type={}", claim.id(), claim.attempt(), failure.retryAt(), error.getClass().getSimpleName());
         return failure;
+    }
+
+    private static TraceFlow.Result failureResult(KafkaOutboxEventService.Failure failure) {
+        if (failure == null) return TraceFlow.Result.FAILED;
+        return failure.deadLettered() ? TraceFlow.Result.DEAD_LETTER : TraceFlow.Result.RETRY;
     }
 
     private boolean isEventFailure(Throwable exception) {

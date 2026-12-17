@@ -117,6 +117,7 @@
             <button type="button" id="audio-call-reject" class="btn btn-secondary is-hidden">거절</button>
             <button type="button" id="audio-call-mute" class="btn btn-outline-secondary is-hidden">음소거</button>
             <button type="button" id="video-call-camera" class="btn btn-outline-light is-hidden">카메라 끄기</button>
+            <button type="button" id="video-call-share" class="btn btn-outline-light is-hidden" aria-pressed="false">화면 공유</button>
             <button type="button" id="audio-call-hangup" class="btn btn-danger is-hidden">통화 종료</button>
         </div>
         <div id="audio-call-remotes" class="audio-call-remotes" aria-hidden="true"></div>
@@ -181,7 +182,12 @@
                     <div id="chat-polls-list" class="chat-polls-list"></div>
                 </section>
                 <section aria-labelledby="chat-details-images-title">
-                    <h3 id="chat-details-images-title">주고받은 사진</h3>
+                    <h3 id="chat-details-images-title">채팅방 자료함</h3>
+                    <details id="shared-resources" class="mb-3">
+                        <summary>웹 링크 · 파일 링크</summary>
+                        <section id="resource-content" aria-live="polite"></section>
+                    </details>
+                    <h4 class="h6">주고받은 사진</h4>
                     <p class="chat-details-muted">최근 등록된 사진부터 표시합니다. 삭제한 메시지의 사진은 제외됩니다.</p>
                     <p id="chat-details-images-status" class="chat-details-muted" role="status"></p>
                     <div id="chat-details-images" class="chat-details-images"></div>
@@ -212,6 +218,7 @@
     <script src="/js/common/read.js?v=20261216"></script>
     <link rel="stylesheet" href="/css/studio/base.css">
     <script src="/js/studio/kit.js"></script>
+    <script src="/js/chat/resources.js"></script>
     <script src="/js/studio/social.js"></script>
     <script src="/js/chat/message-view.js?v=20261217-studio"></script>
     <script src="/js/chat/chat.js?v=20261216-recovery"></script>
@@ -220,7 +227,8 @@
     <script src="/js/chat/polls.js"></script>
     <script src="/js/common/ringtone.js?v=20261216"></script>
     <script src="/js/chat/call-media.js?v=20261216-recovery"></script>
-    <script src="/js/chat/audio-call.js?v=20261216-recovery"></script>
+    <script src="/js/chat/screen-share.js"></script>
+    <script src="/js/chat/audio-call.js?v=20261217-share"></script>
     <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

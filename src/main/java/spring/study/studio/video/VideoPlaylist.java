@@ -9,6 +9,8 @@ import java.util.*;
 @Entity
 @Table(name="video_playlist")
 public class VideoPlaylist {
+    static final int MAX_TRACKS = 100;
+
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id;
     @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="owner_id") @OnDelete(action=OnDeleteAction.CASCADE)
     Member owner;

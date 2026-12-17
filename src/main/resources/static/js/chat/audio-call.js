@@ -7,6 +7,7 @@
     const rejectButton = document.getElementById('audio-call-reject');
     const muteButton = document.getElementById('audio-call-mute');
     const cameraButton = document.getElementById('video-call-camera');
+    const shareButton = document.getElementById('video-call-share');
     const videoGrid = document.getElementById('video-call-grid');
     const callVisual = document.getElementById('audio-call-visual');
     const hangupButton = document.getElementById('audio-call-hangup');
@@ -41,6 +42,16 @@
     let autoAcceptCallId = new URLSearchParams(window.location.search).get('acceptAudioCall');
     const peerConnections = new Map();
     const media = callMedia(peerConnections);
+    const screen = callScreenShare(peerConnections, options => navigator.mediaDevices.getDisplayMedia(options), (track, sharing) => {
+        const preview = videoGrid.querySelector('.video-call-preview');
+        if (preview) {
+            preview.srcObject = new MediaStream([track]);
+            preview.style.transform = sharing ? 'none' : '';
+        }
+        cameraButton.disabled = sharing || track.readyState === 'ended';
+        shareButton.textContent = sharing ? '공유 중지' : '화면 공유';
+        shareButton.setAttribute('aria-pressed', String(sharing));
+    }, message => setConnectionStatus(message, 'error'));
     let pendingSignals = [];
     let signalTimer = null;
     const participantStates = new Map();
@@ -343,7 +354,7 @@
         participantStates.set(peerEmail, {name: metadata.name, state: 'connecting'});
         renderParticipants();
 
-        localStream.getTracks().forEach(track => connection.addTrack(track, localStream));
+        localStream.getTracks().forEach(track => connection.addTrack(screen.outgoing(track), localStream));
         connection.ontrack = event => {
             if (peerConnections.get(peerEmail) !== metadata) return;
             if (event.track.kind === 'video') {
@@ -490,6 +501,10 @@
         releaseWakeLock();
         window.clearTimeout(callNoticeTimeout);
         callNoticeTimeout = null;
+        screen.close();
+        shareButton.classList.add('is-hidden');
+        shareButton.textContent = '화면 공유';
+        shareButton.setAttribute('aria-pressed', 'false');
         media.close(localStream, remoteAudioContainer, videoGrid);
         videoGrid.classList.add('is-hidden');
         callVisual.classList.remove('is-hidden');
@@ -544,6 +559,7 @@
 
     function setCallControls(connected) {
         muteButton.classList.toggle('is-hidden', !connected);
+        shareButton.classList.toggle('is-hidden', !connected || !videoCall || !navigator.mediaDevices?.getDisplayMedia);
         cameraButton.classList.toggle('is-hidden', !localStream?.getVideoTracks().length);
         hangupButton.classList.remove('is-hidden');
     }
@@ -761,6 +777,10 @@
     rejectButton.addEventListener('click', rejectCall);
     muteButton.addEventListener('click', toggleMute);
     cameraButton.addEventListener('click', toggleCamera);
+    shareButton.addEventListener('click', () => {
+        const camera = localStream?.getVideoTracks()[0];
+        if (videoCall && camera) screen.toggle(camera);
+    });
     hangupButton.addEventListener('click', hangup);
     inputSelect.addEventListener('change', async () => {
         const callId = activeCallId;

@@ -1,5 +1,6 @@
 package spring.study.notification.service;
 
+import spring.study.common.trace.TraceFlow;
 import spring.study.notification.component.NotificationRealtimePublisher;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -36,7 +37,7 @@ class NotificationRealtimeEventLogTest {
     private final RedisTemplate<String, String> redis = mock();
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final IntegrationEventLogService logs = mock(IntegrationEventLogService.class);
-    private final NotificationRealtimePublisher publisher = new NotificationRealtimePublisher(redis, mapper, logs, new KafkaOperationsProperties());
+    private final NotificationRealtimePublisher publisher = new NotificationRealtimePublisher(redis, mapper, logs, new KafkaOperationsProperties(), new TraceFlow());
 
     private Notification notification() {
         Notification notification = new Notification();

@@ -23,11 +23,13 @@ public class MemberMark {
     @Column(length = 500) private String label;
     private LocalDateTime changedAt;
 
-    MemberMark(Member owner, Kind kind, String target) {
+    MemberMark(Member owner, Kind kind, String target, String label) {
         this.owner = owner;
         this.kind = kind;
         this.target = target;
+        change(label);
     }
+
     void change(String value) {
         label = value;
         changedAt = LocalDateTime.now();

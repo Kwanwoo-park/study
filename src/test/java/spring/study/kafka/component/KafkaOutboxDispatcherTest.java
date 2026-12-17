@@ -1,5 +1,6 @@
 package spring.study.kafka.component;
 
+import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
@@ -40,8 +41,8 @@ class KafkaOutboxDispatcherTest {
     private final KafkaTemplate<String, Object> kafka = mock();
     private final IntegrationEventLogService logs = mock(IntegrationEventLogService.class);
     private final KafkaOutboxEventService outbox = new KafkaOutboxEventService(repository, mock(ApplicationEventPublisher.class));
-    private final KafkaOutboxDispatcher dispatcher = new KafkaOutboxDispatcher(outbox, mock(NotificationService.class), kafka, new ObjectMapper(), logs);
-    private final KafkaOutboxEvent event = new KafkaOutboxEvent("topic", "room", KafkaOutboxPayloadType.CHAT_MESSAGE, "{}");
+    private final KafkaOutboxDispatcher dispatcher = new KafkaOutboxDispatcher(outbox, mock(NotificationService.class), kafka, new ObjectMapper(), logs, new TraceFlow());
+    private final KafkaOutboxEvent event = new KafkaOutboxEvent("topic", "room", KafkaOutboxPayloadType.CHAT_MESSAGE, "{}", null);
 
     @BeforeEach
     void readyEvent() {

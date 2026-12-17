@@ -1,5 +1,6 @@
 package spring.study.notification.component;
 
+import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ public class NotificationRealtimePublisher {
     private final ObjectMapper objectMapper;
     private final IntegrationEventLogService eventLogs;
     private final KafkaOperationsProperties properties;
+    private final TraceFlow traces;
 
     public void publish(Notification notification) {
         publish(notification, null);
@@ -59,6 +61,7 @@ public class NotificationRealtimePublisher {
     }
 
     public void publish(Notification notification, String eventId) {
+        long start = System.currentTimeMillis();
         try {
             String payload = objectMapper.writeValueAsString(NotificationRealtimeEvent.from(notification));
             String identity = eventId == null ? payload : eventId;
@@ -70,13 +73,17 @@ public class NotificationRealtimePublisher {
             if (subscribers == -1) outcome = IntegrationEventLogOutcome.DUPLICATE;
             else if (subscribers == 0) outcome = IntegrationEventLogOutcome.NO_SUBSCRIBERS;
 
+            traces.add(start, TraceFlow.Stage.REDIS_PUBLISH, subscribers == -1 ? TraceFlow.Result.DUPLICATE :
+                    subscribers == 0 ? TraceFlow.Result.NO_SUBSCRIBERS : TraceFlow.Result.OK);
             eventLogs.record(IntegrationEventLogRoute.REALTIME_NOTIFICATION, IntegrationEventLogOperation.PUBLISH, outcome,
                     notification.getId(), 1, null, subscribers < 0 ? null : subscribers, null);
         } catch (JsonProcessingException exception) {
+            traces.add(start, TraceFlow.Stage.REDIS_PUBLISH, TraceFlow.Result.FAILED);
             eventLogs.record(IntegrationEventLogRoute.REALTIME_NOTIFICATION, IntegrationEventLogOperation.PUBLISH, IntegrationEventLogOutcome.FAILED, notification == null ? null : notification.getId(), 1, exception);
 
             throw new IllegalStateException("실시간 알림을 직렬화할 수 없습니다", exception);
         } catch (RuntimeException exception) {
+            traces.add(start, TraceFlow.Stage.REDIS_PUBLISH, TraceFlow.Result.FAILED);
             eventLogs.record(IntegrationEventLogRoute.REALTIME_NOTIFICATION, IntegrationEventLogOperation.PUBLISH, IntegrationEventLogOutcome.FAILED, notification == null ? null : notification.getId(), 1, exception);
 
             throw exception;

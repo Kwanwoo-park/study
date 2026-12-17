@@ -1,6 +1,8 @@
 package spring.study.studio;
 
+import spring.study.common.trace.TraceFlow;
 import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -33,25 +35,30 @@ import spring.study.studio.video.*;
 import spring.study.studio.work.*;
 import java.time.*;
 import java.util.List;
+import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @DataJpaTest(showSql=false,properties="spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(connection=EmbeddedDatabaseConnection.H2)
-@Import({Marks.class,VideoLibrary.class,PostShelf.class,Workspace.class,CalendarService.class,
-        CommunityActions.class,RoomAccess.class,SharedNotes.class,RoofActions.class,Raid.class,Cinema.class,
+@Import({TraceFlow.class, Marks.class,VideoLibrary.class,VideoCatalog.class,PostShelf.class,Workspace.class,WorkspaceService.class,Discovery.class,CalendarService.class,
+        CommunityActions.class,Meetings.class,RoomAccess.class,RoomCollaboration.class,MemberInteractions.class,SharedNotes.class,RoofActions.class,Raid.class,Cinema.class,
         OpsStore.class,ApiMetrics.class,DeploymentMetadata.class})
 class StudioPersistenceTest {
     @Autowired EntityManager em;
     @Autowired VideoLibrary library;
+    @Autowired VideoCatalog catalog;
     @Autowired PostShelf posts;
     @Autowired BoardRepository boards;
     @Autowired Workspace work;
     @Autowired CommunityActions community;
+    @Autowired Meetings meetings;
     @Autowired SharedNotes notes;
     @Autowired RoofActions roof;
     @Autowired Cinema cinema;
     @Autowired OpsStore ops;
+    @MockitoBean spring.study.board.service.BoardService boardSearch;
+    @MockitoBean spring.study.studio.ops.OpsControls controls;
     @MockitoBean ActivitySummary activity;
     @MockitoBean RooftopRoom room;
     @MockitoBean NotificationService alerts;
@@ -89,16 +96,25 @@ class StudioPersistenceTest {
         em.clear();
         assertThat(library.playlists(me).get(0).tracks()).containsExactly(second,first);
         assertThat(library.playlists(other)).isEmpty();
-        assertThat(library.catalog(other,"history","","",0,List.of())).isEmpty();
-        var resume=library.catalog(me,"resume","바","자연",0,List.of()).get(0);
+        assertThat(catalog.list(me, "latest", "", "", 0, List.of(first, second, first, -1)))
+                .extracting(VideoCatalog.Card::id).containsExactly(first, second);
+        assertThat(catalog.list(other,"history","","",0,List.of())).isEmpty();
+        var resume=catalog.list(me,"resume","바","자연",0,List.of()).get(0);
         assertThat(resume.elapsed()).isEqualTo(21);
         assertThat(resume.liked()).isTrue();
-        assertThat(library.catalog(me,"popular","","",0,List.of()).get(0).id()).isEqualTo(first);
-        assertThat(library.catalog(me,"liked","","",0,List.of())).hasSize(1);
+        assertThat(catalog.list(me,"popular","","",0,List.of()).get(0).id()).isEqualTo(first);
+        assertThat(catalog.list(me,"liked","","",0,List.of())).hasSize(1);
         assertThat(library.comments(other,first,0).get(0).removable()).isFalse();
-        assertThat(library.analytics(0)).anyMatch(a->a.id()==first && a.viewers()==1 && a.averageSeconds()==10);
+        library.progress(me, first, new VideoLibrary.Progress(180, 300, 5, false));
+        var finished = catalog.list(me, "history", "", "", 0, List.of()).get(0);
+        assertThat(finished.elapsed()).isEqualTo(120);
+        assertThat(finished.finished()).isTrue();
+        assertThat(catalog.list(me, "resume", "", "", 0, List.of())).isEmpty();
+        assertThat(catalog.analytics(0)).contains(
+                new VideoCatalog.Analytics(first, "바다", 1, 15, 100),
+                new VideoCatalog.Analytics(second, "숲", 0, 0, 0));
         library.forget(me,first);
-        assertThat(library.catalog(me,"history","","",0,List.of())).isEmpty();
+        assertThat(catalog.list(me,"history","","",0,List.of())).isEmpty();
     }
 
     @Test void photosSurviveHiddenStates() {
@@ -127,12 +143,56 @@ class StudioPersistenceTest {
         assertThat(work.relative(me,0).posts()).isOne();
     }
 
-    @Test void activeTimerIsUniqueAndCancelledTimeDoesNotCount() {
-        assertThat(work.start(me,25).remaining()).isPositive();
-        assertThat(work.focus(other).remaining()).isZero();
-        work.cancel(me);
-        assertThat(work.focus(me).today()).isZero();
-        assertThat(work.focus(me).remaining()).isZero();
+    @Test void focusCountsOnlyCompletedSessionsInEachCalendarWindow() {
+        var midnight = LocalDateTime.of(2026, 12, 1, 0, 0);
+        try (var time = mockStatic(ServiceTime.class)) {
+            time.when(ServiceTime::now).thenReturn(midnight.minusDays(7));
+            work.start(me, 15);
+            time.when(ServiceTime::now).thenReturn(midnight.minusDays(6).minusMinutes(10));
+            work.start(me, 10);
+            time.when(ServiceTime::now).thenReturn(midnight.minusMinutes(25));
+            work.start(me, 25);
+            assertThat(work.focus(me).remaining()).isPositive();
+            time.when(ServiceTime::now).thenReturn(midnight);
+            assertThat(inOneQuery(() -> work.focus(me))).isEqualTo(new WorkspaceService.Focus(0, 0, 25, 35));
+            assertThat(work.focus(other).week()).isZero();
+            var next = work.start(me, 5);
+            assertThat(next.today()).isEqualTo(25);
+            assertThat(work.focus(me)).isEqualTo(next);
+            work.cancel(me);
+            assertThat(work.focus(me)).isEqualTo(new WorkspaceService.Focus(0, 0, 25, 35));
+        }
+    }
+
+    @Test void roomListResolvesDirectNamesInOneQueryWithoutExposingOtherRooms() {
+        var stranger = user("guest", 3);
+        for (String code : List.of("pair", "alone", "group", "outside")) {
+            var chat = ChatRoom.builder().roomId(code).name("group".equals(code) ? "모임" : me.getEmail() + " " + other.getEmail()).count(2L).build();
+            em.persist(chat);
+            if (!"outside".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(me).build());
+            if (!"alone".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(other).build());
+            if ("outside".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(stranger).build());
+        }
+        em.flush();
+        em.clear();
+
+        var rooms = inOneQuery(() -> community.rooms(me));
+        assertThat(rooms).extracting(r -> r.id(), r -> r.name()).containsExactlyInAnyOrder(
+                tuple("pair", "other"), tuple("alone", "대화방"), tuple("group", "모임"));
+    }
+
+    private <T> T inOneQuery(Supplier<T> query) {
+        var stats = em.unwrap(Session.class).getSessionFactory().getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            T result = query.get();
+            assertThat(stats.getPrepareStatementCount() - before).isOne();
+            return result;
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
     }
 
     @Test void roomAccessAndAssignedTasks() {
@@ -150,9 +210,70 @@ class StudioPersistenceTest {
         assertThat(details.pins()).hasSize(1);
         assertThat(details.host()).isFalse();
         assertThat(details.announcement()).isEqualTo("공지");
-        community.update(other,details.tasks().get(0).id(),true);
+        var task = details.tasks().get(0);
+        assertThat(task.editable()).isTrue();
+        assertThat(task.removable()).isFalse();
+        community.update(other,task.id(),true);
         assertThat(work.relative(other,0).entries()).anyMatch(e->e.kind().equals("그룹 완료"));
+        assertThat(work.discover(other, "")).noneMatch(s -> s.title().equals("내 그룹 할 일"));
+        assertThatThrownBy(() -> community.remove(other, task.id())).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(()->community.detail(user("outside",3),"team")).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void reactionsRespectTargetAndViewerAndHideWithPinnedMessages() {
+        var board = Board.builder().member(me).content("글").build();
+        em.persist(board);
+        String key = board.getId().toString();
+        when(visibility.canViewBoard(board, me)).thenReturn(true);
+        var chat = ChatRoom.builder().roomId("shared").name("모임").count(2L).build();
+        em.persist(chat);
+        for (var member : List.of(me, other)) em.persist(ChatRoomMember.builder().member(member).room(chat).build());
+        var message = ChatMessage.builder().id(key).room(chat).member(me).type(MessageType.TALK).message("공유 https://example.test/item.pdf").build();
+        em.persist(message);
+
+        community.pin(me, key, true);
+        community.react(me, "board", key, "👏");
+        community.react(me, "chat", key, "👍");
+        assertThat(community.react(other, "chat", key, "👍").counts()).containsOnly(entry("👍", 2L));
+        var changed = community.react(other, "chat", key, "😂");
+        assertThat(changed.mine()).isEqualTo("😂");
+        assertThat(changed.counts()).containsOnly(entry("👍", 1L), entry("😂", 1L));
+        assertThat(community.reactions(me, "chat", key, "👏").mine()).isEqualTo("👍");
+        assertThat(community.react(me, "chat", key, "").mine()).isNull();
+        assertThat(community.reactions(me, "board", key, null).counts()).containsOnly(entry("👏", 1L));
+
+        em.persist(ChatMessageHidden.builder().message(message).member(other).hiddenAt(ServiceTime.now()).build());
+        em.flush();
+        em.clear();
+        assertThat(community.detail(me, "shared").pins()).hasSize(1);
+        assertThat(community.detail(other, "shared").pins()).isEmpty();
+        assertThat(community.resources(me, "shared", 0)).hasSize(1);
+        assertThat(community.resources(other, "shared", 0)).isEmpty();
+        assertThat(work.discover(me, "공유")).anyMatch(s -> s.title().equals("참여 중인 대화"));
+        assertThat(work.discover(other, "공유")).noneMatch(s -> s.title().equals("참여 중인 대화"));
+        assertThatThrownBy(() -> community.reactions(other, "chat", key, null)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void meetingRepliesAndNotesStayInTheRoom() {
+        var room = ChatRoom.builder().roomId("plan").name("친구").count(2L).build();
+        em.persist(room);
+        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(room).build());
+        var poll = new ChatPoll(room, "산책", ServiceTime.now().minusDays(1), List.of("숲", "호수"));
+        poll.createdBy(me.getId());
+        poll.confirm(0, ServiceTime.now().plusMinutes(15));
+        em.persist(poll);
+        meetings.reply(other, "plan", poll.getId(), "YES");
+        meetings.reply(other, "plan", poll.getId(), "NO");
+        meetings.edit(other, "plan", poll.getId(), 0L, "물 준비", null);
+        var card = meetings.list(me, "plan", 0).get(0);
+        assertThat(card.replies()).singleElement().satisfies(r -> assertThat(r.answer()).isEqualTo("NO"));
+        assertThat(card.notes()).isEqualTo("물 준비");
+        meetings.remind(poll.getId());
+        meetings.remind(poll.getId());
+        verify(alerts, times(1)).createUngrouped(eq(me), anyString(), any(), eq("plan"));
+        verifyNoMoreInteractions(alerts);
+        assertThatThrownBy(() -> meetings.edit(me, "plan", poll.getId(), 0L, "덮어쓰기", null))
+                .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test void onlyTheOwnerMayGrantEdit() {

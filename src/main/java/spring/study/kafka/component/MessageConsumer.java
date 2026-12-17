@@ -1,36 +1,34 @@
 package spring.study.kafka.component;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.messaging.handler.annotation.Payload;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import java.nio.charset.StandardCharsets;
-
-import spring.study.chat.entity.ChatMessage;
-import spring.study.chat.entity.ChatRoom;
-import spring.study.chat.service.ChatMessageService;
-import spring.study.chat.service.ChatRealtimePublisher;
-import spring.study.chat.service.ChatRoomService;
-import spring.study.kafka.config.KafkaTopics;
-import spring.study.member.entity.Member;
-import spring.study.member.service.MemberService;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
-import spring.study.chat.dto.ChatMessageRequestDto;
-import spring.study.notification.entity.Notification;
-import spring.study.notification.component.NotificationRealtimePublisher;
-import spring.study.admin.service.IntegrationEventLogService;
 import spring.study.admin.entity.IntegrationEventLogOperation;
 import spring.study.admin.entity.IntegrationEventLogOutcome;
 import spring.study.admin.entity.IntegrationEventLogRoute;
-import spring.study.notification.service.NotificationService;
+import spring.study.admin.service.IntegrationEventLogService;
+import spring.study.chat.dto.ChatMessageRequestDto;
+import spring.study.chat.service.ChatMessageService;
+import spring.study.chat.service.ChatRealtimePublisher;
+import spring.study.chat.service.ChatRoomService;
+import spring.study.common.trace.TraceFlow;
+import spring.study.common.trace.TraceFlow.Result;
+import spring.study.common.trace.TraceFlow.Stage;
+import spring.study.kafka.config.KafkaTopics;
+import spring.study.member.service.MemberService;
+import spring.study.notification.component.NotificationRealtimePublisher;
+import spring.study.notification.entity.Notification;
 import spring.study.notification.push.PushDelivery;
+import spring.study.notification.service.NotificationService;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
-import org.apache.kafka.common.header.Header;
 
 @Component
 @RequiredArgsConstructor
@@ -43,61 +41,67 @@ public class MessageConsumer {
     private final IntegrationEventLogService eventLogs;
     private final NotificationService notificationService;
     private final PushDelivery pushDelivery;
+    private final TraceFlow traces;
 
-    @KafkaListener(topics = "topic", containerFactory = "chatBatchKafkaListenerContainerFactory")
-    public void consume(@Payload List<ChatMessageRequestDto> messages){
+    @KafkaListener(topics = KafkaTopics.CHAT, containerFactory = "chatBatchKafkaListenerContainerFactory")
+    public void consume(@Payload List<ChatMessageRequestDto> messages, @Header(KafkaHeaders.BATCH_CONVERTED_HEADERS) List<Map<String, Object>> headers) {
+        long start = System.currentTimeMillis();
+        var ids = KafkaEventHeaders.chatTraces(messages, headers);
         try {
-            if (messageService.checkMessage(messages).isEmpty())
-                return;
-
-            Set<String> roomIdList = messages.stream()
-                    .map(ChatMessageRequestDto::getRoomId)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-
-            Set<String> emailList = messages.stream()
-                    .map(ChatMessageRequestDto::getEmail)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-
-            List<String> idList = messages.stream()
-                    .map(ChatMessageRequestDto::getId)
-                    .filter(Objects::nonNull)
-                    .toList();
-
-            Map<String, ChatRoom> rooms = roomService.findByRoomIdIn(roomIdList);
-            Map<String, Member> members = memberService.findByEmailIn(emailList);
-            Map<String, ChatMessage> existing = messageService.findAllById(idList);
-
-            List<ChatMessageRequestDto> savedMessages = messageService.saveBatch(rooms, members, existing, messages);
-
-            for (ChatMessageRequestDto message : savedMessages) {
-                liveChat.publish(message);
+            if (messageService.checkMessage(messages).isEmpty()) return;
+            for (var message : save(messages)) {
+                String trace = ids.get(message);
+                traces.add(trace, start, Stage.CHAT_DB, Result.OK);
+                try (var scope = traces.open(trace)) {
+                    liveChat.publish(message);
+                }
             }
+            ids.values().forEach(id -> traces.add(id, start, Stage.KAFKA_CHAT, Result.OK));
             eventLogs.record(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SUCCESS, null, messages.size(), null);
         } catch (RuntimeException exception) {
+            ids.values().forEach(id -> traces.add(id, start, Stage.KAFKA_CHAT, Result.FAILED));
             eventLogs.record(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.FAILED, null, messages == null ? 0 : messages.size(), exception);
             throw exception;
         }
     }
 
-    @KafkaListener(topics = "topic2", containerFactory = "notificationKafkaListenerContainerFactory")
+    private List<ChatMessageRequestDto> save(List<ChatMessageRequestDto> messages) {
+        var roomIds = new HashSet<String>();
+        var emails = new HashSet<String>();
+        var messageIds = new ArrayList<String>(messages.size());
+        for (var message : messages) {
+            roomIds.add(message.getRoomId());
+            emails.add(message.getEmail());
+            messageIds.add(message.getId());
+        }
+        var rooms = roomService.findByRoomIdIn(roomIds);
+        var members = memberService.findByEmailIn(emails);
+        var existing = messageService.findAllById(messageIds);
+        return messageService.saveBatch(rooms, members, existing, messages);
+    }
+
+    @KafkaListener(topics = KafkaTopics.NOTIFICATION, containerFactory = "notificationKafkaListenerContainerFactory")
     public void consumeNotification(ConsumerRecord<String, Notification> record) {
         Notification notification = record.value();
-        try {
+        long start = System.currentTimeMillis();
+        String id = KafkaEventHeaders.traceId(record.headers());
+        try (var scope = traces.open(id)) {
             if (notification == null || notification.getId() == null) throw new IllegalArgumentException("Invalid notification event");
             Notification current = notificationService.findForDelivery(notification.getId());
             if (current == null) {
+                traces.add(start, Stage.KAFKA_NOTIFICATION, Result.SKIPPED);
                 eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SKIPPED, notification.getId(), 1, null);
                 return;
             }
-            Header idHeader = record.headers().lastHeader(KafkaTopics.EVENT_ID_HEADER);
-            liveNotifications.publish(current, idHeader == null ? null : new String(idHeader.value(), StandardCharsets.UTF_8));
+            liveNotifications.publish(current, KafkaEventHeaders.eventId(record.headers()));
             pushDelivery.deliver(current);
+            traces.add(start, Stage.KAFKA_NOTIFICATION, Result.OK);
             eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SUCCESS, notification.getId(), 1, null);
         } catch (RuntimeException exception) {
+            traces.add(id, start, Stage.KAFKA_NOTIFICATION, Result.FAILED);
             eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.FAILED, notification == null ? null : notification.getId(), 1, exception);
             throw exception;
         }
     }
+
 }

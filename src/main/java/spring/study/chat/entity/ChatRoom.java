@@ -96,6 +96,10 @@ public class ChatRoom implements Serializable {
         return name.startsWith(member.getEmail() + " ") || name.endsWith(" " + member.getEmail());
     }
 
+    public boolean canManage(Member participant) {
+        return participant.getRole() == Role.ADMIN || participant.getId().equals(hostId);
+    }
+
     public String groupName() {
         return directChat() ? null : name;
     }

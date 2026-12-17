@@ -56,6 +56,9 @@ public class KafkaOutboxEvent {
     @Column(name = "next_attempt_at")
     private LocalDateTime nextAttemptAt;
 
+    @Column(name = "trace_id", length = 36)
+    private String traceId;
+
     @Column(name = "dispatch_token", length = 36)
     private String dispatchToken;
 
@@ -63,7 +66,8 @@ public class KafkaOutboxEvent {
     private boolean deadLettered;
 
     @Builder
-    public KafkaOutboxEvent(String topic, String eventKey, KafkaOutboxPayloadType payloadType, String payload) {
+    public KafkaOutboxEvent(String topic, String eventKey, KafkaOutboxPayloadType payloadType, String payload, String traceId) {
+        this.traceId = traceId != null ? traceId : UUID.randomUUID().toString();
         this.topic = topic;
         this.eventKey = eventKey;
         this.payloadType = payloadType.name();

@@ -1,5 +1,6 @@
 package spring.study.notification.component;
 
+import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +33,7 @@ import static org.mockito.Mockito.*;
 
 @DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({NotificationService.class, NotificationReadStateCoordinator.class, MessageProducer.class})
+@Import({TraceFlow.class, NotificationService.class, NotificationReadStateCoordinator.class, MessageProducer.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class NotificationReadStateCoordinatorTest {
     @Autowired TransactionTemplate transactions;

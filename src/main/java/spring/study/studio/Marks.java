@@ -15,7 +15,7 @@ public class Marks {
     public MemberMark get(Member owner, Kind kind, String key) {
         return em.createQuery("from MemberMark where owner=:owner and kind=:kind and target=:key", MemberMark.class)
                 .setParameter("owner", owner).setParameter("kind", kind).setParameter("key", key)
-                .getResultList().stream().findFirst().orElse(null);
+                .getSingleResultOrNull();
     }
 
     public List<MemberMark> mine(Member owner, Kind kind) {
@@ -36,10 +36,10 @@ public class Marks {
             return;
         }
         if (mark == null) {
-            mark = new MemberMark(em.getReference(Member.class, owner.getId()), kind, key);
-            em.persist(mark);
+            em.persist(new MemberMark(em.getReference(Member.class, owner.getId()), kind, key, value));
+        } else {
+            mark.change(value);
         }
-        mark.change(value);
     }
 
     public void lock(Member owner) {

@@ -1,5 +1,6 @@
 package spring.study.admin.component;
 
+import lombok.RequiredArgsConstructor;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.core.Ordered;
@@ -7,6 +8,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
+import spring.study.common.trace.TraceFlow;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -16,7 +18,9 @@ import java.util.concurrent.TimeUnit;
 /** Only route templates are retained. No actual URLs, parameters or member IDs. */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
+@RequiredArgsConstructor
 public class ApiMetrics extends OncePerRequestFilter {
+    private final TraceFlow traces;
     private final NavigableMap<Long, Map<String, Sample>> minutes = new TreeMap<>();
     private static final int WINDOW = 15;
     private final Sample lifetime = new Sample();
@@ -56,24 +60,25 @@ public class ApiMetrics extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-            throws IOException, ServletException {
-        String trace = UUID.randomUUID().toString();
-        response.setHeader("X-Study-Request", trace);
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws IOException, ServletException {
+        String id = UUID.randomUUID().toString();
+        response.setHeader("X-Study-Request", id);
+        long at = System.currentTimeMillis();
         long start = System.nanoTime();
-        boolean failed = false;
-        try {
+        boolean failed = true;
+        var scope = traces.open(id);
+        try (scope) {
             chain.doFilter(request, response);
-        } catch (IOException | ServletException | RuntimeException error) {
-            failed = true;
-            throw error;
+            failed = false;
         } finally {
+            int status = failed ? 500 : response.getStatus();
+            scope.http(at, status >= 400);
             Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
             String route = pattern == null ? "매핑 전 요청" : request.getMethod() + " " + pattern;
-            if (failed || response.getStatus() >= 400) {
-                org.slf4j.LoggerFactory.getLogger(ApiMetrics.class).info("API {} {} {}", trace, failed ? 500 : response.getStatus(), route);
+            if (status >= 400) {
+                org.slf4j.LoggerFactory.getLogger(ApiMetrics.class).info("API {} {} {}", id, status, route);
             }
-            record(route, failed ? 500 : response.getStatus(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+            record(route, status, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
         }
     }
 

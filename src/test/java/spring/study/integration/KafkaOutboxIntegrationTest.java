@@ -1,5 +1,6 @@
 package spring.study.integration;
 
+import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -44,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({KafkaOutboxDispatcher.class, KafkaOutboxEventService.class, KafkaOutboxIntegrationTest.BrokerConfig.class})
+@Import({TraceFlow.class, KafkaOutboxDispatcher.class, KafkaOutboxEventService.class, KafkaOutboxIntegrationTest.BrokerConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class KafkaOutboxIntegrationTest {
     @Autowired private KafkaOutboxEventRepository repository;
@@ -81,6 +82,7 @@ class KafkaOutboxIntegrationTest {
         try (var consumer = new KafkaConsumer<>(properties, new StringDeserializer(), new StringDeserializer())) {
             broker.consumeFromAnEmbeddedTopic(consumer, KafkaTopics.CHAT);
             var record = KafkaTestUtils.getSingleRecord(consumer, KafkaTopics.CHAT, Duration.ofSeconds(10));
+            assertThat(new String(record.headers().lastHeader(KafkaTopics.TRACE_HEADER).value(), StandardCharsets.US_ASCII)).isEqualTo(event.getTraceId());
             assertThat(record.key()).isEqualTo("test-room");
             assertThat(record.value()).contains("message-id");
             assertThat(new String(record.headers().lastHeader(KafkaTopics.EVENT_ID_HEADER).value(), StandardCharsets.UTF_8))

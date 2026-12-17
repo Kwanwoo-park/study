@@ -1,5 +1,7 @@
 package spring.study.kafka.component;
 
+import spring.study.common.trace.TraceFlow;
+import spring.study.kafka.config.KafkaTopics;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
@@ -25,25 +27,14 @@ public class MessageProducer implements ApplicationListener<PayloadApplicationEv
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final IntegrationEventLogService eventLogs;
+    private final TraceFlow traces;
 
-    public void sendMessage(ChatMessageRequestDto message){
+    public void sendMessage(ChatMessageRequestDto message) {
         try {
-            KafkaOutboxEvent event = KafkaOutboxEvent.builder()
-                    .topic("topic")
-                    .eventKey(message.getRoomId())
-                    .payloadType(KafkaOutboxPayloadType.CHAT_MESSAGE)
-                    .payload(objectMapper.writeValueAsString(message))
-                    .build();
-
-            outboxRepository.save(event);
-            eventLogs.afterCommit(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.QUEUED, event.getId(), 1, null, null);
-            requestDispatch();
+            enqueue(KafkaTopics.CHAT, message.getRoomId(), KafkaOutboxPayloadType.CHAT_MESSAGE, objectMapper.writeValueAsString(message));
         } catch (JsonProcessingException exception) {
-            eventLogs.record(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.FAILED, null, 1, exception);
+            recordFailure(IntegrationEventLogRoute.CHAT, exception);
             throw new IllegalStateException("채팅 메시지를 발행 대기열에 저장할 수 없습니다", exception);
-        } catch (RuntimeException exception) {
-            eventLogs.record(IntegrationEventLogRoute.CHAT, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.FAILED, null, 1, exception);
-            throw exception;
         }
     }
 
@@ -55,25 +46,26 @@ public class MessageProducer implements ApplicationListener<PayloadApplicationEv
 
     @Override
     public void onApplicationEvent(PayloadApplicationEvent<NotificationDispatch> event) {
-        NotificationDispatch notification = event.getPayload();
-        try {
-            KafkaOutboxEvent outbox = KafkaOutboxEvent.builder()
-                    .topic("topic2")
-                    .eventKey(Long.toString(notification.memberId()))
-                    .payloadType(KafkaOutboxPayloadType.NOTIFICATION)
-                    .payload(Long.toString(notification.notificationId()))
-                    .build();
+        var notification = event.getPayload();
+        enqueue(KafkaTopics.NOTIFICATION, Long.toString(notification.memberId()), KafkaOutboxPayloadType.NOTIFICATION, Long.toString(notification.notificationId()));
+    }
 
-            outboxRepository.save(outbox);
-            eventLogs.afterCommit(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.QUEUED, outbox.getId(), 1, null, null);
-            requestDispatch();
+    private void enqueue(String topic, String key, KafkaOutboxPayloadType type, String payload) {
+        var route = IntegrationEventLogRoute.kafka(topic);
+        try {
+            var event = KafkaOutboxEvent.builder().topic(topic).eventKey(key).payloadType(type).payload(payload).traceId(traces.link()).build();
+            long start = System.currentTimeMillis();
+            outboxRepository.save(event);
+            traces.outbox(event.getTraceId(), start);
+            eventLogs.afterCommit(route, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.QUEUED, event.getId(), 1, null, null);
+            eventPublisher.publishEvent(new KafkaOutboxDispatchRequestedEvent());
         } catch (RuntimeException exception) {
-            eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.FAILED, null, 1, exception);
+            recordFailure(route, exception);
             throw exception;
         }
     }
 
-    private void requestDispatch() {
-        eventPublisher.publishEvent(new KafkaOutboxDispatchRequestedEvent());
+    private void recordFailure(IntegrationEventLogRoute route, Exception exception) {
+        eventLogs.record(route, IntegrationEventLogOperation.QUEUE, IntegrationEventLogOutcome.FAILED, null, 1, exception);
     }
 }

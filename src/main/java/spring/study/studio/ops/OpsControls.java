@@ -73,7 +73,7 @@ public class OpsControls implements HandlerInterceptor, WebMvcConfigurer {
         if(req.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?,?> ids) {
             ids.forEach((key,value)->{
                 String v=String.valueOf(value);
-                if(v.matches("[0-9]{1,18}") || ("name".equals(key)&&GROUPS.containsKey(v))) label.append(" ").append(key).append("=").append(v);
+                if(v.matches("[0-9]{1,18}") || ("name".equals(key) && (GROUPS.containsKey(v) || JobMonitor.MANUAL.contains(v)))) label.append(" ").append(key).append("=").append(v);
             });
         }
         if (route.equals("/api/studio/admin/flags/{name}")) {

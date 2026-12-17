@@ -32,6 +32,12 @@
         node.append(...children.flat().filter(c => c != null && c !== false));
         return node;
     }
+    function table(labels, rows) {
+        const columns = labels.map(label => el('th', {scope:'col'}, label));
+        const content = rows.map(values => el('tr', {}, values.map(value => el('td', {}, value))));
+        return el('div', {style:'overflow:auto'}, el('table', {class:'ops-table'},
+            el('thead', {}, el('tr', {}, columns)), el('tbody', {}, content)));
+    }
     function notify(message) {
         const toast = el('div', {class:'studio-toast', role:'status'}, message?.message || String(message));
         document.body.append(toast);
@@ -69,5 +75,5 @@
         const pad = v => String(v).padStart(2,'0');
         return (minutes >= 60 ? Math.floor(minutes/60)+':'+pad(minutes%60) : minutes) + ':' + pad(seconds%60);
     }
-    window.Study = {api,el,row,panel,button,caption,field,select,dialog,notify,clock};
+    window.Study = {api,el,table,row,panel,button,caption,field,select,dialog,notify,clock};
 })();

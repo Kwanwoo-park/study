@@ -56,6 +56,24 @@ public class ChatPoll {
     private LocalDateTime meetingAt;
     private Integer chosenOption;
 
+    @Column(name = "meeting_notes", columnDefinition = "text")
+    private String meetingNotes;
+
+    @Column(name = "meeting_revision", nullable = false, columnDefinition = "bigint default 0")
+    private long meetingRevision;
+
+    @Column(name = "meeting_reminded_at")
+    private LocalDateTime meetingRemindedAt;
+
+    public void editMeeting(String notes, LocalDateTime at) {
+        if (!at.equals(meetingAt)) meetingRemindedAt = null;
+        meetingNotes = notes;
+        meetingAt = at;
+        meetingRevision++;
+    }
+
+    public void reminded(LocalDateTime now) { meetingRemindedAt = now; }
+
     public void createdBy(Long id) { creatorId = id; }
 
     public void confirm(int index, LocalDateTime at) {

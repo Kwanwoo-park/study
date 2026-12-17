@@ -1,5 +1,6 @@
 package spring.study.studio;
 
+import spring.study.common.trace.TraceFlow;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.*;
@@ -61,17 +62,27 @@ class StudioSecurityTest {
         var cookie=csrf.getCookie("STUDIO-CSRF");
         mvc.perform(put(path).with(user(me)).cookie(cookie).header("X-XSRF-TOKEN",token)).andExpect(status().isForbidden());
         mvc.perform(put(path).with(user(admin)).cookie(cookie).header("X-XSRF-TOKEN",token)).andExpect(status().isOk());
+        for (String api : java.util.List.of("traces", "resources", "jobs"))
+            mvc.perform(get("/api/studio/admin/" + api).with(user(me))).andExpect(status().isForbidden());
+        String job = "/api/studio/admin/jobs/RedisMonitor.sample";
+        mvc.perform(post(job).with(user(admin))).andExpect(status().isForbidden());
+        mvc.perform(post(job).with(user(me)).cookie(cookie).header("X-XSRF-TOKEN",token)).andExpect(status().isForbidden());
+        mvc.perform(post(job).with(user(admin)).cookie(cookie).header("X-XSRF-TOKEN",token)).andExpect(status().isOk());
+        verify(context.getBean(JobMonitor.class)).trigger("RedisMonitor.sample");
         verify(toggles).toggle("cinema",false);
     }
 
     @Configuration @EnableWebSecurity @EnableWebMvc
-    @Import({RateLimitTestConfig.class,StudioSecurity.class,StudioPage.class, Operations.class})
+    @Import({RateLimitTestConfig.class,StudioSecurity.class,StudioPage.class, Operations.class, Diagnostics.class})
     static class Config {
         @Bean JwtAuthenticationFilter jwt() {return JwtFilterFixture.anonymous(mock(JwtCookieService.class));}
         @Bean OpsControls controls() {return mock(OpsControls.class);}
         @Bean OpsMonitor monitor() {return mock(OpsMonitor.class);}
         @Bean OpsStore store() {return mock(OpsStore.class);}
-        @Bean ApiMetrics metrics() {return new ApiMetrics();}
+        @Bean ResourceHistory resources() {return mock(ResourceHistory.class);}
+        @Bean JobMonitor jobs() {return mock(JobMonitor.class);}
+        @Bean TraceTimeline traces() {return mock(TraceTimeline.class);}
+        @Bean ApiMetrics metrics() {return new ApiMetrics(new TraceFlow());}
         @Bean ThymeleafViewResolver viewResolver() {
             var templates=new ClassLoaderTemplateResolver();
             templates.setPrefix("templates/");

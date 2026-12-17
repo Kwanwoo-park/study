@@ -69,7 +69,7 @@ dependencies {
 }
 
 tasks.named('test', Test) {
-	useJUnitPlatform { excludeTags 'infrastructure' }
+	useJUnitPlatform { excludeTags 'infrastructure', 'benchmark' }
 	// Each cached @DataJpaTest context holds mappings for the entire application.
 	systemProperty 'spring.test.context.cache.maxSize', '6'
 	// Tests use embedded H2, independently of the deployment's MySQL settings.
@@ -77,6 +77,19 @@ tasks.named('test', Test) {
 	systemProperty 'spring.datasource.driver-class-name', 'org.h2.Driver'
 	systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.H2Dialect'
 	systemProperty 'spring.jpa.properties.hibernate.dialect', 'org.hibernate.dialect.H2Dialect'
+}
+
+tasks.register('workspaceBenchmark', Test) {
+	group = 'verification'
+	description = 'Compares room-list database queries under concurrent load on an isolated embedded H2 instance.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform { includeTags 'benchmark' }
+	systemProperty 'spring.config.location', 'optional:classpath:/application-test.properties'
+	systemProperty 'spring.datasource.driver-class-name', 'org.h2.Driver'
+	systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.H2Dialect'
+	testLogging.showStandardStreams = true
+	outputs.upToDateWhen { false }
 }
 
 tasks.register('infrastructureTest', Test) {

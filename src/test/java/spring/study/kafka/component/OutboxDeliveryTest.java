@@ -1,5 +1,6 @@
 package spring.study.kafka.component;
 
+import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +51,7 @@ class OutboxDeliveryTest {
             assertThat(record.key()).isEqualTo("room2");
             return CompletableFuture.completedFuture(null);
         });
-        var dispatcher = new KafkaOutboxDispatcher(outbox, mock(NotificationService.class), kafka, new ObjectMapper(), mock(IntegrationEventLogService.class));
+        var dispatcher = new KafkaOutboxDispatcher(outbox, mock(NotificationService.class), kafka, new ObjectMapper(), mock(IntegrationEventLogService.class), new TraceFlow());
         var result = dispatcher.publishPendingEvents();
         assertThat(result.processedCount()).isOne();
         assertThat(result.failed()).isFalse();
@@ -77,6 +78,6 @@ class OutboxDeliveryTest {
     }
 
     private KafkaOutboxEvent save(String key, String body) {
-        return rows.saveAndFlush(new KafkaOutboxEvent("topic", key, KafkaOutboxPayloadType.CHAT_MESSAGE, body));
+        return rows.saveAndFlush(new KafkaOutboxEvent("topic", key, KafkaOutboxPayloadType.CHAT_MESSAGE, body, null));
     }
 }

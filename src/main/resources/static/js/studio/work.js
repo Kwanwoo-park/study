@@ -135,6 +135,45 @@
             !list.length&&caption('메모가 없어요.'))];
     }
 
+    function meetingPanel(path, code) {
+        const rows = el('div');
+        const names = {YES:'참석', NO:'불참', MAYBE:'미정'};
+        let page = 0;
+        function meeting(m) {
+            const url = path + '/meetings/' + m.id;
+            const responses = m.replies.map(r => r.name + ' · ' + names[r.answer]).join(' / ');
+            const my = m.replies.find(r => r.mine)?.answer;
+            const edit = () => {
+                const notes = el('textarea', {class:'note-body', maxlength:8000, 'aria-label':'공동 회의록'}, m.notes || '');
+                const at = field('약속 시각 · 한국 시간', {type:'datetime-local', value:m.at.slice(0,16)});
+                const d = dialog('공동 회의록', caption(m.title), m.manager && row('약속 시각 (한국)',at), notes,
+                    button('저장',async()=>{
+                        if (m.manager && !at.value) throw Error('약속 시각을 확인해 주세요.');
+                        await api(url,'PUT',{revision:m.revision, notes:notes.value, at:m.manager ? at.value : null});
+                        d.close();
+                        render();
+                    },'primary'));
+            };
+            return el('article',{class:'studio-item'},el('strong',{},m.title),
+                caption(m.at.replace('T',' ')+' · 한국 시간'), row(...Object.entries(names).map(([value,name]) =>
+                    button(name,async()=>{await api(url+'/attendance?answer='+value,'PUT'); render();}, my===value?'primary':''))),
+                caption(responses || '아직 응답이 없어요.'),
+                row(button(m.manager?'회의록 · 일정 변경':'공동 회의록',edit),
+                    link('통화하러 가기','/chat/chatRoom?roomId='+encodeURIComponent(code))));
+        }
+        const more = button('더 보기', load);
+        async function load() {
+            const data = await api(path+'/meetings?page='+page);
+            if (!page && !data.length) rows.append(caption('채팅 투표를 약속으로 확정하면 여기에 표시됩니다.'));
+            rows.append(...data.map(meeting));
+            more.hidden = data.length < 10;
+            page++;
+        }
+        more.hidden = true;
+        load().catch(error => {rows.append(caption(error.message)); more.hidden = false;});
+        return panel(title('모임 · 회의록'), rows, more, link('투표에서 약속 확정','/organizer?tab=rooms&room='+encodeURIComponent(code)));
+    }
+
     async function rooms() {
         const list=await api('/rooms');
         if(!list.length) return [empty('참여 중인 채팅방이 없어요.')];
@@ -148,7 +187,7 @@
         const due=field('마감일',{type:'date'});
         const person=select('담당자',data.members.map(m=>[m.id,m.name]));
         const change=async(...args)=>{await api(...args);render();};
-        return [row(title('채팅방 관리'),pick),
+        return [row(title('채팅방 관리'),pick), meetingPanel(path,room),
             panel(title('방장 공지'),data.host ? row(notice,button('저장',()=>change(path+'/notice','PUT',{body:notice.value}))) :
                 el('p',{},data.announcement||'등록된 공지가 없어요.')),
             panel(title('고정한 메시지'),...data.pins.map(p=>item(label(p.text),

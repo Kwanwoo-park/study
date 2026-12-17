@@ -9,6 +9,7 @@ public final class KafkaTopics {
     public static final String NOTIFICATION = "topic2";
     public static final String CHAT_DLT = "topic.DLT";
     public static final String NOTIFICATION_DLT = "topic2.DLT";
+    public static final String TRACE_HEADER = "study-trace-id";
     public static final String EVENT_ID_HEADER = "kwanwoo-event-id";
     public static final List<String> SOURCES = List.of(CHAT, NOTIFICATION);
     public static final List<String> ALL = List.of(CHAT, NOTIFICATION, CHAT_DLT, NOTIFICATION_DLT);

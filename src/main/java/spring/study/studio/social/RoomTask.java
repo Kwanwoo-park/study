@@ -20,4 +20,12 @@ public class RoomTask {
     LocalDate due;
     String body;
     boolean done;
+
+    boolean canRemove(Member participant) {
+        return owner.getId().equals(participant.getId()) || room.canManage(participant);
+    }
+
+    boolean canEdit(Member participant) {
+        return assignee.getId().equals(participant.getId()) || canRemove(participant);
+    }
 }

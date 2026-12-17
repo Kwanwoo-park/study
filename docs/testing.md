@@ -2,6 +2,17 @@
 
 `./gradlew test`로 Java와 JavaScript 테스트를 함께 실행합니다. Java 실행 건수와 실패 내역은 `build/reports/tests/test/index.html`에서, JavaScript 결과는 `jsTest`의 콘솔 출력에서 확인할 수 있습니다. 실제 MySQL·Redis·Kafka를 쓰는 검증은 아래의 인프라 통합 테스트에서 별도로 실행합니다.
 
+## 채팅방 목록 동시 조회
+
+`./gradlew workspaceBenchmark` (Windows: `.\gradlew.bat workspaceBenchmark`)는 별도 H2에 1:1 방 25개를 만듭니다. 방식마다 20회 예열 후 작업자 4개가 각각 40회씩 읽습니다. 매번 목록의 순서와 표시 이름을 확인하고 Hibernate의 준비된 SQL 수를 검사합니다. 마지막 대화 시각이 같은 방은 두 쿼리 모두 ID 역순입니다.
+
+| 2026-12-17 로컬 실행 예시 | 총 SQL / 조회당 | 중앙값 | p95 | 처리량 |
+|---|---:|---:|---:|---:|
+| 목록 조회 후 방별 참여자 조회 | 4,160 / 26 | 4.94 ms | 12.53 ms | 612.3회/초 |
+| 방과 상대 이름 동시 조회 | 160 / 1 | 1.75 ms | 5.63 ms | 1,810.2회/초 |
+
+콘솔과 `build/test-results/workspaceBenchmark` XML의 `BENCH` 행에서 재실행 결과를 확인합니다. 실제 HTTP·MySQL·네트워크 비용은 제외한 비교입니다. 실행 순서, JIT, 장비에 따라 지연 시간은 달라지므로 통과 기준으로 쓰지 않습니다.
+
 ## 남긴 기준
 
 - 돈·계정·개인 데이터가 잘못 변경되는 오류를 막는 검사.

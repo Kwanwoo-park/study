@@ -20,4 +20,20 @@ public class VideoWatch {
     long watched;
     boolean finished;
     LocalDateTime lastSeen;
+
+    protected VideoWatch() {}
+
+    VideoWatch(Member owner, RecommendedVideo video) {
+        this.owner = owner;
+        this.video = video;
+    }
+
+    void recordProgress(int position, int reportedDuration, int watchedSeconds, boolean completed) {
+        int total = video.getDurationSeconds() == null ? reportedDuration : video.getDurationSeconds();
+        if (total > 0) duration = total;
+        elapsed = duration > 0 ? Math.min(position, duration) : position;
+        watched += watchedSeconds;
+        finished = completed || (duration > 0 && elapsed >= duration);
+        lastSeen = LocalDateTime.now();
+    }
 }
