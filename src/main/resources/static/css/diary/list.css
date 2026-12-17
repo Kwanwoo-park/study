@@ -41,6 +41,8 @@
     object-fit: contain;
 }
 
+body.dark-mode .diary-private-lock { filter: invert(1); }
+
 .diary-load-status {
     min-height: 48px;
     padding: 14px 0;

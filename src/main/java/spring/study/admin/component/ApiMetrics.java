@@ -19,7 +19,25 @@ import java.util.concurrent.TimeUnit;
 public class ApiMetrics extends OncePerRequestFilter {
     private final NavigableMap<Long, Map<String, Sample>> minutes = new TreeMap<>();
     private static final int WINDOW = 15;
+    private final Sample lifetime = new Sample();
+    private final ArrayDeque<Long> failures = new ArrayDeque<>();
+
     private static final class Sample {
+        // Millisecond buckets up to one second, then progressively wider buckets.
+        final TreeMap<Long,Long> times = new TreeMap<>();
+        void observe(long ms) {
+            long step = ms < 1000 ? 1 : ms < 10000 ? 10 : 100;
+            times.merge(Math.min(300000, ms / step * step),1L,Long::sum);
+        }
+        long percentile(int percent) {
+            long rank = (calls * percent + 99) / 100;
+            for (var entry : times.entrySet()) {
+                rank -= entry.getValue();
+                if (rank <= 0) return entry.getKey();
+            }
+            return 0;
+        }
+
         long calls, millis, limited, failed;
         void add(long count, long elapsed, long rejected, long errors) {
             calls += count;
@@ -28,7 +46,7 @@ public class ApiMetrics extends OncePerRequestFilter {
             failed += errors;
         }
     }
-    public record Row(String route, long calls, long averageMs, long limited, long failed) {}
+    public record Row(String route, long calls, long averageMs, long limited, long failed, long p95, long p99) {}
     public record Minute(long start, long calls, long limited) {}
     public record Summary(List<Row> routes, List<Minute> trend) {}
 
@@ -40,6 +58,8 @@ public class ApiMetrics extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
+        String trace = UUID.randomUUID().toString();
+        response.setHeader("X-Study-Request", trace);
         long start = System.nanoTime();
         boolean failed = false;
         try {
@@ -50,6 +70,9 @@ public class ApiMetrics extends OncePerRequestFilter {
         } finally {
             Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
             String route = pattern == null ? "매핑 전 요청" : request.getMethod() + " " + pattern;
+            if (failed || response.getStatus() >= 400) {
+                org.slf4j.LoggerFactory.getLogger(ApiMetrics.class).info("API {} {} {}", trace, failed ? 500 : response.getStatus(), route);
+            }
             record(route, failed ? 500 : response.getStatus(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
         }
     }
@@ -58,7 +81,21 @@ public class ApiMetrics extends OncePerRequestFilter {
         long now = Instant.now().getEpochSecond() / 60;
         minutes.headMap(now - WINDOW + 1).clear();
         var routes = minutes.computeIfAbsent(now, minute -> new HashMap<>());
-        routes.computeIfAbsent(route, key -> new Sample()).add(1, elapsed, status == 429 ? 1 : 0, status >= 500 ? 1 : 0);
+        var sample = routes.computeIfAbsent(route, key -> new Sample());
+        sample.add(1, elapsed, status == 429 ? 1 : 0, status >= 500 ? 1 : 0);
+        sample.observe(elapsed);
+        lifetime.add(1, elapsed, 0, status >= 500 ? 1 : 0);
+        if (status >= 500) {
+            if (failures.size() == 1000) failures.removeFirst();
+            failures.addLast(System.currentTimeMillis());
+        }
+    }
+
+    public record Lifetime(long calls,long averageMs,long failed,int recentFailures) {}
+    public synchronized Lifetime lifetime() {
+        long since = System.currentTimeMillis() - 60000;
+        while (!failures.isEmpty() && failures.getFirst() < since) failures.removeFirst();
+        return new Lifetime(lifetime.calls,lifetime.millis / Math.max(lifetime.calls,1),lifetime.failed,failures.size());
     }
 
     public synchronized Summary snapshot() {
@@ -70,7 +107,9 @@ public class ApiMetrics extends OncePerRequestFilter {
             long calls = 0, limited = 0;
             for (var entry : routes.entrySet()) {
                 Sample s = entry.getValue();
-                totals.computeIfAbsent(entry.getKey(), key -> new Sample()).add(s.calls, s.millis, s.limited, s.failed);
+                var total = totals.computeIfAbsent(entry.getKey(), key -> new Sample());
+                total.add(s.calls, s.millis, s.limited, s.failed);
+                s.times.forEach((ms,count) -> total.times.merge(ms,count,Long::sum));
                 calls += s.calls;
                 limited += s.limited;
             }
@@ -78,7 +117,7 @@ public class ApiMetrics extends OncePerRequestFilter {
         }
         var rows = totals.entrySet().stream().map(e -> {
             var s = e.getValue();
-            return new Row(e.getKey(), s.calls, s.millis / s.calls, s.limited, s.failed);
+            return new Row(e.getKey(), s.calls, s.millis / s.calls, s.limited, s.failed, s.percentile(95), s.percentile(99));
         }).sorted(Comparator.comparingLong(Row::calls).reversed()).toList();
         return new Summary(rows, trend);
     }

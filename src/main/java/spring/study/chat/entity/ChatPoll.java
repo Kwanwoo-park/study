@@ -49,4 +49,17 @@ public class ChatPoll {
     public boolean isClosed(LocalDateTime now) {
         return !now.isBefore(endsAt);
     }
+
+    @Column(name = "creator_id")
+    private Long creatorId;
+    @Column(name = "meeting_at")
+    private LocalDateTime meetingAt;
+    private Integer chosenOption;
+
+    public void createdBy(Long id) { creatorId = id; }
+
+    public void confirm(int index, LocalDateTime at) {
+        chosenOption = index;
+        meetingAt = at;
+    }
 }

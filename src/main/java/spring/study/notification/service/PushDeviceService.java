@@ -16,12 +16,12 @@ import java.util.UUID;
 public class PushDeviceService {
     private final PushDeviceRepository devices;
 
-    public void register(UUID installation, Long memberId, PushDevice.Platform platform, String token, String sessionId) {
+    public void register(UUID installation, Long memberId, PushDevice.Platform platform, String token, String sessionId, boolean actions) {
         if (platform == null || token == null || !token.matches(platform == PushDevice.Platform.IOS
                 ? "[a-fA-F0-9]{32,512}" : "[A-Za-z0-9:_-]{10,512}")) {
             throw new IllegalArgumentException("유효한 기기 토큰을 입력해 주세요");
         }
-        devices.save(new PushDevice(installation.toString(), memberId, platform, token, sessionId));
+        devices.save(new PushDevice(installation.toString(), memberId, platform, token, sessionId).withActions(actions));
     }
 
     public void unregister(UUID installation, Long memberId) {

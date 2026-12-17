@@ -22,6 +22,14 @@ final class RooftopBattle {
     record View(String id, String phase, int turn, int resolved, int turnLimit, long remainingMs, Side me, Side rival,
                 BattleMove selected, String result, String reason) {}
 
+    // Only resolved moves are visible. Chosen actions remain private until both players commit.
+    record Spectacle(String id, int turn, int resolved, Side left, Side right) {}
+
+    Spectacle spectator() {
+        if (practice || turn == 0 || finished()) return null;
+        return new Spectacle(id, turn, resolved, host.side(), guest.side());
+    }
+
     private final String id = UUID.randomUUID().toString();
     private final Fighter host;
     private final Fighter guest;

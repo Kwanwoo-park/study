@@ -18,7 +18,7 @@ function element() {
             },
         },
         addEventListener: (name, listener) => listeners.set(name, listener),
-        emit: name => listeners.get(name)(),
+        emit: (name, event) => listeners.get(name)(event),
         setAttribute: (name, value) => attributes.set(name, value),
         getAttribute: name => attributes.get(name),
     };
@@ -28,18 +28,24 @@ function loadTheme({saved, dark = false, memo = false, storageDisabled = false} 
     const body = element();
     const choices = memo ? [] : ['system', 'light', 'dark'].map(theme => ({...element(), dataset: {theme}}));
     const toggle = memo ? element() : null;
+    const browserColor = {content: '#f6f3e9', dataset: {dark: '#182521'}};
     const document = {
         ...element(),
+        documentElement: {style: {}},
         body,
         readyState: 'loading',
         querySelectorAll: () => document.readyState === 'loading' ? [] : choices,
-        querySelector: () => document.readyState === 'loading' ? null : toggle,
+        querySelector(selector) {
+            if (selector.startsWith('meta')) return browserColor;
+            return document.readyState === 'loading' ? null : toggle;
+        },
     };
     const system = {...element(), matches: dark};
+    const window = element();
     const writes = [];
     vm.runInNewContext(theme, {
         document,
-        window: {matchMedia: query => {
+        window: {...window, matchMedia: query => {
             assert.equal(query, '(prefers-color-scheme: dark)');
             return system;
         }},
@@ -58,6 +64,9 @@ function loadTheme({saved, dark = false, memo = false, storageDisabled = false} 
     });
     return {
         isDark: () => body.classList.contains('dark-mode'),
+        appChange: detail => window.emit('kwanwoo-theme', {detail}),
+        scheme: () => document.documentElement.style.colorScheme,
+        browserColor,
         ready() {
             document.readyState = 'interactive';
             document.emit('DOMContentLoaded');
@@ -75,10 +84,14 @@ function loadTheme({saved, dark = false, memo = false, storageDisabled = false} 
 test('the default theme follows live system changes without persisting a fixed mode', () => {
     const ui = loadTheme({dark: true});
     assert.equal(ui.isDark(), true);
+    assert.equal(ui.scheme(), 'dark');
+    assert.equal(ui.browserColor.content, '#182521');
     ui.ready();
     assert.equal(ui.choice('system').getAttribute('aria-pressed'), 'true');
     ui.systemChange(false);
     assert.equal(ui.isDark(), false);
+    assert.equal(ui.scheme(), 'light');
+    assert.equal(ui.browserColor.content, '#f6f3e9');
     ui.systemChange(true);
     assert.equal(ui.isDark(), true);
     assert.deepEqual(ui.writes, []);
@@ -98,6 +111,21 @@ test('a saved manual mode overrides the system until system is selected', () => 
     ui.systemChange(true);
     assert.equal(ui.isDark(), true);
     assert.deepEqual(ui.writes, ['dark', 'system']);
+});
+
+test('embedded pages follow the app without overwriting the saved browser theme', () => {
+    const ui = loadTheme({saved: 'light'});
+    ui.appChange(true);
+    ui.ready();
+    assert.equal(ui.isDark(), true);
+    assert.equal(ui.choice('dark').getAttribute('aria-pressed'), 'true');
+    ui.systemChange(false);
+    ui.appChange('false');
+    assert.equal(ui.isDark(), true);
+    ui.appChange(false);
+    assert.equal(ui.isDark(), false);
+    assert.equal(ui.choice('light').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(ui.writes, []);
 });
 
 test('the memo toggle reflects the system theme and can set a manual mode', () => {

@@ -12,6 +12,7 @@
     font-size: .86rem; overflow-wrap: anywhere;
 }
 #battle-invite button { flex: none; color: #392754; background: #ffe8a3; }
+body.dark-mode #battle-invite button { color: #ffe8a3; background: #503e23; border-color: #a6874c; }
 #battle {
     --violet: #5a489c; --lavender: #ede9fc;
     width: min(570px, 95vw); max-width: 95vw; max-height: calc(100dvh - 28px);
@@ -161,6 +162,15 @@ body.dark-mode .element-pairs span:last-child { color: #ffb391; }
 #battle-forfeit { color: #9c281a; background: #ffe3d8; border-color: #ffc4b1; }
 #battle-error { margin: 0 0 .8rem; color: #902816; background: #ffdfd4; padding: .6rem; border-radius: .6rem; }
 #battle-error:empty { display: none; }
+body.dark-mode #battle-forfeit,
+body.dark-mode #battle-error,
+body.dark-mode #battle-clock.urgent,
+body.dark-mode .affinity[data-state="불리"] {
+    color: #ffbdac;
+    background: #512922;
+    border-color: #a95747;
+}
+body.dark-mode .affinity[data-state="유리"] { color: #a2efca; background: #104432; }
 #battle-summary { display: grid; gap: .25rem; margin-bottom: .9rem; }
 #battle-status { font-size: 1.03rem; color: var(--violet); }
 #battle-outcome { font-size: .86rem; line-height: 1.4; white-space: pre-line; word-break: keep-all; text-wrap: balance; }

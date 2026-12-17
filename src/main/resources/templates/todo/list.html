@@ -6,7 +6,7 @@
     <title>내 To-do list</title>
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
     <link th:replace="~{fragments/common :: commonStyles}">
-    <link rel="stylesheet" href="/css/todo/list.css?v=20261210-ui">
+    <link rel="stylesheet" href="/css/todo/list.css?v=20261217-theme">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -44,8 +44,7 @@
     </form>
 
     <div id="todoMessage" class="todo-message" role="status" aria-live="polite"></div>
-    <dialog id="selectedTask" class="bg-body text-body p-3 border rounded-4 shadow" aria-labelledby="selectedTitle"
-            style="width:min(94vw,42rem);margin:auto;max-height:85dvh">
+    <dialog id="selectedTask" class="todo-dialog" aria-labelledby="selectedTitle">
         <header class="todo-section-header">
             <h2 id="selectedTitle">선택한 할 일</h2>
             <form method="dialog"><button class="btn btn-outline-secondary btn-sm">목록으로</button></form>

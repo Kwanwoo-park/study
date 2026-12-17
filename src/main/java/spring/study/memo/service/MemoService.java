@@ -31,6 +31,7 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class MemoService {
     private final MemoRepository memoRepository;
+    private final jakarta.persistence.EntityManager entityManager;
 
     public java.util.List<MemoSummaryDto> recent(Member member) {
         requireMember(member);
@@ -80,6 +81,16 @@ public class MemoService {
     public void deleteByMember(Member member) {
         memoRepository.queueDraftCleanup(member, java.time.Instant.now());
         memoRepository.deleteByOwner(member);
+    }
+
+    @Transactional(timeout = 10)
+    public void trash(MemoDraft draft) {
+        var saved = entityManager.find(spring.study.memo.entity.Memo.class, draft.memo().id(),
+                jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        // A retry can follow a successful delete with a lost draft-store acknowledgement.
+        if (saved == null || !saved.getOwner().getId().equals(draft.ownerId())) return;
+        entityManager.persist(new spring.study.memo.entity.TrashedMemo(saved.getOwner(), draft.memo()));
+        deleteStored(saved.getId(), draft.ownerId());
     }
 
     @Transactional(timeout = 10)

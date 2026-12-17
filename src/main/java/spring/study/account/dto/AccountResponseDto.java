@@ -58,6 +58,10 @@ public class AccountResponseDto {
         this.depositAllowed = entity.getAccountType() != AccountType.TIME_DEPOSIT;
     }
 
+    public String getAccountTypeName() {
+        return accountType == null ? null : accountType.getDisplayName();
+    }
+
     @Override
     public String toString() {
         return "AccountResponseDto{" +

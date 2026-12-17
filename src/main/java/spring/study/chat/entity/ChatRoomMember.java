@@ -27,6 +27,12 @@ public class ChatRoomMember implements Serializable {
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean pushMuted;
 
+    @Column(name = "placement", length = 10)
+    private String placement;
+
+    @Column(name = "bypass_quiet", nullable = false, columnDefinition = "boolean default false")
+    private boolean bypassQuiet;
+
     @Builder
     public ChatRoomMember(Member member, ChatRoom room) {
         this.member = member;

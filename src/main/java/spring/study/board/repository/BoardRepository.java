@@ -21,6 +21,12 @@ import java.util.Optional;
 
 @Repository
 public interface BoardRepository extends JpaRepository<Board, Long> {
+    @Query(value="select * from board where member_id=:owner", nativeQuery=true)
+    List<Board> includingArchived(Long owner);
+
+    @Query(value="select board_id from board where member_id=:owner and publish_id=:key", nativeQuery=true)
+    Optional<Long> anyPublishId(Long owner, String key);
+
     Optional<Board> findByMemberAndPublishId(Member member, String publishId);
 
     String VISIBLE_TO_VIEWER = """
@@ -87,6 +93,7 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     String HOME_FEED = """
             from board b where (b.member = :viewer or exists
               (select f.id from follow f where f.follower = :viewer and f.following = b.member))
+            and not exists (select m.id from MemberMark m where m.owner=:viewer and m.kind=MUTE and m.target=cast(b.member.id as string))
             """;
     String BEFORE = """
             and (:time is null or b.registerTime < :time or (b.registerTime = :time and b.id < :id))

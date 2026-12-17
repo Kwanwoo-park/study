@@ -1,5 +1,4 @@
 :root {
-    --appeal-accent: #b91c1c;
     --appeal-soft: #fff7ed;
 }
 
@@ -31,12 +30,12 @@ body {
 .appeal-header p,
 .appeal-guide p {
     margin: 0;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     line-height: 1.65;
 }
 
 .appeal-eyebrow {
-    color: var(--appeal-accent);
+    color: var(--danger-text);
     font-size: 12px;
     font-weight: 800;
     letter-spacing: .12em;
@@ -58,7 +57,7 @@ body {
 
 .appeal-auth-notice {
     margin-top: 10px !important;
-    color: var(--appeal-accent) !important;
+    color: var(--danger-text) !important;
     font-weight: 700;
 }
 
@@ -91,24 +90,24 @@ body {
 .appeal-verification-status {
     display: block;
     margin-top: 7px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 13px;
 }
 
 .appeal-verification-status.verified {
-    color: #15803d;
+    color: var(--success-text);
     font-weight: 700;
 }
 
 .appeal-verification-status.expired {
-    color: #dc2626;
+    color: var(--danger-text);
     font-weight: 700;
 }
 
 .appeal-count {
     display: block;
     margin-top: 5px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     text-align: right;
 }
@@ -120,17 +119,17 @@ body {
 }
 
 .appeal-message.error {
-    color: #dc2626;
+    color: var(--danger-text);
 }
 
 .appeal-message.success {
-    color: #15803d;
+    color: var(--success-text);
 }
 
 .appeal-history-list {
     display: grid;
     gap: 10px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .appeal-history-item {
@@ -206,7 +205,7 @@ body.dark-mode .appeal-card {
 .admin-appeal-header p,
 .admin-appeal-card-header span,
 .admin-appeal-meta {
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .admin-appeal-list {
@@ -222,7 +221,7 @@ body.dark-mode .appeal-card {
 }
 
 .admin-appeal-card.selected {
-    border-color: #dc2626;
+    border-color: var(--danger-text);
     box-shadow: 0 0 0 3px rgba(220, 38, 38, .15);
 }
 
@@ -252,7 +251,7 @@ body.dark-mode .appeal-card {
     padding: 5px 9px;
     border-radius: 999px;
     background: var(--appeal-soft);
-    color: var(--appeal-accent) !important;
+    color: var(--danger-text) !important;
     font-size: 12px;
     font-weight: 800;
 }

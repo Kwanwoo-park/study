@@ -12,8 +12,12 @@
     margin: 0 0 12px;
 }
 
+.schedule-post {margin-top:1rem;border-block:1px solid var(--border-color);padding:.8rem 0}
+.schedule-post label, .schedule-post input {max-width:100%;min-width:0}
+.schedule-post .btnDiv {align-items:end}
 .btnDiv {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 8px;
@@ -31,7 +35,9 @@
     width: 35px;
     height: 35px;
     border-radius: 50%;
-    font-color: black;
+    border: 1px solid var(--border-color);
+    background: var(--surface-muted);
+    color: var(--text-primary);
     margin-top: auto;
     margin-bottom: auto;
 }

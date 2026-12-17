@@ -1,5 +1,7 @@
 (function() {
     const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const browserColor = document.querySelector('meta[name="theme-color"][data-dark]');
+    const lightColor = browserColor?.content;
     let preference = storedPreference();
     const choiceSelector = '.themeChoice[data-theme]';
     const toggleSelector = '[data-theme-toggle]';
@@ -20,6 +22,8 @@
 
     function renderTheme() {
         const dark = isDarkTheme();
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        if (browserColor) browserColor.content = dark ? browserColor.dataset.dark : lightColor;
         document.body?.classList.toggle('dark-mode', dark);
         document.querySelectorAll(choiceSelector).forEach(choice => {
             const selected = choice.dataset.theme === preference;
@@ -52,6 +56,13 @@
     const updateSystemTheme = () => {
         if (preference === 'system') renderTheme();
     };
+
+    // The app supplies its resolved theme for this document only.
+    window.addEventListener('kwanwoo-theme', ({detail}) => {
+        if (typeof detail !== 'boolean') return;
+        preference = detail ? 'dark' : 'light';
+        renderTheme();
+    });
 
     renderTheme();
     if (document.readyState === 'loading') {

@@ -90,14 +90,13 @@
 }
 
 .comment-modal-report-link {
-    color: #dc3545;
+    color: var(--danger-text);
     font-size: 12px;
     font-weight: 700;
     text-decoration: none;
 }
 
 .comment-modal-report-link:hover {
-    color: #b02a37;
     text-decoration: underline;
 }
 

@@ -50,7 +50,11 @@ public class ChatPollFacade {
     }
 
     public void create(String roomId, ChatPollRequest request, Member member) {
-        transactions.write(() -> polls.create(requireParticipant(roomId, member), request));
+        transactions.write(() -> {
+            var poll = polls.create(requireParticipant(roomId, member), request);
+            poll.createdBy(member.getId());
+            return poll;
+        });
         broadcast(roomId);
     }
 

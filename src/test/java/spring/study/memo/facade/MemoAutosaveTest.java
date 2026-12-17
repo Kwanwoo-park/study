@@ -145,7 +145,7 @@ class MemoAutosaveTest {
 
     @Test
     void deleteRetryBlocksEditsAndKeepsMemoDeleted() {
-        doThrow(new DataAccessResourceFailureException("DB 중단")).doNothing().when(database).deleteStored(10L, 1L);
+        doThrow(new DataAccessResourceFailureException("DB 중단")).doNothing().when(database).trash(any(MemoDraft.class));
         assertThatThrownBy(() -> facade.delete(10L, 0L, owner)).isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(cached.get().deleted()).isTrue();
         assertThatThrownBy(() -> facade.saveDraft(10L, request("되살리기", 0), owner)).isInstanceOf(ResourceNotFoundException.class);

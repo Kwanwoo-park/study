@@ -7,6 +7,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check backwards compatibility of mobile operations
+        env:
+          MOBILE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/check_mobile_contract.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -15,5 +21,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: bash gradlew test bootJar
+      - run: bash gradlew test jsTest bootJar
       - run: unzip -p build/libs/*SNAPSHOT.jar BOOT-INF/classes/META-INF/study-build.properties | grep -Fx "commit=$GITHUB_SHA"

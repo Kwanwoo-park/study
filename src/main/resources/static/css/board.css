@@ -1,1 +1,1 @@
-.error { color:red; font-weight:bold; }
+.error { color: var(--danger-text); font-weight: bold; }

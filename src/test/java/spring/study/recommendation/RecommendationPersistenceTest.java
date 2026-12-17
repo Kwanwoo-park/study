@@ -36,6 +36,21 @@ class RecommendationPersistenceTest {
     @MockitoBean ValueOperations<String, String> viewKeys;
 
     @Test
+    void durationSurvivesReloadAndCanBeClearedWhenReplacingTheSource() {
+        var link = VideoLink.parse("https://vimeo.com/123").orElseThrow();
+        recommendations.save(new VideoItem(null, "긴 영상", link, null, 0, 3600));
+        reload();
+        var original = recommendations.list(0).getContent().get(0);
+        assertThat(original.duration()).isEqualTo("1:00:00");
+        recommendations.save(new VideoItem(original.id(), "수정", link, null, 0, 59));
+        reload();
+        assertThat(recommendations.find(original.id()).orElseThrow().duration()).isEqualTo("0:59");
+        recommendations.save(video(original.id(), "https://vimeo.com/456", "새 영상"));
+        reload();
+        assertThat(recommendations.find(original.id()).orElseThrow().duration()).isEmpty();
+    }
+
+    @Test
     void savedVideoIsPrivateAndSavingDoesNotCountAsPlayback() {
         var owner = spring.study.member.entity.Member.builder().email("watch@example.test").pwd("unused")
                 .name("tester").role(spring.study.member.entity.Role.USER).phone("01090000000")

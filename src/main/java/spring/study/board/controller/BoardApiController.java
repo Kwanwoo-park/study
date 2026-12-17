@@ -88,6 +88,8 @@ public class BoardApiController {
                                               @RequestParam(required = false) CommonVisibility visibility,
                                               @RequestPart("file") List<MultipartFile> files,
                                               @RequestParam(required = false) String publishId,
+                                              @RequestParam(defaultValue = "false") boolean draft,
+                                              @RequestParam(required = false) java.time.LocalDateTime publishAt,
                                               HttpServletRequest request, HttpServletResponse response) {
         Member member = jwtManager.getLoginMember(request);
         if (member == null) return commonFacade.unauthorized();
@@ -104,6 +106,11 @@ public class BoardApiController {
         if (validation != null) return validation;
 
         BoardRequestDto post = BoardRequestDto.builder().content(content).visibility(visibility).build();
+        if (publishAt != null && !publishAt.isAfter(spring.study.common.time.ServiceTime.now()))
+            return spring.study.common.component.BusinessResponse.INVALID_INPUT.expected(
+                    ResponseEntity.badRequest().body(Map.of("message", "예약 시각은 현재보다 늦어야 합니다.")));
+        post.setDraft(draft);
+        post.setPublishAt(publishAt);
         post.setPublishId(publishId);
         return boardFacade.write(post, files, member);
     }

@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f7f4e9">
+    <meta name="theme-color" content="#f6f3e9" data-dark="#182521">
     <title>옥상 놀이터 · Kwanwoo Study</title>
-    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261216-growth">
+    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261217-season">
     <link rel="stylesheet" href="/css/playground/growth.css?v=20261216-growth">
-    <link rel="stylesheet" href="/css/playground/battle.css?v=20261214-map">
+    <link rel="stylesheet" href="/css/playground/battle.css?v=20261217-theme">
+    <link rel="stylesheet" href="/css/studio/base.css">
 </head>
 <body>
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -19,6 +20,7 @@
         </div>
         <div class="header-actions">
             <span class="presence" id="presence" role="status"><i></i><span>연결 중</span></span>
+            <button id="roof-more" type="button" aria-expanded="false" aria-controls="roof-extra">옥상 클럽</button>
             <button type="button" id="growth-open" disabled>성장 기록</button>
             <button type="button" id="wardrobe-open" disabled>내 옷장</button>
         </div>
@@ -37,6 +39,7 @@
         <div id="voice-audio" hidden></div>
     </section>
 
+    <section id="roof-extra" aria-label="옥상 클럽" class="studio" hidden></section>
     <div class="roof-layout">
         <section class="garden-panel" aria-label="3D 옥상 정원">
             <div class="garden-view" id="garden">
@@ -139,6 +142,7 @@
                             <label><input type="checkbox" name="accessories" value="2">동그란 안경</label>
                             <label><input type="checkbox" name="accessories" value="3">미니 백팩</label>
                             <label><input type="checkbox" name="accessories" value="4" disabled>빛 고리 · Lv.2</label>
+                            <label><input type="checkbox" name="accessories" value="5" disabled>시즌 왕관 · 월간 3위 이내</label>
                         </div>
                     </fieldset>
                     <div class="preset-actions">
@@ -191,6 +195,9 @@
     <div class="dialog-foot"><span id="report-status" role="status"></span><button type="button" id="report-send">관리자에게 신고</button></div>
 </dialog>
 <th:block th:replace="~{playground/battle :: battle}"></th:block>
-<script type="module" src="/js/playground/rooftop.mjs?v=20261216-growth"></script>
+<script src="/js/studio/kit.js"></script>
+<script src="/js/studio/cinema.js"></script>
+<script src="/js/studio/roof.js?v=20261217-season"></script>
+<script type="module" src="/js/playground/rooftop.mjs?v=20261217-season"></script>
 </body>
 </html>

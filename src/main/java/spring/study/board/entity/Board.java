@@ -20,7 +20,9 @@ import java.util.List;
 @Getter
 @Setter
 @Entity(name = "board")
+@org.hibernate.annotations.SQLRestriction("publication = 'LIVE'")
 @Table(indexes = {
+        @Index(name = "idx_board_due", columnList = "publication,release_at,board_id"),
         @Index(name = "idx_board_feed", columnList = "register_time,board_id"),
         @Index(name = "idx_board_profile", columnList = "member_id,register_time,board_id")
 }, uniqueConstraints = @UniqueConstraint(name = "uk_board_member_publish_id", columnNames = {"member_id", "publish_id"}))
@@ -35,6 +37,13 @@ public class Board extends BasetimeEntity implements Serializable {
     @JsonIgnore
     @Column(name = "publish_id", length = 36)
     private String publishId;
+
+    @JsonIgnore
+    @Column(nullable = false, length = 12, columnDefinition = "varchar(12) default 'LIVE'")
+    private String publication = "LIVE";
+
+    @JsonIgnore
+    private java.time.LocalDateTime releaseAt;
 
     @Column(name = "content")
     @NotNull

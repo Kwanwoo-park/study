@@ -1,0 +1,25 @@
+#organizer{--ink:#192337;--muted:#536378;--surface:#fff;--line:#d7dfe8;--accent:#13674d;--tint:#e6f6ee;max-width:900px;margin:0 auto;padding:14px clamp(12px,3vw,32px) 80px;color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+body.dark-mode #organizer{--ink:#f2f5fa;--muted:#bac7d9;--surface:#1e2837;--line:#435167;--accent:#87e7bd;--tint:#143e37}
+#organizer *{box-sizing:border-box}
+#organizer :is(header,nav,.line){display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#organizer header a{order:2;margin-left:auto}
+#organizer h1{font-size:1.48rem}#organizer h2{font-size:1.18rem;margin:16px 0 8px}
+#organizer :is(p,h3){margin:5px 0}
+#organizer :is(small,#feedback){display:block;color:var(--muted);white-space:pre-line}
+#organizer #feedback{margin:10px 0;min-height:1.6em}
+#organizer article{border:1px solid var(--line);background:var(--surface);border-radius:15px;margin:10px 0;padding:14px}
+#organizer :is(button,input,select,textarea){max-width:100%;min-width:0;min-height:42px;padding:8px 11px;border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:.94rem;border:1px solid var(--line)}
+#organizer textarea{display:block;width:100%;margin:8px 0}
+#organizer :is(button,a){cursor:pointer;color:var(--accent);font-weight:600}
+#organizer button:is([aria-pressed="true"],:hover,:focus-visible){background:var(--tint);border-color:var(--accent)}
+#organizer button:disabled{opacity:.5}
+#organizer .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:12px auto}
+#organizer .month button{padding:5px 1px;min-height:60px}
+#organizer .month small{font-size:.75rem;color:var(--accent);height:1.5em}
+#organizer .month [aria-current=date]{box-shadow:inset 0 -3px var(--accent)}
+#organizer .line{margin-top:8px}
+#organizer label{display:grid;gap:4px}
+#organizer nav{border-bottom:1px solid var(--line);padding-bottom:14px}
+#organizer nav button{border-color:transparent;padding:8px 10px}
+#organizer select{max-width:100%}
+@media(max-width:460px){#organizer nav{gap:3px}#organizer nav button{font-size:.9rem;padding:7px}#organizer article{padding:11px}}

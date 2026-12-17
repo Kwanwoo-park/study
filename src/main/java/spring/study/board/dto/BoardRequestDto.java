@@ -15,6 +15,8 @@ public class BoardRequestDto {
     private Long id;
     private String content;
     private String publishId;
+    private boolean draft;
+    private java.time.LocalDateTime publishAt;
     private Member member;
     private CommonVisibility visibility;
 
@@ -33,6 +35,10 @@ public class BoardRequestDto {
                 .visibility(visibility)
                 .build();
         board.setPublishId(publishId);
+        if (draft || publishAt != null) {
+            board.setPublication(publishAt == null ? "DRAFT" : "SCHEDULED");
+            board.setReleaseAt(publishAt);
+        }
         return board;
     }
 }

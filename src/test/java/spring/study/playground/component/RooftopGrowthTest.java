@@ -11,13 +11,21 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.service.AvatarService;
+import spring.study.playground.entity.BattleElement;
+import spring.study.playground.entity.RoofRecord;
+import spring.study.common.time.ServiceTime;
+import spring.study.studio.Marks;
+import spring.study.studio.roof.Raid;
+import spring.study.studio.roof.RoofActions;
+import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
-@Import({RooftopGrowth.class, RooftopRoom.class, AvatarService.class, RooftopJournal.class})
+@Import({RooftopGrowth.class, RooftopRoom.class, AvatarService.class, RooftopJournal.class,
+        RooftopSeason.class, Marks.class, RoofActions.class, Raid.class})
 class RooftopGrowthTest {
     @org.junit.jupiter.api.io.TempDir static java.nio.file.Path journal;
 
@@ -30,6 +38,8 @@ class RooftopGrowthTest {
     @Autowired RooftopRoom room;
     @Autowired AvatarService avatars;
     @Autowired EntityManager em;
+    @Autowired RooftopSeason season;
+    @Autowired RoofActions club;
 
     private long join(String name, String phone) {
         var member = Member.builder().email(name + "@example.test").pwd("unused").name(name)
@@ -49,10 +59,21 @@ class RooftopGrowthTest {
         var reward = new AvatarLook(1, 0, 0, 0, 0, 0, 4);
         assertThatThrownBy(() -> growth.checkReward(first, reward)).isInstanceOf(IllegalArgumentException.class);
         room.startBattle("first", room.onlineId(second), 100);
+        assertThat(room.matches(first)).isEmpty();
         String id = room.battleUpdates(100).get(0).view().id();
         room.battleAction("second", id, "accept", 0, "", 200);
         room.battleAction("first", id, "move", 1, "PULSE", 300);
+        assertThat(room.matches(first)).singleElement().satisfies(view -> {
+            assertThat(view.resolved()).isZero();
+            assertThat(view.left().last()).isNull();
+            assertThat(view.right().last()).isNull();
+        });
+        assertThat(season.watch(-1)).isEmpty();
         room.battleAction("second", id, "move", 1, "PULSE", 301);
+        assertThat(room.matches(second)).singleElement().satisfies(view -> {
+            assertThat(view.resolved()).isOne();
+            assertThat(view.left().last()).isEqualTo(BattleMove.PULSE);
+        });
         room.leave("second");
         // Restart before the next broadcast or worker tick. Both outcomes must be recoverable.
         var restored = new RooftopRoom(new RooftopJournal(journal));
@@ -97,6 +118,7 @@ class RooftopGrowthTest {
     void practiceHasASeparateHistoryAndNoRanking() {
         long id = join("practice", "01090000003");
         room.startBattle("practice", null, 100);
+        assertThat(season.watch(id)).isEmpty();
         String key = room.battleUpdates(100).get(0).view().id();
         room.battleAction("practice", key, "move", 1, "PULSE", 200);
         room.battleAction("practice", key, "forfeit", 0, "", 300);
@@ -109,5 +131,55 @@ class RooftopGrowthTest {
         assertThat(progress.weekly()).isEmpty();
         assertThat(progress.battles()).isEmpty();
         room.leave("practice");
+    }
+
+    @Test
+    void previousSeasonUnlocksOneCrownWithoutAddingFakeBattles() {
+        long id = join("champ", "01090000011");
+        var member = em.find(Member.class, id);
+        var crown = new AvatarLook(1, 0, 0, 0, 0, 0, 5);
+        assertThatThrownBy(() -> growth.checkReward(id, crown)).isInstanceOf(IllegalArgumentException.class);
+        var start = YearMonth.from(ServiceTime.today()).atDay(1).atStartOfDay();
+        var win = new RoofRecord("deciding", member, start.minusSeconds(1), "win", 20);
+        win.match(3, false, null, "상대", BattleElement.AIR, BattleElement.FIRE);
+        em.persist(win);
+        var practice = new RoofRecord("training", member, start, "win", 20);
+        practice.match(3, true, null, "연습", BattleElement.AIR, BattleElement.FIRE);
+        em.persist(practice);
+        season.award();
+        season.award();
+        em.flush();
+        var table = season.table(id);
+        assertThat(table.winners()).singleElement().satisfies(rank -> {
+            assertThat(rank.mine()).isTrue();
+            assertThat(rank.wins()).isOne();
+        });
+        assertThat(table.leaders()).isEmpty();
+        assertThat(table.crown()).isTrue();
+        growth.checkReward(id, crown);
+        growth.savePreset(id, 2, crown);
+        assertThat(growth.progress(id).battles()).hasSize(1);
+        assertThat(growth.progress(id).presets().get(2).accessories()).containsExactly(5);
+        assertThat(em.createQuery("select count(r) from RoofRecord r where r.result='season'", Long.class)
+                .getSingleResult()).isOne();
+        room.leave("champ");
+    }
+
+    @Test
+    void attendanceCanOnlyBeClaimedOnceAndFurnitureMustBeOwned() {
+        long id = join("regular", "01090000012");
+        var member = em.find(Member.class, id);
+        growth.progress(id);
+        for (int n = 1; n <= 6; n++)
+            em.persist(new RoofRecord("visit-" + n, member, ServiceTime.now().minusDays(n), "visit", 10));
+        var claim = new RoofActions.Change("claim", 3, 0, "");
+        var place = new RoofActions.Change("place", 4, 0, "");
+        assertThat(club.profile(member).titles()).contains("옥상 단골").doesNotContain("옥상 지킴이");
+        club.change(member, claim);
+        assertThat(club.profile(member).coins()).isEqualTo(5);
+        assertThatThrownBy(() -> club.change(member, claim)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> club.change(member, place)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(club.profile(member).coins()).isEqualTo(5);
+        room.leave("regular");
     }
 }

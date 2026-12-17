@@ -204,7 +204,7 @@ public class ChatSendFacade {
         dto.setRoom(null);
         dto.setMember(null);
         producer.sendMessage(dto);
-        notifyParticipants(room, member);
+        notifyParticipants(room, member, messageId);
         return messageReceipt(messageId);
     }
 
@@ -220,11 +220,11 @@ public class ChatSendFacade {
         }
     }
 
-    private void notifyParticipants(ChatRoom room, Member member) {
+    private void notifyParticipants(ChatRoom room, Member member, String messageId) {
         List<ChatRoomMember> targets = roomMemberService.findMember(room, member).stream()
                 .filter(roomMember -> !chatPresenceService.watching(room.getRoomId(), roomMember.getMember()))
                 .toList();
-        notificationService.createNotification(targets, member, Group.CHAT);
+        notificationService.notifyChat(targets, member, messageId);
     }
 
     private ResponseEntity<?> failure(HttpStatus status, String message) {

@@ -119,6 +119,13 @@ public class AdminViewController {
         return "admin/event_logs";
     }
 
+    @GetMapping("/redis")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String pageRedis(HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return "admin/redis_operations";
+    }
+
     @GetMapping("/kafka")
     public String pageKafka(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");

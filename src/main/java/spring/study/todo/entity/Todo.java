@@ -88,6 +88,7 @@ public class Todo extends BasetimeEntity {
     }
 
     public void changeDueDate(LocalDate dueDate) {
+        remindAt = null;
         this.dueDate = dueDate;
     }
 
@@ -96,10 +97,18 @@ public class Todo extends BasetimeEntity {
     }
 
     public void changeCompleted(boolean completed) {
+        if (completed) remindAt = null;
         if (this.completed == completed) return;
 
         this.completed = completed;
         this.completedAt = null;
         if (completed) this.completedAt = ServiceTime.now();
+    }
+
+    @Column(name = "remind_at")
+    private LocalDateTime remindAt;
+
+    public void remindAt(LocalDateTime time) {
+        this.remindAt = time;
     }
 }

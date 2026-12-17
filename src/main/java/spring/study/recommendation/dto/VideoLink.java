@@ -4,8 +4,10 @@ import spring.study.recommendation.entity.RecommendedVideo;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 public record VideoLink(String url, String frame, String provider, String defaultTitle, String thumbnail) {
@@ -86,8 +88,19 @@ public record VideoLink(String url, String frame, String provider, String defaul
     }
 
     public String playerUrl(boolean autoplay) {
-        if (!autoplay || frame == null) return frame;
-        return frame + ("YouTube".equals(provider)
-                ? "&enablejsapi=1&autoplay=1&mute=1" : "&autoplay=1&muted=1");
+        if (frame == null) return null;
+        if ("YouTube".equals(provider)) {
+            return frame + "&enablejsapi=1" + (autoplay ? "&autoplay=1&mute=1" : "");
+        }
+        return autoplay ? frame + "&autoplay=1&muted=1" : frame;
+    }
+
+    // Replacing a video must also invalidate its browser metadata, without storing signed URLs.
+    public String durationKey() {
+        return UUID.nameUUIDFromBytes(url.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    public String youtubeId() {
+        return "YouTube".equals(provider) ? url.substring(url.lastIndexOf('=') + 1) : null;
     }
 }

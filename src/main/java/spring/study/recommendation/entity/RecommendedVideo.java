@@ -31,17 +31,25 @@ public class RecommendedVideo {
     @Column(length = URL_LIMIT)
     private String thumbnail;
 
+    @Column(name = "duration_seconds")
+    private Integer durationSeconds;
+
+    @Column(length = 30)
+    private String category;
+
     // Only the atomic view counter query writes this column after insertion.
     @Column(name = "view_count", nullable = false, updatable = false, columnDefinition = "BIGINT DEFAULT 0")
     private long viewCount;
 
-    public RecommendedVideo(String url, String title, String thumbnail) {
-        update(url, title, thumbnail);
+    public RecommendedVideo(String url, String title, String thumbnail, Integer durationSeconds, String category) {
+        update(url, title, thumbnail, durationSeconds, category);
     }
 
-    public void update(String url, String title, String thumbnail) {
+    public void update(String url, String title, String thumbnail, Integer durationSeconds, String category) {
         this.url = url;
         this.title = title;
         this.thumbnail = thumbnail;
+        this.durationSeconds = durationSeconds;
+        this.category = category;
     }
 }

@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
 <figure class="video-player" th:fragment="player(item, autoplay)" th:with="video=${item.link}">
-    <div class="video-screen" th:attr="data-video-id=${autoplay ? item.id : null},data-provider=${video.provider}">
+    <div class="video-screen" th:attr="data-video-id=${autoplay ? item.id : null},data-provider=${video.provider},data-source=${video.durationKey()}">
         <iframe th:if="${video.frame != null}" th:src="${video.playerUrl(autoplay)}"
                 th:title="${item.displayTitle()}" referrerpolicy="strict-origin-when-cross-origin"
                 allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
@@ -16,6 +16,7 @@
         <h2 th:if="${autoplay}" id="playing-title" th:text="${item.displayTitle()}"></h2>
         <th:block th:if="${autoplay}">
             <small th:replace="~{fragments/recommended-player :: views(${item})}"></small>
+            <time th:replace="~{fragments/recommended-player :: duration(${item})}"></time>
         </th:block>
         <span th:if="${autoplay}">소리는 플레이어에서 켤 수 있어요.</span>
         <span th:unless="${autoplay}">재생 버튼을 눌러 회원에게 보일 영상을 확인하세요.</span>
@@ -26,13 +27,18 @@
 </figure>
 <small th:fragment="views(item)" class="video-views" th:attr="data-views=${item.id}"
        th:text="|조회수 ${#numbers.formatInteger(item.viewCount, 1, 'COMMA')}회|"></small>
-<span th:fragment="cover(item)" class="video-cover" aria-hidden="true"
-      th:attr="data-provider=${item.link?.provider}" th:with="image=${item.cover()}">
+<time th:fragment="duration(item)" class="video-duration" th:with="length=${item.duration()}"
+      th:hidden="${length.isEmpty()}" th:text="${length}"
+      th:attr="data-duration=${item.link?.durationKey()},datetime=${length.isEmpty() ? null : 'PT' + item.durationSeconds + 'S'},aria-label=${length.isEmpty() ? null : '영상 길이 ' + length}"></time>
+<span th:fragment="cover(item)" class="video-cover" th:with="image=${item.cover()}"
+      th:attr="data-provider=${item.link?.provider},
+               data-metadata-url=${item.durationSeconds == null and item.link != null and item.link.provider != 'YouTube' ? item.link.url : null}">
     <img th:if="${image != null}" th:src="${image}" loading="lazy" decoding="async" alt=""
          referrerpolicy="no-referrer" onerror="this.remove()">
-    <svg viewBox="0 0 24 24" fill="currentColor" width="36" height="36">
+    <svg viewBox="0 0 24 24" fill="currentColor" width="36" height="36" aria-hidden="true">
         <path d="M8 5.75a1 1 0 0 1 1.52-.86l10 6.25a1 1 0 0 1 0 1.72l-10 6.25A1 1 0 0 1 8 18.25Z"></path>
     </svg>
+    <time th:replace="~{fragments/recommended-player :: duration(${item})}"></time>
 </span>
 <nav th:fragment="pager(videos, admin, embedded)" class="video-pager" aria-label="추천 영상 페이지"
      th:if="${videos.totalPages > 1}">

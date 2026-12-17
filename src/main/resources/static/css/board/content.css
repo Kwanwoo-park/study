@@ -4,6 +4,11 @@
     margin-bottom: 1rem;
 }
 
+body.dark-mode .icon[src$="ic_chat_black.png"],
+body.dark-mode .icon[src$="ic_favorite_border.png"] {
+    filter: invert(1);
+}
+
 .board-content pre.board-content-text {
     margin: 0;
     white-space: pre-wrap;

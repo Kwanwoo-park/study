@@ -14,10 +14,10 @@
 <ul class="pagination" th:fragment="pagination(data, path)" th:if="${data.totalPage > 0}">
   <li class="page-item" th:each="index : ${#numbers.sequence(1, data.totalPage)}"
       th:with="current=${data.paging.pageNumber == index - 1}">
-    <a class="page-link" th:classappend="${current} ? 'bg-primary' : 'bg-secondary'"
+    <a class="page-link"
        th:attr="aria-current=${current ? 'page' : null}"
        th:href="@{${path}(page=${index - 1},size=${data.paging.pageSize})}">
-      <span class="text-white" th:text="${index}"></span>
+      <span th:text="${index}"></span>
     </a>
   </li>
 </ul>

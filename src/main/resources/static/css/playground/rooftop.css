@@ -63,7 +63,8 @@ h2 { font-size: 1.13rem; }
 .actor-name { max-width: min(180px, 48vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 15px; background: #fff7e6e8; color: #34483b; padding: 2px 7px; font-size: 11px; font-weight: 700; }
 .mine .actor-name { color: #fff9e7; background: #305d50; }
 .actor-name.in-voice::before { content: "음성"; margin-inline-end: .35em; padding-inline-end: .35em; border-inline-end: 1px solid currentColor; }
-.actor-bubble { max-width: min(180px, 55vw); overflow-wrap: anywhere; color: #293e37; background: #fffdf4; padding: 6px 9px; border-radius: 10px 10px 10px 2px; font-size: .8rem; box-shadow: 0 2px 10px #523a201c; }
+.actor-bubble { max-width: min(180px, 55vw); overflow-wrap: anywhere; color: var(--ink); background: var(--paper); padding: 6px 9px; border-radius: 10px 10px 10px 2px; font-size: .8rem; box-shadow: 0 2px 10px #523a201c; }
+body.dark-mode .actor-label:not(.mine) .actor-name { color: var(--ink); background: var(--paper); }
 .join-state {
     position: absolute; z-index: 3; top: 50%; left: 50%; transform: translate(-50%,-50%); width: max-content;
     max-width: 90%; border-radius: 16px; padding: 1rem; background: var(--paper); text-align: center; box-shadow: 0 8px 34px #45332124;
@@ -202,3 +203,13 @@ body.dark-mode #rgb-hint.invalid { color: #ffac96; }
     .color-heading { margin: .32rem 0 .25rem; }
     #color-palette button { height: 1.8rem; }
 }
+
+#roof-extra .roof-spectator:not([hidden]) {
+    display: block;
+    width: 100%;
+    aspect-ratio: 5 / 2;
+    max-height: 36vh;
+    background: linear-gradient(150deg, #e1f5ff, #dfd9ff);
+    border-radius: 16px;
+}
+#roof-extra progress { display: block; max-width: 100%; accent-color: #0c956d; }

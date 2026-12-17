@@ -19,7 +19,7 @@ public interface RoofRecordRepository extends JpaRepository<RoofRecord, String> 
     boolean completed(long id, LocalDateTime start, LocalDateTime end);
 
     @Query("""
-        select r from RoofRecord r where r.member.id = :id and r.result <> 'visit' and r.practice = :practice
+        select r from RoofRecord r where r.member.id = :id and r.result in ('win','draw','loss') and r.practice = :practice
         order by r.played desc, r.eventKey desc
         """)
     List<RoofRecord> history(long id, boolean practice, Pageable limit);
@@ -38,15 +38,20 @@ public interface RoofRecordRepository extends JpaRepository<RoofRecord, String> 
     List<Mastery> mastery(long id);
 
     interface Leader {
+        long getPlayer();
         String getName();
         long getWins();
     }
 
     @Query("""
-        select coalesce(a.characterName, '옥상 친구') as name, count(r) as wins
+        select a.id as player, coalesce(a.characterName, '옥상 친구') as name, count(r) as wins
         from RoofRecord r, PlaygroundAvatar a where r.member.id = a.id
         and r.turns > 0 and r.result = 'win' and r.practice = false and r.played >= :start and r.played < :end
         group by a.id, a.characterName order by count(r) desc, min(r.played), a.id
         """)
     List<Leader> weekly(LocalDateTime start, LocalDateTime end, Pageable limit);
+
+    boolean existsByMember_IdAndResult(long id, String result);
+
+    long countByMember_IdAndResult(long id, String result);
 }

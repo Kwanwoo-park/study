@@ -1,0 +1,65 @@
+package spring.study.admin.component;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import spring.study.common.time.ServiceTime;
+import spring.study.member.entity.Member;
+
+import java.time.LocalDate;
+import java.util.*;
+
+@Component
+public class ActivitySummary implements HandlerInterceptor, WebMvcConfigurer {
+    private static final Set<String> AREAS = Set.of("chat", "board", "todo", "memos", "organizer", "diary",
+            "comment", "favorite", "reply", "collection", "playground", "game", "recommendation", "account", "studio");
+    private final TreeMap<LocalDate, Map<String, Set<Long>>> days = new TreeMap<>();
+
+    @Override public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(this).excludePathPatterns("/js/**", "/css/**", "/img/**", "/api/notification/stream");
+    }
+
+    @Override public void afterCompletion(HttpServletRequest req, HttpServletResponse res, Object handler, Exception ex) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (ex != null || res.getStatus() >= 300 || auth == null || !(auth.getPrincipal() instanceof Member me)) return;
+        var route = String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        if (route.contains("/presence/") || route.contains("/audio/incoming")) return;
+        var parts = route.replaceFirst("^/(api/)?", "").split("/", 2);
+        if (AREAS.contains(parts[0])) visit(ServiceTime.today(), me.getId(), parts[0]);
+    }
+
+    synchronized void visit(LocalDate day, long member, String area) {
+        days.headMap(day.minusDays(13)).clear();
+        var counts = days.computeIfAbsent(day, ignored -> new TreeMap<>());
+        counts.computeIfAbsent("all", ignored -> new HashSet<>()).add(member);
+        counts.computeIfAbsent(area, ignored -> new HashSet<>()).add(member);
+    }
+
+    public synchronized Set<Long> members(LocalDate date) {
+        return Set.copyOf(days.getOrDefault(date, Map.of()).getOrDefault("all", Set.of()));
+    }
+
+    public record Day(LocalDate date, int members, int returning, long returnPercent, Map<String, Long> usage) {}
+
+    public synchronized List<Day> snapshot() {
+        var result = new ArrayList<Day>();
+        for (var date : days.descendingKeySet()) {
+            var counts = days.get(date);
+            var all = counts.get("all");
+            var yesterday = days.getOrDefault(date.minusDays(1), Map.of()).getOrDefault("all", Set.of());
+            int returning = (int) all.stream().filter(yesterday::contains).count();
+            var usage = new TreeMap<String, Long>();
+            counts.forEach((key, members) -> {
+                if (!key.equals("all")) usage.put(key, Math.round(100.0 * members.size() / all.size()));
+            });
+            result.add(new Day(date, all.size(), returning, yesterday.isEmpty() ? 0 :
+                    Math.round(100.0 * returning / yesterday.size()), usage));
+        }
+        return result;
+    }
+}

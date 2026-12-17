@@ -98,6 +98,15 @@ export function makeAvatar(look) {
         for (const side of [-1, 1]) part(head, 'ring', 0x49434b, .163 * side, .055, .373, .3, .3, .3);
         part(head, 'box', 0x49434b, 0, .066, .377, .095, .031, .034);
     }
+    if (accessories.includes(5)) {
+        part(head, 'cylinder', 0xf9b52b, 0, .51, 0, .61, .15, .61);
+        for (let i = 0; i < 6; i++) {
+            const angle = i * Math.PI / 3;
+            const x = Math.sin(angle), z = Math.cos(angle);
+            part(head, 'cone', 0xffd468, x * .24, .645, z * .24, .19, .23, .19);
+            part(head, 'ball', i % 2 ? 0xa35ace : 0x28cdbb, x * .30, .514, z * .30, .085, .1, .085);
+        }
+    }
     if (accessories.includes(4)) {
         const halo = part(head, 'ring', 0xffc352, 0, .85, 0, .78, .78, .52);
         halo.rotation.x = -Math.PI / 2;

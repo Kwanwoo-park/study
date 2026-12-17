@@ -88,6 +88,12 @@ function createPostInfo(board, data, content) {
         createPostCount('comment', '댓글', 'comment_cnt' + id, data.comment_count[id], '개 모두 보기', () => fnComment(id)),
         postElement('label', 'date', registration)
     );
+    if (window.studyReactions && data.email) {
+        const reaction = postElement('button','studio-btn','☺ 반응');
+        reaction.type = 'button';
+        reaction.onclick = () => window.studyReactions('board', id, board.member.email !== data.email && board.member.id);
+        info.append(reaction);
+    }
     return info;
 }
 

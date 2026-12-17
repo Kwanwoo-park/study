@@ -50,9 +50,14 @@ public class MobilePushTransport {
 
     public Outcome send(PushDevice device, long notificationId, String title, String body)
             throws IOException, InterruptedException, GeneralSecurityException {
+        return send(device, notificationId, title, body, "");
+    }
+
+    public Outcome send(PushDevice device, long notificationId, String title, String body, String category)
+            throws IOException, InterruptedException, GeneralSecurityException {
         HttpRequest request = device.getPlatform() == PushDevice.Platform.ANDROID
-                ? fcm(device.getToken(), notificationId, title, body)
-                : apns(device.getToken(), notificationId, title, body);
+                ? fcm(device.getToken(), notificationId, title, body, category)
+                : apns(device.getToken(), notificationId, title, body, category);
         var response = client.send(request, HttpResponse.BodyHandlers.ofString());
         int status = response.statusCode();
         if (status >= 200 && status < 300) return Outcome.SENT;
@@ -61,11 +66,17 @@ public class MobilePushTransport {
         return Outcome.REJECTED;
     }
 
-    private HttpRequest fcm(String device, long id, String title, String body)
+    private HttpRequest fcm(String device, long id, String title, String body, String category)
             throws IOException, InterruptedException, GeneralSecurityException {
         String project = property("push.fcm.project-id");
         if (!project.matches("[a-zA-Z0-9-]+")) throw new GeneralSecurityException("Invalid Firebase project ID");
         URI uri = URI.create("https://fcm.googleapis.com/v1/projects/" + project + "/messages:send");
+        if (!category.isBlank()) {
+            var data = Map.of("studyNotificationId", Long.toString(id), "category", category, "title", title, "body", body);
+            var message = Map.of("token", device, "data", data, "android", Map.of("priority", "HIGH", "ttl", "3600s"));
+            return builder(uri, firebaseToken()).POST(HttpRequest.BodyPublishers.ofString(
+                    json.writeValueAsString(Map.of("message", message)))).build();
+        }
         return builder(uri, firebaseToken())
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("message", Map.of(
                         "token", device, "notification", Map.of("title", title, "body", body),
@@ -73,7 +84,7 @@ public class MobilePushTransport {
                         "android", Map.of("ttl", "3600s", "notification", Map.of("tag", "study-" + id))))))).build();
     }
 
-    private HttpRequest apns(String device, long id, String title, String body)
+    private HttpRequest apns(String device, long id, String title, String body, String category)
             throws IOException, GeneralSecurityException {
         String host = environment.getProperty("push.apns.sandbox", Boolean.class, false)
                 ? "api.sandbox.push.apple.com" : "api.push.apple.com";
@@ -84,7 +95,7 @@ public class MobilePushTransport {
                 .header("apns-collapse-id", "study-" + id)
                 .header("apns-expiration", Long.toString(Instant.now().plus(Duration.ofHours(1)).getEpochSecond()))
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of(
-                        "aps", Map.of("alert", Map.of("title", title, "body", body), "sound", "default"),
+                        "aps", Map.of("alert", Map.of("title", title, "body", body), "sound", "default", "category", category),
                         "studyNotificationId", Long.toString(id))))).build();
     }
 

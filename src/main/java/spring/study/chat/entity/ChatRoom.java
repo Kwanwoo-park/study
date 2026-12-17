@@ -40,6 +40,15 @@ public class ChatRoom implements Serializable {
     @Column(name = "direct_room")
     private Boolean directRoom;
 
+    @JsonIgnore
+    private Long hostId;
+
+    @Column(length = 500)
+    private String announcement;
+
+    @Column(name = "notice_id", length = 80)
+    private String noticeId;
+
     @Column(name = "lastMessage")
     private String lastMessage;
 

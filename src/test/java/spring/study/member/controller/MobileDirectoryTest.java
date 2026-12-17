@@ -1,6 +1,12 @@
 package spring.study.member.controller;
 
 import java.time.LocalDateTime;
+import spring.study.account.controller.AccountApiController;
+import spring.study.account.dto.AccountResponseDto;
+import spring.study.account.entity.Account;
+import spring.study.account.entity.AccountType;
+import spring.study.account.facade.AccountFacade;
+import spring.study.account.service.AccountService;
 import spring.study.chat.controller.ChatApiController;
 import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.entity.ChatRoom;
@@ -48,11 +54,14 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @ExtendWith(MockitoExtension.class)
 class MobileDirectoryTest {
     @Mock private JwtManager auth;
+    @Mock private AccountService accounts;
+    @InjectMocks private AccountFacade accountFacade;
     @Mock private ChatRoomService rooms;
     @Mock private ChatRoomMemberService membership;
     @Mock private ChatMessageService messages;
@@ -72,10 +81,43 @@ class MobileDirectoryTest {
     void setUp() throws Exception {
         var common = new CommonFacade();
         mvc = MockMvcBuilders.standaloneSetup(
+                new AccountApiController(auth, accountFacade, common),
                 new AdminApiController(auth, common, admin, null, null, null, null, null, null),
                 new ChatApiController(auth, common, chat, null, null, null, null),
                 new ChatViewController(chatPage), new MobileAuthController(mobileAuth, auth),
                 new MobileReadController(auth, common, null, null, reads, new DailyQuotes())).build();
+    }
+
+    @Test
+    void accountListIncludesTypeCodesAndDisplayNames() throws Exception {
+        var member = Member.builder().name("회원").role(Role.USER).build();
+        when(auth.getLoginMember(any())).thenReturn(member);
+        var types = List.of(AccountType.DEPOSIT_WITHDRAWAL, AccountType.INSTALLMENT_SAVINGS, AccountType.TIME_DEPOSIT);
+        when(accounts.findByMember(member)).thenReturn(types.stream()
+                .map(type -> Account.builder().accountType(type).member(member).build())
+                .map(AccountResponseDto::new).toList());
+
+        mvc.perform(get("/api/account/list")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value(10))
+                .andExpect(jsonPath("$.list[0].accountType").value("DEPOSIT_WITHDRAWAL"))
+                .andExpect(jsonPath("$.list[0].accountTypeName").value("입출금"))
+                .andExpect(jsonPath("$.list[1].accountType").value("INSTALLMENT_SAVINGS"))
+                .andExpect(jsonPath("$.list[1].accountTypeName").value("적금"))
+                .andExpect(jsonPath("$.list[2].accountType").value("TIME_DEPOSIT"))
+                .andExpect(jsonPath("$.list[2].accountTypeName").value("예금"));
+    }
+
+    @Test
+    void createGroupRoomReturnsPublicRoomIdAlongsideNumericResult() throws Exception {
+        var member = Member.builder().role(Role.USER).build();
+        var room = ChatRoom.builder().id(17L).roomId("4acd2014-cd5c-4212-b691-c1cb083ae558").name("모임").count(1L).build();
+        when(auth.getLoginMember(any())).thenReturn(member);
+        when(rooms.createRoom("모임", 1L)).thenReturn(room);
+
+        mvc.perform(post("/api/chat/createRoom").param("name", "모임")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value(17))
+                .andExpect(jsonPath("$.roomId").value(room.getRoomId()));
+        verify(membership).save(member, room);
     }
 
     @Test

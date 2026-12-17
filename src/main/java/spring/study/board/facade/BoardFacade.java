@@ -245,17 +245,27 @@ public class BoardFacade {
                     "message", "본인 게시글만 지울 수 있습니다"
             ));
 
-        favoriteService.deleteByBoard(board);
-        replyService.deleteByComments(board.getComment());
-        commentService.deleteComment(board);
-        imageS3Service.deleteImage(board.getImg());
-        boardImgService.deleteBoard(board);
-        boardService.deleteById(boardId);
+        if (board.getMember().getId().equals(member.getId())) {
+            board.setPublication("TRASH");
+            board.setReleaseAt(spring.study.common.time.ServiceTime.now().plusDays(30));
+        } else {
+            purge(board);
+        }
 
         return ResponseEntity.ok(Map.of(
                 "result", 1L,
                 "email", member.getEmail()
         ));
+    }
+
+    @Transactional
+    public void purge(Board board) {
+        favoriteService.deleteByBoard(board);
+        replyService.deleteByComments(board.getComment());
+        commentService.deleteComment(board);
+        imageS3Service.deleteImage(board.getImg());
+        boardImgService.deleteBoard(board);
+        boardService.deletePermanently(board);
     }
 
     private boolean isOwnerOrFollower(Member viewer, Member author) {

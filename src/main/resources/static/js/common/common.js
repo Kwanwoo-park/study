@@ -214,7 +214,7 @@ function fnShowBanner(notification) {
     banner.dataset.notification = JSON.stringify(notification);
     banner.onclick = function() {
         banner.classList.add('d-none');
-        fnOpenAfterRead(notification.id, notification.notiGroup, notification.url);
+        fnOpenAfterRead(notification.id, notification.notiGroup, notification.url, notification.targetId);
     };
 
     setTimeout(() => banner.classList.add('d-none'), 5000);
@@ -338,13 +338,13 @@ function fnMarkRead(id) {
     });
 }
 
-function fnOpenAfterRead(id, group, url) {
+function fnOpenAfterRead(id, group, url, targetId) {
     fnMarkRead(id).then(updated => {
         if (!updated) {
             alert('알림 읽음 처리에 실패했습니다. 다시 시도해주세요.');
             return;
         }
-        fnNotificationMove(group, url);
+        fnNotificationMove(group, url, targetId);
     });
 }
 
@@ -423,9 +423,9 @@ function fnDetail(email) {
     location.replace(`/member/detail?email=` + email);
 }
 
-function fnNotificationMove(group, url) {
+function fnNotificationMove(group, url, targetId) {
     if (group == "CHAT")
-        window.location.href = `/chat/chatRoom?roomId=` + url;
+        window.location.href = '/chat/chatRoom?roomId=' + encodeURIComponent(url) + (targetId ? '&messageId=' + encodeURIComponent(targetId) : '');
     else if (group == "CALL") {
         const call = callAlerts.parseUrl(url);
         if (call) window.location.href = call.url;
@@ -436,6 +436,8 @@ function fnNotificationMove(group, url) {
         window.location.href = `/board/view?id=` + url;
     else if (group == "TRAN")
         window.location.href = `/account/transactions?account=` + encodeURIComponent(url);
+    else if (group === 'ADMIN' && url === '/todo' && /^[1-9][0-9]*$/.test(targetId))
+        window.location.href = '/todo?task=' + targetId;
     else if (group == "ADMIN" && typeof url === 'string'
             && (url === '/todo' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
         window.location.href = url;

@@ -305,12 +305,25 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void redisDashboardUsesSharedThemeAndAdminNavigation() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        mvc.perform(get("/admin/menu")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"/admin/redis\"")));
+        var html = mvc.perform(get("/admin/redis").header("User-Agent", "iPhone Mobile"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).containsOnlyOnce("/js/common/theme.js")
+                .contains("aria-current=\"location\">관리 메뉴", "/admin/event-logs?broker=REDIS",
+                        "/js/admin/redis-operations.js", "id=\"redis-memo\"", "id=\"redis-service\"");
+    }
+
+    @Test
     void onlySessionsTabLoadsLoginHistory() throws Exception {
         when(jwtManager.getLoginMember(any())).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         String dashboard = mvc.perform(get("/admin/administrator")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(dashboard).contains("href=\"/admin/login-sessions\"", "id=\"system-status\"", "id=\"recent-report-list\"")
+        assertThat(dashboard).contains("href=\"/admin/login-sessions\"", "id=\"system-status\"", "id=\"recent-report-list\"", "href=\"/admin/redis\"")
                 .doesNotContain("id=\"system-incident-list\"", "id=\"token-session-list\"", "/js/admin/login-sessions.js");
         String sessions = mvc.perform(get("/admin/login-sessions")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString();

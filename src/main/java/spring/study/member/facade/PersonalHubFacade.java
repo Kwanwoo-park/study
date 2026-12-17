@@ -21,7 +21,9 @@ public class PersonalHubFacade {
     private final MemoService memos;
     private final ChatRoomMemberService rooms;
 
-    public record Item(String type, String id, String label, String detail) {}
+    public record Item(String type, String id, String label, String detail, String messageId) {
+        Item(String type, String id, String label, String detail) { this(type, id, label, detail, null); }
+    }
     public record Section(String title, List<Item> items) {}
 
     @Transactional(readOnly = true)
@@ -33,7 +35,7 @@ public class PersonalHubFacade {
             add(sections, "오늘 마감", todoItems(todos.findByDueDate(viewer, TodoDueFilter.TODAY, 0, 5).getContent(), "TODAY"));
             add(sections, "기한이 지난 할 일", todoItems(todos.findByDueDate(viewer, TodoDueFilter.OVERDUE, 0, 5).getContent(), "OVERDUE"));
             add(sections, "내 메시지에 온 답장", rooms.unreadReplies(viewer).stream()
-                    .map(r -> new Item("CHAT", r.room().getRoomId(), r.previewName().isBlank() ? "채팅방" : r.previewName(), r.unreadCount() + "건")).toList());
+                    .map(r -> new Item("CHAT", r.room().getRoomId(), r.previewName().isBlank() ? "채팅방" : r.previewName(), r.unreadCount() + "건", rooms.firstReply(viewer, r.room()))).toList());
         } else {
             var saved = new LinkedHashMap<Long, Item>();
             for (var card : boards.searchCards(viewer, query, true, null, 0)) {

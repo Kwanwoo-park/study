@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
-	<title>Board List</title>
+	<title>게시글 작성</title>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<!--부트스트랩 css 추가-->
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
 	<link th:replace="~{fragments/common :: commonStyles}">
-    <link rel="stylesheet" href="/css/board/write.css?v=text-draft">
+    <link rel="stylesheet" href="/css/board/write.css?v=20261217-shelf">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
     <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -26,9 +26,17 @@
                 <label th:replace="~{fragments/common :: visibilitySwitch('visibility', true, true)}"></label>
             </div>
             <p class="small" data-draft-status role="status"></p>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-draft-clear hidden>임시저장 지우기</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-draft-clear hidden>기기 임시저장 지우기</button>
+            <details class="schedule-post">
+                <summary>예약 발행</summary>
+                <div class="btnDiv">
+                    <label>예약 시각 (한국 시간) <input type="datetime-local" id="publishAt" class="form-control"></label>
+                    <button type="button" class="btn btn-outline-primary" data-shelf onclick="fnSave('schedule')" disabled>예약하기</button>
+                </div>
+            </details>
             <div class="btnDiv">
                 <button type="button" class="btn btn-outline-secondary" onclick="fnPrevious()" id="previous" style="display: none">사진 다시 선택</button>
+                <button type="button" class="btn btn-outline-secondary" data-shelf onclick="fnSave('draft')" disabled>서버에 임시저장</button>
                 <button type="button" class="btn btn-primary" onclick="fnSave()" id="submit" disabled>게시하기</button>
             </div>
         </form>
@@ -39,7 +47,7 @@
     <script src="/js/common/image-swipe.js"></script>
     <script src="/js/common/image-upload.js?v=20261116"></script>
     <script src="/js/common/text-draft.js?v=20261210-form-switch"></script>
-	<script src="/js/board/write.js?v=20261210-form-switch"></script>
+	<script src="/js/board/write.js?v=20261217-shelf"></script>
 	<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

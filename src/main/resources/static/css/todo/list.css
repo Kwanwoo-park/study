@@ -2,6 +2,20 @@
     padding: 0 24px 110px;
 }
 
+.todo-dialog {
+    width: min(94vw, 42rem);
+    max-height: 85dvh;
+    margin: auto;
+    padding: 1rem;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--nav-shadow);
+}
+
+.todo-dialog::backdrop { background: rgb(10 12 24 / 56%); }
+
 .todo-page-header {
     position: sticky;
     top: 0;
@@ -119,7 +133,7 @@
     width: 22px;
     height: 22px;
     cursor: pointer;
-    accent-color: #007bff;
+    accent-color: var(--action-bg);
 }
 
 .todo-label {

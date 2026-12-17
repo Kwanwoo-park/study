@@ -14,6 +14,10 @@ CREATE TABLE blocked_ip (ip_address VARCHAR(45) PRIMARY KEY, first_error_status 
 CREATE TABLE client_error_ip_attempt (ip_address VARCHAR(45) PRIMARY KEY);
 CREATE TABLE system_incident (id BIGINT PRIMARY KEY);
 CREATE TABLE account_transaction (id BIGINT PRIMARY KEY);
+CREATE TABLE notification (id BIGINT PRIMARY KEY);
+CREATE TABLE chat_poll (id BIGINT PRIMARY KEY);
+CREATE TABLE board_bookmark (id BIGINT PRIMARY KEY);
+CREATE TABLE push_device (id VARCHAR(36) PRIMARY KEY);
 CREATE TABLE chat_room_member (member_id BIGINT, room_id BIGINT, PRIMARY KEY (member_id, room_id));
 CREATE TABLE bug_report (id BIGINT PRIMARY KEY);
 CREATE TABLE admin_file (id VARCHAR(36) PRIMARY KEY, original_filename VARCHAR(255), created_at DATETIME(6));

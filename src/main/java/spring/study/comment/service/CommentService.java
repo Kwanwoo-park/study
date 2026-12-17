@@ -1,6 +1,8 @@
 package spring.study.comment.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.studio.social.Mention;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -23,10 +25,13 @@ import java.util.List;
 @Service
 public class CommentService {
     private final CommentRepository commentRepository;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public Comment save(Comment comment) {
-        return commentRepository.save(comment);
+        var saved = commentRepository.save(comment);
+        events.publishEvent(new Mention(saved.getBoard(), saved.getMember(), saved.getComments(), saved.getId(), null));
+        return saved;
     }
 
     @Transactional(readOnly = true)

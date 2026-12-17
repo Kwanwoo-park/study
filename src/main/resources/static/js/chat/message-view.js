@@ -1,4 +1,40 @@
 function createMessageView({roomId, email, isAdmin, censoredMessage, openReference, getReadAt, getReadId = () => ''}) {
+    // Batch a page of shared videos so chat history uses at most one catalog read per 100 titles.
+    const previews = new Map();
+    const pendingVideos = new Map();
+    let previewTimer;
+    function videoPreview(id, link) {
+        function show(video) {
+            if (!video?.cover) return;
+            const cover = document.createElement('img');
+            cover.src = video.cover;
+            cover.alt = '';
+            cover.loading = 'lazy';
+            cover.referrerPolicy = 'no-referrer';
+            cover.style.cssText = 'display:block;max-width:100%;width:220px;border-radius:10px';
+            link.prepend(cover);
+        }
+        if (previews.has(id)) return show(previews.get(id));
+        if (!pendingVideos.has(id)) pendingVideos.set(id, []);
+        pendingVideos.get(id).push(show);
+        previewTimer ??= setTimeout(loadPreviews, 30);
+    }
+
+    async function loadPreviews() {
+        const batch = new Map([...pendingVideos].slice(0, 100));
+        for (const id of batch.keys()) pendingVideos.delete(id);
+        try {
+            const response = await fetch('/api/studio/videos?ids=' + [...batch.keys()].join(','));
+            if (response.ok) for (const v of await response.json()) {
+                const id = String(v.id);
+                previews.set(id, v);
+                batch.get(id)?.forEach(show => show(v));
+                if (previews.size > 200) previews.delete(previews.keys().next().value);
+            }
+        } catch { /* The time link is already usable. */ }
+        finally { previewTimer = pendingVideos.size ? setTimeout(loadPreviews, 150) : null; }
+    }
+
     const DELETE_FOR_ALL_LIMIT_MS = 30 * 60 * 1000;
     const EDIT_MESSAGE_LIMIT_MS = 24 * 60 * 60 * 1000;
     const messageTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
@@ -112,7 +148,19 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         } else {
             const text = document.createElement('pre');
             text.className = 'chat-message-text';
-            text.innerText = data.message || '';
+            const share = /^▶ (.{1,120})\n\/recommendation\?id=(\d{1,10})&t=(\d{1,7})$/.exec(data.message || '');
+            if (share && Number(share[2]) > 0 && Number(share[2]) <= 2147483647 && Number(share[3]) < 3600000) {
+                const link = document.createElement('a');
+                link.href = '/recommendation?id='+share[2]+'&t='+share[3];
+                link.textContent = '▶ '+share[1]+' · '+Math.floor(share[3]/60)+':'+String(share[3]%60).padStart(2,'0');
+                text.append(link);
+                videoPreview(share[2], link);
+            } else if (data.message === '옥상 놀이터에 초대합니다.\n/playground') {
+                const invitation = document.createElement('a');
+                invitation.href = '/playground';
+                invitation.textContent = '옥상 놀이터에 초대합니다 · 입장하기';
+                text.append(invitation);
+            } else text.innerText = data.message || '';
             body.append(text);
         }
 
@@ -143,6 +191,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         toggle.setAttribute('aria-expanded', 'false');
         toggle.innerText = '⋮';
         menu.className = 'chat-message-actions-menu';
+        if (window.studyReactions) menu.append(createActionButton('반응 · 고정', () => window.studyReactions('chat',data.id)));
         if (window.ChatQuotes) menu.append(createActionButton('답장', () => window.ChatQuotes.select(data.id)));
         menu.append(createActionButton('할 일로 저장', () => {
             const source = new URLSearchParams({roomId, messageId: data.id});

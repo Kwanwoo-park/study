@@ -1,6 +1,6 @@
-import {outfitColor, outfits, wornAccessories} from './models.mjs?v=20261216-growth';
-import {colorEditor, hex} from './color-editor.mjs?v=20261216-growth';
-import {createPreview} from './scene.mjs?v=20261216-growth';
+import {outfitColor, outfits, wornAccessories} from './models.mjs?v=20261217-season';
+import {colorEditor, hex} from './color-editor.mjs?v=20261217-season';
+import {createPreview} from './scene.mjs?v=20261217-season';
 
 export function wardrobe(send) {
     const dialog = document.getElementById('wardrobe');
@@ -166,6 +166,8 @@ export function wardrobe(send) {
         progress(data, saved) {
             presets = data.presets;
             checkboxes.find(box => box.value === '4').disabled = data.level < 2;
+            const crown = checkboxes.find(box => box.value === '5');
+            if (crown) crown.disabled = !data.crown;
             updateSlot();
             if (saved) status.textContent = '옷차림을 보관했어요.';
         },

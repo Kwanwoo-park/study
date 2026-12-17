@@ -38,6 +38,9 @@ public class Notification extends BasetimeEntity implements Serializable {
 
     private String url;
 
+    @Column(name = "target_id", length = 80)
+    private String targetId;
+
     @Column(name = "comment_id")
     private Long commentId;
 

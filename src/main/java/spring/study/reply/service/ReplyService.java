@@ -2,6 +2,8 @@ package spring.study.reply.service;
 
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.studio.social.Mention;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -18,13 +20,16 @@ import java.util.List;
 @Service
 public class ReplyService {
     private final ReplyRepository replyRepository;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public Reply save(ReplyRequestDto dto, Member member, Comment comment) {
         dto.setMember(member);
         dto.setComment(comment);
 
-        return replyRepository.save(dto.toEntity());
+        var saved = replyRepository.save(dto.toEntity());
+        events.publishEvent(new Mention(comment.getBoard(), member, saved.getReply(), comment.getId(), saved.getId()));
+        return saved;
     }
 
     @Transactional

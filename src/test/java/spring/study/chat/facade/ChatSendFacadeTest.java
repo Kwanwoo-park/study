@@ -114,7 +114,7 @@ class ChatSendFacadeTest {
         }
         verify(messageService).save(any());
         verify(producer).sendMessage(any());
-        verify(notificationService).createNotification(List.of(), sender, Group.CHAT);
+        verify(notificationService).notifyChat(List.of(), sender, id);
     }
 
     @Test

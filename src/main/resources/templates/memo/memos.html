@@ -6,7 +6,7 @@
     <meta name="referrer" content="same-origin">
     <title>내 메모 · Kwanwoo</title>
     <link th:replace="~{fragments/common :: commonStyles}">
-    <link rel="stylesheet" href="/css/memo/memos.css?v=20261210-form-switch">
+    <link rel="stylesheet" href="/css/memo/memos.css?v=20261217-history">
 </head>
 <body class="memo-page">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -96,17 +96,28 @@
             </form>
         </section>
     </div>
-    <dialog id="memo-versions" style="color:inherit;background:var(--bs-body-bg, Canvas);border:1px solid #8995ac66;border-radius:1rem;width:min(94vw,46rem)">
-        <form method="dialog" class="d-flex justify-content-between"><h2 class="h5">변경 기록</h2><button class="memo-tool-button">닫기</button></form>
+    <dialog id="memo-versions" class="memo-versions" aria-labelledby="memo-versions-title">
+        <form method="dialog">
+            <h2 id="memo-versions-title">변경 기록</h2>
+            <button class="memo-tool-button">닫기</button>
+        </form>
         <label for="memo-revision">서버 저장본과 이전 기록</label>
-        <select class="form-select" id="memo-revision"></select>
-        <div class="row my-3">
-            <div class="col-sm-6"><strong>선택한 기록</strong><pre id="memo-previous" style="white-space:pre-wrap;max-height:38vh"></pre></div>
-            <div class="col-sm-6"><strong>지금 작성한 내용</strong><pre id="memo-local" style="white-space:pre-wrap;max-height:38vh"></pre></div>
+        <select id="memo-revision"></select>
+        <div class="memo-comparison">
+            <div>
+                <strong id="memo-previous-label">선택한 기록</strong>
+                <pre id="memo-previous" tabindex="0" aria-labelledby="memo-previous-label"></pre>
+            </div>
+            <div>
+                <strong id="memo-local-label">지금 작성한 내용</strong>
+                <pre id="memo-local" tabindex="0" aria-labelledby="memo-local-label"></pre>
+            </div>
         </div>
-        <button type="button" id="memo-restore" class="memo-button memo-button-primary">선택한 기록으로 새 메모 만들기</button>
-        <button type="button" id="memo-copy" class="memo-tool-button">내 내용으로 새 메모 만들기</button>
-        <p id="memo-restore-status" role="status"></p>
+        <div class="memo-version-actions">
+            <button type="button" id="memo-restore" class="memo-button memo-button-primary">선택한 기록으로 새 메모 만들기</button>
+            <button type="button" id="memo-copy" class="memo-button memo-button-soft">내 내용으로 새 메모 만들기</button>
+        </div>
+        <p id="memo-restore-status" class="memo-status is-error" role="status"></p>
     </dialog>
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>

@@ -239,7 +239,7 @@ public class MemoFacade {
     private void deleteStored(MemoDraft draft, String token) {
         Long id = draft.memo().id();
         try {
-            memoService.deleteStored(id, draft.ownerId());
+            memoService.trash(draft);
             draftService.remove(id, token);
         } catch (RuntimeException exception) {
             draftService.store(draftService.retry(draft), token);

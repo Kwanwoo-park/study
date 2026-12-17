@@ -9,6 +9,11 @@
     --surface-muted: #f6f6fb;
     --text-primary: #21243a;
     --text-secondary: #5f6368;
+    --link-color: #1d54ad;
+    --danger-text: #b42335;
+    --success-text: #12683e;
+    --warning-text: #874600;
+    --switch-off: #626b7b;
     --border-color: #d9dee7;
     --nav-bg: rgba(255, 255, 255, 0.9);
     --nav-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
@@ -18,6 +23,7 @@
 }
 
 body {
+    color-scheme: light;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     background: var(--page-bg);
     color: var(--text-primary);
@@ -166,8 +172,8 @@ body {
 }
 
 .nav-settings-danger {
-    border-color: #dc3545;
-    color: #dc3545;
+    border-color: var(--danger-text);
+    color: var(--danger-text);
 }
 
 input.form-switch-control {
@@ -185,7 +191,7 @@ input.form-switch-control {
     cursor: pointer;
 }
 body input.form-switch-control, body.dark-mode input.form-switch-control {
-    background-color: var(--text-secondary) !important;
+    background-color: var(--switch-off) !important;
 }
 body input.form-switch-control:checked, body.dark-mode input.form-switch-control:checked { background-color: var(--action-bg) !important; }
 input.form-switch-control::before {
@@ -248,7 +254,7 @@ input.form-switch-control:disabled { opacity: .6; cursor: default; }
     box-sizing: border-box;
     border: 1px solid transparent;
     border-radius: 99px;
-    background: var(--text-secondary);
+    background: var(--switch-off);
 }
 .switch-track::after {
     content: '';
@@ -507,6 +513,7 @@ body.incoming-call-open {
 }
 
 body.dark-mode {
+    color-scheme: dark;
     --accent: #c8bcff;
     --accent-soft: #34304c;
     --action-bg: #6652b9;
@@ -516,6 +523,11 @@ body.dark-mode {
     --surface-muted: #282b39;
     --text-primary: #f3f4f6;
     --text-secondary: #cbd5e1;
+    --link-color: #93c5fd;
+    --danger-text: #ffa4af;
+    --success-text: #86efac;
+    --warning-text: #fdd68b;
+    --switch-off: #697789;
     --border-color: #374151;
     --nav-bg: rgba(31, 41, 55, 0.92);
     --nav-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
@@ -529,33 +541,17 @@ body.dark-mode .nav-icon {
     opacity: .9;
 }
 
-body.dark-mode a {
-    color: #93c5fd;
-}
-
-body.dark-mode .container,
-body.dark-mode .container h1,
-body.dark-mode .container h2,
-body.dark-mode .container h3,
-body.dark-mode .container h4,
-body.dark-mode .container h5,
-body.dark-mode .container h6,
-body.dark-mode .container p,
-body.dark-mode .container span,
-body.dark-mode .container label,
-body.dark-mode .container div,
-body.dark-mode .container li,
-body.dark-mode .container td,
-body.dark-mode .container th,
-body.dark-mode .container strong,
-body.dark-mode .container small {
-    color: var(--text-primary) !important;
-}
+/* Let nested text inherit the foreground of its button, badge or message. */
+a, .btn-link { color: var(--link-color); }
+a:hover, .btn-link:hover { color: var(--accent); }
+pre { color: inherit; }
+code { color: var(--accent); }
+.text-danger { color: var(--danger-text) !important; }
+.text-muted { color: var(--text-secondary) !important; }
 
 body.dark-mode .card,
 body.dark-mode .container,
 body.dark-mode .container.forbidden-page,
-body.dark-mode .container.notification-page,
 body.dark-mode .modal-content,
 body.dark-mode .list-group-item,
 body.dark-mode .dropdown-menu,
@@ -571,7 +567,6 @@ body.dark-mode .account-page-body,
 body.dark-mode .apply-panel,
 body.dark-mode .member-search-box,
 body.dark-mode .member-result-card,
-body.dark-mode .notification-card,
 body.dark-mode .board-modal-content,
 body.dark-mode .comment-modal-content,
 body.dark-mode .favorite-modal-content,
@@ -580,19 +575,6 @@ body.dark-mode .following-modal-content {
     background: var(--surface-bg) !important;
     color: var(--text-primary) !important;
     border-color: var(--border-color) !important;
-}
-
-body.dark-mode .board-modal-content,
-body.dark-mode .board-modal-content *,
-body.dark-mode .comment-modal-content,
-body.dark-mode .comment-modal-content *,
-body.dark-mode .favorite-modal-content,
-body.dark-mode .favorite-modal-content *,
-body.dark-mode .follower-modal-content,
-body.dark-mode .follower-modal-content *,
-body.dark-mode .following-modal-content,
-body.dark-mode .following-modal-content * {
-    color: var(--text-primary);
 }
 
 body.dark-mode .comment-modal-item,
@@ -621,6 +603,10 @@ body.dark-mode .table th {
     border-color: var(--border-color);
 }
 
+body.dark-mode .list-group-item-action:is(:hover, :focus) {
+    background: var(--surface-muted) !important;
+}
+
 body.dark-mode .form-control,
 body.dark-mode input,
 body.dark-mode textarea,
@@ -630,25 +616,14 @@ body.dark-mode select {
     border-color: var(--input-border) !important;
 }
 
-input[type="date"],
-input[type="datetime-local"] {
-    color-scheme: light;
-}
-
-body.dark-mode input[type="date"],
-body.dark-mode input[type="datetime-local"] {
-    color-scheme: dark;
-}
-
 body.dark-mode input[type="date"]::-webkit-calendar-picker-indicator,
 body.dark-mode input[type="datetime-local"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
 }
 
-body.dark-mode .form-control::placeholder,
+.form-control::placeholder,
 body.dark-mode input::placeholder,
 body.dark-mode textarea::placeholder,
-body.dark-mode .text-muted,
 body.dark-mode .page-description,
 body.dark-mode .account-page-description,
 body.dark-mode .member-search-header p {
@@ -659,6 +634,36 @@ body.dark-mode .alert-info {
     background-color: #0f2f3a;
     border-color: #155e75;
     color: #dff7ff;
+}
+
+body.dark-mode .alert-success {
+    background-color: #14532d;
+    border-color: #32975d;
+    color: #bbf7d0;
+}
+
+body.dark-mode .alert-danger {
+    background-color: #461e2b;
+    border-color: #a9475d;
+    color: #ffd2da;
+}
+
+body.dark-mode .alert-warning,
+body.dark-mode .text-bg-warning {
+    background-color: #473215;
+    border-color: #966532;
+    color: var(--warning-text);
+}
+
+.text-bg-warning {
+    background: #fff3cd;
+    color: var(--warning-text);
+    border: 1px solid #e5be6d;
+}
+
+.text-bg-primary {
+    color: var(--accent);
+    background: var(--accent-soft);
 }
 
 body.dark-mode footer .card {
@@ -861,14 +866,35 @@ body.standalone-list-page > .container {
     white-space: pre-wrap;
 }
 
-body.dark-mode.standalone-page .btn-light {
+body.dark-mode .btn-light {
     color: var(--text-primary);
     background: var(--surface-muted);
     border-color: var(--border-color);
 }
 
-/* Shared controls and member navigation */
+/* Bootstrap controls on both light and dark surfaces. */
 .btn, .form-control { border-radius: 9px; }
+.btn-success, .btn-outline-success { --btn-fill: #146c43; --btn-ink: var(--success-text); }
+.btn-danger, .btn-outline-danger { --btn-fill: #b42335; --btn-ink: var(--danger-text); }
+.btn-secondary, .btn-outline-secondary { --btn-fill: #515b6a; --btn-ink: var(--text-secondary); }
+.btn-outline-dark { --btn-fill: #374151; --btn-ink: var(--text-primary); }
+.btn-outline-light { --btn-fill: #f8fafc; --btn-ink: #f8fafc; --btn-on-fill: #21243a; }
+.btn-outline-primary { --btn-fill: var(--action-bg); --btn-ink: var(--accent); }
+.btn-outline-warning { --btn-fill: #874600; --btn-ink: var(--warning-text); }
+
+.btn[class*="btn-outline-"] {
+    color: var(--btn-ink);
+    border-color: currentColor;
+}
+.btn:is(.btn-success, .btn-danger, .btn-secondary),
+.btn[class*="btn-outline-"]:not(:disabled, .disabled):is(:hover, :active, .active) {
+    color: var(--btn-on-fill, white);
+    background-color: var(--btn-fill);
+    border-color: var(--btn-fill);
+}
+.btn:is(.btn-success, .btn-danger, .btn-secondary):hover {
+    background-color: color-mix(in srgb, var(--btn-fill) 88%, black);
+}
 .btn.btn-primary, .btn-primary:focus {
     background-color: var(--action-bg);
     border-color: var(--action-bg);
@@ -877,6 +903,21 @@ body.dark-mode.standalone-page .btn-light {
 .btn-primary:hover, .btn-primary:active {
     background-color: var(--action-hover);
     border-color: var(--action-hover);
+}
+.page-link {
+    color: var(--link-color);
+    background: var(--surface-bg);
+    border-color: var(--border-color);
+}
+.page-link:hover, .page-link:focus {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+.page-link[aria-current="page"] {
+    color: white;
+    background: var(--action-bg);
+    border-color: var(--action-bg);
 }
 .form-control:focus {
     border-color: var(--accent);

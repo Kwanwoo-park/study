@@ -1,7 +1,7 @@
 :root {
     --book-accent: #7c3f1d;
     --book-accent-soft: #f7ede2;
-    --book-star: #d97706;
+    --book-star: #995100;
 }
 
 .book-review-page {
@@ -45,7 +45,7 @@
 .book-review-hero p,
 .book-review-form-header p {
     margin: 0;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .book-review-eyebrow {
@@ -103,7 +103,7 @@
 
 .book-review-book-mark {
     padding: 18px 20px;
-    background: linear-gradient(135deg, var(--book-accent), #a75a2b);
+    background: linear-gradient(135deg, #7c3f1d, #994f25);
     color: #fff;
     font-size: 12px;
     font-weight: 800;
@@ -126,7 +126,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    color: #cbd5e1;
+    color: var(--text-secondary);
 }
 
 .book-review-rating .filled {
@@ -141,7 +141,7 @@
 
 .book-review-author {
     margin: 4px 0 15px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 14px;
 }
 
@@ -159,7 +159,7 @@
 
 .book-review-card-meta,
 .book-review-detail-meta {
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
 }
 
@@ -168,7 +168,7 @@
     border: 1px dashed var(--border-color);
     border-radius: 18px;
     background: var(--surface-bg);
-    color: var(--text-muted);
+    color: var(--text-secondary);
     text-align: center;
 }
 
@@ -241,7 +241,7 @@
 .book-review-book-info span {
     display: block;
     margin-bottom: 4px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
 }
 
@@ -295,7 +295,7 @@
 }
 
 .book-review-field label span {
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     font-weight: 400;
 }
@@ -303,7 +303,7 @@
 .book-review-character-count {
     display: block;
     margin-top: 6px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     text-align: right;
 }
@@ -315,7 +315,7 @@
 }
 
 .book-review-message.error {
-    color: #dc2626;
+    color: var(--danger-text);
 }
 
 .book-review-submit {

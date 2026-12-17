@@ -15,7 +15,6 @@ import spring.study.report.entity.Report;
 import java.time.LocalDateTime;
 import java.util.List;
 
-
 @Service
 @RequiredArgsConstructor
 public class MemberSanctionService {

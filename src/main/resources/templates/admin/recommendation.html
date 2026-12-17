@@ -7,7 +7,11 @@
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
     <link th:replace="~{fragments/common :: commonStyles}">
     <link th:replace="~{fragments/admin-navigation :: styles}">
-    <link rel="stylesheet" href="/css/recommendation.css?v=20261215-views">
+    <link rel="stylesheet" href="/css/recommendation.css?v=20261217-duration">
+    <link rel="stylesheet" href="/css/studio/base.css">
+    <script defer src="/js/studio/kit.js"></script>
+    <script defer src="/js/studio/videos.js"></script>
+    <script defer src="/js/video-durations.js?v=20261217b"></script>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -33,6 +37,12 @@
             <label for="video-title">제목 <small>선택</small></label>
             <input id="video-title" name="title" class="form-control" th:maxlength="${titleLimit}" th:value="${draft.title}"
                    placeholder="기본값은 영상 ID 또는 파일명">
+            <label for="video-category">카테고리 <small>선택</small></label>
+            <input id="video-category" name="category" class="form-control" maxlength="30" th:value="${draft.category}" placeholder="음악, 게임, 개발 등">
+            <label for="video-duration">영상 길이 <small>선택</small></label>
+            <input id="video-duration" name="duration" class="form-control" maxlength="9" autocomplete="off"
+                   th:value="${draft.duration}" placeholder="3:25 또는 1:02:03" aria-describedby="duration-help">
+            <small id="duration-help">미리 보기에서 길이가 확인되면 자동으로 채워집니다. 직접 입력하거나 수정할 수도 있어요.</small>
             <label for="video-thumbnail">썸네일 URL <small>선택</small></label>
             <input id="video-thumbnail" name="thumbnail" type="url" class="form-control" autocomplete="off"
                    th:maxlength="${urlLimit}" th:value="${draft.thumbnail}" placeholder="https://…" aria-describedby="thumbnail-help">
@@ -55,6 +65,7 @@
             </div>
             <figure th:replace="~{fragments/recommended-player :: player(${preview}, false)}"></figure>
         </section>
+        <section class="studio studio-panel" id="video-stats"></section>
         <section aria-labelledby="published-title">
             <div class="video-list-heading">
                 <h2 id="published-title">등록한 영상 <span th:text="|${videos.totalElements}편|"></span></h2>

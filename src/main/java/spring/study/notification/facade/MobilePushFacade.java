@@ -43,7 +43,7 @@ public class MobilePushFacade {
     }
 
     public ResponseEntity<?> register(UUID id, Member member, Device request, String sessionId) {
-        devices.register(id, member.getId(), request.platform(), request.token(), sessionId);
+        devices.register(id, member.getId(), request.platform(), request.token(), sessionId, request.actions());
         return ResponseEntity.noContent().build();
     }
 
@@ -59,6 +59,6 @@ public class MobilePushFacade {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(NotificationRealtimeEvent.from(notification));
     }
 
-    public record Device(PushDevice.Platform platform, String token) {}
+    public record Device(PushDevice.Platform platform, String token, boolean actions) {}
     public record Preference(boolean enabled) {}
 }

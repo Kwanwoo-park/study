@@ -93,7 +93,7 @@ tasks.register('jsTest', Exec) {
 	description = 'Runs the essential JavaScript tests using built-in Node.js tools.'
 	workingDir rootProject.projectDir
 	def scripts = fileTree('src/test/js').matching { include '**/*.test.cjs' }.files.sort()
-	commandLine([providers.gradleProperty('nodeExecutable').getOrElse('node'), '--test'] + scripts.collect { it.absolutePath })
+	commandLine([providers.gradleProperty('nodeExecutable').getOrElse('node'), '--test', '--test-reporter=dot'] + scripts.collect { it.absolutePath })
 }
 
 tasks.named('test') {

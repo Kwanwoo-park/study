@@ -39,6 +39,18 @@ function environment() {
     return {context, replaced, navigated};
 }
 
+test('standalone pages and the member navigation load the shared theme', () => {
+    const common = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
+    assert.match(common, /th:fragment="memberNavi[^]*?fragments\/common :: themeScript/);
+    assert.match(common, /th:fragment="themeScript"[^>]*src="\/js\/common\/theme\.js/);
+    for (const path of walk(resources).filter(p => p.endsWith('.html'))) {
+        if (path.replaceAll('\\', '/').includes('/templates/fragments/')) continue;
+        const html = readFileSync(path, 'utf8');
+        if (!/<body\b/i.test(html) || !/<head\b|headerFragment/i.test(html)) continue;
+        assert.match(html, /fragments\/common :: (?:memberNavi|themeScript)|src="\/js\/common\/theme\.js/, path);
+    }
+});
+
 test('all application scripts parse and only bottom navigation uses location.replace', () => {
     for (const path of walk(resources).filter(p => /\.(?:m?js|html)$/.test(p) && !p.replaceAll('\\', '/').includes('/lib/'))) {
         const normalized = path.replaceAll('\\', '/');

@@ -34,5 +34,13 @@ public class PushDevice {
         this.sessionId = sessionId;
     }
 
+    @Column(name = "supports_actions", nullable = false, columnDefinition = "boolean default false")
+    private boolean supportsActions;
+
+    public PushDevice withActions(boolean enabled) {
+        supportsActions = enabled;
+        return this;
+    }
+
     public enum Platform { ANDROID, IOS }
 }

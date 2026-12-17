@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import spring.study.admin.dto.RedisOverview;
 import spring.study.admin.facade.AdminAppealFacade;
 import spring.study.admin.facade.AdminFacade;
 import spring.study.admin.facade.AdminSystemFacade;
@@ -155,6 +156,12 @@ public class AdminApiController {
     @GetMapping("/system/status")
     public ResponseEntity<?> systemStatus(HttpServletRequest request) {
         return asAdmin(request, member -> system.systemStatus());
+    }
+
+    @GetMapping("/redis/overview")
+    public ResponseEntity<?> redisOverview(@RequestParam(defaultValue = "SERVICE") RedisOverview.Target target,
+                                           HttpServletRequest request) {
+        return readSystem(request, () -> system.redisOverview(target));
     }
 
     @GetMapping("/system/processes")

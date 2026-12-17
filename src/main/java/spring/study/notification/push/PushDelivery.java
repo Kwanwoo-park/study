@@ -29,6 +29,25 @@ public class PushDelivery {
     private final ChatRoomMemberService participants;
     private final RefreshTokenService sessions;
 
+    private final java.util.concurrent.ConcurrentMap<String, java.util.concurrent.atomic.LongAdder> attempts =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public record Summary(String platform, long sent, long retry, long rejected, long invalid, long percent) {}
+
+    public Summary summary(PushDevice.Platform platform) {
+        long sent = count(platform, MobilePushTransport.Outcome.SENT);
+        long retry = count(platform, MobilePushTransport.Outcome.RETRY);
+        long rejected = count(platform, MobilePushTransport.Outcome.REJECTED);
+        long invalid = count(platform, MobilePushTransport.Outcome.INVALID_DEVICE);
+        long total = sent + retry + rejected + invalid;
+        return new Summary(platform.name(), sent, retry, rejected, invalid, total == 0 ? 0 : Math.round(100.0 * sent / total));
+    }
+
+    private long count(PushDevice.Platform platform, MobilePushTransport.Outcome outcome) {
+        var counter = attempts.get(platform + "/" + outcome);
+        return counter == null ? 0L : counter.sum();
+    }
+
     public void deliver(Notification notification) {
         if (!transport.enabled(PushDevice.Platform.ANDROID) && !transport.enabled(PushDevice.Platform.IOS)) return;
         boolean chat = notification.getNotiGroup() == Group.CHAT;
@@ -38,11 +57,12 @@ public class PushDelivery {
         var member = notification.getMember();
         if (member == null || member.isAccessBlocked()) return;
 
+        boolean quiet = member.quietAt(spring.study.common.time.ServiceTime.now().toLocalTime());
         if (chat) {
             var room = rooms.find(notification.getUrl());
             var participant = room == null ? null : participants.find(member, room);
-            if (participant == null || participant.isPushMuted()) return;
-        }
+            if (participant == null || participant.isPushMuted() || (quiet && !participant.isBypassQuiet())) return;
+        } else if (quiet) return;
         String title = chat ? "새 채팅" : "오늘 마감하는 할 일";
         String body = member.isPushPreview() ? notification.getMessage() : "앱에서 내용을 확인하세요.";
         for (var device : devices.find(member.getId())) {
@@ -57,7 +77,10 @@ public class PushDelivery {
         if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key, "sending", Duration.ofSeconds(30)))) return;
         MobilePushTransport.Outcome result;
         try {
-            result = transport.send(device, notification.getId(), title, body);
+            if (device.isSupportsActions() && notification.getTargetId() != null) {
+                String category = notification.getNotiGroup() == Group.CHAT ? "STUDY_CHAT" : "STUDY_TODO";
+                result = transport.send(device, notification.getId(), title, body, category);
+            } else result = transport.send(device, notification.getId(), title, body);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             result = MobilePushTransport.Outcome.RETRY;
@@ -67,6 +90,7 @@ public class PushDelivery {
             result = MobilePushTransport.Outcome.REJECTED;
         }
 
+        attempts.computeIfAbsent(device.getPlatform() + "/" + result, ignored -> new java.util.concurrent.atomic.LongAdder()).increment();
         if (result == MobilePushTransport.Outcome.RETRY) {
             redisTemplate.delete(key);
             throw new IllegalStateException("Push provider temporarily unavailable");

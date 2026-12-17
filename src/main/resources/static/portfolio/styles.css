@@ -1,12 +1,17 @@
 :root {
     --ink: #17202a;
-    --muted: #6d7784;
+    --muted: #576475;
+    --body-copy: #46515f;
+    --card: #fbfcfe;
+    --raised: #eef2f7;
+    --tint: #e7f4f1;
+    --action: #134e4a;
     --line: #d8dee8;
     --paper: #f7f8fb;
     --panel: #ffffff;
     --accent: #0f766e;
     --accent-strong: #134e4a;
-    --gold: #c47f2c;
+    --gold: #935911;
     --blue: #2563eb;
     --shadow: 0 22px 60px rgba(31, 41, 55, 0.16);
 }
@@ -15,7 +20,33 @@
     box-sizing: border-box;
 }
 
+/* Keep the printable slides on the light palette. */
+@media screen {
+    body.dark-mode {
+        color-scheme: dark;
+        --paper: #111923;
+        --panel: #1a2532;
+        --card: #202f3e;
+        --raised: #2d4052;
+        --line: #405569;
+        --ink: #eef6fc;
+        --body-copy: #d5e1eb;
+        --muted: #b9cbdc;
+        --accent: #5eead4;
+        --accent-strong: #91f2de;
+        --tint: #123e40;
+        --action: #11615e;
+        --gold: #ffd186;
+        --blue: #93c5fd;
+        --shadow: 0 22px 60px rgb(0 0 0 / 28%);
+    }
+}
+
 body {
+    --text-primary: var(--ink);
+    --surface-bg: var(--panel);
+    --surface-muted: var(--raised);
+    --border-color: var(--line);
     margin: 0;
     min-height: 100vh;
     color: var(--ink);
@@ -39,7 +70,7 @@ a {
     gap: 34px;
     padding: 34px 26px;
     border-right: 1px solid var(--line);
-    background: #ffffff;
+    background: var(--panel);
 }
 
 .brand {
@@ -55,17 +86,17 @@ a {
     place-items: center;
     border-radius: 8px;
     color: white;
-    background: var(--accent-strong);
+    background: var(--action);
     font-size: 22px;
     font-weight: 800;
 }
 
 .brand strong,
-.brand span {
+.brand div span {
     display: block;
 }
 
-.brand span {
+.brand div span {
     margin-top: 3px;
     color: var(--muted);
     font-size: 13px;
@@ -92,7 +123,7 @@ a {
 .toc button:hover {
     color: var(--ink);
     border-color: var(--line);
-    background: #f1f5f9;
+    background: var(--raised);
 }
 
 .stage {
@@ -109,7 +140,7 @@ a {
     right: 0;
     left: 280px;
     height: 5px;
-    background: #e6eaf0;
+    background: var(--raised);
     z-index: 10;
 }
 
@@ -126,7 +157,7 @@ a {
     width: min(1120px, 100%);
     min-height: min(650px, calc(100vh - 150px));
     padding: 56px;
-    border: 1px solid rgba(216, 222, 232, 0.9);
+    border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--panel);
     box-shadow: var(--shadow);
@@ -203,7 +234,7 @@ h3 {
 
 .lead {
     max-width: 620px;
-    color: #46515f;
+    color: var(--body-copy);
     font-size: 20px;
     line-height: 1.65;
 }
@@ -220,7 +251,7 @@ h3 {
     padding: 13px 18px;
     border-radius: 8px;
     color: white;
-    background: var(--accent-strong);
+    background: var(--action);
     font-weight: 800;
     text-decoration: none;
 }
@@ -241,7 +272,7 @@ h3 {
     padding: 14px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fbfcfe;
+    background: var(--card);
 }
 
 .hero-stats dt,
@@ -267,7 +298,7 @@ h3 {
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #f9fafb;
+    background: var(--card);
 }
 
 .browser-bar {
@@ -275,7 +306,7 @@ h3 {
     gap: 8px;
     padding: 14px;
     border-bottom: 1px solid var(--line);
-    background: #eef2f7;
+    background: var(--raised);
 }
 
 .browser-bar span {
@@ -294,7 +325,7 @@ h3 {
     height: 18px;
     margin-bottom: 22px;
     border-radius: 999px;
-    background: #cbd5e1;
+    background: var(--line);
 }
 
 .image-tile {
@@ -311,7 +342,7 @@ h3 {
     height: 13px;
     margin-bottom: 12px;
     border-radius: 999px;
-    background: #d6dde7;
+    background: var(--line);
 }
 
 .text-line.wide {
@@ -329,7 +360,7 @@ h3 {
     padding: 16px 10px;
     border-radius: 8px;
     color: var(--accent-strong);
-    background: #e7f4f1;
+    background: var(--tint);
     font-size: 13px;
     text-align: center;
 }
@@ -353,7 +384,7 @@ h3 {
     padding: 26px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fbfcfe;
+    background: var(--card);
 }
 
 .goal-grid p,
@@ -384,7 +415,7 @@ h3 {
     padding: 22px 26px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fbfcfe;
+    background: var(--card);
     font-size: 18px;
     font-weight: 800;
     text-align: center;
@@ -398,15 +429,20 @@ h3 {
     font-weight: 600;
 }
 
+.node.user small,
+.node.app small {
+    color: inherit;
+}
+
 .node.user {
     color: white;
-    background: var(--ink);
+    background: #17202a;
 }
 
 .node.app {
     min-width: 260px;
     color: white;
-    background: var(--accent);
+    background: #0f766e;
 }
 
 .line.horizontal {
@@ -439,8 +475,8 @@ h3 {
     padding: 16px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    color: #46515f;
-    background: #ffffff;
+    color: var(--body-copy);
+    background: var(--panel);
     font-size: 15px;
     line-height: 1.5;
 }
@@ -470,7 +506,7 @@ h3 {
 }
 
 .stack-table span {
-    color: #46515f;
+    color: var(--body-copy);
     font-size: 18px;
 }
 
@@ -485,7 +521,7 @@ h3 {
     padding: 24px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fbfcfe;
+    background: var(--card);
 }
 
 .rule-grid span {
@@ -513,10 +549,10 @@ h3 {
     display: block;
     overflow-wrap: anywhere;
     padding: 14px 16px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--line);
     border-radius: 8px;
     color: var(--accent-strong);
-    background: #eef7f5;
+    background: var(--tint);
     font-size: 15px;
     font-weight: 800;
 }
@@ -534,7 +570,7 @@ h3 {
     padding: 18px 24px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fbfcfe;
+    background: var(--card);
     font-size: 20px;
     font-weight: 800;
     text-align: center;
@@ -542,7 +578,7 @@ h3 {
 
 .deploy-step.main {
     color: white;
-    background: var(--accent-strong);
+    background: var(--action);
 }
 
 .deploy-resources {
@@ -558,7 +594,7 @@ h3 {
     padding: 15px 16px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--panel);
     font-weight: 800;
     text-align: center;
 }
@@ -574,8 +610,8 @@ h3 {
     padding: 13px 16px;
     border-left: 4px solid var(--accent);
     border-radius: 8px;
-    color: #46515f;
-    background: #f4f8fb;
+    color: var(--body-copy);
+    background: var(--card);
     font-size: 15px;
 }
 
@@ -587,7 +623,7 @@ h3 {
 
 .closing p:not(.eyebrow) {
     max-width: 760px;
-    color: #46515f;
+    color: var(--body-copy);
     font-size: 21px;
     line-height: 1.7;
 }
@@ -609,7 +645,7 @@ h3 {
     padding: 10px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.92);
+    background: var(--panel);
     box-shadow: 0 8px 24px rgba(31, 41, 55, 0.12);
 }
 
@@ -619,7 +655,7 @@ h3 {
     border: 1px solid var(--line);
     border-radius: 8px;
     color: var(--ink);
-    background: #ffffff;
+    background: var(--panel);
     font-size: 28px;
     line-height: 1;
     cursor: pointer;
@@ -641,15 +677,15 @@ h3 {
     width: auto;
     min-width: 64px;
     padding: 0 14px;
-    border-color: var(--accent-strong);
+    border-color: var(--action);
     color: #ffffff;
-    background: var(--accent-strong);
+    background: var(--action);
     font: inherit;
     font-weight: 800;
 }
 
 .controls .save-pdf-button:hover {
-    background: var(--accent);
+    background: #0f766e;
 }
 
 .controls button:focus-visible {

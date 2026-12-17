@@ -307,7 +307,20 @@ public class RooftopRoom {
         }
     }
 
-    synchronized String onlineId(Long member) {
+    public synchronized void wear(long member, String badge) {
+        players.values().stream().filter(p -> p.member == member).findFirst().ifPresent(p -> {
+            p.badge = badge;
+            rosterChanged = true;
+        });
+    }
+
+    synchronized List<RooftopBattle.Spectacle> matches(long viewer) {
+        if (onlineId(viewer) == null) return List.of();
+        return players.values().stream().map(p -> p.battle).filter(Objects::nonNull).distinct()
+                .map(RooftopBattle::spectator).filter(Objects::nonNull).toList();
+    }
+
+    public synchronized String onlineId(Long member) {
         if (member == null) return null;
         return players.values().stream().filter(p -> p.member == member.longValue()).map(p -> p.id).findFirst().orElse(null);
     }
@@ -468,13 +481,15 @@ public class RooftopRoom {
         }
 
         Pose pose() {
-            return new Pose(id, displayName(), avatar.look(), x, z, angle, walking, seat != null, waving, voiceId,
+            return new Pose(id, badge + displayName(), avatar.look(), x, z, angle, walking, seat != null, waving, voiceId,
                     battle != null, element);
         }
 
         RooftopBattle.Avatar fighter() {
             return new RooftopBattle.Avatar(id, displayName(), avatar.look(), element);
         }
+
+        private String badge = "";
 
         String displayName() {
             return avatar.displayName(defaultName);

@@ -20,18 +20,22 @@ const maxSize = 10;
 btn.addEventListener('click', () => upload.click());
 syncWriteControls();
 
-async function fnSave() {
+async function fnSave(mode = 'live') {
+    const at = mode === 'schedule' ? document.getElementById('publishAt').value : '';
+    if (mode === 'schedule' && !at) return alert('예약 시각을 선택해 주세요.');
     if (isPreparingImages || isPublishing || !file.length) return;
     setPublishing(true);
     try {
         const selectedVisibility = visibility.checked ? 'PUBLIC' : 'PRIVATE';
         if (!pendingPublish || pendingPublish.files !== file || pendingPublish.content !== content.value
-            || pendingPublish.visibility !== selectedVisibility) {
-            pendingPublish = {id: window.crypto?.randomUUID?.(), files: file, content: content.value, visibility: selectedVisibility};
+            || pendingPublish.mode !== mode || pendingPublish.at !== at || pendingPublish.visibility !== selectedVisibility) {
+            pendingPublish = {mode, at, id: window.crypto?.randomUUID?.(), files: file, content: content.value, visibility: selectedVisibility};
         }
         const data = ImageUpload.buildFormData(file);
         if (pendingPublish.id) data.append('publishId', pendingPublish.id);
         data.append('content', content.value);
+        if (mode === 'draft') data.append('draft', 'true');
+        if (at) data.append('publishAt', at);
         data.append('visibility', selectedVisibility);
         const response = await fetch('/api/board/write', {
             method: 'POST',
@@ -43,7 +47,7 @@ async function fnSave() {
             pendingPublish = null;
             boardDraft?.clear();
             alert('게시글이 저장되었습니다.');
-            window.location.href = '/board/main';
+            window.location.href = mode === 'live' ? '/board/main' : '/studio#posts';
             return;
         }
         if (result.result === -3) {
@@ -70,6 +74,7 @@ function syncWriteControls() {
 
     upload.disabled = btn.disabled = previous.disabled = busy;
     submit.disabled = busy || !hasPhotos;
+    document.querySelectorAll?.('[data-shelf]')?.forEach(b => b.disabled = submit.disabled);
     visibility.disabled = isPublishing;
     content.disabled = isPreparingImages || !hasPhotos;
     content.readOnly = isPublishing;

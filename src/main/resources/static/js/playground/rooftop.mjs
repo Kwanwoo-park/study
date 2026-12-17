@@ -1,8 +1,8 @@
-import {createWorld, walkingDirection} from './scene.mjs?v=20261216-growth';
-import {rooftopBattle} from './battle.mjs?v=20261216-growth';
-import {growthLog} from './growth.mjs?v=20261216-growth';
+import {createWorld, walkingDirection} from './scene.mjs?v=20261217-season';
+import {rooftopBattle} from './battle.mjs?v=20261217-season';
+import {growthLog} from './growth.mjs?v=20261217-season';
 import {movement} from './controls.mjs';
-import {wardrobe} from './wardrobe.mjs?v=20261216-growth';
+import {wardrobe} from './wardrobe.mjs?v=20261217-season';
 import {chatHistory} from './chat-history.mjs';
 import {rooftopVoice} from './voice.mjs?v=20261212';
 
@@ -43,6 +43,7 @@ function send(type, data = {}, quiet = false) {
     return true;
 }
 function controls(enabled) {
+    if (enabled && !online) window.dispatchEvent(new Event('roof-ready'));
     online = enabled;
     el("growth-open").disabled = wardrobeButton.disabled = wave.disabled = input.disabled = form.querySelector('button').disabled = !enabled;
     if (!enabled) {

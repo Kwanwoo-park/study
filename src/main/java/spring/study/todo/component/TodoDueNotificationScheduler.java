@@ -88,7 +88,9 @@ public class TodoDueNotificationScheduler {
                 if (todoRepository.markDueDateNotified(id, date) == 0) return null;
 
                 Todo todo = todoRepository.findById(id).orElseThrow();
-                return notificationService.createUngrouped(todo.getMember(), reminderMessage(todo), Group.ADMIN, "/todo");
+                var reminder = notificationService.createUngrouped(todo.getMember(), reminderMessage(todo), Group.ADMIN, "/todo");
+                reminder.setTargetId(todo.getId().toString());
+                return reminder;
             });
         } catch (RuntimeException exception) {
             log.warn("할 일 마감 알림 저장 실패 (todoId={})", id, exception);

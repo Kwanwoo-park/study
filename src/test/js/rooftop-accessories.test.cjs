@@ -13,13 +13,13 @@ test('the avatar model renders every selected accessory exactly once, including 
     }
     const bare = parts({accessory: 0});
     const extras = new Map();
-    for (const id of [1, 2, 3, 4]) {
+    for (const id of [1, 2, 3, 4, 5]) {
         const single = parts({accessory: id});
         extras.set(id, single.filter(mesh => !bare.includes(mesh)));
         assert.ok(extras.get(id).length > 0);
         assert.deepEqual(parts({accessories: [id]}), single);
     }
-    for (const ids of [[], [1, 2], [1, 3], [2, 3], [1, 2, 3], [1, 2, 3, 4], [3, 1, 3]]) {
+    for (const ids of [[], [1, 2], [1, 3], [2, 3], [1, 2, 3], [1, 2, 3, 4, 5], [3, 1, 3]]) {
         const added = [...new Set(ids)].flatMap(id => extras.get(id));
         assert.deepEqual(parts({accessory: 3, accessories: ids}), [...bare, ...added].sort());
     }

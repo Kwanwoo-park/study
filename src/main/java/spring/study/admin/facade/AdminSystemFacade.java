@@ -10,7 +10,8 @@ import spring.study.common.component.BusinessResponse;
 import spring.study.common.service.OnlineUserService;
 import spring.study.admin.component.ApiMetrics;
 import spring.study.admin.component.ChatConnections;
-import spring.study.admin.component.RedisMemoryMonitor;
+import spring.study.admin.component.RedisMonitor;
+import spring.study.admin.dto.RedisOverview;
 import spring.study.admin.component.SystemResourceMonitor;
 import spring.study.admin.service.SystemDiagnosticsService;
 import spring.study.chat.service.ChatPresenceService;
@@ -31,7 +32,7 @@ public class AdminSystemFacade {
     private final KafkaOutboxEventService outboxEventService;
     private final SystemDiagnosticsService diagnostics;
     private final SystemResourceMonitor resources;
-    private final RedisMemoryMonitor redisMemory;
+    private final RedisMonitor redis;
     private final RooftopRoom rooftop;
     private final DeploymentMetadata deploymentMetadata;
     private final ApiMetrics metrics;
@@ -41,7 +42,7 @@ public class AdminSystemFacade {
         Map<String, Object> status = resources.status();
 
         status.put("result", 1L);
-        status.put("redis", redisMemory.snapshot());
+        status.put("redis", redis.memorySnapshot());
         status.put("deployment", deploymentMetadata.snapshot());
         status.put("apiMetrics", metrics.snapshot());
         status.put("schemaVersion", schemaVersion.current());
@@ -50,6 +51,10 @@ public class AdminSystemFacade {
         status.put("queues", queues());
 
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(status);
+    }
+
+    public ResponseEntity<RedisOverview> redisOverview(RedisOverview.Target target) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(redis.overview(target));
     }
 
     public ResponseEntity<?> systemProcesses() {

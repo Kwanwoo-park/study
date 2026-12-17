@@ -89,11 +89,11 @@ public class RecommendationService {
         if (duplicate) return SaveResult.DUPLICATE;
 
         if (item.id() == null) {
-            videos.save(new RecommendedVideo(url, item.title(), item.thumbnail()));
+            videos.save(new RecommendedVideo(url, item.title(), item.thumbnail(), item.durationSeconds(), item.category()));
         } else {
             var existing = videos.findById(item.id());
             if (existing.isEmpty()) return SaveResult.MISSING;
-            existing.get().update(url, item.title(), item.thumbnail());
+            existing.get().update(url, item.title(), item.thumbnail(), item.durationSeconds(), item.category());
         }
         return SaveResult.SAVED;
     }

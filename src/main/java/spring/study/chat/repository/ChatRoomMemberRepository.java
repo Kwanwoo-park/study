@@ -62,8 +62,8 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
         long getUnread();
     }
 
+    String COUNTS = "select r.id as roomKey, count(m) as unread ";
     String UNREAD = """
-            select r.id as roomKey, count(m) as unread
             from ChatRoomMember mine join mine.room r join r.messages m
             where mine.member = :viewer and m.member <> :viewer
               and (mine.lastReadAt is null or m.registerTime > mine.lastReadAt
@@ -74,17 +74,22 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
               )
             """;
 
-    @Query(UNREAD + " group by r.id")
+    @Query(COUNTS + UNREAD + " group by r.id")
     List<RoomUnread> unreadByRoom(@Param("viewer") Member viewer, @Param("active") ChatMessageStatus active);
 
-    @Query(UNREAD + """
+    String REPLIES = UNREAD + """
               and exists (select original.id from message original
                   where original.id = m.replyToId and original.room = r and original.member = :viewer
                     and (original.status is null or original.status = :active)
                     and not exists (select h.id from ChatMessageHidden h
                                     where h.message = original and h.member = :viewer))
-            group by r.id order by max(m.registerTime) desc, r.id
-            """)
+            """;
+
+    @Query("select m.id " + REPLIES + " and r = :room order by m.registerTime, m.id")
+    List<String> replyTargets(@Param("viewer") Member viewer, @Param("room") ChatRoom room,
+                              @Param("active") ChatMessageStatus active, Pageable page);
+
+    @Query(COUNTS + REPLIES + " group by r.id order by max(m.registerTime) desc, r.id")
     List<RoomUnread> repliesByRoom(@Param("viewer") Member viewer, @Param("active") ChatMessageStatus active,
                                    Pageable page);
 

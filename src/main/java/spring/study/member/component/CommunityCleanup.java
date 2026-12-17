@@ -27,7 +27,7 @@ public class CommunityCleanup {
     private final ImageS3Service imageS3Service;
 
     public void removePostDependencies(Member member) {
-        for (Board board : member.getBoard()) {
+        for (Board board : boardService.allForCleanup(member)) {
             imageS3Service.deleteImage(board.getImg());
             boardImgService.deleteBoard(board);
             favoriteService.deleteByBoard(board);

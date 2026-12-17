@@ -7,7 +7,6 @@ import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.member.entity.Member;
 import spring.study.jwt.service.RefreshTokenService;
-import spring.study.jwt.service.RefreshTokenService;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.PushDevice;
@@ -56,5 +55,47 @@ class MobilePushDeliveryTest {
         when(sessions.isSessionValid("session-id", 5L)).thenReturn(false);
         delivery.deliver(notification);
         verify(transport, times(1)).send(any(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void actionablePushHonorsQuietHoursRoomExceptionsAndMutedRooms() throws Exception {
+        var devices = mock(PushDeviceService.class);
+        var transport = mock(MobilePushTransport.class);
+        var sessions = mock(RefreshTokenService.class);
+        RedisTemplate<String, String> redis = mock(RedisTemplate.class);
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(anyString(), eq("sending"), any(Duration.class))).thenReturn(true);
+        var rooms = mock(ChatRoomService.class);
+        var participants = mock(ChatRoomMemberService.class);
+        var room = mock(spring.study.chat.entity.ChatRoom.class);
+        var membership = mock(spring.study.chat.entity.ChatRoomMember.class);
+        var member = mock(Member.class);
+        when(member.getId()).thenReturn(8L);
+        when(member.quietAt(any())).thenReturn(true);
+        when(rooms.find("r")).thenReturn(room);
+        when(participants.find(member, room)).thenReturn(membership);
+        var ios = new PushDevice("i", 8L, PushDevice.Platform.IOS, "apns", "session").withActions(true);
+        when(devices.find(8L)).thenReturn(List.of(ios));
+        when(sessions.isSessionValid("session", 8L)).thenReturn(true);
+        when(transport.enabled(PushDevice.Platform.IOS)).thenReturn(true);
+        when(transport.send(ios, 11L, "새 채팅", "앱에서 내용을 확인하세요.", "STUDY_CHAT"))
+                .thenReturn(MobilePushTransport.Outcome.SENT);
+        var delivery = new PushDelivery(devices, transport, redis, rooms, participants, sessions);
+        var notification = Notification.builder().id(11L).member(member).message("비공개")
+                .readStatus(Status.UNREAD).notiGroup(Group.CHAT).url("r").build();
+        notification.changeUpdateTime(LocalDateTime.now());
+        notification.setTargetId("m");
+        delivery.deliver(notification);
+        verifyNoInteractions(devices);
+        when(membership.isBypassQuiet()).thenReturn(true);
+        delivery.deliver(notification);
+        when(membership.isPushMuted()).thenReturn(true);
+        delivery.deliver(notification);
+        verify(transport).send(ios, 11L, "새 채팅", "앱에서 내용을 확인하세요.", "STUDY_CHAT");
+        var result = delivery.summary(PushDevice.Platform.IOS);
+        org.assertj.core.api.Assertions.assertThat(result.sent()).isOne();
+        org.assertj.core.api.Assertions.assertThat(result.percent()).isEqualTo(100);
     }
 }

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Redis 운영 · 관리자</title>
+  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+  <link th:replace="~{fragments/common :: commonStyles}">
+  <link th:replace="~{fragments/admin-navigation :: styles}">
+  <link rel="stylesheet" href="/css/admin/redis-operations.css?v=20261217">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="container redis-page">
+  <div class="redis-links">
+    <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
+    <a class="btn btn-outline-primary" href="/admin/event-logs?broker=REDIS">Redis 이벤트 로그 <span aria-hidden="true">→</span></a>
+  </div>
+  <header class="redis-heading">
+    <small>ADMIN · REDIS</small>
+    <h1>Redis 운영 <span id="redis-status" role="status">확인 중</span></h1>
+  </header>
+  <div class="redis-toolbar">
+    <div class="redis-targets" role="group" aria-label="Redis 연결 선택">
+      <button type="button" id="redis-service" aria-pressed="true">서비스</button>
+      <button type="button" id="redis-memo" aria-pressed="false">메모 초안</button>
+    </div>
+    <div class="redis-actions">
+      <label><input id="redis-auto" class="form-switch-control" role="switch" type="checkbox" checked>15초 자동 갱신</label>
+      <button class="btn btn-primary" id="redis-refresh" type="button">새로고침</button>
+    </div>
+  </div>
+  <div class="redis-timestamp">
+    <span id="redis-uptime">가동 시간 —</span>
+    <span id="redis-time">측정 시각 —</span>
+  </div>
+  <p id="redis-message" role="alert" hidden></p>
+  <div id="redis-data" aria-busy="true">
+    <section class="redis-metrics" aria-label="주요 지표">
+      <article>
+        <h2>응답 시간</h2>
+        <strong id="redis-ping">—</strong>
+        <p>서버 PING 왕복</p>
+      </article>
+      <article>
+        <h2>연결된 클라이언트</h2>
+        <strong id="redis-clients">—</strong>
+        <p id="redis-blocked">명령 대기 —</p>
+      </article>
+      <article>
+        <h2>전체 키</h2>
+        <strong id="redis-keys">—</strong>
+        <p id="redis-expires">만료 설정 —</p>
+      </article>
+      <article>
+        <h2>키 조회 적중률</h2>
+        <strong id="redis-hit-rate">—</strong>
+        <p id="redis-lookup">적중 / 미적중</p>
+      </article>
+    </section>
+    <section aria-labelledby="redis-history-title">
+      <header class="redis-caption">
+        <h2 id="redis-history-title">최근 30분 추이</h2>
+        <span>서버 기동 이후 · 30초 단위</span>
+      </header>
+      <div class="redis-trends">
+        <article>
+          <h3>사용 메모리</h3>
+          <strong id="redis-used">—</strong>
+          <div id="redis-memory-chart" class="redis-plot"></div>
+          <p id="redis-memory-range"></p>
+        </article>
+        <article>
+          <h3>초당 처리 명령</h3>
+          <strong id="redis-ops">—</strong>
+          <div id="redis-ops-chart" class="redis-plot"></div>
+          <p id="redis-ops-range"></p>
+        </article>
+      </div>
+    </section>
+    <section aria-labelledby="redis-details-title">
+      <header class="redis-caption">
+        <h2 id="redis-details-title">운영 상세</h2>
+        <span>누적 지표는 Redis 통계 초기화 이후 기준</span>
+      </header>
+      <div class="redis-details">
+        <article>
+          <h3>메모리 관리</h3>
+          <dl>
+            <div><dt>메모리 상한</dt><dd id="redis-max">—</dd></div>
+            <div><dt>상한 대비 사용률</dt><dd id="redis-ratio">—</dd></div>
+            <div><dt>실제 점유량 (RSS)</dt><dd id="redis-rss">—</dd></div>
+            <div><dt>최대 사용 기록</dt><dd id="redis-peak">—</dd></div>
+            <div><dt>키 퇴출 정책</dt><dd id="redis-policy">—</dd></div>
+          </dl>
+        </article>
+        <article>
+          <h3>데이터 저장</h3>
+          <dl>
+            <div><dt>AOF 기록</dt><dd id="redis-aof">—</dd></div>
+            <div><dt>최근 AOF 쓰기</dt><dd id="redis-write">—</dd></div>
+            <div><dt>최근 RDB 저장</dt><dd id="redis-save">—</dd></div>
+            <div><dt>RDB 저장 시각</dt><dd id="redis-saved-at">—</dd></div>
+          </dl>
+        </article>
+        <article>
+          <h3>키와 연결</h3>
+          <dl>
+            <div><dt>만료된 키</dt><dd id="redis-expired">—</dd></div>
+            <div><dt>강제 퇴출된 키</dt><dd id="redis-evicted">—</dd></div>
+            <div><dt>거부된 연결</dt><dd id="redis-rejected">—</dd></div>
+            <div><dt>구독 중인 채널</dt><dd id="redis-channels">—</dd></div>
+          </dl>
+        </article>
+      </div>
+    </section>
+    <section class="redis-keyspace" aria-labelledby="redis-db-title">
+      <h2 id="redis-db-title">데이터베이스별 키</h2>
+      <table>
+        <thead><tr><th scope="col">DB</th><th scope="col">전체</th><th scope="col">만료 설정</th><th scope="col">만료 없음</th></tr></thead>
+        <tbody id="redis-databases"></tbody>
+      </table>
+      <p>선택한 Redis 서버 전체의 통계입니다. 두 연결이 같은 서버를 사용하면 같은 데이터가 표시됩니다.</p>
+    </section>
+  </div>
+</main>
+<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
+<script src="/js/admin/redis-operations.js?v=20261217"></script>
+</body>
+</html>

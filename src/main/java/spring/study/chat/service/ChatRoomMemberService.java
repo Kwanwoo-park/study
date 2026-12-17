@@ -130,4 +130,10 @@ public class ChatRoomMemberService {
     public void delete(Member member) {
         chatRoomMemberRepository.deleteByMember(member);
     }
+
+    @Transactional(readOnly = true)
+    public String firstReply(Member viewer, ChatRoom room) {
+        return chatRoomMemberRepository.replyTargets(viewer, room, ChatMessageStatus.ACTIVE, PageRequest.of(0, 1))
+                .stream().findFirst().orElse(null);
+    }
 }

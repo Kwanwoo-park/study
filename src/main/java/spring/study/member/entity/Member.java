@@ -334,4 +334,24 @@ public class Member extends BasetimeEntity implements UserDetails {
     public boolean checkProfile() {
         return this.birth.equals("1900-01-01") || this.phone.equals(" ");
     }
+
+    @JsonIgnore
+    @Column(name = "quiet_start", length = 5)
+    private String quietStart;
+    @JsonIgnore
+    @Column(name = "quiet_end", length = 5)
+    private String quietEnd;
+
+    public void quietHours(String start, String end) {
+        quietStart = start;
+        quietEnd = end;
+    }
+
+    public boolean quietAt(java.time.LocalTime time) {
+        if (quietStart == null || quietEnd == null) return false;
+        var start = java.time.LocalTime.parse(quietStart);
+        var end = java.time.LocalTime.parse(quietEnd);
+        return start.isBefore(end) ? !time.isBefore(start) && time.isBefore(end)
+                : !time.isBefore(start) || time.isBefore(end);
+    }
 }

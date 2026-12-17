@@ -1,6 +1,8 @@
 package spring.study.board.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.studio.social.Mention;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +34,7 @@ import java.util.List;
 @Service
 public class BoardService {
     private final BoardRepository boardRepository;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public boolean isVisible(Long boardId, Member viewer) {
@@ -45,7 +48,9 @@ public class BoardService {
 
     @Transactional
     public Board save(BoardRequestDto dto) {
-        return boardRepository.save(dto.toEntity());
+        var saved = boardRepository.save(dto.toEntity());
+        if ("LIVE".equals(saved.getPublication())) events.publishEvent(Mention.post(saved));
+        return saved;
     }
 
     @Transactional
@@ -56,7 +61,7 @@ public class BoardService {
     @Transactional(readOnly = true)
     public Long publishedId(Member member, String publishId) {
         if (publishId == null) return null;
-        return boardRepository.findByMemberAndPublishId(member, publishId).map(Board::getId).orElse(null);
+        return boardRepository.anyPublishId(member.getId(),publishId).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -177,11 +182,21 @@ public class BoardService {
     }
 
     @Transactional
+    public void deletePermanently(Board board) {
+        boardRepository.delete(board);
+    }
+
+    @Transactional
     public void deleteById(Long id) {
         boardRepository.deleteById(id);
     }
 
+    public List<Board> allForCleanup(Member member) {
+        return boardRepository.includingArchived(member.getId());
+    }
+
+    @Transactional
     public void deleteByMember(Member member) {
-        boardRepository.deleteByMember(member);
+        boardRepository.deleteAll(allForCleanup(member));
     }
 }

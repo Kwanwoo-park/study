@@ -90,15 +90,21 @@ class MySqlSchemaIntegrationTest {
                         + "('https://vimeo.com/12345', '추가 영상', 'https://example.test/a.jpg')");
                 sql.execute("UPDATE recommended_video SET view_count = view_count + 1 WHERE id = 2");
                 ScriptUtils.executeSqlScript(connection, migration);
+                var durations = new ClassPathResource("db/mysql/V20261217_02__recommended_video_duration.sql");
+                ScriptUtils.executeSqlScript(connection, durations);
+                sql.execute("UPDATE recommended_video SET duration_seconds = 3723 WHERE id = 2");
+                ScriptUtils.executeSqlScript(connection, durations);
                 try (var rows = sql.executeQuery("SELECT * FROM recommended_video ORDER BY id")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getInt("id")).isOne();
                     assertThat(rows.getString("url")).isEqualTo("https://example.test/original.mp4");
                     assertThat(rows.getLong("view_count")).isZero();
+                    assertThat(rows.getObject("duration_seconds")).isNull();
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getInt("id")).isEqualTo(2);
                     assertThat(rows.getString("title")).isEqualTo("추가 영상");
                     assertThat(rows.getLong("view_count")).isOne();
+                    assertThat(rows.getInt("duration_seconds")).isEqualTo(3723);
                     assertThat(rows.getString("thumbnail")).isEqualTo("https://example.test/a.jpg");
                     assertThat(rows.next()).isFalse();
                 }

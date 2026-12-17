@@ -48,6 +48,17 @@ class MobileContractTest {
                 mock(MobileReadController.class), mock(MobileAuthController.class), mock(AdminApiController.class),
                 mock(TodoApiController.class), mock(BugReportController.class), mock(MemoApiController.class),
                 mock(spring.study.account.controller.AccountApiController.class),
+                mock(spring.study.studio.work.Workspace.class),
+                mock(spring.study.studio.work.SharedNotes.class),
+                mock(spring.study.studio.social.CommunityActions.class),
+                mock(spring.study.studio.social.PostActions.class),
+                mock(spring.study.studio.roof.RoofActions.class),
+                mock(spring.study.studio.roof.Cinema.class),
+                mock(spring.study.studio.ops.Operations.class),
+                mock(spring.study.studio.video.VideoActions.class),
+                mock(spring.study.studio.roof.SeasonActions.class),
+                mock(spring.study.studio.StudioPage.class),
+                mock(spring.study.organizer.OrganizerController.class),
                 mock(PersonalHubController.class), mock(RecommendationController.class), mock(DeviceSessionController.class),
                 mock(MobilePushController.class), mock(ChatApiController.class)).build();
         var mappings = mvc.getDispatcherServlet().getWebApplicationContext().getBean(RequestMappingHandlerMapping.class);

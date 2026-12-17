@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>서비스 운영 점검</title>
+  <link th:replace="~{fragments/common :: commonStyles}">
+  <link rel="stylesheet" href="/css/organizer.css">
+</head>
+<body>
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main id="organizer">
+  <header><h1>서비스 운영 점검</h1><a href="/admin/administrator">관리자 홈</a></header>
+  <h2>배포와 모바일 지원 기능</h2>
+  <article>
+    <p th:text="${release.commit().isBlank() ? '개발 빌드' : release.commit()}"></p>
+    <small th:text="|기동 시각 ${release.startedAt()}|"></small>
+    <p th:text="${#strings.listJoin(features, ' · ')}"></p>
+  </article>
+  <h2>푸시 발송</h2>
+  <small>이번 기동 이후 제공업체에 보낸 요청 기준입니다. 같은 알림의 재시도도 포함합니다.</small>
+  <article th:each="row : ${pushRows}">
+    <strong th:text="|${row.platform()} · 수락률 ${row.percent()}%|"></strong>
+    <p th:text="|수락 ${row.sent()} · 일시 장애 ${row.retry()} · 요청 거부 ${row.rejected()} · 무효 토큰 정리 ${row.invalid()}|"></p>
+  </article>
+  <h2>일별 이용</h2>
+  <small>기동 후 최대 14일간, 주요 화면 및 API 이용 회원을 중복 없이 집계합니다. 재방문율은 전날 이용자 중 다시 이용한 비율이며 기능별 비율은 당일 이용자 기준입니다.</small>
+  <p th:if="${days.isEmpty()}">아직 집계한 이용 기록이 없습니다.</p>
+  <article th:each="day : ${days}">
+    <strong th:text="|${day.date()} · ${day.members()}명|"></strong>
+    <p th:text="|재방문 ${day.returning()}명 · ${day.returnPercent()}%|"></p>
+    <div class="line"><span th:each="feature : ${day.usage()}" th:text="|${feature.key} ${feature.value}%|"></span></div>
+  </article>
+  <h2>계좌 거래 대사</h2>
+  <article>
+    <p th:text="|검사 ${audit.checked()}건 · 확인 필요 ${audit.count()}건|"></p>
+    <small th:text="|최근 검사 ${audit.at()} · 매일 03시 10분 자동 점검|"></small>
+    <p>기초 잔액을 0원으로 두고 입출금, 수수료, 취소 반대 거래를 합산합니다. 과거 거래가 누락된 계좌도 포함될 수 있습니다. 잔액은 변경하지 않습니다.</p>
+    <small>계좌 끝 네 자리만 표시하며 최대 100건까지 조회합니다.</small>
+    <p th:each="row : ${audit.differences()}" th:text="|····${row.lastDigits()} · 잔액 ${row.balance()}원 · 거래 합계 ${row.ledger()}원|"></p>
+  </article>
+</main>
+</body>
+</html>

@@ -52,9 +52,10 @@ public class NotificationService {
     }
 
     @Transactional
-    public void createNotification(List<ChatRoomMember> list, Member member, Group group) {
+    public void notifyChat(List<ChatRoomMember> list, Member member, String messageId) {
         for (ChatRoomMember roomMember : list) {
-            createNotification(roomMember.getMember(), member.getName() + "님이 메시지를 보냈습니다.", group, roomMember.getRoom().getRoomId());
+            createNotification(roomMember.getMember(), member.getName() + "님이 메시지를 보냈습니다.", Group.CHAT, roomMember.getRoom().getRoomId())
+                    .setTargetId(messageId);
         }
     }
 

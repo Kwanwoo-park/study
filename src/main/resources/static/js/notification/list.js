@@ -128,7 +128,7 @@ function fnDrawNotification(item, prepend = false) {
     content.className = 'notification-content';
     content.onclick = async () => {
         if (item.readStatus !== 'READ' && !await fnRead(item.id)) return;
-        fnNotificationMove(item.notiGroup, item.url);
+        fnNotificationMove(item.notiGroup, item.url, item.targetId);
     };
     const message = document.createElement('span');
     message.className = 'notification-message';

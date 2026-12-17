@@ -33,4 +33,12 @@ public class BoardBookmark {
         this.member = member;
         this.board = board;
     }
+
+    @Column(length = 40)
+    private String folder;
+
+    public void moveTo(String value) {
+        if (value.length() > 40) throw new IllegalArgumentException("폴더 이름은 40자까지 입력할 수 있습니다.");
+        folder = value.isBlank() ? null : value.strip();
+    }
 }

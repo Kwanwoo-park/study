@@ -158,6 +158,8 @@ Caller / Invitees
 
 ## 주요 기능
 
+[내 작업실과 옥상 클럽](docs/member-studio.md)에서 웹·앱의 진입점, 권한, 추천 영상 시청 기록, 관리 지표와 배포 순서를 확인할 수 있습니다.
+
 ### 회원 및 인증
 
 - 회원가입, 로그인, 로그아웃, 회원 검색과 프로필
@@ -192,7 +194,9 @@ Caller / Invitees
 
 YouTube(Shorts 포함), Vimeo, MP4·WebM·M4V 파일의 HTTPS 주소를 지원합니다. 제목과 HTTPS 썸네일 주소는 선택 사항입니다. 생략하면 영상 ID 또는 파일명과 YouTube 썸네일 또는 기본 표지를 사용합니다. 모든 회원이 원본 링크를 볼 수 있으므로 공유 가능한 주소를 사용하세요. 외부 서비스의 퍼가기 설정과 기기에서 지원하는 파일 형식에 따라 재생이 제한될 수 있습니다.
 
-MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQL](src/main/resources/db/mysql/V20261215_02__recommended_video_list.sql)을 적용합니다. 기존 `recommended_video`의 1번 행은 유지하면서 한 편 제한을 제거하고 제목과 썸네일 열을 추가합니다. `spring.jpa.hibernate.ddl-auto=update` 환경은 서버 기동 시 기존 고정 ID 테이블을 자동으로 전환합니다.
+추천 목록과 나중에 보기에는 썸네일 오른쪽 아래에 영상 길이를 표시합니다. 관리자가 미리 보기에서 확인하거나 직접 입력한 길이는 초 단위로 저장합니다. [기존 영상의 길이 확인과 YouTube 자동 조회 설정](docs/mobile-features-and-recovery.md)을 참고하세요.
+
+MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQL](src/main/resources/db/mysql/V20261215_02__recommended_video_list.sql)과 [영상 길이 SQL](src/main/resources/db/mysql/V20261217_02__recommended_video_duration.sql)을 순서대로 적용합니다. `spring.jpa.hibernate.ddl-auto=update` 환경은 서버 기동 시 기존 고정 ID 테이블을 자동으로 전환하고 길이 열을 추가합니다.
 
 ### 개인 메모
 
@@ -608,6 +612,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 모바일 푸시 설정, 로그인 기기 관리에 필요한 DB 변경, 별도 MySQL에서의 복원 검증은 [배포 및 복원 안내](docs/mobile-features-and-recovery.md)를 참고하세요.
 
 - Kafka의 토픽·소비 지연과 실패 재발행을 확인할 수 있습니다. [Kafka 운영 문서](docs/kafka-operations.md)
+- 관리 메뉴의 **Redis 운영**에서 서비스와 메모 초안의 Redis 연결을 선택해 메모리, 처리량, 저장 상태를 확인할 수 있습니다. [Redis 운영 문서](docs/redis-operations.md)
 - Kafka·Redis의 발행·수신 결과와 재시도는 최근 7일간 조회할 수 있습니다. [이벤트 로그 운영 문서](docs/integration-event-logs.md)
 - 관리자 비공개 S3 버킷과 GitHub 조회는 별도 설정을 사용합니다. [관리자 파일 스토리지](docs/admin-file-storage.md) · [GitHub 변경 이력](docs/admin-github-history.md)
 
@@ -618,7 +623,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 - 시스템/process CPU
 - 시스템 메모리·캐시·스왑, JVM 힙 사용/확보/최대, 비힙, 누적 GC 횟수와 시간
 - Linux에서 JVM과 호스트의 총 메모리가 일치하면 사용량은 `MemTotal - MemAvailable`입니다. 컨테이너 한도가 다르거나 가용량을 읽지 못하면 JVM의 운영체제 지표를 사용합니다. 캐시는 별도 참고값이며 사용량에서 다시 빼지 않습니다.
-- 기본 Redis 인스턴스의 사용량·RSS는 1분마다 수집합니다. INFO 권한이나 연결이 없으면 측정 불가로 표시합니다.
+- 기본 Redis 인스턴스의 사용량·RSS는 30초 간격으로 수집합니다. INFO 권한이나 연결이 없으면 측정 불가로 표시합니다.
 - disk 사용량과 JVM uptime
 - 온라인 session과 활성 채팅방 접속 수
 - Kafka outbox 대기·실패 수와 옥상 경기 저장 대기 수. 경기 저장 실패 시 해당 참가자의 순서를 유지하면서 최대 5분 간격으로 재시도합니다.

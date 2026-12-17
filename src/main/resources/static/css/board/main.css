@@ -53,19 +53,31 @@ body.mobile-view .board-page-header-content {
     white-space: nowrap;
 }
 
-.daily-quote {
+#personal-hub,
+.daily-quote,
+.main {
     flex: none;
     width: min(34rem, 100%);
+}
+
+body.mobile-view #personal-hub,
+body.mobile-view .daily-quote {
+    width: 100%;
+}
+
+#personal-hub,
+.daily-quote {
+    overflow-wrap: anywhere;
+}
+
+.daily-quote {
     margin: 16px 0 0;
     padding: 14px 18px;
     border-radius: var(--panel-radius);
     background: var(--surface-muted);
     color: var(--text-primary);
-    overflow-wrap: anywhere;
     word-break: keep-all;
 }
-
-body.mobile-view .daily-quote { width: 100%; }
 
 .quote-heading, .daily-quote figcaption {
     display: flex;
@@ -151,8 +163,6 @@ body.mobile-view .daily-quote { width: 100%; }
 .board-search-status { color: var(--text-secondary); }
 
 .main {
-    flex: none;
-    width: min(34rem, 100%);
     margin: 16px 0 0;
     padding: clamp(12px, 2vw, 20px);
     border: 1px solid var(--border-color);
@@ -297,7 +307,7 @@ body.mobile-view .daily-quote { width: 100%; }
 }
 
 .date {
-    color: gray;
+    color: var(--text-secondary);
 }
 
 body.dark-mode .main {

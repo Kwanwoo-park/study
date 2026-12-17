@@ -16,13 +16,13 @@ class Element {
     focus() { this.focused = true; }
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
-function setup(respond) {
+function setup(respond, search = '') {
     const ids = ['list','status','broker','operation','outcome','hours','prev','next','refresh','page','diagnostics','auto',
         'detail','detail-title','detail-close','detail-retry','detail-content','detail-status'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()])); elements.hours.value = '24';
     const calls = [], options = []; let interval;
     const document = {hidden:false, getElementById:id => elements[id.replace('event-','')], createElement:() => new Element()};
-    const context = {document, window:{addEventListener(){}}, URLSearchParams, AbortController,
+    const context = {document, window:{location:{search}, addEventListener(){}}, URLSearchParams, AbortController,
         setInterval: fn => {interval = fn; return 1;}, clearInterval(){},
         fetch:async (url, requestOptions) => {calls.push(url); options.push(requestOptions); return respond(url, calls.length);} };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/admin/event-logs.js'), 'utf8'), context);
@@ -34,6 +34,13 @@ const detailResponse = (body, status = 200) => ({ok:status < 400, status, json:a
 const detailEntry = {id:12, broker:'REDIS', route:'REALTIME_NOTIFICATION', destination:'notification-events', operation:'PUBLISH',
     outcome:'NO_SUBSCRIBERS', referenceId:42, itemCount:1, attempt:null, subscriberCount:0, instanceId:'node-1', occurredAt:'2026-09-26T10:01:02.123456'};
 const text = element => [element.textContent, ...element.children.map(text)].join(' ');
+
+test('Redis dashboard link filters the first event log request', async () => {
+    const app = setup(() => response(), '?broker=REDIS');
+    await tick();
+    assert.equal(app.elements.broker.value, 'REDIS');
+    assert.match(app.calls[0], /broker=REDIS/);
+});
 
 test('detail loads only on selection, shows full metadata, and pauses refresh without moving the list', async () => {
     const app = setup(url => url.includes('/event-logs/12') ? detailResponse(detailEntry) : response([detailEntry]));

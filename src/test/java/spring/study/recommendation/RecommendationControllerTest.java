@@ -116,6 +116,50 @@ class RecommendationControllerTest {
     }
 
     @Test
+    void durationIsShownInTheCatalogSavedListPlayerAndEditor() throws Exception {
+        var video = new VideoItem(2, "긴 영상", YOUTUBE.link(), null, 42, 3723);
+        var list = new PageImpl<>(List.of(video, FILE));
+        when(videos.list(0)).thenReturn(list);
+        when(videos.saved(7L, 0)).thenReturn(list);
+        when(videos.find(2)).thenReturn(Optional.of(video));
+        var viewer = user(member(Role.USER));
+        for (var request : List.of(get(WATCH).with(viewer),
+                get(WATCH).param("embedded", "true").param("saved", "true").with(viewer))) {
+            var html = mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(html).containsOnlyOnce("datetime=\"PT3723S\"")
+                    .contains(">1:02:03</time>", "영상 길이 1:02:03", "조회수 42회")
+                    .doesNotContain("PT0S", ">0:00</time>", "<iframe", "<video");
+        }
+        var editor = mvc.perform(get(PAGE).param("edit", "2").with(user(member(Role.ADMIN))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(editor).contains("value=\"1:02:03\"", ">1:02:03</time>");
+        var selected = mvc.perform(get(WATCH).param("id", "2").with(viewer))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(selected).containsOnlyOnce("<iframe");
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(selected, ">1:02:03</time>")).isEqualTo(2);
+        verify(videos, never()).recordView(anyInt(), anyLong());
+    }
+
+    @Test
+    void adminPreviewsAndSavesDurationAndCanCorrectInvalidInput() throws Exception {
+        var admin = user(member(Role.ADMIN));
+        when(videos.save(any())).thenReturn(SAVED);
+        for (String invalid : List.of("0:00", "3:60", "1:62:00", "-1:00", "12abc")) {
+            mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK).param("duration", invalid)))
+                    .andExpect(status().isOk()).andExpect(model().attributeExists("error"));
+        }
+        var preview = mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK)
+                        .param("duration", "3:25").param("preview", "true")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(preview).contains("datetime=\"PT205S\"", ">3:25</time>", "enablejsapi=1")
+                .doesNotContain("autoplay=1", "recommendation-views.js");
+        verify(videos, never()).save(any());
+        mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK).param("duration", "3:25")))
+                .andExpect(redirectedUrl(PAGE + "?saved"));
+        verify(videos).save(new VideoItem(null, null, YOUTUBE.link(), null, 0, 205));
+    }
+
+    @Test
     void editingKeepsTheIdAndUsesTheProvidedCover() throws Exception {
         var admin = user(member(Role.ADMIN));
         when(videos.find(1)).thenReturn(Optional.of(FILE));
@@ -153,7 +197,7 @@ class RecommendationControllerTest {
     void savedLinksRespectMembershipEvenAfterRemovalOrPagination() throws Exception {
         var viewer = user(member(Role.USER));
         when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(FILE)));
-        when(videos.findSaved(7L, 2)).thenReturn(Optional.of(YOUTUBE), Optional.empty());
+        when(videos.findSaved(7L, 2)).thenReturn(Optional.of(YOUTUBE)).thenReturn(Optional.empty());
         mvc.perform(get(WATCH).param("saved", "true").param("id", "2").with(viewer))
                 .andExpect(status().isOk()).andExpect(model().attribute("selected", YOUTUBE));
         var html = mvc.perform(get(WATCH).param("saved", "true").param("id", "2").with(viewer))

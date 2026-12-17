@@ -5,11 +5,11 @@
     const input = form.querySelector('input');
     let controller;
 
-    function link({type, id, label, detail}) {
+    function link({type, id, label, detail, messageId}) {
         const item = document.createElement('a');
         item.className = 'list-group-item list-group-item-action text-break';
         const key = encodeURIComponent(id);
-        const urls = {BOARD: '/board/view?id=' + key, CHAT: '/chat/chatRoom?roomId=' + key, MEMO: '/memos?memoId=' + key};
+        const urls = {VIDEO:'/recommendation?id='+key, BOARD: '/board/view?id=' + key, CHAT: '/chat/chatRoom?roomId=' + key + (messageId ? '&messageId=' + encodeURIComponent(messageId) : ''), MEMO: '/memos?memoId=' + key};
         item.href = urls[type] || '/todo?task=' + key + '&due=' + type;
         item.textContent = label;
         const caption = document.createElement('small');
@@ -27,6 +27,16 @@
             const response = await fetch('/api/member/hub?' + new URLSearchParams({query}), {signal: controller.signal, cache: 'no-store'});
             if (!response.ok) throw new Error();
             const sections = await response.json();
+            if (!query) {
+                try {
+                    const videos = await fetch('/api/studio/videos?mode=resume', {signal: controller.signal});
+                    if (videos.ok) {
+                        const items = (await videos.json()).slice(0,4).map(v=>({type:'VIDEO',id:v.id,label:v.title,
+                            detail:Math.floor(v.elapsed/60)+'분 '+v.elapsed%60+'초부터 이어보기'}));
+                        if (items.length) sections.push({title:'보던 영상',items});
+                    }
+                } catch (error) { if (error.name==='AbortError') return; }
+            }
             results.replaceChildren();
             if (!sections.length) results.textContent = query ? '일치하는 기록이 없어요.' : '지금 이어서 할 작업이 없어요.';
             for (const section of sections) {

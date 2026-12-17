@@ -156,13 +156,16 @@ public class ChatFacade {
         return room;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> createRoom(String name, Member member) {
         ChatRoom room = roomService.createRoom(name, 1L);
+        room.setHostId(member.getId());
 
         roomMemberService.save(member, room);
 
         return ResponseEntity.ok(Map.of(
-                "result", room.getId()
+                "result", room.getId(),
+                "roomId", room.getRoomId()
         ));
     }
 

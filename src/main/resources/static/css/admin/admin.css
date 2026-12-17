@@ -61,6 +61,20 @@
 .admin-system-unit,
 .admin-system-note { color: var(--text-secondary); font-size: 12px; }
 .admin-system-unit { display: block; }
+/* Keep the Redis link above the memory card's full-size process button. */
+.admin-redis-link {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.admin-redis-link span:last-child { font-size: 18px; }
 .admin-system-note { margin: 10px 0 0; }
 .admin-system-value { display: block; font-size: clamp(20px, 3vw, 28px); line-height: 1.25; }
 .admin-system-summary .admin-system-value { margin: 6px 0 3px; }
@@ -215,7 +229,7 @@
 }
 
 .admin-diagnostics-header h2 { margin: 0; font-size: 21px; }
-.admin-diagnostics-header p { margin: 5px 0 0; color: var(--text-muted); font-size: 13px; }
+.admin-diagnostics-header p { margin: 5px 0 0; color: var(--text-secondary); font-size: 13px; }
 .admin-diagnostics-close { border: 0; background: none; color: inherit; font-size: 30px; line-height: 1; }
 .admin-diagnostics-controls { flex-wrap: wrap; margin: 16px 0 10px; font-size: 13px; }
 .admin-diagnostics-root { width: auto; max-width: 100%; }
@@ -224,13 +238,13 @@
 .admin-diagnostics-list { min-width: 520px; }
 .admin-diagnostics-row { display: grid; grid-template-columns: 90px minmax(190px, 1fr) 110px; gap: 12px; padding: 9px 10px; border-bottom: 1px solid var(--border-color); font-size: 13px; }
 .admin-diagnostics-row span { overflow-wrap: anywhere; }
-.admin-diagnostics-row.is-heading { position: sticky; top: 0; background: var(--surface-bg); color: var(--text-muted); font-weight: 700; }
+.admin-diagnostics-row.is-heading { position: sticky; top: 0; background: var(--surface-bg); color: var(--text-secondary); font-weight: 700; }
 .admin-diagnostics-files .admin-diagnostics-row { grid-template-columns: minmax(200px, 1fr) 85px 170px; }
 .admin-diagnostics-row.is-directory { cursor: pointer; }
 .admin-diagnostics-row.is-directory:hover,
 .admin-diagnostics-row.is-directory:focus-visible { background: var(--surface-muted); outline: none; }
 .admin-diagnostics-paging { justify-content: center; padding: 14px 0 2px; font-size: 13px; }
-.admin-diagnostics-error { color: #dc3545; }
+.admin-diagnostics-error { color: var(--danger-text); }
 
 @media (max-width: 600px) {
     .admin-diagnostics-dialog { max-height: 92dvh; padding: 14px; }
@@ -263,7 +277,7 @@
 
 .admin-incident-header p {
     margin-top: 4px;
-    color: #6b7280;
+    color: var(--text-secondary);
     font-size: 13px;
 }
 
@@ -326,7 +340,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #6b7280;
+    color: var(--text-secondary);
     font-size: 12px;
 }
 
@@ -377,12 +391,12 @@
     padding: 28px 12px;
     border: 1px dashed #d1d5db;
     border-radius: 8px;
-    color: #6b7280;
+    color: var(--text-secondary);
     text-align: center;
 }
 
 .admin-incident-empty.error {
-    color: #b91c1c;
+    color: var(--danger-text);
 }
 
 .admin-incident-history .admin-incident-list {
@@ -495,7 +509,7 @@
 }
 
 .admin-token-empty.error {
-    color: #b91c1c;
+    color: var(--danger-text);
 }
 
 .admin-block-form-controls {
@@ -538,7 +552,7 @@
 .admin-section-label {
     display: block;
     margin-bottom: 3px;
-    color: #2563eb;
+    color: var(--link-color);
     font-size: 11px;
     font-weight: 800;
     letter-spacing: .12em;
@@ -786,7 +800,7 @@
 }
 
 .admin-report-dashboard-header span {
-    color: gray;
+    color: var(--text-secondary);
     font-size: 13px;
 }
 
@@ -831,7 +845,7 @@
 
 .admin-report-card-title span,
 .admin-report-card-meta {
-    color: gray;
+    color: var(--text-secondary);
     font-size: 12px;
 }
 
@@ -853,7 +867,7 @@ body.dark-mode .admin-activity-card-member,
 body.dark-mode .admin-activity-card-board,
 body.dark-mode .admin-activity-card-chat {
     --activity-soft: color-mix(in srgb, var(--activity-accent) 20%, var(--surface-bg));
-    --activity-ink: color-mix(in srgb, var(--activity-accent) 72%, white);
+    --activity-ink: color-mix(in srgb, var(--activity-accent) 54%, white);
 }
 
 body.dark-mode .admin-system-panel {
@@ -938,7 +952,7 @@ body.dark-mode .admin-report-dashboard {
 }
 
 .admin-forbidden-annotation {
-    color: gray;
+    color: var(--text-secondary);
 }
 
 .admin-forbidden-apply-page {
@@ -989,7 +1003,7 @@ body.dark-mode .admin-report-dashboard {
 }
 
 .admin-forbidden-selection-count.has-selection {
-    color: #2563eb;
+    color: var(--link-color);
 }
 
 .admin-forbidden-actions {
@@ -1029,7 +1043,7 @@ body.dark-mode .admin-report-dashboard {
 }
 
 .admin-forbidden-apply-item:has(.admin-forbidden-checkbox:checked) {
-    border-color: #2563eb;
+    border-color: var(--link-color);
     background: color-mix(in srgb, #2563eb 7%, var(--surface-bg));
 }
 
@@ -1037,7 +1051,7 @@ body.dark-mode .admin-report-dashboard {
     width: 20px;
     height: 20px;
     flex: 0 0 auto;
-    accent-color: #2563eb;
+    accent-color: var(--link-color);
 }
 
 .admin-forbidden-item-content {
@@ -1133,7 +1147,7 @@ body.dark-mode .admin-forbidden-apply-item {
 
 .admin-report-header p {
     margin: 0;
-    color: gray;
+    color: var(--text-secondary);
 }
 
 .admin-report-list {
@@ -1209,7 +1223,7 @@ body.dark-mode .admin-forbidden-apply-item {
 }
 
 .admin-report-item-header span {
-    color: gray;
+    color: var(--text-secondary);
     font-size: 13px;
 }
 
@@ -1225,7 +1239,7 @@ body.dark-mode .admin-forbidden-apply-item {
 }
 
 .admin-report-meta dt {
-    color: gray;
+    color: var(--text-secondary);
     font-size: 12px;
     font-weight: 700;
 }

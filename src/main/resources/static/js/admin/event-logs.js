@@ -169,5 +169,6 @@
     });
     const timer = setInterval(() => { if (el('auto').checked && !document.hidden && !loading && !detail.open && position === 0) reset(); }, 10000);
     window.addEventListener('pagehide', () => { clearInterval(timer); detailVersion++; detailRequest?.abort(); });
+    if (new URLSearchParams(window.location?.search).get('broker') === 'REDIS') el('broker').value = 'REDIS';
     load();
 })();

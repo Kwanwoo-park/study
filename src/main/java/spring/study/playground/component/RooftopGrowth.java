@@ -32,7 +32,7 @@ public class RooftopGrowth {
     public record Leader(String name, long wins) {}
     public record Progress(long xp, long level, boolean daily, List<Mastery> mastery,
                            List<Leader> weekly, List<Match> battles, List<Match> practice,
-                           Map<Integer, AvatarLook> presets) {}
+                           Map<Integer, AvatarLook> presets, boolean crown) {}
 
     @Transactional
     public Progress progress(long id) {
@@ -48,7 +48,8 @@ public class RooftopGrowth {
         var leaders = records.weekly(monday, monday.plusWeeks(1), PageRequest.of(0, 10)).stream()
                 .map(row -> new Leader(row.getName(), row.getWins())).toList();
         return new Progress(xp, 1 + xp / LEVEL_XP, records.completed(id, day, day.plusDays(1)),
-                mastery, leaders, history(id, false), history(id, true), avatars.outfits(id));
+                mastery, leaders, history(id, false), history(id, true), avatars.outfits(id),
+                records.existsByMember_IdAndResult(id, "season"));
     }
 
     private List<Match> history(long id, boolean practice) {
@@ -65,6 +66,9 @@ public class RooftopGrowth {
     }
 
     public void checkReward(long id, AvatarLook look) {
+        if ((look.accessory() == 5 || look.accessories().contains(5)) && !records.existsByMember_IdAndResult(id, "season")) {
+            throw new IllegalArgumentException("시즌 왕관은 월간 순위 3위 이내에 들어야 착용할 수 있어요.");
+        }
         if ((look.accessory() == 4 || look.accessories().contains(4)) && records.experience(id) < LEVEL_XP) {
             throw new IllegalArgumentException("빛 고리는 레벨 2부터 착용할 수 있어요.");
         }
