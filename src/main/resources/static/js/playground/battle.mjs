@@ -1,4 +1,4 @@
-import {battleStage} from './battle-stage.mjs?v=20261217-season';
+import {battleStage} from './battle-stage.mjs?v=20261219-collab';
 import {battleElements, elementTag, names} from './battle-elements.mjs?v=20261214-map';
 
 const results = {win: '승리!', loss: '패배', draw: '무승부'};

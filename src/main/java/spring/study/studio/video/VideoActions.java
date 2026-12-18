@@ -8,6 +8,7 @@ import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.facade.ChatSendFacade;
 import spring.study.member.entity.Member;
+import spring.study.studio.facade.VideoNoteFacade;
 
 import java.util.List;
 import java.util.Objects;
@@ -20,6 +21,16 @@ public class VideoActions {
     private final VideoLibrary videos;
     private final VideoCatalog catalog;
     private final ChatSendFacade chat;
+    private final VideoNotes notes;
+    private final VideoNoteFacade videoNotes;
+
+    @PostMapping("/videos/{id}/notes")
+    public void add(@AuthenticationPrincipal Member me,@PathVariable int id,@RequestBody VideoNotes.Edit edit) {
+        videoNotes.add(me, id, edit);
+    }
+
+    @GetMapping("/video-notes")
+    public List<VideoNotes.Link> links(@AuthenticationPrincipal Member me) { return notes.links(me); }
 
     public record Comment(int at, String body) {}
     public record ListEdit(Long id, String title, List<Integer> tracks) {}

@@ -1,6 +1,6 @@
-import {outfitColor, outfits, wornAccessories} from './models.mjs?v=20261217-season';
-import {colorEditor, hex} from './color-editor.mjs?v=20261217-season';
-import {createPreview} from './scene.mjs?v=20261217-season';
+import {outfitColor, outfits, wornAccessories} from './models.mjs?v=20261219-collab';
+import {colorEditor, hex} from './color-editor.mjs?v=20261219-collab';
+import {createPreview} from './scene.mjs?v=20261219-collab';
 
 export function wardrobe(send) {
     const dialog = document.getElementById('wardrobe');

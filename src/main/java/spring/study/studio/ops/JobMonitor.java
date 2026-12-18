@@ -27,7 +27,7 @@ public class JobMonitor {
         this.scheduler = scheduler;
     }
 
-    public record Run(Instant at, long millis, String error) {}
+    public record Run(Instant at, long millis, String error,int total,int succeeded,int failed) {}
     public record Job(String name, Instant next, boolean running, boolean manual, Run last, List<Run> failures) {}
 
     private static final class State {
@@ -64,19 +64,23 @@ public class JobMonitor {
 
     @Around("@annotation(org.springframework.scheduling.annotation.Scheduled) && execution(void spring.study..*(..))")
     public Object observe(ProceedingJoinPoint call) throws Throwable {
-        String name = call.getTarget().getClass().getSimpleName() + "." + call.getSignature().getName();
+        String name = call.getTarget().getClass().getName();
+        name = name.substring(name.lastIndexOf('.') + 1) + "." + call.getSignature().getName();
         var state = states.computeIfAbsent(name, key -> new State());
         if (!state.begin()) return null;
         Instant now = Instant.now();
         long start = System.nanoTime();
         String error = null;
+        BatchRun.begin();
         try {
             return call.proceed();
         } catch (Throwable failure) {
             error = failure.getClass().getSimpleName();
             throw failure;
         } finally {
-            state.finish(new Run(now, (System.nanoTime() - start) / 1_000_000, error));
+            int[] count=BatchRun.finish();
+            if(error==null && count[1]>0) error=count[1]==count[0]?"전체 실패":"부분 실패";
+            state.finish(new Run(now, (System.nanoTime() - start) / 1_000_000, error,count[0],count[0]-count[1],count[1]));
         }
     }
 

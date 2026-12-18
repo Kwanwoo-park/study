@@ -15,9 +15,11 @@ public class PersonalHubController {
     private final PersonalHubFacade hub;
 
     @GetMapping("/api/member/hub")
-    public ResponseEntity<?> load(@RequestParam(defaultValue = "") String query, HttpServletRequest request) {
+    public ResponseEntity<?> load(@RequestParam(defaultValue = "") String query,
+                                  @RequestParam(defaultValue="ALL") spring.study.member.dto.SearchScope scope,
+                                  HttpServletRequest request) {
         var viewer = auth.getLoginMember(request);
         if (viewer == null) return ResponseEntity.status(401).build();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(hub.load(viewer, query));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(scope==spring.study.member.dto.SearchScope.ALL ? hub.load(viewer,query) : hub.load(viewer,query,scope));
     }
 }

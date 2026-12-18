@@ -1,4 +1,4 @@
-import {battleStage} from './battle-stage.mjs?v=20261217-season';
+import {battleStage} from './battle-stage.mjs?v=20261219-collab';
 
 const {api, el, row, panel, caption, button} = window.Study;
 const title = value => el('h3', {}, value);

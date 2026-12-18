@@ -40,6 +40,8 @@ public class RooftopSocket extends TextWebSocketHandler {
     private static final int ACTION_BYTES = 2048;
     private static final int SIGNAL_BYTES = 32 * 1024;
     private final RooftopAccess access;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private spring.study.studio.ops.Maintenance maintenance;
     private final RooftopRoom room;
     private final RooftopVisits visits;
     private final RooftopChat chat;
@@ -120,6 +122,9 @@ public class RooftopSocket extends TextWebSocketHandler {
         try {
             JsonNode data = mapper.readTree(message.getPayload());
             String type = field(data, "type");
+            if (maintenance!=null && maintenance.current().active() &&
+                    java.util.Set.of("chat","wear","savePreset","lights","battle").contains(type))
+                throw new IllegalStateException("점검 중입니다. 종료 후 다시 시도해 주세요.");
             if (!"voiceSignal".equals(type) && message.getPayloadLength() > ACTION_BYTES) {
                 close(client, CloseStatus.TOO_BIG_TO_PROCESS);
                 return;
@@ -135,6 +140,7 @@ public class RooftopSocket extends TextWebSocketHandler {
                 case "ping" -> send(client, "pong", true);
                 case "move" -> room.move(id, axis(data, "dx"), axis(data, "dz"), now);
                 case "wave" -> room.wave(id, now);
+                case "gesture" -> room.gesture(id,field(data,"gesture"),now);
                 case "sit" -> room.sit(id);
                 case "lights" -> room.startLights(id, now);
                 case "battle" -> handleBattle(id, data, now);

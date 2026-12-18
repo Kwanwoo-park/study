@@ -1,4 +1,4 @@
-import {outfitColor} from './models.mjs?v=20261217-season';
+import {outfitColor} from './models.mjs?v=20261219-collab';
 
 const palette = [
     [0xffb4b0, '살구 분홍'], [0xffd19b, '살구'], [0xffed98, '레몬'], [0xb9e898, '연두'],

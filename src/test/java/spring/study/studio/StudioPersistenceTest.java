@@ -1,6 +1,5 @@
 package spring.study.studio;
 
-import spring.study.common.trace.TraceFlow;
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
 import org.junit.jupiter.api.*;
@@ -11,62 +10,95 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.admin.component.*;
 import spring.study.board.entity.*;
 import spring.study.board.repository.BoardRepository;
 import spring.study.chat.entity.*;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.time.ServiceTime;
+import spring.study.common.trace.TraceFlow;
 import spring.study.member.entity.*;
 import spring.study.memo.dto.MemoContentRequestDto;
+import spring.study.memo.dto.MemoDraft;
+import spring.study.memo.dto.MemoResponseDto;
+import spring.study.memo.dto.MemoSaveStatusDto;
 import spring.study.memo.entity.*;
 import spring.study.memo.facade.MemoFacade;
+import spring.study.memo.service.MemoDraftService;
+import spring.study.memo.service.MemoService;
 import spring.study.notification.service.NotificationService;
 import spring.study.organizer.CalendarService;
 import spring.study.playground.component.RooftopRoom;
-import spring.study.recommendation.entity.RecommendedVideo;
-import spring.study.studio.roof.*;
-import spring.study.studio.ops.OpsStore;
-import spring.study.admin.component.*;
 import spring.study.playground.entity.BattleElement;
 import spring.study.playground.entity.RoofRecord;
+import spring.study.recommendation.entity.RecommendedVideo;
+import spring.study.studio.facade.CollaborationFacade;
+import spring.study.studio.facade.DiscoveryFacade;
+import spring.study.studio.facade.ReactionFacade;
+import spring.study.studio.facade.VideoNoteFacade;
+import spring.study.studio.facade.WorkspaceFacade;
+import spring.study.studio.ops.OpsStore;
+import spring.study.studio.roof.*;
 import spring.study.studio.social.*;
 import spring.study.studio.video.*;
 import spring.study.studio.work.*;
+import spring.study.todo.service.TodoService;
+
 import java.time.*;
 import java.util.List;
 import java.util.function.Supplier;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @DataJpaTest(showSql=false,properties="spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(connection=EmbeddedDatabaseConnection.H2)
-@Import({TraceFlow.class, Marks.class,VideoLibrary.class,VideoCatalog.class,PostShelf.class,Workspace.class,WorkspaceService.class,Discovery.class,CalendarService.class,
-        CommunityActions.class,Meetings.class,RoomAccess.class,RoomCollaboration.class,MemberInteractions.class,SharedNotes.class,RoofActions.class,Raid.class,Cinema.class,
-        OpsStore.class,ApiMetrics.class,DeploymentMetadata.class})
+@Import({TraceFlow.class, Marks.class, VideoLibrary.class, VideoCatalog.class, VideoNotes.class, VideoNoteFacade.class,
+        PostShelf.class, Workspace.class, WorkspaceService.class, Discovery.class, CalendarService.class,
+        DiscoveryFacade.class, WorkspaceFacade.class, CommunityActions.class, ReactionFacade.class,
+        CollaborationFacade.class, Meetings.class, RoomAccess.class, RoomCollaboration.class, MemberInteractions.class,
+        SharedNotes.class, MemoFacade.class, RoofActions.class, Raid.class, Cinema.class,
+        spring.study.studio.ops.WorkReview.class, OpsStore.class, ApiMetrics.class, DeploymentMetadata.class})
 class StudioPersistenceTest {
     @Autowired EntityManager em;
     @Autowired VideoLibrary library;
+    @Autowired VideoNotes videoNotes;
+    @Autowired VideoNoteFacade videoNoteFacade;
+    @MockitoBean TodoService todos;
     @Autowired VideoCatalog catalog;
     @Autowired PostShelf posts;
     @Autowired BoardRepository boards;
     @Autowired Workspace work;
+    @Autowired WorkspaceFacade workspace;
     @Autowired CommunityActions community;
     @Autowired Meetings meetings;
+    @Autowired CollaborationFacade collaboration;
     @Autowired SharedNotes notes;
     @Autowired RoofActions roof;
     @Autowired Cinema cinema;
     @Autowired OpsStore ops;
+    @Autowired spring.study.studio.ops.WorkReview review;
+
+    @Test void adminReviewQueriesWorkOnAnEmptyQueue() {
+        var stats=review.summary();
+        assertThat(stats.checks().values()).containsOnly(0L);
+        assertThat(stats.usage().values()).containsOnly(0L);
+        assertThat(stats.waiting()).isEmpty();
+    }
     @MockitoBean spring.study.board.service.BoardService boardSearch;
     @MockitoBean spring.study.studio.ops.OpsControls controls;
     @MockitoBean ActivitySummary activity;
     @MockitoBean RooftopRoom room;
     @MockitoBean NotificationService alerts;
     @MockitoBean VisibilityAccessPolicy visibility;
-    @MockitoBean MemoFacade memos;
+    @Autowired MemoFacade memos;
+    @MockitoBean MemoService database;
+    @MockitoBean MemoDraftService drafts;
     private Member me,other;
 
     @BeforeEach void members() {
+        when(alerts.createUngrouped(any(),anyString(),any(),anyString())).thenAnswer(x -> new spring.study.notification.entity.Notification());
         me=user("owner",1);
         other=user("other",2);
     }
@@ -82,6 +114,36 @@ class StudioPersistenceTest {
         var v=new RecommendedVideo("https://vimeo.com/123",title,null,120,"자연");
         em.persist(v);
         return v.getId();
+    }
+
+    @Test void privateVideoNotesKeepTheirTimestampWhenTheVideoIsRemoved() {
+        int id = video("바다");
+        when(database.create(any(), eq(me))).thenReturn(
+                new MemoResponseDto(4L, "바다", "기록", MemoColor.MINT, false, 0L, null, null));
+        videoNoteFacade.add(me, id, new VideoNotes.Edit(12, "기록", false));
+        verify(database).create(argThat(m -> m.content().endsWith("/recommendation?id=" + id + "&t=12")), eq(me));
+        videoNoteFacade.add(me, id, new VideoNotes.Edit(30, "복습", true));
+        verify(todos).create("복습", null, me, "/recommendation?id=" + id + "&t=30");
+        assertThat(videoNotes.links(me)).containsExactly(new VideoNotes.Link(4L, id, 12, true));
+        assertThat(videoNotes.links(other)).isEmpty();
+        assertThatThrownBy(() -> videoNoteFacade.add(me, id, new VideoNotes.Edit(121, "시간 초과", false)))
+                .isInstanceOf(ResponseStatusException.class);
+        em.remove(em.find(RecommendedVideo.class, id));
+        em.flush();
+        em.clear();
+        assertThat(videoNotes.links(me)).containsExactly(new VideoNotes.Link(4L, id, 12, false));
+    }
+
+    @Test void homeLayoutOnlyAffectsItsOwnerAndRejectsRepeatedSections() {
+        var defaults = work.layout(me);
+        var layout = new WorkspaceService.Layout(List.of(6, 4, 3, 5, 2, 1, 0), List.of(6, 0));
+        work.layout(me, layout);
+        em.flush();
+        em.clear();
+        assertThat(work.layout(me)).isEqualTo(layout);
+        assertThat(work.layout(other)).isEqualTo(defaults);
+        assertThatThrownBy(() -> work.layout(me, new WorkspaceService.Layout(List.of(0, 1, 2, 3, 4, 5, 5), List.of())))
+                .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test void videosKeepPrivateHistoryAndSharedReactions() {
@@ -195,6 +257,44 @@ class StudioPersistenceTest {
         }
     }
 
+    @Test void collaborativeWorkflow() {
+        var chat=ChatRoom.builder().roomId("collab").name("모임").count(2L).build();
+        chat.setHostId(me.getId());
+        em.persist(chat);
+        for(var m:List.of(me,other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
+        var poll=new ChatPoll(chat,"스터디",ServiceTime.now().minusDays(1),List.of("토","일"));
+        poll.createdBy(me.getId());
+        poll.confirm(0,ServiceTime.now().plusDays(1));
+        em.persist(poll);
+        collaboration.repeatMeeting(me,"collab",poll.getId(),2);
+        collaboration.repeatMeeting(me,"collab",poll.getId(),2);
+        assertThat(meetings.list(me,"collab",0)).hasSize(3);
+        assertThat(meetings.get(me,"collab",poll.getId()).repeatable()).isFalse();
+        var edit=new TaskEdit("읽기",other.getId(),ServiceTime.today().minusDays(1),poll.getId(),java.util.UUID.randomUUID());
+        community.create(me,"collab",edit);
+        community.create(me,"collab",edit);
+        var tasks=community.detail(other,"collab").tasks();
+        assertThat(tasks).hasSize(1);
+        var task=tasks.get(0);
+        assertThat(task.meetingId()).isEqualTo(poll.getId());
+        assertThat(review.waiting()).singleElement().satisfies(w->assertThat(w.kind()).isEqualTo("TASK"));
+        work.startTask(other,25,"TASK",task.id());
+        assertThat(work.targets(other)).singleElement().satisfies(target->assertThat(target.room()).isEqualTo("collab"));
+        assertThat(work.week(other,0)).isEmpty();
+        work.cancel(other);
+        community.edit(me,task.id(),new TaskChange("새 할 일",me.getId(),ServiceTime.today(),"DOING",task.revision()));
+        em.flush();em.clear();
+        var updated=community.detail(me,"collab").tasks().get(0);
+        assertThat(updated.state()).isEqualTo("DOING");
+        assertThat(updated.revision()).isGreaterThan(task.revision());
+        community.delegate(me,"collab",new CommunityActions.Delegation("DEPUTY",other.getId()));
+        assertThat(community.detail(other,"collab").host()).isTrue();
+        community.delegate(me,"collab",new CommunityActions.Delegation("HOST",other.getId()));
+        assertThat(community.detail(other,"collab").deputyId()).isNull();
+        assertThatThrownBy(()->community.edit(me,task.id(),new TaskChange("old",me.getId(),null,"DONE",task.revision())))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
     @Test void roomAccessAndAssignedTasks() {
         var chat=ChatRoom.builder().roomId("team").name("모임").count(2L).build();
         chat.setHostId(me.getId());
@@ -204,7 +304,12 @@ class StudioPersistenceTest {
         em.flush();em.clear();
         community.notice(me,"team",new CommunityActions.Note("공지"));
         community.pin(me,"test",true);
-        community.create(me,"team",new CommunityActions.TaskEdit("읽기",other.getId(),ServiceTime.today()));
+        community.bookmark(me,"test",new CommunityActions.Note("연구"));
+        assertThat(community.saved(me,"연구",0)).singleElement().satisfies(m->assertThat(m.text()).isEqualTo("모여요"));
+        assertThat(community.saved(other,"",0)).isEmpty();
+        community.forget(me,"test");
+        assertThat(community.saved(me,"",0)).isEmpty();
+        community.create(me,"team",new TaskEdit("읽기",other.getId(),ServiceTime.today()));
         assertThat(community.rooms(me)).hasSize(1);
         var details=community.detail(other,"team");
         assertThat(details.pins()).hasSize(1);
@@ -254,6 +359,30 @@ class StudioPersistenceTest {
         assertThatThrownBy(() -> community.reactions(other, "chat", key, null)).isInstanceOf(ResponseStatusException.class);
     }
 
+    @Test void onlyUnansweredMembersArePromptedOnceBeforeTheFinalReminder() {
+        var team = ChatRoom.builder().roomId("rsvp").name("친구").count(2L).build();
+        em.persist(team);
+        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(team).build());
+        var now = ServiceTime.now();
+        var poll = new ChatPoll(team, "산책", now.minusDays(1), List.of("숲", "호수"));
+        poll.createdBy(me.getId());
+        poll.confirm(0, now.plusDays(2));
+        em.persist(poll);
+        meetings.reply(other, "rsvp", poll.getId(), "YES");
+        em.flush();
+        collaboration.requestReplies(poll.getId());
+        verifyNoInteractions(alerts);
+        try (var time = mockStatic(ServiceTime.class)) {
+            time.when(ServiceTime::now).thenReturn(now.plusHours(25));
+            collaboration.requestReplies(poll.getId());
+            collaboration.requestReplies(poll.getId());
+        }
+        verify(alerts).createUngrouped(eq(me), anyString(), eq(spring.study.notification.entity.Group.MEETING), eq("rsvp"));
+        verifyNoMoreInteractions(alerts);
+        assertThat(poll.getResponseDueAt()).isNull();
+        assertThat(poll.getMeetingRemindedAt()).isNull();
+    }
+
     @Test void meetingRepliesAndNotesStayInTheRoom() {
         var room = ChatRoom.builder().roomId("plan").name("친구").count(2L).build();
         em.persist(room);
@@ -264,15 +393,15 @@ class StudioPersistenceTest {
         em.persist(poll);
         meetings.reply(other, "plan", poll.getId(), "YES");
         meetings.reply(other, "plan", poll.getId(), "NO");
-        meetings.edit(other, "plan", poll.getId(), 0L, "물 준비", null);
+        collaboration.editMeeting(other, "plan", poll.getId(), 0L, "물 준비", null);
         var card = meetings.list(me, "plan", 0).get(0);
         assertThat(card.replies()).singleElement().satisfies(r -> assertThat(r.answer()).isEqualTo("NO"));
         assertThat(card.notes()).isEqualTo("물 준비");
-        meetings.remind(poll.getId());
-        meetings.remind(poll.getId());
+        collaboration.remindMeeting(poll.getId());
+        collaboration.remindMeeting(poll.getId());
         verify(alerts, times(1)).createUngrouped(eq(me), anyString(), any(), eq("plan"));
         verifyNoMoreInteractions(alerts);
-        assertThatThrownBy(() -> meetings.edit(me, "plan", poll.getId(), 0L, "덮어쓰기", null))
+        assertThatThrownBy(() -> collaboration.editMeeting(me, "plan", poll.getId(), 0L, "덮어쓰기", null))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
@@ -285,11 +414,23 @@ class StudioPersistenceTest {
         assertThat(notes.notes(other).get(0).folder()).isEqualTo("연구");
         assertThat(notes.notes(me).get(0).folder()).isNull();
         var data=new MemoContentRequestDto("변경","변경",0L,null);
-        notes.save(other,id,data);
-        verify(memos).saveDraft(id,data,me);
+        when(drafts.find(id)).thenReturn(java.util.Optional.of(MemoDraft.persisted(new MemoResponseDto(memo), me.getId())));
+        when(drafts.withLock(eq(id), any())).thenAnswer(call ->
+                call.<java.util.function.Function<String, ?>>getArgument(1).apply("lock"));
+        assertThat(memos.openShared(other, id).getBody()).isInstanceOf(MemoResponseDto.class);
+        var saved = (MemoSaveStatusDto) memos.saveShared(other, id, data).getBody();
+        assertThat(saved.version()).isEqualTo(1);
+        verify(drafts).store(argThat(draft -> draft.memo().content().equals("변경")), eq("lock"));
+        assertThat(notes.history(me,id)).singleElement().satisfies(e -> {
+            assertThat(e.content()).isEqualTo("원본");
+            assertThat(e.afterContent()).isEqualTo("변경");
+            assertThat(e.editor()).isEqualTo("other");
+        });
+        assertThatThrownBy(()->notes.history(other,id)).isInstanceOf(ResponseStatusException.class);
+        clearInvocations(drafts);
         notes.share(me,id,new SharedNotes.Share(other.getEmail(),"READ"));
-        assertThatThrownBy(()->notes.save(other,id,data)).isInstanceOf(ResponseStatusException.class);
-        verifyNoMoreInteractions(memos);
+        assertThatThrownBy(()->memos.saveShared(other,id,data)).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(drafts, database);
     }
 
     @Test void cinemaControlAndVoting() {
@@ -312,8 +453,33 @@ class StudioPersistenceTest {
         assertThat(roof.profile(me).coins()).isZero();
         roof.change(me,new RoofActions.Change("invite",0,0,other.getEmail()));
         assertThat(roof.visit(other,me.getId()).tiles()).hasSize(20);
+        roof.sign(other,me.getId(),null);
+        roof.sign(other,me.getId(),"반가워요");
+        assertThat(roof.guests(me)).singleElement().satisfies(g->assertThat(g.body()).isEqualTo("반가워요"));
+        assertThat(roof.guests(other)).isEmpty();
+        when(room.onlineId(me.getId())).thenReturn("active");
+        workspace.startRooftop(me,25);
+        assertThat(roof.common(other).participants()).singleElement().satisfies(x->assertThat(x.mine()).isFalse());
+        work.cancel(me);
+        assertThat(roof.common(me).participants()).isEmpty();
         roof.change(me,new RoofActions.Change("revoke",0,0,other.getEmail()));
         assertThatThrownBy(()->roof.visit(other,me.getId())).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void rooftopDecorationsAreSharedButOnlyTheOwnerCanMoveThemAsARegularMember() {
+        var match = new RoofRecord("first", me, ServiceTime.now(), "win", 60);
+        match.match(5, true, null, "연습", BattleElement.WATER, BattleElement.FIRE);
+        em.persist(match);
+        roof.change(me, new RoofActions.Change("claim", 0, 0, null));
+        roof.change(me, new RoofActions.Change("buy", 4, 0, null));
+        roof.place(me, new RoofActions.Place(0, 4));
+        em.flush();
+        em.clear();
+        assertThat(roof.common(other).tiles()).startsWith("4");
+        assertThatThrownBy(() -> roof.place(other, new RoofActions.Place(0, 0)))
+                .isInstanceOf(ResponseStatusException.class);
+        roof.place(me, new RoofActions.Place(0, 0));
+        assertThat(roof.common(other).tiles()).startsWith("0");
     }
 
     @Test void aQuestCanOnlyBeCollectedOnceAndSpendingIsIsolated() {

@@ -32,6 +32,11 @@ public class BugReport extends BasetimeEntity {
     @Column(nullable = false, length = 2000)
     private String description;
 
+    @Column(length=36)
+    private String traceId;
+
+    public void attachTrace(java.util.UUID id) { if (id!=null) traceId=id.toString(); }
+
     @ElementCollection
     @CollectionTable(name = "bug_progress", joinColumns = @JoinColumn(name = "report_id"))
     @OrderColumn(name = "step_no")

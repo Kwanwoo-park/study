@@ -122,9 +122,6 @@ public class VideoLibrary {
     }
 
     public String shareText(int id, int at) {
-        var item = VideoItem.from(video(id));
-        require(at >= 0 && at <= VideoDuration.MAX_SECONDS && item.link() != null, "영상 시점을 확인해 주세요.");
-        var title = item.displayTitle();
-        return "▶ " + title.substring(0, Math.min(120, title.length())).replaceAll("\\s+", " ") + "\n/recommendation?id=" + id + "&t=" + at;
+        return VideoReference.at(VideoItem.from(video(id)), at).shareText();
     }
 }

@@ -24,6 +24,11 @@
         <a th:if="${weeksAgo > 0}" class="btn btn-outline-primary btn-sm" th:href="@{/todo/week(weeksAgo=${weeksAgo - 1})}">다음 주</a>
         <a th:if="${weeksAgo > 0}" class="btn btn-outline-secondary btn-sm" href="/todo/week">이번 주</a>
     </nav>
+    <section id="weekly-focus" class="todo-section mb-3" th:attr="data-weeks=${weeksAgo}">
+        <header class="todo-section-header"><h2>할 일별 집중 시간</h2><a href="/studio#focus">집중 시작</a></header>
+        <div aria-live="polite"></div>
+    </section>
+    <script src="/js/todo/weekly-focus.js" defer></script>
     <section class="todo-section mb-3">
         <header class="todo-section-header">
             <h2>완료한 할 일</h2><span class="todo-count" th:text="|${completed.totalElements}개|"></span>

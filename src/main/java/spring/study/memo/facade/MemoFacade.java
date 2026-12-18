@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
@@ -21,6 +22,7 @@ import spring.study.memo.service.MemoDraftService;
 import spring.study.memo.service.MemoService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.studio.work.SharedNotes;
 
 import java.net.URI;
 import java.time.LocalDateTime;
@@ -35,6 +37,7 @@ import org.springframework.dao.DataAccessException;
 public class MemoFacade {
     private final MemoService memoService;
     private final MemoDraftService draftService;
+    private final SharedNotes sharedNotes;
 
     public ResponseEntity<?> csrf(CsrfToken token) {
         return ok(Map.of(
@@ -145,18 +148,35 @@ public class MemoFacade {
         });
     }
 
+    @Transactional
+    public ResponseEntity<?> openShared(Member viewer, long id) {
+        return find(id, sharedNotes.ownerForRead(viewer, id));
+    }
+
+    @Transactional
+    public ResponseEntity<?> saveShared(Member editor, long id, MemoContentRequestDto request) {
+        spring.study.studio.Checks.require(request.version() != null, "최신 메모를 다시 열어 주세요.");
+        var note = sharedNotes.lockForEdit(editor, id);
+        var edit = writeDraft(id, request, note.getOwner());
+        sharedNotes.recordChange(note, editor, edit.before().memo(), edit.after().memo());
+        return ok(new MemoSaveStatusDto(edit.after()));
+    }
+
     public ResponseEntity<?> saveDraft(Long id, MemoContentRequestDto request, Member member) {
+        return ok(new MemoSaveStatusDto(writeDraft(id, request, member).after()));
+    }
+
+    private record DraftEdit(MemoDraft before, MemoDraft after) {}
+
+    private DraftEdit writeDraft(Long id, MemoContentRequestDto request, Member member) {
         requireMember(member);
-
         draftService.requireDurability();
-
         return draftService.withLock(id, token -> {
             MemoDraft current = editable(id, member, request.version(), request.operationKey());
-            MemoDraft changed = change(current, title(request.title()), content(request.content()), current.memo().color(), current.memo().pinned(), request.operationKey());
-
+            MemoDraft changed = change(current, title(request.title()), content(request.content()),
+                    current.memo().color(), current.memo().pinned(), request.operationKey());
             draftService.store(changed, token);
-
-            return ok(new MemoSaveStatusDto(changed));
+            return new DraftEdit(current, changed);
         });
     }
 

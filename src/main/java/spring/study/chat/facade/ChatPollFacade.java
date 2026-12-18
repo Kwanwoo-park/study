@@ -9,9 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.ChatPollResponse;
-import spring.study.chat.dto.ChatPollVoteCount;
 import spring.study.chat.entity.ChatPoll;
-import spring.study.chat.entity.ChatPollVote;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.service.ChatPollService;
 import spring.study.chat.service.ChatPollVoteService;
@@ -21,7 +19,8 @@ import spring.study.common.component.TransactionRunner;
 import spring.study.member.entity.Member;
 
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -37,16 +36,7 @@ public class ChatPollFacade {
     @Transactional(readOnly = true)
     public List<ChatPollResponse> list(String roomId, Member member) {
         List<ChatPoll> list = polls.list(requireParticipant(roomId, member));
-        if (list.isEmpty()) return List.of();
-        List<Long> ids = list.stream().map(ChatPoll::getId).toList();
-        Map<Long, List<Long>> counts = new HashMap<>();
-        for (ChatPoll poll : list) counts.put(poll.getId(), new ArrayList<>(Collections.nCopies(poll.getOptions().size(), 0L)));
-        for (ChatPollVoteCount count : votes.counts(ids)) counts.get(count.pollId()).set(count.optionIndex(), count.count());
-        Map<Long, Integer> choices = new HashMap<>();
-        for (ChatPollVote vote : votes.choices(member, ids)) choices.put(vote.getPoll().getId(), vote.getOptionIndex());
-        LocalDateTime now = LocalDateTime.now();
-        return list.stream().map(poll -> new ChatPollResponse(poll.getId(), poll.getTitle(), List.copyOf(poll.getOptions()),
-                counts.get(poll.getId()), choices.get(poll.getId()), poll.getEndsAt(), poll.isClosed(now))).toList();
+        return votes.results(list, member);
     }
 
     public void create(String roomId, ChatPollRequest request, Member member) {

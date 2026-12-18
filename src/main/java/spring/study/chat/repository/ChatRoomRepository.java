@@ -37,8 +37,18 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     @Transactional(readOnly = true)
     ChatRoom findByRoomId(String roomId);
 
-    @Transactional(readOnly = true)
-    ChatRoom findByName(String name);
+    @Query("select r.roomId from room r where r.directPair = :pair")
+    String directCode(String pair);
+
+    @Query("""
+            select r.roomId from ChatRoomMember mine join mine.room r
+            where mine.member.id = :first and r.directPair is null
+              and (r.directRoom = true or r.directRoom is null) and r.name in :names
+              and exists (select c.room.id from ChatRoomMember c where c.room = r and c.member.id = :second)
+              and 2 = (select count(c.member.id) from ChatRoomMember c where c.room = r)
+            order by r.lastChatTime desc, r.id desc
+            """)
+    List<String> legacyDirectCodes(long first, long second, Collection<String> names, Pageable page);
 
     @Transactional(readOnly = true)
     List<ChatRoom> findByRoomIdIn(Collection<String> roomIds);

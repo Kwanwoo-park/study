@@ -75,6 +75,7 @@ public class Notification extends BasetimeEntity implements Serializable {
 
     public void updateUnread(String message, String url) {
         this.message = message;
+        this.targetId = null;
         this.url = url;
         this.readStatus = Status.UNREAD;
     }

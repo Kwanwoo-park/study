@@ -212,3 +212,17 @@ async function fnLoad(input) {
     else imgDiv.append(img);
 
 }
+
+// A one-time, tab-local handoff. Reuse the normal preview and publishing path.
+if (typeof location!=='undefined' && location.hash?.startsWith('#roof-')) {
+    (async()=>{
+        try {
+            const saved=JSON.parse(sessionStorage.getItem('roof.photo'));
+            if(!saved || location.hash!=='#roof-'+saved.key) return;
+            sessionStorage.removeItem('roof.photo');
+            if(Date.now()-saved.at>300000 || !saved.photo.startsWith('data:image/jpeg;base64,')) return;
+            const bytes=Uint8Array.from(atob(saved.photo.split(',')[1]),c=>c.charCodeAt(0));
+            await fnLoad({files:[new File([bytes],'rooftop.jpg',{type:'image/jpeg'})]});
+        } catch { alert('옥상 사진을 불러오지 못했어요. 다시 촬영해 주세요.'); }
+    })();
+}

@@ -19,17 +19,9 @@ import java.util.stream.Collectors;
 
 final class LayerCalls {
     private record MethodRef(String owner, String name, String descriptor) {
-        boolean in(String layer) {
-            return owner.contains("/" + layer + "/");
-        }
-
         String enclosingType() {
             int nested = owner.indexOf('$');
             return nested < 0 ? owner : owner.substring(0, nested);
-        }
-
-        boolean isHelper() {
-            return !in("facade") && !in("service") && !in("controller") && !in("repository");
         }
 
         String label() {
@@ -38,9 +30,14 @@ final class LayerCalls {
     }
 
     private final Map<MethodRef, Set<MethodRef>> calls = new HashMap<>();
+    private final Map<String, Layer> layers;
 
-    static List<String> violations(Resource[] classes) throws IOException {
-        LayerCalls graph = new LayerCalls();
+    private LayerCalls(Map<String, Layer> layers) {
+        this.layers = layers;
+    }
+
+    static List<String> violations(Resource[] classes, Map<String, Layer> layers) throws IOException {
+        LayerCalls graph = new LayerCalls(layers);
         for (Resource resource : classes) {
             try (var input = resource.getInputStream()) {
                 graph.read(new ClassReader(input));
@@ -48,25 +45,30 @@ final class LayerCalls {
         }
         List<String> violations = new ArrayList<>();
         for (MethodRef source : graph.calls.keySet()) {
-            if (source.in("facade") || source.in("service")) {
+            Layer layer = graph.layer(source);
+            if (layer == Layer.FACADE || layer == Layer.SERVICE) {
                 graph.check(source, new ArrayList<>(List.of(source)), new HashSet<>(), violations);
             }
         }
         return violations;
     }
 
+    private Layer layer(MethodRef method) {
+        return layers.getOrDefault(method.owner().replace('/', '.'), Layer.OTHER);
+    }
+
     private void check(MethodRef source, List<MethodRef> path, Set<MethodRef> visited, List<String> violations) {
         MethodRef caller = path.get(path.size() - 1);
+        Layer from = layer(source);
         for (MethodRef target : calls.getOrDefault(caller, Set.of())) {
-            // Methods and nested classes of the same top-level type are checked as sources themselves.
-            if (source.enclosingType().equals(target.enclosingType())) continue;
-            boolean peer = source.in("facade") ? target.in("facade") : target.in("service");
-            boolean bypass = caller.equals(source)
-                    && (source.in("facade") ? target.in("repository") : target.in("facade"));
-
-            if (peer || bypass) {
+            Layer to = layer(target);
+            // Same-layer methods on this type are checked as sources. Still follow nested helpers.
+            if (from == to && source.enclosingType().equals(target.enclosingType())) continue;
+            boolean bypass = (from == Layer.SERVICE && to == Layer.FACADE)
+                    || (from == Layer.FACADE && to == Layer.REPOSITORY && caller.equals(source));
+            if (from == to || bypass) {
                 violations.add(path.stream().map(MethodRef::label).collect(Collectors.joining(" -> ")) + " -> " + target.label());
-            } else if (target.isHelper() && visited.add(target)) {
+            } else if (to == Layer.OTHER && visited.add(target)) {
                 path.add(target);
                 check(source, path, visited, violations);
                 path.remove(path.size() - 1);

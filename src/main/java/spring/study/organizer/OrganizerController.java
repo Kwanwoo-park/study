@@ -7,8 +7,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.chat.facade.ChatSendFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
+import spring.study.organizer.facade.ReminderFacade;
+import spring.study.organizer.facade.RoomPlannerFacade;
 
 import java.time.YearMonth;
 import java.util.Map;
@@ -18,7 +21,9 @@ import java.util.Map;
 public class OrganizerController {
     private final JwtManager auth;
     private final PersonalOrganizer personal;
-    private final RoomPlanner rooms;
+    private final RoomPlannerFacade rooms;
+    private final ReminderFacade reminders;
+    private final ChatSendFacade chat;
     private final CalendarService calendar;
     private final spring.study.admin.component.DeploymentMetadata deployment;
 
@@ -33,7 +38,10 @@ public class OrganizerController {
     }
 
     @GetMapping("/organizer")
-    public String page() { return "member/organizer"; }
+    public String page(@RequestParam(required=false) String tab,@RequestParam(required=false) String embedded) {
+        if (embedded==null && (tab==null || tab.equals("calendar"))) return "redirect:/studio#month";
+        return "member/organizer";
+    }
 
     @GetMapping("/api/organizer/compatibility")
     @ResponseBody
@@ -124,12 +132,16 @@ public class OrganizerController {
     @PostMapping(value = "/api/organizer/notifications/{id}", consumes = "application/json")
     @ResponseBody
     public void respond(@ModelAttribute(value = "viewer", binding = false) Member me, @PathVariable long id, @RequestBody PersonalOrganizer.Action data) {
-        personal.respond(me, id, data);
+        if ("REPLY".equals(data.action())) {
+            chat.replyToNotification(me, id, data.key(), data.text());
+        } else {
+            reminders.respond(me, id, data.action());
+        }
     }
 
     @PostMapping(value = "/api/organizer/rooms/{room}/invite", consumes = "application/json")
     @ResponseBody
     public void invite(@ModelAttribute(value = "viewer", binding = false) Member me, @PathVariable String room, @RequestBody Map<String, String> data) {
-        rooms.invite(me, room);
+        chat.inviteToRooftop(me, room);
     }
 }

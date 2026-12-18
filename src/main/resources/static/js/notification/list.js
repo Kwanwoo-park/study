@@ -14,6 +14,8 @@ const inboxGroupButtons = {
     FOLLOW: {id: 'follow', label: '팔로우'},
     FAVORITE: {id: 'favorite', label: '좋아요'},
     TRAN: {id: 'tran', label: '거래'},
+    MEETING: {id: 'meeting', label: '모임'},
+    TASK: {id: 'task', label: '그룹 할 일'},
     CHAT: {id: 'chat', label: '채팅'},
     COMMENT: {id: 'comment', label: '댓글'},
     REPLY: {id: 'reply', label: '답글'},

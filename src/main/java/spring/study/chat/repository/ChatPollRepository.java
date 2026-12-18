@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ChatPollRepository extends JpaRepository<ChatPoll, Long> {
+    @org.springframework.data.jpa.repository.Query("from ChatPoll p where p.room=:room and p.seriesRoot is null order by p.id desc")
     List<ChatPoll> findByRoomOrderByIdDesc(ChatRoom room, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

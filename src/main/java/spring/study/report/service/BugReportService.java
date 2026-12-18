@@ -37,6 +37,7 @@ public class BugReportService {
     @Transactional
     public Long submit(Member reporter, BugReportRequest request) {
         BugReport report = new BugReport(reporter, request.title(), request.screen(), request.description());
+        report.attachTrace(request.traceId());
         return reports.save(report).getId();
     }
 

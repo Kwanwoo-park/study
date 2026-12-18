@@ -51,6 +51,8 @@
                     <p class="text-break" th:text="${step.note}"></p>
                 </li>
             </ol>
+            <a class="btn btn-sm btn-outline-secondary" th:if="${report.traceId != null}"
+               th:href="@{/studio(trace=${report.traceId})} + '#ops'">연결된 요청 추적</a>
             <form class="d-flex flex-wrap gap-2 p-3" method="post" th:action="@{/admin/report/bugs/{id}(id=${report.id})}">
                 <input type="hidden" name="page" th:value="${reports.number}">
                 <select class="form-select w-auto" name="state" aria-label="처리 상태">

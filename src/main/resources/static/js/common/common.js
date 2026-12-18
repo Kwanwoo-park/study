@@ -424,6 +424,12 @@ function fnDetail(email) {
 }
 
 function fnNotificationMove(group, url, targetId) {
+    if (group === 'TASK' || group === 'MEETING') {
+        const query = new URLSearchParams({room:url});
+        if (targetId) query.set(group.toLowerCase(),targetId);
+        window.location.href = '/studio?' + query + '#rooms';
+        return;
+    }
     if (group == "CHAT")
         window.location.href = '/chat/chatRoom?roomId=' + encodeURIComponent(url) + (targetId ? '&messageId=' + encodeURIComponent(targetId) : '');
     else if (group == "CALL") {
@@ -439,6 +445,6 @@ function fnNotificationMove(group, url, targetId) {
     else if (group === 'ADMIN' && url === '/todo' && /^[1-9][0-9]*$/.test(targetId))
         window.location.href = '/todo?task=' + targetId;
     else if (group == "ADMIN" && typeof url === 'string'
-            && (url === '/todo' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
+            && (url === '/todo' || url === '/studio#ops' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
         window.location.href = url;
 }

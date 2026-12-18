@@ -16,7 +16,7 @@ public interface BugReportRepository extends JpaRepository<BugReport, Long> {
 
     @Query("""
             select new spring.study.report.dto.BugReportItem(
-                b.id, b.title, b.screen, b.description, b.registerTime, m.id, m.name)
+                b.id, b.title, b.screen, b.description, b.registerTime, m.id, m.name,b.traceId)
             from BugReport b join b.reporter m
             order by b.id desc
             """)

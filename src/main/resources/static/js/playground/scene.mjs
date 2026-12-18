@@ -1,6 +1,6 @@
 import * as THREE from '../../lib/three-r180/three.module.min.js';
-import {makeAvatar, shapes} from './models.mjs?v=20261217-season';
-import {buildGarden} from './garden.mjs?v=20261217-season';
+import {makeAvatar, shapes} from './models.mjs?v=20261219-collab';
+import {buildGarden} from './garden.mjs?v=20261219-collab';
 
 const yaw = .26;
 const east = Math.cos(yaw), south = Math.sin(yaw);
@@ -125,7 +125,7 @@ export function createWorld(canvas, labels) {
             group.position.z += (pose.z - group.position.z) * blend;
             const angle = pose.angle - avatar.root.rotation.y;
             avatar.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
-            avatar.animate(time / 1000, pose.walking, pose.seated, pose.waving);
+            avatar.animate(time / 1000, pose.walking, pose.seated, pose.waving, pose.gesture);
             point.copy(group.position);
             point.y += pose.seated ? 1.95 : 2.18;
             point.project(camera);
@@ -148,6 +148,10 @@ export function createWorld(canvas, labels) {
             fitted = false;
         },
         setPlayers,
+        photograph() {
+            renderer.render(scene,camera);
+            return canvas.toDataURL('image/jpeg',.90);
+        },
         pause(value) { renderer.setAnimationLoop(value ? null : draw); },
         light(index) { garden?.light(index); },
         nearMirrorClick(event, map) {

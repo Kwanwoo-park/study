@@ -53,6 +53,9 @@ public class ChatChannelAuthorization {
     private final ObjectProvider<SimpMessagingTemplate> broker;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private spring.study.studio.ops.Maintenance maintenance;
+
     public HandshakeInterceptor handshake() {
         return new HandshakeInterceptor() {
             @Override
@@ -125,6 +128,11 @@ public class ChatChannelAuthorization {
             throw new AccessDeniedException("구독할 수 없는 채팅 경로입니다");
         }
         if (command == StompCommand.SEND) {
+            if (maintenance!=null && maintenance.current().active() && !(frame.getUser() instanceof Authentication auth
+                    && auth.getPrincipal() instanceof Member member && member.getRole()==spring.study.member.entity.Role.ADMIN)) {
+                notifySender(session,sessionId,destination,"점검 중입니다. 종료 후 다시 시도해 주세요.","60");
+                return null;
+            }
             if (destination == null || !CLIENT_SEND.contains(destination)) throw new AccessDeniedException("전송할 수 없는 채팅 경로입니다");
             try {
                 limits.check(RateLimit.WS_MESSAGE, RateLimit.member(session.memberId()));

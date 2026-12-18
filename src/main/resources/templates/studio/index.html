@@ -7,23 +7,25 @@
     <script th:replace="~{fragments/common :: themeScript}"></script>
     <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
     <link th:replace="~{fragments/common :: commonStyles}">
-    <link rel="stylesheet" href="/css/studio/base.css">
+    <link rel="stylesheet" href="/css/studio/base.css?v=20261219-collab">
 </head>
 <body>
 <th:block th:replace="~{fragments/common :: memberNavi(${email},${profile})}"></th:block>
 <main class="studio studio-main">
     <header class="studio-row"><h1>내 작업실</h1><a class="studio-btn" href="/board/main">홈</a></header>
     <nav aria-label="내 작업실" class="studio-row" id="studio-nav">
-        <a href="#month">월간 회고</a><a href="#focus">집중</a><a href="#posts">게시글 보관함</a>
+        <a href="#today">오늘</a><a href="#month">캘린더 · 회고</a><a href="#tasks">할 일</a>
+        <a href="#saved">저장 메시지</a><a href="#focus">집중</a><a href="#posts">게시글 보관함</a>
         <a href="#notes">메모 폴더·공유</a><a href="#rooms">모임 · 그룹 할 일</a><a href="#muted">숨긴 작성자</a>
         <a th:if="${admin}" href="#ops">운영 현황</a>
     </nav>
     <div id="workspace" aria-live="polite"></div>
 </main>
 <th:block th:replace="~{fragments/common :: commonScript}"></th:block>
-<script src="/js/studio/kit.js?v=20261218-table"></script>
-<script th:if="${admin}" src="/js/studio/diagnostics.js?v=20261218-table"></script>
-<script th:if="${admin}" src="/js/studio/ops.js?v=20261218-table"></script>
-<script src="/js/studio/work.js?v=20261217-meetings"></script>
+<script src="/js/studio/kit.js?v=20261219-collab"></script>
+<script th:if="${admin}" src="/js/studio/diagnostics.js?v=20261219-collab"></script>
+<script th:if="${admin}" src="/js/studio/ops.js?v=20261219-collab"></script>
+<script src="/js/common/calendar.js?v=20261219-collab"></script>
+<script src="/js/studio/work.js?v=20261219-collab"></script>
 </body>
 </html>

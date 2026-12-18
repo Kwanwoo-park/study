@@ -51,19 +51,22 @@ public class PushDelivery {
     public void deliver(Notification notification) {
         if (!transport.enabled(PushDevice.Platform.ANDROID) && !transport.enabled(PushDevice.Platform.IOS)) return;
         boolean chat = notification.getNotiGroup() == Group.CHAT;
+        boolean meeting = notification.getNotiGroup() == Group.MEETING;
+        boolean assignment = notification.getNotiGroup() == Group.TASK;
+        boolean inRoom = chat || meeting || assignment;
         boolean todo = notification.getNotiGroup() == Group.ADMIN && "/todo".equals(notification.getUrl());
-        if ((!chat && !todo) || notification.getReadStatus() != Status.UNREAD
+        if ((!inRoom && !todo) || notification.getReadStatus() != Status.UNREAD
                 || notification.getUpdateTime() == null || notification.getUpdateTime().isBefore(LocalDateTime.now().minusHours(1))) return;
         var member = notification.getMember();
         if (member == null || member.isAccessBlocked()) return;
 
         boolean quiet = member.quietAt(spring.study.common.time.ServiceTime.now().toLocalTime());
-        if (chat) {
+        if (inRoom) {
             var room = rooms.find(notification.getUrl());
             var participant = room == null ? null : participants.find(member, room);
             if (participant == null || participant.isPushMuted() || (quiet && !participant.isBypassQuiet())) return;
         } else if (quiet) return;
-        String title = chat ? "새 채팅" : "오늘 마감하는 할 일";
+        String title = meeting ? "모임 일정" : assignment ? "그룹 할 일" : chat ? "새 채팅" : "오늘 마감하는 할 일";
         String body = member.isPushPreview() ? notification.getMessage() : "앱에서 내용을 확인하세요.";
         for (var device : devices.find(member.getId())) {
             if (transport.enabled(device.getPlatform()) && sessions.isSessionValid(device.getSessionId(), member.getId())) {
@@ -77,7 +80,7 @@ public class PushDelivery {
         if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key, "sending", Duration.ofSeconds(30)))) return;
         MobilePushTransport.Outcome result;
         try {
-            if (device.isSupportsActions() && notification.getTargetId() != null) {
+            if ((notification.getNotiGroup() == Group.CHAT || notification.getNotiGroup() == Group.ADMIN) && device.isSupportsActions() && notification.getTargetId() != null) {
                 String category = notification.getNotiGroup() == Group.CHAT ? "STUDY_CHAT" : "STUDY_TODO";
                 result = transport.send(device, notification.getId(), title, body, category);
             } else result = transport.send(device, notification.getId(), title, body);

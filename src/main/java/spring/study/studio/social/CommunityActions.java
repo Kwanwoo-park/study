@@ -4,8 +4,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import spring.study.member.entity.Member;
+import spring.study.studio.facade.CollaborationFacade;
+import spring.study.studio.facade.ReactionFacade;
 
-import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -13,9 +14,21 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CommunityActions {
     private final RoomCollaboration collaboration;
+    private final CollaborationFacade tasks;
     private final MemberInteractions interactions;
+    private final ReactionFacade reactions;
 
-    public record TaskEdit(String body, long assignee, LocalDate due) {}
+    public record Delegation(String role,Long member) {}
+
+    @PutMapping("/rooms/{code}/roles")
+    public void delegate(@AuthenticationPrincipal Member me,@PathVariable String code,@RequestBody Delegation edit) {
+        collaboration.delegate(me,code,edit.role(),edit.member());
+    }
+
+    @PatchMapping("/tasks/{id}")
+    public void edit(@AuthenticationPrincipal Member me,@PathVariable long id,@RequestBody TaskChange change) {
+        tasks.editTask(me,id,change);
+    }
     public record Note(String body) {}
 
     @GetMapping("/rooms")
@@ -45,7 +58,7 @@ public class CommunityActions {
 
     @PostMapping("/rooms/{code}/tasks")
     public void create(@AuthenticationPrincipal Member me, @PathVariable String code, @RequestBody TaskEdit edit) {
-        collaboration.create(me, code, edit.body(), edit.assignee(), edit.due());
+        tasks.createTask(me, code, edit);
     }
 
     @PutMapping("/tasks/{id}")
@@ -57,6 +70,20 @@ public class CommunityActions {
     public void remove(@AuthenticationPrincipal Member me, @PathVariable long id) {
         collaboration.remove(me, id);
     }
+
+    @GetMapping("/saved")
+    public List<RoomAccess.Saved> saved(@AuthenticationPrincipal Member me,@RequestParam(defaultValue="") String query,
+                                         @RequestParam(defaultValue="0") int page) {
+        return collaboration.saved(me,query,page);
+    }
+
+    @PutMapping("/saved/{id}")
+    public void bookmark(@AuthenticationPrincipal Member me,@PathVariable String id,@RequestBody Note folder) {
+        collaboration.save(me,id,folder.body()==null?"":folder.body());
+    }
+
+    @DeleteMapping("/saved/{id}")
+    public void forget(@AuthenticationPrincipal Member me,@PathVariable String id) { collaboration.save(me,id,null); }
 
     @GetMapping("/muted")
     public List<RoomAccess.Person> muted(@AuthenticationPrincipal Member me) {
@@ -71,11 +98,11 @@ public class CommunityActions {
     // The mobile contract accepts emoji on GET as well, but only PUT changes a reaction.
     @GetMapping("/reactions/{type}/{key}")
     public MemberInteractions.Reactions reactions(@AuthenticationPrincipal Member me, @PathVariable String type, @PathVariable String key, @RequestParam(required = false) String emoji) {
-        return interactions.reactions(me, type, key);
+        return reactions.reactions(me, type, key);
     }
 
     @PutMapping("/reactions/{type}/{key}")
     public MemberInteractions.Reactions react(@AuthenticationPrincipal Member me, @PathVariable String type, @PathVariable String key, @RequestParam(required = false) String emoji) {
-        return interactions.react(me, type, key, emoji);
+        return reactions.react(me, type, key, emoji);
     }
 }

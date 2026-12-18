@@ -90,21 +90,21 @@
             });
         }
         function jobRow(job) {
-            const state = job.running ? '실행 중' : !job.last ? '대기' : job.last.error ? '실패' : '성공';
+            const state = job.running ? '실행 중' : !job.last ? '대기' : job.last.error ? (job.last.failed && job.last.succeeded?'부분 실패':'실패') : '성공';
             const errors = job.failures.map(r => time(r.at)+' '+r.error).join(' · ');
-            return [job.name, time(job.last?.at), state, job.last ? job.last.millis+'ms' : '—',
+            return [job.name, time(job.last?.at), state,job.last?.total?[job.last.total,job.last.succeeded,job.last.failed].join(' / '):'—', job.last ? job.last.millis+'ms' : '—',
                 time(job.next), job.manual ? run(job.name) : '조회만', errors || '—'];
         }
         async function load() {
             const data = await api('/admin/jobs');
-            const headers = ['작업','마지막 실행','상태','소요','다음 실행','수동 실행','최근 오류'];
+            const headers = ['작업','마지막 실행','상태','대상 / 성공 / 실패','소요','다음 실행','수동 실행','최근 오류'];
             body.replaceChildren(data.length ? table(headers, data.map(jobRow)) : caption('등록된 예약 작업이 없습니다.'));
         }
         load().catch(e=>body.replaceChildren(caption(e.message)));
         return panel(row(title('스케줄러'),button('새로고침',load)),caption('이 서버 기동 이후 · 작업별 최근 오류 최대 10건 · 한국 시간'),body);
     }
     function traces() {
-        const id = field('X-Study-Request 또는 최근 ID 선택',{maxlength:36,style:'min-width:240px'});
+        const id = field('X-Study-Request 또는 최근 ID 선택',{value:new URLSearchParams(location.search).get('trace')||'',maxlength:36,style:'min-width:240px'});
         const body = el('div');
         let revision = 0;
         async function load() {

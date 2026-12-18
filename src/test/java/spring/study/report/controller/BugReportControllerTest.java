@@ -113,7 +113,7 @@ class BugReportControllerTest {
     void adminCanReadEscapedDetailsAndPageThroughReports() throws Exception {
         login(Role.ADMIN);
         var item = new BugReportItem(22L, "<제목>", "채팅방", "<script>bad()</script>",
-                LocalDateTime.of(2026, 12, 14, 10, 30), 7L, "작성자");
+                LocalDateTime.of(2026, 12, 14, 10, 30), 7L, "작성자", "1e702f9e-3687-448b-8307-0938e61bc924");
         when(reports.list(1)).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(1, 20), 41));
         var fixed = new spring.study.report.entity.BugProgress(
                 spring.study.report.entity.BugProgress.State.FIXED, 7L, "release-5", 42L, "<처리 메모>");
@@ -121,6 +121,7 @@ class BugReportControllerTest {
         String html = mvc.perform(get("/admin/report/bugs").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("/studio?trace=1e702f9e-3687-448b-8307-0938e61bc924#ops");
         assertThat(html).contains("수정 완료", "release-5", "&lt;처리 메모&gt;", "/admin/system/incidents?id=42");
         assertThat(html).contains("총 41건", "#22", "2026-12-14 10:30", "작성자 (회원 #7)", "채팅방",
                 "&lt;제목&gt;", "&lt;script&gt;bad()&lt;/script&gt;", "/admin/report/bugs?page=0", "/admin/report/bugs?page=2")

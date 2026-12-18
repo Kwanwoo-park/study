@@ -24,21 +24,27 @@
                 </nav>
             </div>
         </header>
-        <details id="personal-hub" open class="card p-3 mb-3">
+        <details id="personal-hub" class="card p-3 mb-3">
             <summary class="fw-semibold">오늘 이어서 하기 · 통합 검색</summary>
             <nav class="d-flex flex-wrap gap-2 my-2" aria-label="오늘의 바로가기">
                 <a class="btn btn-sm btn-outline-primary" href="/studio#focus">집중 시작</a>
                 <a class="btn btn-sm btn-outline-primary" href="/studio#rooms">그룹 할 일 · 모임</a>
-                <a class="btn btn-sm btn-outline-primary" href="/organizer">캘린더</a>
+                <a class="btn btn-sm btn-outline-primary" href="/studio#month">캘린더</a>
+                <button id="hub-settings" type="button" class="btn btn-sm btn-outline-secondary">홈 구성</button>
             </nav>
             <form class="input-group mt-3" role="search">
+                <select class="form-select" id="hub-scope" aria-label="통합 검색 범위" style="max-width:8rem">
+                    <option value="ALL">전체</option><option value="BOARD">게시글</option><option value="SAVED">저장한 글</option>
+                    <option value="CHAT">대화</option><option value="TODO">할 일</option><option value="MEMO">메모</option>
+                    <option value="DIARY">일기</option><option value="MEMBER">회원</option><option value="VIDEO">영상</option>
+                </select>
                 <input type="search" class="form-control" maxlength="120" aria-label="통합 검색" placeholder="글, 대화, 할 일, 메모, 일기, 회원, 영상">
                 <button class="btn btn-primary">검색</button>
                 <button type="reset" class="btn btn-outline-secondary">오늘</button>
             </form>
             <div aria-live="polite" class="row g-3 mt-1"></div>
         </details>
-        <script src="/js/board/personal-hub.js?v=20261217-hub" defer></script>
+        <script src="/js/board/personal-hub.js?v=20261219-collab" defer></script>
         <figure class="daily-quote" th:attr="data-next-change=${quote.nextChangeAt}">
             <div class="quote-heading">
                 <span>오늘의 명언</span>

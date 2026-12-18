@@ -2,12 +2,9 @@ package spring.study.studio.social;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.entity.Board;
-import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.member.entity.Member;
 import spring.study.studio.Marks;
 import spring.study.studio.MemberMark.Kind;
@@ -28,8 +25,6 @@ public class MemberInteractions {
 
     private final EntityManager em;
     private final Marks marks;
-    private final RoomAccess access;
-    private final VisibilityAccessPolicy visibility;
 
     public record Reactions(Map<String, Long> counts, String mine) {}
     private record ReactionCount(String label, long count, int mine) {}
@@ -48,34 +43,18 @@ public class MemberInteractions {
         marks.set(viewer, MUTE, String.valueOf(id), mute ? "mute" : null);
     }
 
-    public Reactions reactions(Member viewer, String type, String key) {
-        return summary(viewer, target(viewer, type, key), key);
-    }
-
     @Transactional
-    public Reactions react(Member viewer, String type, String key, String emoji) {
-        var kind = target(viewer, type, key);
+    public Reactions react(Member viewer, Kind kind, String key, String emoji) {
         require(emoji != null && (emoji.isEmpty() || EMOJI.contains(emoji)), "반응을 확인해 주세요.");
         marks.set(viewer, kind, key, emoji.isEmpty() ? null : emoji);
         return summary(viewer, kind, key);
     }
 
-    private Kind target(Member viewer, String type, String key) {
-        return switch (type) {
-            case "board" -> {
-                require(key.matches("[1-9][0-9]{0,17}"), "게시글 번호를 확인해 주세요.");
-                allowed(visibility.canViewBoard(found(em.find(Board.class, Long.valueOf(key))), viewer));
-                yield BOARD_EMOJI;
-            }
-            case "chat" -> {
-                access.messageRoom(viewer, key);
-                yield CHAT_EMOJI;
-            }
-            default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        };
+    public Board board(long id) {
+        return found(em.find(Board.class, id));
     }
 
-    private Reactions summary(Member viewer, Kind kind, String key) {
+    public Reactions summary(Member viewer, Kind kind, String key) {
         var rows = em.createQuery("""
                 select m.label, count(m), max(case when m.owner = :viewer then 1 else 0 end)
                 from MemberMark m where m.kind = :kind and m.target = :key group by m.label

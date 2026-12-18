@@ -1,15 +1,13 @@
 package spring.study.regression;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
-import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.RestController;
 import spring.study.StudyApplication;
 
 import java.io.IOException;
@@ -21,23 +19,37 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DomainLayerArchitectureTest {
     private static final Set<String> HTTP_ADAPTERS = Set.of(
             "spring.study.common.service.JwtManager",
             "spring.study.jwt.service.JwtCookieService");
 
+    private Resource[] mainClasses;
+    private Map<String, Layer> layers;
+
+    @BeforeAll
+    void discoverApplicationTypes() throws IOException {
+        URL packageRoot = new URL(StudyApplication.class.getResource("StudyApplication.class"), ".");
+        mainClasses = new PathMatchingResourcePatternResolver().getResources(packageRoot.toExternalForm() + "**/*.class");
+        layers = Layer.index(mainClasses);
+    }
+
     @Test
     void springWiresAllRealControllersAndFacades() throws Exception {
-        List<Class<?>> applicationTypes = new ArrayList<>(classes("controller"));
-        applicationTypes.removeIf(type -> !type.isAnnotationPresent(Controller.class)
-                && !type.isAnnotationPresent(RestController.class));
-        applicationTypes.addAll(classes("facade"));
+        List<Class<?>> controllers = classes(Layer.CONTROLLER);
+        List<Class<?>> facades = classes(Layer.FACADE);
+        assertThat(controllers).isNotEmpty();
+        assertThat(facades).isNotEmpty();
+        List<Class<?>> applicationTypes = new ArrayList<>(controllers);
+        applicationTypes.addAll(facades);
         assertThat(applicationTypes.size()).isGreaterThan(60);
 
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
@@ -57,16 +69,20 @@ class DomainLayerArchitectureTest {
 
     @Test
     void controllersAndFacadesRespectLayerBoundaries() throws Exception {
-        for (String layer : List.of("controller", "facade")) {
+        for (Layer layer : List.of(Layer.CONTROLLER, Layer.FACADE)) {
             for (Class<?> type : classes(layer)) {
+                if (layer == Layer.CONTROLLER) {
+                    assertThat(Arrays.stream(type.getDeclaredFields()).map(field -> field.getType().getName()))
+                            .as(type.getName()).doesNotContain("jakarta.persistence.EntityManager");
+                }
                 for (Field field : type.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers())) continue;
                     String dependency = field.getType().getName();
                     assertThat(dependency).as(type.getName() + "." + field.getName()).doesNotContain(".repository.");
-                    if (layer.equals("facade")) {
-                        assertThat(dependency).as(type.getName() + "." + field.getName()).doesNotContain(".facade.");
+                    if (layer == Layer.FACADE) {
+                        assertThat(layers.get(dependency)).as(type.getName() + "." + field.getName()).isNotEqualTo(Layer.FACADE);
                     }
-                    if (layer.equals("controller") && !HTTP_ADAPTERS.contains(dependency)) {
+                    if (layer == Layer.CONTROLLER && !HTTP_ADAPTERS.contains(dependency)) {
                         assertThat(dependency).as(type.getName() + "." + field.getName()).doesNotContain(".service.");
                     }
                 }
@@ -76,11 +92,10 @@ class DomainLayerArchitectureTest {
 
     @Test
     void servicesAvoidFacadesAndHttpResponses() throws Exception {
-        for (Class<?> type : classes("service")) {
-            if (!type.isAnnotationPresent(Service.class)) continue;
+        for (Class<?> type : classes(Layer.SERVICE)) {
             for (Field field : type.getDeclaredFields()) {
-                assertThat(field.getType().getName()).as(type.getName() + "." + field.getName()).doesNotContain(".facade.");
-                assertThat(field.getType().getName()).as(type.getName() + "." + field.getName()).doesNotContain(".service.");
+                assertThat(layers.get(field.getType().getName())).as(type.getName() + "." + field.getName())
+                        .isNotIn(Layer.FACADE, Layer.SERVICE);
             }
             long repositories = Arrays.stream(type.getDeclaredFields())
                     .filter(field -> !Modifier.isStatic(field.getModifiers()))
@@ -100,21 +115,16 @@ class DomainLayerArchitectureTest {
 
     @Test
     void bytecodeRespectsLayerBoundaries() throws IOException {
-        assertThat(LayerCalls.violations(mainClasses("**/*.class"))).isEmpty();
+        assertThat(LayerCalls.violations(mainClasses, layers)).isEmpty();
     }
 
-    private Resource[] mainClasses(String pattern) throws IOException {
-        URL mainClass = StudyApplication.class.getResource("StudyApplication.class");
-        URL packageRoot = new URL(mainClass, ".");
-        return new PathMatchingResourcePatternResolver().getResources(packageRoot.toExternalForm() + pattern);
-    }
-
-    private List<Class<?>> classes(String layer) throws Exception {
-        CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory();
+    private List<Class<?>> classes(Layer layer) throws ClassNotFoundException {
         List<Class<?>> classes = new ArrayList<>();
-        for (Resource resource : mainClasses("**/" + layer + "/**/*.class")) {
-            String name = readers.getMetadataReader(resource).getClassMetadata().getClassName();
-            if (!name.contains("$")) classes.add(Class.forName(name));
+        for (var entry : layers.entrySet()) {
+            String name = entry.getKey();
+            if (entry.getValue() == layer && (layer == Layer.CONTROLLER || !name.contains("$"))) {
+                classes.add(Class.forName(name));
+            }
         }
         return classes;
     }

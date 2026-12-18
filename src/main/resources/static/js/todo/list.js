@@ -133,6 +133,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }));
         }
+        if (!todo.completed) {
+            actions.append(button('25분 집중','btn btn-outline-primary btn-sm',async()=>{
+                try {
+                    await Study.api('/focus/target?kind=TODO&id='+todo.id+'&minutes=25','POST');
+                    location.assign('/studio#focus');
+                } catch(error) {window.alert(error.message);}
+            }));
+        }
         row.append(checkbox, details, actions);
         return row;
     }

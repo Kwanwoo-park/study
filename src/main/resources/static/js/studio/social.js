@@ -18,6 +18,13 @@
             await api('/mute/'+author+'?mute=true','PUT');
             location.reload();
         }));
+        if(type==='chat') {
+            const folder=Study.field('저장할 폴더',{maxlength:40});
+            d.append(row(folder,button('나만 저장',async()=>{
+                await api('/saved/'+encodeURIComponent(key),'PUT',{body:folder.value});
+                d.close();notify('작업실의 저장 메시지에 담았어요.');
+            }),el('a',{href:'/studio#saved'},'저장 메시지')));
+        }
         if(type==='chat') d.append(button('메시지 고정',async()=>{
             await api('/pins/'+encodeURIComponent(key)+'?pinned=true','PUT');
             d.close();notify('채팅방에 고정했어요.');loadRoom();
@@ -28,7 +35,6 @@
         const room=document.querySelector('#room')?.value;
         const link=document.querySelector('#room-studio');
         if(!room||!link) return;
-        link.href='/studio?room='+encodeURIComponent(room)+'#rooms';
         try {
             const data=await api('/rooms/'+encodeURIComponent(room));
             const summary=data.announcement||data.pins[0]?.text;

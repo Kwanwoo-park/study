@@ -46,6 +46,8 @@
             <div class="report-actions">
                 <button type="submit" class="btn btn-primary">신고 보내기</button>
             </div>
+            <label id="traceChoice" hidden><input type="checkbox" name="attachTrace">
+                최근 오류의 요청 ID 첨부 (선택) · 입력 내용과 인증 정보는 첨부되지 않아요.</label>
         </fieldset>
     </form>
     <section id="bugSuccess" class="report-panel" tabindex="-1" hidden>
@@ -56,6 +58,6 @@
 <script src="/js/lib/jquery.min.js"></script>
 <script src="/js/lib/bootstrap.min.js"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-<script src="/js/report/bug-form.js?v=20261214"></script>
+<script src="/js/report/bug-form.js?v=20261219-collab"></script>
 </body>
 </html>

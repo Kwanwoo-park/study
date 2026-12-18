@@ -18,8 +18,14 @@ public class OpsStore {
     private final DeploymentMetadata deploy;
     private final ApiMetrics metrics;
     private final ActivitySummary activity;
-    public record Event(String label, LocalDateTime at,long amount,long errors,long latency,Long actor) {}
+    public record Event(String label, LocalDateTime at,long amount,long errors,long latency,Long actor,Long peakHeap) {}
     public record Audience(long dau,long wau,long mau,long returning,Map<String,Long> usage) {}
+
+    public void maintenance(String message,long start,long end) {
+        var event=new OpsEntry("maintenance",message,start);
+        event.latency=end;
+        em.persist(event);
+    }
 
     public void audit(long id,String label,int status) {
         var event=new OpsEntry("audit",label.substring(0,Math.min(240,label.length())),status);
@@ -34,7 +40,7 @@ public class OpsStore {
     public List<Event> list(String kind,int limit) {
         return em.createQuery("from OpsEntry where kind=:kind order by loggedAt desc,id desc",OpsEntry.class)
                 .setParameter("kind",kind).setMaxResults(limit).getResultList().stream()
-                .map(e->new Event(e.label,e.loggedAt,e.amount,e.errors,e.latency,e.actor)).toList();
+                .map(e->new Event(e.label,e.loggedAt,e.amount,e.errors,e.latency,e.actor,e.peakHeap)).toList();
     }
 
     public void flag(String name,boolean enabled) {
@@ -54,6 +60,8 @@ public class OpsStore {
         var all=metrics.lifetime();
         e.amount=all.calls();
         e.latency=all.averageMs();
+        var vm=Runtime.getRuntime();
+        e.peakHeap=Math.max(e.peakHeap==null?0L:e.peakHeap,vm.totalMemory()-vm.freeMemory());
         e.errors=all.failed();
         var today=ServiceTime.today();
         if(bytes!=null) {

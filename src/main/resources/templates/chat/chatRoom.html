@@ -39,7 +39,11 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
         </div>
-        <div class="room-studio-row"><a id="room-studio" href="/studio#rooms" class="btn btn-sm btn-outline-primary text-truncate" style="max-width:100%">그룹 할 일 · 고정</a></div>
+        <nav class="room-studio-row d-flex gap-1" aria-label="채팅방 모임과 업무">
+            <a class="btn btn-sm btn-outline-primary flex-shrink-0" th:href="@{/studio(room=${room})} + '#rooms'">모임 · 회의록</a>
+            <a id="room-studio" th:href="@{/studio(room=${room},section='tasks')} + '#rooms'"
+               class="btn btn-sm btn-outline-primary flex-grow-1 text-truncate" style="min-width:0">그룹 할 일 · 고정</a>
+        </nav>
     </header>
     <dialog id="chat-search-dialog" class="chat-search" aria-labelledby="chat-search-title">
         <header class="chat-search-header">
@@ -216,11 +220,11 @@
     <script src="/js/chat/quotes.js"></script>
     <script src="/js/chat/shared-boards.js?v=20261212"></script>
     <script src="/js/common/read.js?v=20261216"></script>
-    <link rel="stylesheet" href="/css/studio/base.css">
-    <script src="/js/studio/kit.js"></script>
+    <link rel="stylesheet" href="/css/studio/base.css?v=20261219-collab">
+    <script src="/js/studio/kit.js?v=20261219-collab"></script>
     <script src="/js/chat/resources.js"></script>
-    <script src="/js/studio/social.js"></script>
-    <script src="/js/chat/message-view.js?v=20261217-studio"></script>
+    <script src="/js/studio/social.js?v=20261219-collab"></script>
+    <script src="/js/chat/message-view.js?v=20261219-collab"></script>
     <script src="/js/chat/chat.js?v=20261216-recovery"></script>
     <script src="/js/chat/search.js?v=20261216-pages"></script>
     <script src="/js/chat/room-details.js?v=20261116"></script>

@@ -53,7 +53,7 @@ public class RooftopAccess implements HandshakeInterceptor {
         return member.isAccessBlocked() ? null : member;
     }
 
-    static String publicName(Member member) {
+    public static String publicName(Member member) {
         String name = member.getName();
         if (member.getVisibility() == CommonVisibility.PRIVATE || name == null || name.isBlank() || name.contains("@")) {
             return "옥상 주민";

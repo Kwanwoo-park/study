@@ -2,6 +2,8 @@
 <html xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <th:block th:fragment="memberNavi(email, profile)">
+  <aside id="study-maintenance" role="status" class="alert alert-warning" hidden></aside>
+  <script src="/js/common/request-status.js?v=20261219-collab"></script>
   <script th:replace="~{fragments/common :: themeScript}"></script>
   <nav class="navi">
     <a class="nav-item-link" data-nav-replace href="/board/main">
@@ -39,7 +41,7 @@
       <div id="navSettingsMenu" class="nav-settings-menu" aria-hidden="true">
         <span class="nav-settings-title">개인 설정</span>
         <button type="button" class="nav-settings-item" onclick="location.replace('/memos')">내 메모</button>
-        <button type="button" class="nav-settings-item" onclick="location.assign('/organizer')">일정과 보관함</button>
+        <button type="button" class="nav-settings-item" onclick="location.assign('/organizer?tab=rooms')">채팅 설정 · 보관함</button>
         <button type="button" class="nav-settings-item" onclick="location.assign('/studio')">내 작업실</button>
         <button type="button"
                 class="nav-settings-item"
@@ -94,7 +96,7 @@
   <script src="/js/common/read.js?v=20261217"></script>
   <script src="/js/common/ringtone.js?v=20261216"></script>
   <script src="/js/common/call-alerts.js?v=20261216"></script>
-  <script src="/js/common/common.js?v=20261216-recovery"></script>
+  <script src="/js/common/common.js?v=20261219-collab"></script>
 </th:block>
 
 <th:block th:fragment="pageBack(fallback)">

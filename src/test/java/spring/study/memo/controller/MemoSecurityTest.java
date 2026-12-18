@@ -1,5 +1,6 @@
 package spring.study.memo.controller;
 
+import spring.study.studio.work.SharedNotes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
@@ -172,6 +173,7 @@ class MemoSecurityTest {
     @EnableMethodSecurity
     @Import({RateLimitTestConfig.class, MemoSecurityConfig.class, MemoApiController.class, MemoFacade.class, MemoViewController.class, GlobalExceptionHandler.class})
     static class Config {
+        @Bean SharedNotes sharedNotes() { return mock(SharedNotes.class); }
         @Bean MemoService memos() { return mock(MemoService.class); }
         @Bean MemoDraftService drafts() { return mock(MemoDraftService.class); }
         @Bean JwtTokenProvider tokenProvider() { return new JwtTokenProvider(new ObjectMapper()); }

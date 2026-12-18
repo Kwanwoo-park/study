@@ -10,9 +10,15 @@ import spring.study.member.entity.Member;
 import java.util.Map;
 
 @Controller
+@lombok.RequiredArgsConstructor
 public class StudioPage {
     @GetMapping("/api/studio/token") @ResponseBody
     public Map<String,String> token(CsrfToken token) { return Map.of("token", token.getToken()); }
+
+    @GetMapping("/api/studio/maintenance") @ResponseBody
+    public spring.study.studio.ops.Maintenance.Plan plan() { return maintenance.current(); }
+
+    private final spring.study.studio.ops.Maintenance maintenance;
 
     @GetMapping("/studio")
     public String page(@AuthenticationPrincipal Member member, Model model) {

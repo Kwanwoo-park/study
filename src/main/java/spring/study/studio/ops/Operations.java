@@ -10,6 +10,13 @@ import java.util.*;
 @RequestMapping("/api/studio/admin")
 public class Operations {
     private final OpsStore store;
+    private final Maintenance maintenance;
+
+    @PutMapping("/maintenance")
+    public void schedule(@RequestBody Maintenance.Plan plan) { maintenance.schedule(plan); }
+
+    @DeleteMapping("/maintenance")
+    public void stop() { maintenance.schedule(null); }
     private final OpsMonitor monitor;
     private final ApiMetrics metrics;
     private final OpsControls controls;
@@ -17,11 +24,14 @@ public class Operations {
     @GetMapping("/ops")
     public Map<String,Object> status() {
         var result=new LinkedHashMap<String,Object>();
+        result.put("search",Arrays.stream(spring.study.member.dto.SearchScope.values())
+                .map(spring.study.member.dto.SearchScope::timing).filter(t->t.calls()>0).toList());
         result.put("routes",metrics.snapshot().routes());
         result.put("builds",store.list("build",15));
         result.put("sizes",store.list("size",72));
         result.put("audits",store.list("audit",100));
         result.put("audience",store.audience());
+        result.put("maintenance",maintenance.current());
         result.put("flags",controls.flags());
         result.put("alerts",monitor.alarms());
         result.put("pool",monitor.pool());

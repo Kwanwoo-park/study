@@ -33,7 +33,41 @@ def check(old, new):
             errors.append(f"Removed parameter {key} {name}")
     return errors
 
+def verify_value(value, schema, at, schemas):
+    if value is None and schema.get("nullable"):
+        return
+    if "$ref" in schema:
+        verify_value(value, schemas[schema["$ref"].split("/")[-1]], at, schemas)
+        return
+    for required in schema.get("allOf", []):
+        verify_value(value, required, at, schemas)
+    types = {"integer": (int,), "number": (int, float), "string": (str,),
+             "boolean": (bool,), "object": (dict,), "array": (list,)}
+    if type(value) not in types[schema["type"]]:
+        raise ValueError(f"{at} expected {schema['type']}")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{at} expected {schema['enum']}")
+    if isinstance(value, dict):
+        missing = set(schema.get("required", [])) - value.keys()
+        if missing:
+            raise ValueError(f"{at} missing {sorted(missing)}")
+        for key, field in schema.get("properties", {}).items():
+            if key in value:
+                verify_value(value[key], field, f"{at}.{key}", schemas)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            verify_value(item, schema["items"], f"{at}[{index}]", schemas)
+
+
+def validate_examples(document):
+    schemas = document.get("components", {}).get("schemas", {})
+    for path in ["/api/mobile/push/notifications/{id}", "/api/studio/notes/{id}", "/api/studio/rooms/{code}"]:
+        media = document["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
+        verify_value(media["example"], media["schema"], path, schemas)
+
+
 if __name__ == "__main__":
+    validate_examples(spec)
     base = os.environ.get("MOBILE_BASE_SHA", "")
     if not base:
         base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()

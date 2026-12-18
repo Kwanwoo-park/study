@@ -6,8 +6,10 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.dto.HubSection;
 import spring.study.member.entity.Member;
+import spring.study.studio.facade.DiscoveryFacade;
+import spring.study.studio.facade.WorkspaceFacade.Review;
+import spring.study.studio.facade.WorkspaceFacade;
 import spring.study.studio.work.WorkspaceService.Focus;
-import spring.study.studio.work.WorkspaceService.Review;
 
 import java.time.YearMonth;
 import java.util.List;
@@ -19,22 +21,34 @@ import static spring.study.studio.Checks.require;
 @RequiredArgsConstructor
 public class Workspace {
     private final WorkspaceService workspace;
-    private final Discovery discovery;
+    private final DiscoveryFacade discovery;
+    private final WorkspaceFacade reviews;
 
     @GetMapping("/discover")
+    public List<HubSection> filter(@AuthenticationPrincipal Member me,@RequestParam(defaultValue="") String query,
+                                   @RequestParam(defaultValue="ALL") spring.study.member.dto.SearchScope scope) {
+        return discovery.load(me,query,scope);
+    }
+
     public List<HubSection> discover(@AuthenticationPrincipal Member me, @RequestParam(defaultValue = "") String query) {
         return discovery.load(me, query);
     }
 
+    @GetMapping("/layout")
+    public WorkspaceService.Layout layout(@AuthenticationPrincipal Member me) { return workspace.layout(me); }
+
+    @PutMapping("/layout")
+    public void layout(@AuthenticationPrincipal Member me,@RequestBody WorkspaceService.Layout value) { workspace.layout(me,value); }
+
     @GetMapping("/month")
     public Review relative(@AuthenticationPrincipal Member me, @RequestParam(defaultValue = "0") int offset) {
         require(Math.abs((long) offset) < 1200, "조회할 달을 확인해 주세요.");
-        return workspace.month(me, YearMonth.from(ServiceTime.today()).plusMonths(offset));
+        return reviews.month(me, YearMonth.from(ServiceTime.today()).plusMonths(offset));
     }
 
     @GetMapping("/month/{month}")
     public Review month(@AuthenticationPrincipal Member me, @PathVariable YearMonth month) {
-        return workspace.month(me, month);
+        return reviews.month(me, month);
     }
 
     @GetMapping("/focus")
@@ -46,6 +60,19 @@ public class Workspace {
     public Focus start(@AuthenticationPrincipal Member me, @RequestParam int minutes) {
         return workspace.start(me, minutes);
     }
+
+    @PostMapping("/focus/target")
+    public Focus startTask(@AuthenticationPrincipal Member me,@RequestParam int minutes,@RequestParam String kind,@RequestParam Long id) {
+        return workspace.start(me,minutes,kind,id,false);
+    }
+
+    @GetMapping("/focus/week")
+    public List<WorkspaceService.Breakdown> week(@AuthenticationPrincipal Member me,@RequestParam(defaultValue="0") int weeksAgo) {
+        return workspace.week(me,weeksAgo);
+    }
+
+    @GetMapping("/focus/targets")
+    public List<WorkspaceService.Target> targets(@AuthenticationPrincipal Member me) { return workspace.targets(me); }
 
     @DeleteMapping("/focus")
     public void cancel(@AuthenticationPrincipal Member me) {

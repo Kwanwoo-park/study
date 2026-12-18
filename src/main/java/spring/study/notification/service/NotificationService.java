@@ -1,7 +1,10 @@
 package spring.study.notification.service;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -57,6 +60,21 @@ public class NotificationService {
             createNotification(roomMember.getMember(), member.getName() + "님이 메시지를 보냈습니다.", Group.CHAT, roomMember.getRoom().getRoomId())
                     .setTargetId(messageId);
         }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Notification lockUnread(Member owner, long id, Group group) {
+        var alert = notificationRepository.findForReadById(id)
+                .filter(item -> item.getMember().getId().equals(owner.getId()))
+                .orElseThrow(this::missingAlert);
+        if (alert.getReadStatus() != Status.UNREAD)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확인한 알림입니다.");
+        if (alert.getNotiGroup() != group) throw missingAlert();
+        return alert;
+    }
+
+    private ResponseStatusException missingAlert() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "내 항목을 찾을 수 없습니다.");
     }
 
     @Transactional

@@ -43,17 +43,41 @@ class MobileContractTest {
     }
 
     @Test
+    void mobileExamplesMatchSerializedServerObjects() throws Exception {
+        var task=new spring.study.studio.social.RoomCollaboration.Task(19L,"요약","회원",null,
+                false,true,false,7L,"OPEN",5L,0L);
+        var room=new spring.study.studio.social.RoomCollaboration.Details(null,false,
+                java.util.List.of(new spring.study.studio.social.RoomAccess.Person(7L,"회원")),
+                java.util.List.of(task),java.util.List.of(),2L,null,false);
+        var memo=new spring.study.memo.dto.MemoResponseDto(4L,"회의","기록",spring.study.memo.entity.MemoColor.MINT,
+                false,3L,null,null,false,false);
+        var time=java.time.LocalDateTime.of(2026,12,18,10,0);
+        var target=new spring.study.notification.dto.NotificationRealtimeEvent(1L,7L,"할 일 배정","UNREAD","TASK",
+                "team",time,time,null,null,"19");
+        var mapper=new ObjectMapper().findAndRegisterModules()
+                .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        var spec=paths();
+        for (var entry:Map.of("/api/studio/rooms/{code}",room,"/api/studio/notes/{id}",memo,
+                "/api/mobile/push/notifications/{id}",target).entrySet()) {
+            var expected=spec.required(entry.getKey()).at("/get/responses/200/content/application~1json/example");
+            assertThat(mapper.readTree(mapper.writeValueAsBytes(entry.getValue()))).as(entry.getKey()).isEqualTo(expected);
+        }
+    }
+
+    @Test
     void advertisedRoutesMatchSpringMethodsAndParameters() throws Exception {
         var mvc = MockMvcBuilders.standaloneSetup(
                 mock(MobileReadController.class), mock(MobileAuthController.class), mock(AdminApiController.class),
                 mock(TodoApiController.class), mock(BugReportController.class), mock(MemoApiController.class),
                 mock(spring.study.account.controller.AccountApiController.class),
+                mock(spring.study.studio.social.MeetingActions.class),
+                mock(spring.study.notification.controller.NotificationApiController.class),
                 mock(spring.study.studio.work.Workspace.class),
-                mock(spring.study.studio.work.SharedNotes.class),
+                mock(spring.study.studio.work.NoteEndpoints.class),
                 mock(spring.study.studio.social.CommunityActions.class),
                 mock(spring.study.studio.social.PostActions.class),
-                mock(spring.study.studio.roof.RoofActions.class),
-                mock(spring.study.studio.roof.Cinema.class),
+                mock(spring.study.studio.roof.RoofEndpoints.class),
+                mock(spring.study.studio.roof.CinemaEndpoints.class),
                 mock(spring.study.studio.ops.Operations.class),
                 mock(spring.study.studio.video.VideoActions.class),
                 mock(spring.study.studio.roof.SeasonActions.class),

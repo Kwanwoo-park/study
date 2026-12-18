@@ -5,6 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.board.service.BoardService;
 import spring.study.chat.dto.ChatMessageRequestDto;
@@ -53,6 +55,32 @@ public class ChatSendFacade {
     private final ModerationPolicy moderation;
     private final ChatImageUploadService uploads;
     private final BoardService boards;
+
+    @Transactional
+    public void inviteToRooftop(Member owner, String roomId) {
+        roomMemberService.requireMembership(owner, roomService.findForUpdate(roomId));
+        sendText(owner, roomId, UUID.randomUUID().toString(), "옥상 놀이터에 초대합니다.\n/playground",
+                "초대 메시지를 보낼 수 없습니다.");
+    }
+
+    @Transactional
+    public void replyToNotification(Member owner, long id, String key, String text) {
+        var alert = notificationService.lockUnread(owner, id, Group.CHAT);
+        if (key == null || !key.matches("[a-f0-9-]{36}")) {
+            throw new IllegalArgumentException("전송 식별자를 확인해 주세요.");
+        }
+        sendText(owner, alert.getUrl(), key, text, "답장할 수 없습니다.");
+        notificationService.updateRead(alert);
+    }
+
+    private void sendText(Member owner, String roomId, String key, String text, String failureMessage) {
+        var message = ChatMessageRequestDto.builder().id(key).roomId(roomId).email(owner.getEmail())
+                .type(MessageType.TALK).message(text).build();
+        var result = messageSend(message);
+        if (!result.getStatusCode().is2xxSuccessful()) {
+            throw new ResponseStatusException(result.getStatusCode(), failureMessage);
+        }
+    }
 
     public ResponseEntity<?> messageSend(ChatMessageRequestDto dto) {
         if (dto.getRoomId() == null || dto.getType() == null) {

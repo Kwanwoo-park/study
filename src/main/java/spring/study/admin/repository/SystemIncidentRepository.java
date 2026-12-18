@@ -25,6 +25,7 @@ public interface SystemIncidentRepository extends JpaRepository<SystemIncident, 
     @Query("""
             update SystemIncident i
             set i.occurrenceCount = i.occurrenceCount + 1,
+                i.firstAt = case when coalesce(i.firstAt,i.occurredAt)>:time then :time else coalesce(i.firstAt,i.occurredAt) end,
                 i.occurredAt = case when i.occurredAt < :time then :time else i.occurredAt end
             where i.id = :id and i.acknowledged = false
             """)

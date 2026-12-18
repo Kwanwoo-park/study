@@ -17,7 +17,7 @@
         try { value = data && JSON.parse(data); } catch { value = null; }
         if (!result.ok) {
             if (result.status === 403) token = null;
-            throw new Error(value?.message || (result.status === 401 ? '로그인이 필요해요.' : '요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.'));
+            throw Object.assign(new Error(value?.message || (result.status === 401 ? '로그인이 필요해요.' : '요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.')), {status:result.status});
         }
         return value;
     }
@@ -40,7 +40,7 @@
     }
     function notify(message) {
         const toast = el('div', {class:'studio-toast', role:'status'}, message?.message || String(message));
-        document.body.append(toast);
+        (document.querySelector('dialog[open]:last-of-type') || document.body).append(toast);
         setTimeout(() => toast.remove(), 3400);
     }
     function button(text, action, style = '') {
@@ -63,7 +63,8 @@
     }
     function dialog(title, ...children) {
         const d = el('dialog',{class:'studio studio-dialog', 'aria-label':title});
-        d.append(row(el('h2',{},title),button('닫기', () => d.close())), ...children);
+        d.append(row(el('h2',{},title),button('닫기', () => { if (!d.guard || d.guard()) d.close(); })), ...children);
+        d.addEventListener('cancel', e => { if (d.guard && !d.guard()) e.preventDefault(); });
         d.addEventListener('close', () => d.remove(), {once:true});
         document.body.append(d);
         d.showModal();

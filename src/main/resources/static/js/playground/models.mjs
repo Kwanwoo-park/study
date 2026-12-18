@@ -140,7 +140,7 @@ export function makeAvatar(look) {
         part(leg, 'ball', paints.shoes, 0, -.56, .055, .26, .2, .37);
         part(leg, 'box', 0xf5e4c9, 0, -.625, .055, .235, .052, .30);
     }
-    function animate(t, walking, seated, waving) {
+    function animate(t, walking, seated, waving, gesture) {
         const stride = walking ? Math.sin(t * 10.5) : 0;
         body.position.y = seated ? -.18 : Math.abs(stride) * .047 + Math.sin(t * 2.6) * .012;
         legs[0].rotation.x = seated ? -1.35 : stride * .62;
@@ -149,6 +149,25 @@ export function makeAvatar(look) {
         arms[1].rotation.x = waving ? -.28 : stride * .43;
         arms[1].rotation.z = waving ? 2.4 + Math.sin(t * 14) * .26 : .03;
         head.rotation.z = waving ? -.08 : Math.sin(t * 2) * .018;
+        arms[0].rotation.z=-.03;
+        arms[0].rotation.y=arms[1].rotation.y=body.rotation.z=0;
+        if (gesture==='clap') {
+            const inward=.42+.33*Math.sin(t*12);
+            arms[0].rotation.x=arms[1].rotation.x=-1.35;
+            arms[0].rotation.y=inward;
+            arms[1].rotation.y=-inward;
+        } else if (gesture==='dance' && !seated) {
+            const sway=Math.sin(t*7);
+            body.rotation.z=sway*.13;
+            arms[0].rotation.z=-1.55+sway*.74;
+            arms[1].rotation.z=1.55+sway*.74;
+            body.position.y+=Math.abs(sway)*.1;
+            if (!walking) legs[0].rotation.x=legs[1].rotation.x=-.25*Math.abs(sway);
+        } else if (gesture==='sit' && !walking && !seated) {
+            body.position.y=-.54;
+            legs[0].rotation.x=legs[1].rotation.x=-1.5;
+            arms[0].rotation.x=arms[1].rotation.x=-.85;
+        }
     }
     return {
         root, animate,

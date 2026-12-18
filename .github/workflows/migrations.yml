@@ -71,3 +71,6 @@ jobs:
           mysql -h127.0.0.1 -uci rehearsal -e "SELECT meeting_notes, meeting_revision, meeting_reminded_at FROM chat_poll; SELECT member_id, answer FROM meeting_attendance"
           mysql -h127.0.0.1 -uci rehearsal -e "SELECT samples, hourly, gc_count FROM resource_point; SELECT trace_id, started_at, elapsed_ms FROM trace_step"
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name IN ('idx_outbox_stream','idx_admin_file_name','idx_board_feed','idx_board_profile','idx_message_activity','idx_memo_cleanup_due')")" = 6
+          mysql -h127.0.0.1 -uci rehearsal -e "SELECT deputy_id,direct_pair FROM room; SELECT request_key,meeting_id,revision FROM room_task; SELECT source_kind,source_id,rooftop FROM focus_session; SELECT visitor_id FROM garden_entry; SELECT slot FROM roof_tile; SELECT memo_id FROM shared_edit"
+          mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO room(id,direct_pair) VALUES(41,'1:2'),(42,NULL),(43,NULL)"
+          if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO room(id,direct_pair) VALUES(44,'1:2')"; then exit 1; fi

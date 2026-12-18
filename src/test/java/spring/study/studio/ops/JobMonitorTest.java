@@ -15,6 +15,29 @@ class JobMonitorTest {
     @Import({JobMonitor.class, SystemResourceMonitor.class})
     static class Config {}
 
+    public static class MixedBatch {
+        @org.springframework.scheduling.annotation.Scheduled(initialDelay=600000,fixedDelay=600000)
+        public void run() {
+            BatchRun.process(java.util.List.of(1L,2L,3L), id->{
+                if(id==2) throw new IllegalStateException("transient");
+            });
+        }
+    }
+
+    @Test void reportsPartialFailuresEvenWhenTheSchedulerContinues() {
+        try (var context=new AnnotationConfigApplicationContext(Config.class,MixedBatch.class)) {
+            context.getBean(MixedBatch.class).run();
+            var snapshot=context.getBean(JobMonitor.class).snapshot();
+            assertThat(snapshot).filteredOn(job->job.name().endsWith("MixedBatch.run")).singleElement()
+                    .satisfies(job->{
+                        assertThat(job.last().total()).isEqualTo(3);
+                        assertThat(job.last().succeeded()).isEqualTo(2);
+                        assertThat(job.last().failed()).isEqualTo(1);
+                        assertThat(job.failures()).hasSize(1);
+                    });
+        }
+    }
+
     @Test void runsOnlyRegisteredSafeJobsAndKeepsTheirSchedule() {
         try (var context = new AnnotationConfigApplicationContext(Config.class)) {
             var jobs = context.getBean(JobMonitor.class);

@@ -18,11 +18,12 @@ import static spring.study.studio.Checks.*;
 @Slf4j
 public class OpsControls implements HandlerInterceptor, WebMvcConfigurer {
     private final OpsStore store;
+    private final Maintenance maintenance;
     private static final Map<String,List<String>> GROUPS=Map.of(
             "cinema",List.of("/roof/cinema"),
             "club",List.of("/roof"),
-            "videos",List.of("/videos","/playlists","/comments"),
-            "groups",List.of("/rooms","/pins","/tasks"),
+            "videos",List.of("/videos","/playlists","/comments","/video-notes"),
+            "groups",List.of("/rooms","/pins","/tasks","/saved"),
             "sharing",List.of("/notes"));
     private final Map<String,Boolean> enabled=new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -45,6 +46,16 @@ public class OpsControls implements HandlerInterceptor, WebMvcConfigurer {
 
     @Override public boolean preHandle(HttpServletRequest req,HttpServletResponse res,Object handler) throws java.io.IOException {
         String route=String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        if (!Set.of("GET","HEAD","OPTIONS").contains(req.getMethod()) && !route.contains("logout")
+                && maintenance.current().active()) {
+            var login=SecurityContextHolder.getContext().getAuthentication();
+            if (login!=null && login.getPrincipal() instanceof Member m && m.getRole()!=Role.ADMIN) {
+                res.setStatus(503);
+                res.setContentType("application/json;charset=UTF-8");
+                res.getWriter().write("{\"message\":\"점검 중입니다. 종료 후 다시 시도해 주세요.\"}");
+                return false;
+            }
+        }
         if(!route.startsWith("/api/studio/")) return true;
         res.setHeader("Cache-Control","no-store");
         for(var group:GROUPS.entrySet()) {

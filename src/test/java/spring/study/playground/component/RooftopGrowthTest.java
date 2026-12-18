@@ -9,6 +9,7 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.context.annotation.Import;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.organizer.CalendarService;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.service.AvatarService;
 import spring.study.playground.entity.BattleElement;
@@ -17,6 +18,7 @@ import spring.study.common.time.ServiceTime;
 import spring.study.studio.Marks;
 import spring.study.studio.roof.Raid;
 import spring.study.studio.roof.RoofActions;
+import spring.study.studio.work.WorkspaceService;
 import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @Import({RooftopGrowth.class, RooftopRoom.class, AvatarService.class, RooftopJournal.class,
-        RooftopSeason.class, Marks.class, RoofActions.class, Raid.class})
+        RooftopSeason.class, Marks.class, RoofActions.class, Raid.class, WorkspaceService.class, CalendarService.class})
 class RooftopGrowthTest {
     @org.junit.jupiter.api.io.TempDir static java.nio.file.Path journal;
 

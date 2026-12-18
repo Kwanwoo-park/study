@@ -1,8 +1,8 @@
-import {createWorld, walkingDirection} from './scene.mjs?v=20261217-season';
-import {rooftopBattle} from './battle.mjs?v=20261217-season';
-import {growthLog} from './growth.mjs?v=20261217-season';
+import {createWorld, walkingDirection} from './scene.mjs?v=20261219-collab';
+import {rooftopBattle} from './battle.mjs?v=20261219-collab';
+import {growthLog} from './growth.mjs?v=20261219-collab';
 import {movement} from './controls.mjs';
-import {wardrobe} from './wardrobe.mjs?v=20261217-season';
+import {wardrobe} from './wardrobe.mjs?v=20261219-collab';
 import {chatHistory} from './chat-history.mjs';
 import {rooftopVoice} from './voice.mjs?v=20261212';
 
@@ -230,6 +230,21 @@ function connect() {
 }
 wardrobeButton.addEventListener('click', openCloset);
 wave.addEventListener('click', () => send('wave'));
+window.addEventListener('roof-gesture',event=>send('gesture',{gesture:event.detail}));
+window.addEventListener('roof-photo',()=>{
+    if(!online || !world) return Study.notify('옥상의 3D 화면을 먼저 열어 주세요.');
+    try {
+        const photo=world.photograph();
+        const d=Study.dialog('옥상 단체 사진',Study.el('img',{alt:'단체 사진 미리보기',src:photo,style:'max-width:100%'}),
+            Study.caption('함께 찍힌 사람들의 동의를 확인하고 게시글을 작성해 주세요.'),
+            Study.row(Study.el('a',{download:'rooftop.jpg',href:photo},'사진 저장'),
+                Study.button('게시글 작성',()=>{
+                    const key=crypto.randomUUID();
+                    sessionStorage.setItem('roof.photo',JSON.stringify({key,photo,at:Date.now()}));
+                    d.close();location.assign('/board/write#roof-'+key);
+                })));
+    } catch { Study.notify('사진을 저장할 수 없어요.'); }
+});
 action.addEventListener('click', interact);
 el('retry').addEventListener('click', connect);
 el('history-retry').addEventListener('click', history.load);

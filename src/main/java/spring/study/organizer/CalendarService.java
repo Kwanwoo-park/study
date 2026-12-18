@@ -47,7 +47,7 @@ public class CalendarService {
                 select d from diary d where d.member=:member and d.registerTime>=:start and d.registerTime<:end
                 """, Diary.class).setParameter("member", owner).setParameter("start", start.atStartOfDay())
                 .setParameter("end", end.atStartOfDay()).getResultList()) {
-            entries.add(new Entry(diary.getRegisterTime().toLocalDate(), "일기", diary.getTitle(), null));
+            entries.add(new Entry(diary.getRegisterTime().toLocalDate(), "일기", diary.getTitle(), "/diary/write?id="+diary.getId()));
         }
         for (var poll : em.createQuery("""
                 select p from ChatPoll p join fetch p.room where p.meetingAt>=:start and p.meetingAt<:end
@@ -56,7 +56,7 @@ public class CalendarService {
                 .setParameter("end", end.atStartOfDay()).getResultList()) {
             var time = poll.getMeetingAt();
             entries.add(new Entry(time.toLocalDate(), "약속", time.toLocalTime() + " " + poll.getTitle() +
-                    " · " + poll.getOptions().get(poll.getChosenOption()), "/chat/chatRoom?roomId=" + poll.getRoom().getRoomId()));
+                    " · " + poll.getOptions().get(poll.getChosenOption()), "/studio?room=" + poll.getRoom().getRoomId()+"&meeting="+poll.getId()+"#rooms"));
         }
         for (var post : em.createQuery("""
                 select b.registerTime,b.content,b.id from board b
@@ -67,11 +67,11 @@ public class CalendarService {
                     (String)post[1],"/board/view?id="+post[2]));
         }
         var tasks = em.createQuery("""
-                select t.due,t.body,t.done,t.room.roomId from RoomTask t where t.assignee=:member and t.due>=:start and t.due<:end
+                select t.due,t.body,t.done,t.room.roomId,t.id from RoomTask t where t.assignee=:member and t.due>=:start and t.due<:end
                 and exists(select c.room.id from ChatRoomMember c where c.room=t.room and c.member=:member)
                 """,Object[].class).setParameter("member",owner).setParameter("start",start).setParameter("end",end).getResultList();
         for (var t : tasks) {
-            entries.add(new Entry((LocalDate)t[0], (boolean)t[2] ? "그룹 완료" : "그룹 할 일",(String)t[1],"/studio?room="+t[3]+"#rooms"));
+            entries.add(new Entry((LocalDate)t[0], (boolean)t[2] ? "그룹 완료" : "그룹 할 일",(String)t[1],"/studio?room="+t[3]+"&task="+t[4]+"#rooms"));
         }
         entries.sort(Comparator.comparing(Entry::day).thenComparing(Entry::kind).thenComparing(Entry::title));
         return entries;

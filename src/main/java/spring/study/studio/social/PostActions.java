@@ -44,22 +44,4 @@ public class PostActions {
             return true;
         });
     }
-
-    @Scheduled(fixedDelay=30000,initialDelay=30000)
-    public void publishDue() {
-        for (long id : shelf.due()) {
-            try {
-                transactions.write(() -> {
-                    var post = shelf.lock(id);
-                    if (post == null || post.getReleaseAt() == null || post.getReleaseAt().isAfter(ServiceTime.now())) return false;
-                    if ("TRASH".equals(post.getPublication())) boards.purge(post);
-                    else if (post.getMember().isAccessBlocked()) {
-                        post.setPublication("DRAFT");
-                        post.setReleaseAt(null);
-                    } else shelf.publish(post);
-                    return true;
-                });
-            } catch (RuntimeException error) { log.warn("게시글 예약 작업 실패 id={}",id,error); }
-        }
-    }
 }

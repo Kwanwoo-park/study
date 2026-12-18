@@ -8,17 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.entity.BoardBookmark;
-import spring.study.chat.dto.ChatMessageRequestDto;
-import spring.study.chat.entity.MessageType;
-import spring.study.chat.facade.ChatSendFacade;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 import spring.study.memo.entity.TrashedMemo;
-import spring.study.notification.entity.Group;
-import spring.study.notification.entity.Notification;
-import spring.study.notification.entity.Status;
-import spring.study.notification.service.NotificationService;
 import spring.study.report.entity.BugProgress;
 import spring.study.report.entity.BugReport;
 import spring.study.todo.entity.Todo;
@@ -31,8 +24,6 @@ import java.util.*;
 @Transactional
 public class PersonalOrganizer {
     private final EntityManager em;
-    private final NotificationService notifications;
-    private final ChatSendFacade chat;
 
     public record Quiet(String start, String end) {}
     public record Report(String title, String state, String build, LocalDateTime updated) {}
@@ -114,29 +105,15 @@ public class PersonalOrganizer {
         em.remove(item);
     }
 
-    public void respond(Member owner, long id, Action request) {
-        var alert = em.find(Notification.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (alert == null || !alert.getMember().getId().equals(owner.getId())) throw missing();
-        if (alert.getReadStatus() != Status.UNREAD)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확인한 알림입니다.");
-        if (alert.getNotiGroup() == Group.CHAT && "REPLY".equals(request.action())) {
-            if (request.key() == null || !request.key().matches("[a-f0-9-]{36}"))
-                throw new IllegalArgumentException("전송 식별자를 확인해 주세요.");
-            var result = chat.messageSend(ChatMessageRequestDto.builder().id(request.key())
-                    .type(MessageType.TALK).message(request.text()).email(owner.getEmail()).roomId(alert.getUrl()).build());
-            if (!result.getStatusCode().is2xxSuccessful()) throw new ResponseStatusException(result.getStatusCode(), "답장할 수 없습니다.");
-        } else if (alert.getNotiGroup() == Group.ADMIN && "/todo".equals(alert.getUrl()) && alert.getTargetId() != null) {
-            var todo = em.find(Todo.class, Long.valueOf(alert.getTargetId()), LockModeType.PESSIMISTIC_WRITE);
-            if (todo == null || !todo.getMember().getId().equals(owner.getId())) throw missing();
-            if (!todo.isCompleted()) {
-                switch (Objects.requireNonNullElse(request.action(), "")) {
-                    case "DONE" -> todo.changeCompleted(true);
-                    case "HOUR" -> todo.remindAt(ServiceTime.now().plusHours(1));
-                    case "TOMORROW" -> todo.changeDueDate(ServiceTime.today().plusDays(1));
-                    default -> throw new IllegalArgumentException("지원하지 않는 동작입니다.");
-                }
-            }
-        } else throw missing();
-        notifications.updateRead(alert);
+    public void applyReminder(Member owner, long todoId, String action) {
+        var todo = em.find(Todo.class, todoId, LockModeType.PESSIMISTIC_WRITE);
+        if (todo == null || !todo.getMember().getId().equals(owner.getId())) throw missing();
+        if (todo.isCompleted()) return;
+        switch (Objects.requireNonNullElse(action, "")) {
+            case "DONE" -> todo.changeCompleted(true);
+            case "HOUR" -> todo.remindAt(ServiceTime.now().plusHours(1));
+            case "TOMORROW" -> todo.changeDueDate(ServiceTime.today().plusDays(1));
+            default -> throw new IllegalArgumentException("지원하지 않는 동작입니다.");
+        }
     }
 }

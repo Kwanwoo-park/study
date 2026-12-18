@@ -20,6 +20,10 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     @Transactional(readOnly = true)
     List<ChatRoomMember> findByRoom(ChatRoom room);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ChatRoomMember c where c.room = :room order by c.member.id")
+    List<ChatRoomMember> lockParticipants(ChatRoom room);
+
     @EntityGraph(attributePaths = "member")
     @Transactional(readOnly = true)
     List<ChatRoomMember> findByRoomOrderByMember_NameAscMember_IdAsc(ChatRoom room);
@@ -27,8 +31,20 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     @Transactional(readOnly = true)
     List<ChatRoomMember> findByRoomAndMemberNot(ChatRoom room, Member member);
 
-    @Transactional(readOnly = true)
-    List<ChatRoomMember> findByMember(Member member);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from room r where exists (select c.room.id from ChatRoomMember c where c.member=:member and c.room=r) order by r.id")
+    List<ChatRoom> lockForWithdrawal(Member member);
+
+    @Query("select c.member from ChatRoomMember c where c.room = :room and c.member <> :leaving order by c.member.id")
+    List<Member> remaining(ChatRoom room, Member leaving);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update RoomTask t set t.assignee=:next, t.remindedAt=null, t.revision=t.revision+1 where t.room=:room and t.assignee=:leaving and t.done=false")
+    void handOff(ChatRoom room, Member leaving, Member next);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update RoomTask t set t.owner=:next, t.revision=t.revision+1 where t.room=:room and t.owner=:leaving and t.done=false")
+    void preserveTasks(ChatRoom room, Member leaving, Member next);
 
     @Query("""
             select r from ChatRoomMember mine join mine.room r
@@ -85,13 +101,19 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
                                     where h.message = original and h.member = :viewer))
             """;
 
-    @Query("select m.id " + REPLIES + " and r = :room order by m.registerTime, m.id")
-    List<String> replyTargets(@Param("viewer") Member viewer, @Param("room") ChatRoom room,
-                              @Param("active") ChatMessageStatus active, Pageable page);
+    interface ReplyRoom extends RoomUnread {
+        String getMessageId();
+    }
 
-    @Query(COUNTS + REPLIES + " group by r.id order by max(m.registerTime) desc, r.id")
-    List<RoomUnread> repliesByRoom(@Param("viewer") Member viewer, @Param("active") ChatMessageStatus active,
-                                   Pageable page);
+    @Query("select hit.roomKey as roomKey, hit.unread as unread, hit.messageId as messageId from ("
+            + "select r.id as roomKey, m.id as messageId, count(*) over(partition by r.id) as unread, "
+            + "max(m.registerTime) over(partition by r.id) as latest, "
+            + "row_number() over(partition by r.id order by m.registerTime, m.id) as positionInRoom "
+            + REPLIES + ") hit where hit.positionInRoom = 1 order by hit.latest desc, hit.roomKey")
+    List<ReplyRoom> repliesByRoom(Member viewer, ChatMessageStatus active, Pageable page);
+
+    @Query("select distinct r from room r left join fetch r.chatRoomMembers c left join fetch c.member where r.id in :ids")
+    List<ChatRoom> withParticipants(List<Long> ids);
 
     @Transactional(readOnly = true)
     ChatRoomMember findByMemberAndRoom(Member member, ChatRoom room);

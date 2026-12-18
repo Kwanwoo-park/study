@@ -191,7 +191,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         toggle.setAttribute('aria-expanded', 'false');
         toggle.innerText = '⋮';
         menu.className = 'chat-message-actions-menu';
-        if (window.studyReactions) menu.append(createActionButton('반응 · 고정', () => window.studyReactions('chat',data.id)));
+        if (window.studyReactions) menu.append(createActionButton('반응 · 저장 · 고정', () => window.studyReactions('chat',data.id)));
         if (window.ChatQuotes) menu.append(createActionButton('답장', () => window.ChatQuotes.select(data.id)));
         menu.append(createActionButton('할 일로 저장', () => {
             const source = new URLSearchParams({roomId, messageId: data.id});

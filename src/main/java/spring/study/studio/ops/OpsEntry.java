@@ -15,6 +15,7 @@ public class OpsEntry {
     long errors;
     long latency;
     Long actor;
+    Long peakHeap;
 
     protected OpsEntry() {}
     OpsEntry(String kind,String label,long amount) {

@@ -19,6 +19,17 @@ import static org.mockito.Mockito.*;
 class RooftopRoomTest {
     final RooftopRoom room = new RooftopRoom(mock(RooftopJournal.class));
 
+    @Test void sharedGesturesExpireAndDoNotChangeSeatOwnership() {
+        room.enter("guest",1,"방문자",AvatarProfile.DEFAULT);
+        for(String action:java.util.List.of("wave","clap","sit","dance")) {
+            room.gesture("guest",action,1000);
+            var pose=room.tick(1100).players().get(0);
+            assertThat(pose.gesture()).isEqualTo(action);
+            assertThat(pose.seated()).isFalse();
+            assertThat(room.tick(5000).players().get(0).gesture()).isNull();
+        }
+    }
+
     @Test
     void voiceRoutesRequireCurrentEnrollments() {
         String first = room.enter("a", 1, "민트", AvatarProfile.DEFAULT).self();

@@ -2,9 +2,7 @@ package spring.study.studio.roof;
 
 import jakarta.persistence.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.*;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 import spring.study.playground.component.RooftopRoom;
@@ -16,8 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import static spring.study.studio.Checks.*;
 import static spring.study.studio.MemberMark.Kind.ROOF_INVITE;
 
-@RestController
-@RequestMapping("/api/studio/roof")
+@org.springframework.stereotype.Service
 @Transactional
 @RequiredArgsConstructor
 public class RoofActions {
@@ -96,8 +93,7 @@ public class RoofActions {
         room.wear(me.getId(),box.badge+(box.title.isEmpty()?"":"["+box.title+"] "));
     }
 
-    @GetMapping
-    public Profile profile(@AuthenticationPrincipal Member me) {
+    public Profile profile(Member me) {
         var box=locker(me);
         equip(me,box);
         var shop=new ArrayList<Item>();
@@ -110,8 +106,7 @@ public class RoofActions {
                 box.tiles,visits,box.bite==0?0:Math.max(-1,box.bite-System.currentTimeMillis()));
     }
 
-    @PostMapping
-    public Map<String,String> change(@AuthenticationPrincipal Member me,@RequestBody Change c) {
+    public Map<String,String> change(Member me,Change c) {
         var box=locker(me);
         int i=c.index;
         require(i>=0 && i<SHOP.size(),"항목 번호를 확인해 주세요.");
@@ -173,8 +168,7 @@ public class RoofActions {
         return Map.of("message",result);
     }
 
-    @GetMapping("/visit/{owner}")
-    public Visit visit(@AuthenticationPrincipal Member me,@PathVariable long owner) {
+    public Visit visit(Member me,long owner) {
         var member=found(em.find(Member.class,owner));
         allowed(marks.get(member,ROOF_INVITE,me.getId().toString())!=null);
         var tiles=em.createQuery("select tiles from RoofLocker where member=:member",String.class)
@@ -182,15 +176,90 @@ public class RoofActions {
         return new Visit(member.getName(),tiles);
     }
 
-    @GetMapping("/raid")
-    public Raid.View state(@AuthenticationPrincipal Member me) {
+    public record Guest(long id,String name,String body,java.time.LocalDateTime at) {}
+    public record GuestMessage(String body) {}
+    public record Place(int slot,int decoration) {}
+    public record Studying(String name,java.time.LocalDateTime until,boolean mine) {}
+    public record Common(String tiles,List<Studying> participants,long weeklyMinutes,long goal) {}
+
+    public List<Guest> guests(Member owner) {
+        return em.createQuery("""
+                select g.id,g.visitor.name,g.body,g.visitedAt from GardenEntry g
+                where g.owner=:owner order by g.id desc
+                """,Guest.class).setParameter("owner",owner).setMaxResults(30).getResultList();
+    }
+
+    public Visit sign(Member me,long owner,String body) {
+        marks.lock(me);
+        var garden=visit(me,owner);
+        var now=ServiceTime.now();
+        var last=em.createQuery("""
+                from GardenEntry e where e.owner.id=:owner and e.visitor=:me and e.visitedAt>=:start order by e.id desc
+                """,GardenEntry.class).setParameter("owner",owner).setParameter("me",me)
+                .setParameter("start",now.toLocalDate().atStartOfDay()).setMaxResults(1).getSingleResultOrNull();
+        if (last==null) {
+            last=new GardenEntry();
+            last.owner=em.getReference(Member.class,owner);
+            last.visitor=me;
+            last.visitedAt=now;
+            em.persist(last);
+        }
+        if(body!=null) last.body=text(body,160);
+        return garden;
+    }
+
+    public void removeGuest(Member me,long id) {
+        var entry=found(em.find(GardenEntry.class,id));
+        allowed(entry.owner.getId().equals(me.getId()));
+        em.remove(entry);
+    }
+
+    @Transactional(readOnly=true)
+    public Common common(Member me) {
+        var tiles=new StringBuilder("0".repeat(20));
+        for(var tile:em.createQuery("from RoofTile",RoofTile.class).getResultList())
+            tiles.setCharAt(tile.slot,(char)('0'+tile.decoration));
+        var now=ServiceTime.now();
+        var start=now.toLocalDate().with(java.time.DayOfWeek.MONDAY).atStartOfDay();
+        var active=em.createQuery("""
+                select f.owner,f.endsAt from FocusSession f where f.rooftop=true and f.endsAt>:now order by f.endsAt
+                """,Object[].class).setParameter("now",now).getResultList().stream().map(result->{
+            var person=(Member)result[0];
+            return new Studying(spring.study.playground.component.RooftopAccess.publicName(person),
+                    (java.time.LocalDateTime)result[1],me.getId().equals(person.getId()));
+        }).toList();
+        long minutes=em.createQuery("""
+                select coalesce(sum(f.minutes),0) from FocusSession f where f.rooftop=true and f.endsAt between :start and :now
+                """,Long.class).setParameter("start",start).setParameter("now",now).getSingleResult();
+        return new Common(tiles.toString(),active,minutes,500);
+    }
+
+    public void place(Member me,Place edit) {
+        require(edit.slot>=0 && edit.slot<20,"배치할 위치를 선택해 주세요.");
+        var box=locker(me);
+        int index=edit.decoration;
+        require(index==0 || (index>=4 && index<SHOP.size() && box.has(index)),"소품을 구매해 주세요.");
+        var tile=em.find(RoofTile.class,edit.slot,LockModeType.PESSIMISTIC_WRITE);
+        if (tile!=null) {
+            allowed(tile.owner.getId().equals(me.getId()) || me.getRole()==spring.study.member.entity.Role.ADMIN);
+            if (index==0) em.remove(tile);
+            else tile.decoration=index;
+        } else if (index!=0) {
+            var fresh=new RoofTile();
+            fresh.slot=edit.slot;
+            fresh.decoration=index;
+            fresh.owner=me;
+            em.persist(fresh);
+        }
+    }
+
+    public Raid.View state(Member me) {
         var last=em.createQuery("select lastRaid from RoofLocker where member=:me",String.class)
                 .setParameter("me",me).getResultList();
         return raid.status(me.getId(),level(me),last.isEmpty()?null:last.get(0),System.currentTimeMillis());
     }
 
-    @PostMapping("/raid")
-    public Raid.View turn(@AuthenticationPrincipal Member me,@RequestBody Turn turn) {
+    public Raid.View turn(Member me,Turn turn) {
         var box=locker(me);
         int level=level(me);
         long now=System.currentTimeMillis();

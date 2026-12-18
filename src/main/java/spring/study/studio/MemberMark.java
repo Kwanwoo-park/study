@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
         indexes = @Index(name = "idx_mark_target", columnList = "kind,target_key"))
 @Getter @NoArgsConstructor
 public class MemberMark {
-    public enum Kind { VIDEO_LIKE, BOARD_EMOJI, CHAT_EMOJI, MUTE, MEMO_FOLDER, ROOM_PIN, ROOF_INVITE }
+    public enum Kind { VIDEO_LIKE, BOARD_EMOJI, CHAT_EMOJI, MUTE, MEMO_FOLDER, ROOM_PIN, ROOF_INVITE, CHAT_SAVE, VIDEO_NOTE, HOME_LAYOUT }
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id") @OnDelete(action = OnDeleteAction.CASCADE)

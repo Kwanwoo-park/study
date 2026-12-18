@@ -6,14 +6,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.entity.*;
-import spring.study.chat.facade.ChatPollFacade;
-import spring.study.chat.service.*;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.notification.entity.Group;
-import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -23,22 +20,6 @@ import java.util.*;
 @Transactional
 public class RoomPlanner {
     private final EntityManager em;
-    private final ChatRoomService rooms;
-    private final ChatRoomMemberService participants;
-    private final ChatPollService polls;
-    private final ChatPollFacade voting;
-    private final NotificationService notifications;
-    private final spring.study.chat.facade.ChatSendFacade sender;
-
-    public void invite(Member owner, String code) {
-        membership(owner, code, true);
-        var message = spring.study.chat.dto.ChatMessageRequestDto.builder().email(owner.getEmail())
-                .roomId(code).id(UUID.randomUUID().toString()).type(MessageType.TALK)
-                .message("옥상 놀이터에 초대합니다.\n/playground").build();
-        var result = sender.messageSend(message);
-        if (!result.getStatusCode().is2xxSuccessful())
-            throw new ResponseStatusException(result.getStatusCode(), "초대 메시지를 보낼 수 없습니다.");
-    }
 
     public record Room(String roomId, String name, String placement, boolean bypassQuiet, String notice, String noticeId) {}
     public record Settings(String placement, Boolean bypassQuiet) {}
@@ -46,15 +27,7 @@ public class RoomPlanner {
     public record Schedule(String body, LocalDateTime at) {}
     public record Meeting(long pollId, int option, LocalDateTime at) {}
 
-    private ChatRoomMember membership(Member owner, String code, boolean lock) {
-        var room = lock ? rooms.findForUpdate(code) : rooms.find(code);
-        var membership = room == null ? null : participants.find(owner, room);
-        if (membership == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "참여 중인 채팅방이 없습니다.");
-        return membership;
-    }
-
-    public void settings(Member owner, String code, Settings request) {
-        var mine = membership(owner, code, true);
+    public void settings(ChatRoomMember mine, Settings request) {
         if (request.placement() != null) {
             if (!Set.of("NORMAL", "PINNED", "ARCHIVED").contains(request.placement()))
                 throw new IllegalArgumentException("채팅방 표시 방식을 확인해 주세요.");
@@ -64,9 +37,9 @@ public class RoomPlanner {
     }
 
     @Transactional(readOnly = true)
-    public List<Room> list(Member owner) {
+    public List<Room> list(Member owner, List<ChatRoomRow> directory) {
         var names = new HashMap<Long, String>();
-        for (var row : participants.directory(owner)) {
+        for (var row : directory) {
             String title = row.room().groupName();
             names.put(row.room().getId(), title == null || title.isBlank() ? row.previewName() : title);
         }
@@ -94,9 +67,8 @@ public class RoomPlanner {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> detail(Member owner, String code) {
-        var room = membership(owner, code, false).getRoom();
-        var messages = em.createQuery("""
+    public List<Message> noticeCandidates(Member owner, ChatRoom room) {
+        return em.createQuery("""
                 select m from message m where m.room=:room and m.status=:active and m.type=:talk
                 and (m.member=:member or :admin=true)
                 and not exists (select h.id from ChatMessageHidden h where h.message=m and h.member=:member)
@@ -105,17 +77,23 @@ public class RoomPlanner {
                 .setParameter("talk", MessageType.TALK).setParameter("member", owner).setParameter("admin", owner.getRole() == Role.ADMIN)
                 .setMaxResults(30).getResultList().stream().filter(m -> !m.isCensored())
                 .map(m -> new Message(m.getId(), m.displayMessage())).toList();
-        var canConfirm = polls.list(room).stream().filter(p -> p.getMeetingAt() == null && allowed(owner, p.getCreatorId()))
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> confirmable(Member owner, List<ChatPoll> polls) {
+        return polls.stream().filter(poll -> poll.getMeetingAt() == null && mayConfirm(owner, poll))
                 .map(ChatPoll::getId).toList();
-        return Map.of("messages", messages, "polls", voting.list(code, owner), "canConfirm", canConfirm);
+    }
+
+    private boolean mayConfirm(Member owner, ChatPoll poll) {
+        return poll.getRoom().canManage(owner) || allowed(owner, poll.getCreatorId());
     }
 
     private boolean allowed(Member viewer, Long author) {
         return viewer.getRole() == Role.ADMIN || viewer.getId().equals(author);
     }
 
-    public void notice(Member owner, String code, String id) {
-        var room = membership(owner, code, true).getRoom();
+    public void notice(Member owner, ChatRoom room, String id) {
         var previous = room.getNoticeId() == null ? null : em.find(ChatMessage.class, room.getNoticeId());
         if (previous != null && previous.getStatus() == ChatMessageStatus.ACTIVE && !previous.isCensored()
                 && !allowed(owner, previous.getMember().getId()))
@@ -132,7 +110,6 @@ public class RoomPlanner {
     }
 
     public void schedule(Member owner, String code, Schedule request) {
-        membership(owner, code, true);
         var now = ServiceTime.now();
         if (request.at() == null || !request.at().isAfter(now) || request.at().isAfter(now.plusYears(1))
                 || request.body() == null || request.body().isBlank() || request.body().length() > 255)
@@ -143,10 +120,8 @@ public class RoomPlanner {
         em.persist(new ScheduledChat(owner, code, request.body().strip(), request.at()));
     }
 
-    public void confirm(Member owner, String code, Meeting choice) {
-        var room = membership(owner, code, true).getRoom();
-        var poll = polls.lock(choice.pollId(), room);
-        if (!allowed(owner, poll.getCreatorId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    public void confirm(Member owner, ChatPoll poll, Meeting choice) {
+        if (!mayConfirm(owner, poll)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (poll.getMeetingAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확정된 약속입니다.");
         if (!poll.isClosed(LocalDateTime.now()) || choice.at() == null || !choice.at().isAfter(ServiceTime.now())
                 || choice.at().isAfter(ServiceTime.now().plusYears(5)) || choice.option() < 0 || choice.option() >= poll.getOptions().size())
@@ -156,9 +131,5 @@ public class RoomPlanner {
         if (counts[choice.option()] == 0 || counts[choice.option()] != Arrays.stream(counts).max().orElse(0))
             throw new IllegalArgumentException("최다 득표 항목을 선택해 주세요.");
         poll.confirm(choice.option(), choice.at().withSecond(0).withNano(0));
-        for (var recipient : participants.find(room)) {
-            notifications.createUngrouped(recipient.getMember(), "약속 확정 · " + poll.getTitle() + " · " +
-                    poll.getMeetingAt().toString().replace('T', ' '), Group.CHAT, code);
-        }
     }
 }

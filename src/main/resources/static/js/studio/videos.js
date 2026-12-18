@@ -126,7 +126,17 @@
             await api('/videos/'+id+'/comments','POST',{at:current,body:input.value});
             page=0; input.value=''; await load();
         },'primary');
-        target.append(el('div',{id:'current-video-buttons'}),row(stamp,input,submit),comments);
+        const bookmark=button('이 장면 기록',()=>{
+            const at=Math.floor(current);
+            const body=el('textarea',{'aria-label':'나만 볼 내용',class:'note-body',maxlength:8000});
+            async function save(task) {
+                await api('/videos/'+id+'/notes','POST',{at,body:body.value,task});
+                d.close();notify(task?'개인 할 일에 추가했어요.':'내 메모에 저장했어요.');
+            }
+            const d=dialog('이 장면 기록 · '+clock(at),body,row(button('내 메모',()=>save(false),'primary'),
+                button('개인 할 일',()=>save(true))),caption('할 일은 255자까지 기록할 수 있어요.'));
+        });
+        target.append(el('div',{id:'current-video-buttons'}),row(stamp,bookmark),row(input,submit),comments);
         input.onkeydown = e => { if (e.key==='Enter' && !e.isComposing) submit.click(); };
         await load();
     }

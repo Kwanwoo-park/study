@@ -36,7 +36,7 @@ public class RooftopRoom {
     }
 
     public record Pose(String id, String name, AvatarLook look, double x, double z, double angle,
-                       boolean walking, boolean seated, boolean waving, String voiceId, boolean battling,
+                       boolean walking, boolean seated, boolean waving, String gesture, String voiceId, boolean battling,
                        BattleElement element) {}
     public record Line(String id, String from, String name, String text) {}
     record Speaker(String id, String name) {}
@@ -185,10 +185,14 @@ public class RooftopRoom {
         rosterChanged = true;
     }
 
-    synchronized void wave(String connection, long now) {
+    synchronized void wave(String connection, long now) { gesture(connection,"wave",now); }
+
+    synchronized void gesture(String connection,String value,long now) {
+        if (!java.util.Set.of("wave","clap","dance","sit").contains(value)) throw new IllegalArgumentException("지원하지 않는 동작입니다.");
         Player p = players.get(connection);
         if (p != null) {
-            p.waveUntil = now + 1600;
+            p.gesture=value;
+            p.waveUntil = now + ("wave".equals(value)?1600:3800);
             p.waving = true;
             rosterChanged = true;
         }
@@ -415,6 +419,7 @@ public class RooftopRoom {
     private void advance(Player p, long now, double dt) {
         if (p.waving && now >= p.waveUntil) {
             p.waving = false;
+            p.gesture=null;
             rosterChanged = true;
         }
         double oldX = p.x;
@@ -461,6 +466,7 @@ public class RooftopRoom {
         String voiceId;
         double x, z, angle, dx, dz;
         boolean walking, waving;
+        String gesture;
         long inputUntil, waveUntil;
         int pad = -1;
         RooftopMap.Point seat;
@@ -481,7 +487,7 @@ public class RooftopRoom {
         }
 
         Pose pose() {
-            return new Pose(id, badge + displayName(), avatar.look(), x, z, angle, walking, seat != null, waving, voiceId,
+            return new Pose(id, badge + displayName(), avatar.look(), x, z, angle, walking, seat != null, waving && "wave".equals(gesture), gesture, voiceId,
                     battle != null, element);
         }
 

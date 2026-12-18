@@ -1,7 +1,6 @@
 package spring.study.chat.service;
 
 import org.springframework.data.domain.Slice;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +37,9 @@ public class ChatRoomService {
 
     @Transactional
     public ChatRoom createDirectRoom(Member first, Member second) {
-        return createRoom(first.getEmail() + " " + second.getEmail(), 2L, true);
+        var room = createRoom(first.getEmail() + " " + second.getEmail(), 2L, true);
+        room.setDirectPair(ChatRoom.pair(first.getId(), second.getId()));
+        return room;
     }
 
     private ChatRoom createRoom(String name, long count, boolean direct) {
@@ -81,16 +82,17 @@ public class ChatRoomService {
         return chatRoomRepository.findForUpdateByRoomId(roomId);
     }
 
-    @Transactional(readOnly = true)
-    public ChatRoom findByName(Member sessionMember, Member searchMember) {
-        String name1 = sessionMember.getEmail() + " " + searchMember.getEmail();
-        String name2 = searchMember.getEmail() + " " + sessionMember.getEmail();
-
-        ChatRoom search1 = chatRoomRepository.findByName(name1);
-        if (search1 != null)
-            return search1;
-
-        return chatRoomRepository.findByName(name2);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ChatRoom direct(Member first, Member second) {
+        // A locking scan over every legacy room name would also block unrelated conversations.
+        String code = chatRoomRepository.directCode(ChatRoom.pair(first.getId(), second.getId()));
+        if (code == null) {
+            var names = List.of(first.getEmail() + " " + second.getEmail(), second.getEmail() + " " + first.getEmail());
+            var legacy = chatRoomRepository.legacyDirectCodes(first.getId(), second.getId(), names, PageRequest.of(0, 1));
+            if (legacy.isEmpty()) return null;
+            code = legacy.get(0);
+        }
+        return chatRoomRepository.findForUpdateByRoomId(code);
     }
 
     @Transactional(readOnly = true)

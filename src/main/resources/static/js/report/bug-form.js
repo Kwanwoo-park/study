@@ -7,6 +7,14 @@
     const success = document.getElementById('bugSuccess');
     const {title, screen, description} = form.elements;
 
+    let traceId;
+    try {
+        const last=JSON.parse(sessionStorage.getItem('study.lastFailure'));
+        if(last && Date.now()-last.at<86400000 && /^[0-9a-f-]{36}$/i.test(last.id)) {
+            traceId=last.id;document.getElementById('traceChoice').hidden=false;
+        }
+    } catch { /* Storage can be disabled. */ }
+
     function updateCount() {
         count.textContent = description.value.length.toLocaleString('ko-KR') + ' / 2,000';
     }
@@ -32,6 +40,7 @@
             screen: screen.value.trim() || null,
             description: description.value.trim()
         };
+        if(traceId && form.elements.attachTrace?.checked) report.traceId=traceId;
         fields.disabled = true;
         submit.textContent = '보내는 중…';
         try {

@@ -43,6 +43,17 @@ public class ChatRoom implements Serializable {
     @JsonIgnore
     private Long hostId;
 
+    @JsonIgnore
+    private Long deputyId;
+
+    @JsonIgnore
+    @Column(name = "direct_pair", length = 42, unique = true)
+    private String directPair;
+
+    public static String pair(long a, long b) {
+        return Math.min(a,b) + ":" + Math.max(a,b);
+    }
+
     @Column(length = 500)
     private String announcement;
 
@@ -93,11 +104,14 @@ public class ChatRoom implements Serializable {
 
     public boolean allowsJoin(Member member) {
         if (member.getRole() == Role.ADMIN || !directChat()) return true;
+        if (directPair != null)
+            return directPair.startsWith(member.getId() + ":") || directPair.endsWith(":" + member.getId());
+        // Keep invitation links issued before pair IDs were introduced.
         return name.startsWith(member.getEmail() + " ") || name.endsWith(" " + member.getEmail());
     }
 
     public boolean canManage(Member participant) {
-        return participant.getRole() == Role.ADMIN || participant.getId().equals(hostId);
+        return participant.getRole() == Role.ADMIN || participant.getId().equals(hostId) || participant.getId().equals(deputyId);
     }
 
     public String groupName() {

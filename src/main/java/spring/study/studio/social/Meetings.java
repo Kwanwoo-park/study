@@ -12,7 +12,6 @@ import spring.study.chat.entity.ChatRoom;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
-import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -26,10 +25,9 @@ import static spring.study.studio.Checks.*;
 public class Meetings {
     private final EntityManager em;
     private final RoomAccess access;
-    private final NotificationService notifications;
 
     public record Reply(long poll, String name, String answer, boolean mine) {}
-    public record Card(long id, String title, LocalDateTime at, boolean manager, long revision, String notes, List<Reply> replies) {}
+    public record Card(long id, String title, LocalDateTime at, boolean manager, long revision, String notes, List<Reply> replies, boolean repeatable) {}
 
     @Transactional(readOnly = true)
     public List<Card> list(Member viewer, String code, int page) {
@@ -41,6 +39,18 @@ public class Meetings {
                 case when p.meetingAt >= :now then p.meetingAt end asc, p.meetingAt desc, p.id desc
                 """, ChatPoll.class).setParameter("room", room).setParameter("now", ServiceTime.now())
                 .setFirstResult(page * 10).setMaxResults(10).getResultList();
+        return cards(viewer,room,polls);
+    }
+
+    @Transactional(readOnly=true)
+    public Card get(Member viewer,String code,long id) {
+        var room = access.room(viewer,code);
+        var poll = found(em.createQuery("from ChatPoll p where p.room=:room and p.id=:id and p.meetingAt is not null",ChatPoll.class)
+                .setParameter("room",room).setParameter("id",id).getSingleResultOrNull());
+        return cards(viewer,room,List.of(poll)).get(0);
+    }
+
+    private List<Card> cards(Member viewer,ChatRoom room,List<ChatPoll> polls) {
         if (polls.isEmpty()) return List.of();
         var replies = em.createQuery("""
                 select a.poll.id, a.member.name, a.answer, case when a.member = :me then true else false end
@@ -51,7 +61,7 @@ public class Meetings {
                 .getResultList().stream().collect(Collectors.groupingBy(Reply::poll));
         return polls.stream().map(p -> new Card(p.getId(), p.getTitle() + " · " + p.getOptions().get(p.getChosenOption()),
                 p.getMeetingAt(), manager(viewer, p), p.getMeetingRevision(), p.getMeetingNotes(),
-                replies.getOrDefault(p.getId(), List.of()))).toList();
+                replies.getOrDefault(p.getId(), List.of()), p.getSeriesRoot()==null && p.getRepeatWeeks()==0)).toList();
     }
 
     private ChatPoll lock(Member viewer, String code, long id) {
@@ -62,6 +72,26 @@ public class Meetings {
 
     private boolean manager(Member viewer, ChatPoll poll) {
         return poll.getRoom().canManage(viewer) || viewer.getId().equals(poll.getCreatorId());
+    }
+
+    public List<RoomNotice> repeat(Member viewer,String code,long id,int weeks) {
+        require(weeks>=1 && weeks<=12, "1~12주 사이로 선택해 주세요.");
+        var original=lock(viewer,code,id);
+        allowed(manager(viewer,original));
+        if (original.getRepeatWeeks()==weeks) return List.of();
+        require(original.getSeriesRoot()==null && original.getRepeatWeeks()==0,"이미 반복 설정된 약속입니다.");
+        require(original.getMeetingAt().plusWeeks(1).isAfter(ServiceTime.now()),"다음 약속 시각이 이미 지났습니다.");
+        original.setRepeatWeeks(weeks);
+        var notices = new ArrayList<RoomNotice>();
+        for (int i=1;i<=weeks;i++) {
+            var copy=new ChatPoll(original.getRoom(),original.getTitle(),original.getEndsAt(),original.getOptions());
+            copy.createdBy(viewer.getId());
+            copy.setSeriesRoot(id);
+            copy.confirm(original.getChosenOption(),original.getMeetingAt().plusWeeks(i));
+            em.persist(copy);
+            notices.add(notice(copy, "반복 모임 · 참석 여부를 알려 주세요", copy.getMeetingAt(), false));
+        }
+        return notices;
     }
 
     public void reply(Member viewer, String code, long id, String answer) {
@@ -78,38 +108,54 @@ public class Meetings {
         } else row.answer = answer;
     }
 
-    public void edit(Member viewer, String code, long id, Long revision, String notes, LocalDateTime at) {
+    public Optional<RoomNotice> edit(Member viewer, String code, long id, Long revision, String notes, LocalDateTime at) {
         var poll = lock(viewer, code, id);
         if (!Objects.equals(revision, poll.getMeetingRevision()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "다른 참여자가 수정했습니다. 작성한 내용을 복사한 뒤 새로고침해 주세요.");
         require(notes != null && notes.length() <= 8000, "회의록은 8,000자까지 입력할 수 있습니다.");
+        Optional<RoomNotice> change = Optional.empty();
         if (at != null && !at.equals(poll.getMeetingAt())) {
             allowed(manager(viewer, poll));
             var now = ServiceTime.now();
             at = at.withSecond(0).withNano(0);
             require(at.isAfter(now) && at.isBefore(now.plusYears(5)), "5년 이내의 미래 시각을 선택해 주세요.");
-            if (!at.equals(poll.getMeetingAt())) announce(poll, "약속 변경", at, false);
+            if (!at.equals(poll.getMeetingAt())) change = Optional.of(notice(poll, "약속 변경", at, false));
         }
         poll.editMeeting(notes, at == null ? poll.getMeetingAt() : at);
+        return change;
     }
 
-    public void remind(long id) {
+    public Optional<RoomNotice> requestReplies(long id) {
+        var poll=em.find(ChatPoll.class,id,LockModeType.PESSIMISTIC_WRITE);
+        var now=ServiceTime.now();
+        if(poll==null || poll.getResponseDueAt()==null || poll.getResponseDueAt().isAfter(now)) return Optional.empty();
+        poll.responseRequested();
+        if (poll.getMeetingAt()==null || !poll.getMeetingAt().isAfter(now.plusMinutes(30))) return Optional.empty();
+        var members=em.createQuery("""
+                select c.member from ChatRoomMember c where c.room=:room and not exists
+                (select a.id from MeetingAttendance a where a.poll=:poll and a.member=c.member)
+                """,Member.class).setParameter("room",poll.getRoom()).setParameter("poll",poll).getResultList();
+        return Optional.of(new RoomNotice(members,"참석 여부를 알려 주세요 · "+poll.getTitle(),Group.MEETING,
+                poll.getRoom().getRoomId(),poll.getId().toString()));
+    }
+
+    public Optional<RoomNotice> remind(long id) {
         var poll = em.find(ChatPoll.class, id, LockModeType.PESSIMISTIC_WRITE);
         var now = ServiceTime.now();
         if (poll == null || poll.getMeetingRemindedAt() != null || poll.getMeetingAt() == null
-                || !poll.getMeetingAt().isAfter(now) || poll.getMeetingAt().isAfter(now.plusMinutes(30))) return;
-        announce(poll, "곧 시작하는 약속", poll.getMeetingAt(), true);
+                || !poll.getMeetingAt().isAfter(now) || poll.getMeetingAt().isAfter(now.plusMinutes(30))) return Optional.empty();
+        var reminder = notice(poll, "곧 시작하는 약속", poll.getMeetingAt(), true);
         poll.reminded(now);
+        return Optional.of(reminder);
     }
 
-    private void announce(ChatPoll poll, String prefix, LocalDateTime at, boolean skipDeclined) {
+    private RoomNotice notice(ChatPoll poll, String prefix, LocalDateTime at, boolean skipDeclined) {
         ChatRoom room = poll.getRoom();
         var recipients = em.createQuery("""
                 select c.member from ChatRoomMember c where c.room = :room and (:skip = false or not exists
                 (select a.id from MeetingAttendance a where a.poll = :poll and a.member = c.member and a.answer = 'NO'))
                 """, Member.class).setParameter("room", room).setParameter("skip", skipDeclined).setParameter("poll", poll).getResultList();
-        for (var member : recipients) {
-            notifications.createUngrouped(member, prefix + " · " + poll.getTitle() + " · " + at.toString().replace('T', ' '), Group.CHAT, room.getRoomId());
-        }
+        String message = prefix + " · " + poll.getTitle() + " · " + at.toString().replace('T', ' ');
+        return new RoomNotice(recipients, message, Group.MEETING, room.getRoomId(), poll.getId().toString());
     }
 }

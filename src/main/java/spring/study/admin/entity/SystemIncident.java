@@ -31,6 +31,8 @@ public class SystemIncident {
     @Column(name = "occurred_at", nullable = false)
     private LocalDateTime occurredAt;
 
+    private LocalDateTime firstAt;
+
     @Column(name = "occurrence_count", nullable = false)
     private long occurrenceCount;
 
@@ -67,6 +69,7 @@ public class SystemIncident {
     @Builder
     public SystemIncident(LocalDateTime occurredAt, String requestMethod, String requestPath, String requestIp,
                           int httpStatus, String exceptionType, String errorMessage, String openKey, String blockDecision) {
+        this.firstAt = occurredAt;
         this.occurredAt = occurredAt;
         this.requestMethod = requestMethod;
         this.requestPath = requestPath;

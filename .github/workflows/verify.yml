@@ -26,5 +26,6 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - run: node src/test/browser/workspace.cjs
       - run: bash gradlew test jsTest bootJar
       - run: unzip -p build/libs/*SNAPSHOT.jar BOOT-INF/classes/META-INF/study-build.properties | grep -Fx "commit=$GITHUB_SHA"

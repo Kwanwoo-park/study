@@ -3,49 +3,75 @@ package spring.study.organizer;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
-import spring.study.chat.entity.*;
 import spring.study.account.entity.*;
-import spring.study.chat.facade.ChatPollFacade;
+import spring.study.admin.service.LedgerCheck;
+import spring.study.aws.service.ImageS3Service;
+import spring.study.board.service.BoardService;
+import spring.study.chat.dto.ChatPollResponse;
+import spring.study.chat.entity.*;
 import spring.study.chat.facade.ChatSendFacade;
 import spring.study.chat.service.*;
+import spring.study.common.component.ModerationPolicy;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.time.ServiceTime;
+import spring.study.kafka.component.MessageProducer;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
+import spring.study.member.service.MemberService;
 import spring.study.memo.dto.*;
-import spring.study.memo.service.MemoService;
 import spring.study.memo.entity.MemoColor;
+import spring.study.memo.service.MemoService;
 import spring.study.notification.entity.Group;
+import spring.study.notification.entity.Status;
 import spring.study.notification.service.NotificationService;
+import spring.study.organizer.facade.ReminderFacade;
+import spring.study.organizer.facade.RoomPlannerFacade;
 import spring.study.todo.entity.Todo;
 
 import java.time.*;
 import java.util.List;
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 @DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({PersonalOrganizer.class, CalendarService.class, RoomPlanner.class, MemoService.class,
-        ChatRoomService.class, ChatRoomMemberService.class, ChatPollService.class, ChatPollVoteService.class,
-        ChatPollFacade.class, TransactionRunner.class, NotificationService.class, OrganizerJobs.class, spring.study.admin.service.LedgerCheck.class})
+@Import({PersonalOrganizer.class, CalendarService.class, RoomPlanner.class, RoomPlannerFacade.class,
+        ReminderFacade.class, MemoService.class, ChatRoomService.class, ChatRoomMemberService.class,
+        ChatPollService.class, ChatPollVoteService.class, ChatMessageService.class, MemberService.class,
+        ChatSendFacade.class, TransactionRunner.class, NotificationService.class, OrganizerJobs.class, LedgerCheck.class})
 class OrganizerPersistenceTest {
     @Autowired EntityManager em;
     @Autowired MemoService memos;
     @Autowired PersonalOrganizer personal;
-    @Autowired RoomPlanner rooms;
+    @Autowired RoomPlannerFacade rooms;
+    @Autowired ReminderFacade reminders;
     @Autowired CalendarService calendar;
     @Autowired NotificationService alerts;
     @Autowired MemberRepository members;
     @Autowired OrganizerJobs jobs;
-    @Autowired spring.study.admin.service.LedgerCheck ledger;
+    @Autowired LedgerCheck ledger;
+
+    @Autowired ChatSendFacade sender;
+    @MockitoBean ChatMessageImgService images;
+    @MockitoBean ChatImageUploadService uploads;
+    @MockitoBean ChatPresenceService presence;
+    @MockitoBean ImageS3Service storage;
+    @MockitoBean MessageProducer producer;
+    @MockitoBean ModerationPolicy moderation;
+    @MockitoBean BoardService boards;
 
     @Test
     void emptyLedgerIsConsistent() {
@@ -53,8 +79,6 @@ class OrganizerPersistenceTest {
         assertThat(ledger.latest().count()).isZero();
         assertThat(ledger.latest().checked()).isZero();
     }
-    @MockitoBean ChatSendFacade sender;
-    @MockitoBean SimpMessagingTemplate messaging;
 
     @Test
     void ledgerNetsReversalsAndFeesAndNeverChangesBalances() {
@@ -110,7 +134,7 @@ class OrganizerPersistenceTest {
         em.persist(task);
         var alert = alerts.createUngrouped(me, "테스트", Group.ADMIN, "/todo");
         alert.setTargetId(task.getId().toString());
-        personal.respond(me, alert.getId(), new PersonalOrganizer.Action("HOUR", null, null));
+        reminders.respond(me, alert.getId(), "HOUR");
         task = em.find(Todo.class, task.getId());
         assertThat(task.getRemindAt()).isAfter(ServiceTime.now());
         task.remindAt(ServiceTime.now().minusMinutes(1));
@@ -118,7 +142,7 @@ class OrganizerPersistenceTest {
         assertThat(task.getRemindAt()).isNull();
         assertThat(calendar.month(me, YearMonth.from(ServiceTime.today()))).hasSize(1);
         assertThat(calendar.month(other, YearMonth.from(ServiceTime.today()))).isEmpty();
-        assertThatThrownBy(() -> personal.respond(other, alert.getId(), new PersonalOrganizer.Action("DONE", null, null)))
+        assertThatThrownBy(() -> reminders.respond(other, alert.getId(), "DONE"))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(task.isCompleted()).isFalse();
     }
@@ -152,7 +176,12 @@ class OrganizerPersistenceTest {
             assertThat(row.notice()).isEqualTo("모여요");
             assertThat(row.bypassQuiet()).isTrue();
         });
-        assertThat(rooms.detail(me, "r")).containsKey("polls");
+        var detail = rooms.detail(me, "r");
+        assertThat(detail.get("canConfirm")).isEqualTo(List.of(choice.getId()));
+        assertThat((List<?>) detail.get("polls")).singleElement().isInstanceOfSatisfying(ChatPollResponse.class, poll -> {
+            assertThat(poll.counts()).containsExactly(0L, 1L);
+            assertThat(poll.myChoice()).isEqualTo(1);
+        });
         var time = ServiceTime.now().plusDays(1);
         rooms.confirm(me, "r", new RoomPlanner.Meeting(choice.getId(), 1, time));
         assertThat(calendar.month(me, YearMonth.from(time))).singleElement().satisfies(entry -> assertThat(entry.title()).contains("저녁"));
@@ -161,17 +190,46 @@ class OrganizerPersistenceTest {
         assertThat(pending).hasSize(1);
         personal.cancel(me, pending.get(0).id());
         assertThat(personal.summary(me).pending()).isEmpty();
-        org.mockito.Mockito.doReturn(org.springframework.http.ResponseEntity.ok().build())
-                .when(sender).messageSend(org.mockito.ArgumentMatchers.any());
-        rooms.invite(me, "r");
-        org.mockito.Mockito.verify(sender).messageSend(org.mockito.ArgumentMatchers.argThat(message ->
+        sender.inviteToRooftop(me, "r");
+        verify(producer).sendMessage(argThat(message ->
                 message.getMessage().equals("옥상 놀이터에 초대합니다.\n/playground")
                         && message.getEmail().equals(me.getEmail()) && message.getRoomId().equals("r")));
-        assertThatThrownBy(() -> rooms.invite(member("outsider"), "r"))
+        assertThatThrownBy(() -> sender.inviteToRooftop(member("outsider"), "r"))
                 .isInstanceOf(ResponseStatusException.class);
-        org.mockito.Mockito.verifyNoMoreInteractions(sender);
+        verify(producer, times(1)).sendMessage(any());
         assertThatThrownBy(() -> rooms.settings(member("other"), "r", new RoomPlanner.Settings("NORMAL", null)))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void chatReplyUsesTheAlertRoomAndMarksItReadOnlyAfterSending() {
+        var me = member("replier");
+        var room = ChatRoom.builder().roomId("reply-room").name("모임").count(1L).build();
+        em.persist(room);
+        em.persist(ChatRoomMember.builder().member(me).room(room).build());
+        var alert = alerts.createUngrouped(me, "새 메시지", Group.CHAT, room.getRoomId());
+        String key = UUID.randomUUID().toString();
+
+        sender.replyToNotification(me, alert.getId(), key, "네");
+        em.flush();
+        em.clear();
+        assertThat(em.find(ChatMessage.class, key).getRoom().getRoomId()).isEqualTo("reply-room");
+        assertThat(alerts.findById(alert.getId()).getReadStatus()).isEqualTo(Status.READ);
+        verify(producer).sendMessage(argThat(message -> message.getId().equals(key) && message.getMessage().equals("네")));
+
+        assertThatThrownBy(() -> sender.replyToNotification(me, alert.getId(), key, "중복"))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(producer, times(1)).sendMessage(any());
+    }
+
+    @Test
+    void failedReplyDoesNotConsumeTheAlert() {
+        var me = member("leftChat");
+        var alert = alerts.createUngrouped(me, "새 메시지", Group.CHAT, "deleted-room");
+        assertThatThrownBy(() -> sender.replyToNotification(me, alert.getId(), UUID.randomUUID().toString(), "네"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(alerts.findById(alert.getId()).getReadStatus()).isEqualTo(Status.UNREAD);
+        verify(producer, never()).sendMessage(any());
     }
 
     private Member member(String name) {

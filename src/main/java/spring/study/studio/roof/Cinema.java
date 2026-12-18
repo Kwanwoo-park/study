@@ -2,8 +2,6 @@ package spring.study.studio.roof;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
 import spring.study.member.entity.Member;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.recommendation.dto.VideoItem;
@@ -11,8 +9,7 @@ import spring.study.recommendation.entity.RecommendedVideo;
 import java.util.*;
 import static spring.study.studio.Checks.*;
 
-@RestController
-@RequestMapping("/api/studio/roof/cinema")
+@org.springframework.stereotype.Service
 @RequiredArgsConstructor
 public class Cinema {
     public record Film(int id,String name,String provider,String frame,String file) {}
@@ -50,8 +47,7 @@ public class Cinema {
         return counts.values().stream().sorted(Comparator.comparingLong(Vote::count).reversed().thenComparing(Vote::id)).toList();
     }
 
-    @GetMapping
-    public synchronized State state(@AuthenticationPrincipal Member me) {
+    public synchronized State state(Member me) {
         long now=System.currentTimeMillis();
         refresh(now);
         double at=position+(playing?Math.max(0,now-updated)/1000.0:0);
@@ -59,8 +55,7 @@ public class Cinema {
         return new State(film,film!=null && host==me.getId(),playing,at,results(),choice==null?null:choice.id,revision);
     }
 
-    @PostMapping
-    public State change(@AuthenticationPrincipal Member me,@RequestBody Command cmd) {
+    public State change(Member me,Command cmd) {
         allowed(room.onlineId(me.getId())!=null);
         var action=text(cmd.action,12);
         Film selected=Set.of("select","vote").contains(action)?film(cmd.video):null;

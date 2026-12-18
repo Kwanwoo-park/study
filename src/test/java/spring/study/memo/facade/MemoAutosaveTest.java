@@ -8,20 +8,21 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.common.exception.BusinessStateException;
+import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 import spring.study.memo.config.MemoAutosaveProperties;
 import spring.study.memo.dto.MemoContentRequestDto;
 import spring.study.memo.dto.MemoDraft;
+import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoSettingsRequestDto;
-import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.entity.MemoColor;
 import spring.study.memo.repository.MemoDraftRepository;
 import spring.study.memo.service.MemoDraftService;
 import spring.study.memo.service.MemoService;
-import spring.study.member.entity.Member;
-import spring.study.member.entity.Role;
+import spring.study.studio.work.SharedNotes;
 
 import java.util.List;
 import java.util.Optional;
@@ -46,7 +47,7 @@ class MemoAutosaveTest {
     void setUp() {
         cached.set(MemoDraft.persisted(new MemoResponseDto(10L, "제목", "원본", MemoColor.LAVENDER, false, 0, null, null), owner.getId()));
         MemoDraftService drafts = new MemoDraftService(redis, new MemoAutosaveProperties());
-        facade = new MemoFacade(database, drafts);
+        facade = new MemoFacade(database, drafts, mock(SharedNotes.class));
         lenient().when(redis.find(10L)).thenAnswer(call -> Optional.ofNullable(cached.get()));
         lenient().when(redis.lock(eq(10L), anyString(), anyLong())).thenReturn(true);
         lenient().when(redis.due(anyLong(), anyInt())).thenReturn(List.of(10L));

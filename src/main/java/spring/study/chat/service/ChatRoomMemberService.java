@@ -3,8 +3,10 @@ package spring.study.chat.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.ChatRoomDetailsResponse;
 import spring.study.chat.dto.ChatRoomParticipant;
 import spring.study.chat.dto.ChatRoomRow;
@@ -30,6 +32,19 @@ public class ChatRoomMemberService {
                 .room(room)
                 .build()
         );
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Set<Long> lockParticipantIds(ChatRoom room) {
+        return chatRoomMemberRepository.lockParticipants(room).stream()
+                .map(c -> c.getMember().getId()).collect(java.util.stream.Collectors.toSet());
+    }
+
+    @Transactional(readOnly = true)
+    public ChatRoomMember requireMembership(Member member, ChatRoom room) {
+        var membership = room == null ? null : find(member, room);
+        if (membership == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "참여 중인 채팅방이 없습니다.");
+        return membership;
     }
 
     @Transactional(readOnly = true)
@@ -75,13 +90,18 @@ public class ChatRoomMemberService {
                 PageRequest.of(0, 5));
         if (replies.isEmpty()) return List.of();
         Map<Long, ChatRoom> rooms = new HashMap<>();
-        chatRoomMemberRepository.roomsOf(viewer).forEach(room -> rooms.put(room.getId(), room));
-        var ordered = replies.stream().map(count -> rooms.get(count.getRoomKey())).filter(Objects::nonNull).toList();
-        return rows(viewer, ordered, replies);
+        var ids = replies.stream().map(ChatRoomMemberRepository.ReplyRoom::getRoomKey).toList();
+        chatRoomMemberRepository.withParticipants(ids).forEach(r -> rooms.put(r.getId(), r));
+        return replies.stream().filter(hit -> rooms.containsKey(hit.getRoomKey())).map(hit -> {
+            var room = rooms.get(hit.getRoomKey());
+            var people = room.getChatRoomMembers().stream().map(ChatRoomMember::getMember)
+                    .filter(p -> !p.getId().equals(viewer.getId())).sorted(Comparator.comparing(Member::getId)).toList();
+            return new ChatRoomRow(room, people, hit.getUnread(), hit.getMessageId());
+        }).toList();
     }
 
     private List<ChatRoomRow> rows(Member viewer, List<ChatRoom> rooms,
-                                   List<ChatRoomMemberRepository.RoomUnread> counts) {
+                                   List<? extends ChatRoomMemberRepository.RoomUnread> counts) {
         Map<Long, List<Member>> participants = new HashMap<>();
         for (ChatRoomMember peer : chatRoomMemberRepository.otherParticipants(viewer)) {
             participants.computeIfAbsent(peer.getRoom().getId(), key -> new ArrayList<>()).add(peer.getMember());
@@ -103,8 +123,9 @@ public class ChatRoomMemberService {
 
     @Transactional
     public void subCount(Member member) {
-        for (ChatRoomMember roomMember : chatRoomMemberRepository.findByMember(member)) {
-            roomMember.getRoom().subCount();
+        for (ChatRoom room : chatRoomMemberRepository.lockForWithdrawal(member)) {
+            handOff(member,room);
+            room.subCount();
         }
     }
 
@@ -123,7 +144,9 @@ public class ChatRoomMemberService {
         return new ChatRoomDetailsResponse(room.getRoomId(), room.getName(), members);
     }
 
+    @Transactional
     public void delete(Member member, ChatRoom room) {
+        handOff(member, room);
         chatRoomMemberRepository.deleteByMemberAndRoom(member, room);
     }
 
@@ -131,9 +154,16 @@ public class ChatRoomMemberService {
         chatRoomMemberRepository.deleteByMember(member);
     }
 
-    @Transactional(readOnly = true)
-    public String firstReply(Member viewer, ChatRoom room) {
-        return chatRoomMemberRepository.replyTargets(viewer, room, ChatMessageStatus.ACTIVE, PageRequest.of(0, 1))
-                .stream().findFirst().orElse(null);
+    private void handOff(Member leaving, ChatRoom room) {
+        var others = chatRoomMemberRepository.remaining(room, leaving);
+        if (others.isEmpty()) return;
+        var next = others.stream().filter(m -> m.getId().equals(room.getHostId())).findFirst()
+                .orElseGet(() -> others.stream().filter(m -> m.getId().equals(room.getDeputyId())).findFirst().orElse(others.get(0)));
+        if (room.groupName()!=null && others.stream().noneMatch(m->m.getId().equals(room.getHostId())))
+            room.setHostId(next.getId());
+        if (leaving.getId().equals(room.getDeputyId()) || Objects.equals(room.getHostId(),room.getDeputyId()))
+            room.setDeputyId(null);
+        chatRoomMemberRepository.handOff(room, leaving, next);
+        chatRoomMemberRepository.preserveTasks(room, leaving, next);
     }
 }

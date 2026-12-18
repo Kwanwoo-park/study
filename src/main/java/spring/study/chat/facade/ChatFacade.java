@@ -170,26 +170,47 @@ public class ChatFacade {
     }
 
     public ResponseEntity<?> createRoom(MemberRequestDto dto, Member member) {
-        Member searchMember = memberService.findMember(dto.getEmail());
-
-        ChatRoom search = roomService.findByName(member, searchMember);
-
-        if (search != null) {
-            return ResponseEntity.ok(Map.of(
-                    "result", search.getId(),
-                    "room", search
-            ));
+        Member peer = memberService.findMember(dto.getEmail());
+        if (peer.getId().equals(member.getId()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "다른 회원을 선택해 주세요.");
+        try {
+            return transactions.write(() -> directRoom(member,peer,true));
+        } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
+            // A concurrent insert may have won the unique key during a rolling deployment.
+            return transactions.write(() -> {
+                var existing=directRoom(member,peer,false);
+                if(existing==null) throw conflict;
+                return existing;
+            });
         }
+    }
 
-        ChatRoom room = roomService.createDirectRoom(member, searchMember);
-
-        roomMemberService.save(member, room);
-        roomMemberService.save(searchMember, room);
-
-        return ResponseEntity.ok(Map.of(
-                "result", room.getId(),
-                "room", room
-        ));
+    private ResponseEntity<?> directRoom(Member member,Member peer,boolean create) {
+        // Take both locks before the first snapshot read, in the same order for A→B and B→A.
+        Member first = memberService.findByIdForUpdate(Math.min(member.getId(), peer.getId())).orElseThrow();
+        Member second = memberService.findByIdForUpdate(Math.max(member.getId(), peer.getId())).orElseThrow();
+        ChatRoom room = roomService.direct(first, second);
+        // Recheck after locking the room. Someone may have left since the initial snapshot.
+        Set<Long> participants = room == null ? Set.of() : roomMemberService.lockParticipantIds(room);
+        if (room != null && room.getDirectPair() == null) {
+            if (participants.equals(Set.of(first.getId(), second.getId()))) {
+                room.setDirectPair(ChatRoom.pair(first.getId(), second.getId()));
+                room.setDirectRoom(true);
+            } else {
+                room = null;
+            }
+        }
+        if (room == null) {
+            if (!create) return null;
+            room = roomService.createDirectRoom(first, second);
+            roomMemberService.save(first, room);
+            roomMemberService.save(second, room);
+        } else if (!participants.contains(member.getId())) {
+            // Only the person explicitly opening the thread rejoins.
+            roomMemberService.save(member,room);
+            room.addCount();
+        }
+        return ResponseEntity.ok(Map.of("result", room.getId(), "room", room));
     }
 
     public ResponseEntity<?> sendImage(List<MultipartFile> files, String roomId, Member member) {

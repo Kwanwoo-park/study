@@ -137,34 +137,19 @@
             refresh();
         }
         const grid = node('div', null, 'month');
-        grid.setAttribute('aria-label', '날짜별 일정');
         const details = node('section');
         panel.append(line(button('이전', () => move(-1)), node('strong', y + '년 ' + m + '월'),
-            button('다음', () => move(1)), button('오늘', () => { day = today; month = today.slice(0, 7); refresh(); })),
-            grid, details);
-        function select(date) {
+            button('다음', () => move(1)), button('오늘', () => { day = today; month = today.slice(0, 7); refresh(); }),
+            link('주간 일정', '/studio#week'), link('월간 회고', '/studio#month')), grid, details);
+        const select = StudyCalendar.mount(grid, {month, today, entries, onSelect(date, list) {
             day = date;
-            grid.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.day === day)));
-            const list = entries.filter(e => e.day === day);
             details.replaceChildren(node('h2', day + ' · ' + list.length + '건'));
             if (!list.length) details.append(node('p', '등록된 일정이 없습니다.'));
             for (const entry of list) {
                 const el = card(entry.title, entry.kind, details);
                 if (entry.link) el.append(link('열기', entry.link));
             }
-        }
-        for (const name of '일월화수목금토') grid.append(node('small', name));
-        for (let i = 0; i < new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); i++) grid.append(node('span'));
-        for (let i = 1; i <= new Date(Date.UTC(y, m, 0)).getUTCDate(); i++) {
-            const date = month + '-' + String(i).padStart(2, '0');
-            const count = entries.filter(e => e.day === date).length;
-            const cell = button(i, () => select(date));
-            cell.dataset.day = date;
-            cell.setAttribute('aria-label', date + ', 일정 ' + count + '건');
-            if (date === today) cell.setAttribute('aria-current', 'date');
-            cell.append(node('small', count ? count + '건' : ''));
-            grid.append(cell);
-        }
+        }});
         select(day);
     }
 
@@ -201,6 +186,7 @@
                 item.append(node('h2','메시지 공지'), selectMessage, line(button('공지로 지정',
                     () => save(path + '/notice', {id:selectMessage.value}))));
             }
+            item.append(link('모임 · 참석 · 회의록 · 할 일','/studio?room='+encodeURIComponent(current.roomId)+'#rooms'));
             item.append(line(button('옥상 놀이터에 초대', () => {
                 if (confirm('이 채팅방에 옥상 놀이터 초대장을 보낼까요?')) save(path + '/invite', {}, '초대장을 보냈습니다.');
             })));

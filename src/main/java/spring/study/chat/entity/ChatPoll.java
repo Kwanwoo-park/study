@@ -11,7 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "chat_poll", indexes = @Index(name = "idx_chat_poll_room_id", columnList = "room_id,id"))
+@Table(name = "chat_poll", indexes = {@Index(name = "idx_chat_poll_room_id", columnList = "room_id,id"),
+        @Index(name="idx_poll_response",columnList="response_due_at")})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatPoll {
@@ -55,6 +56,8 @@ public class ChatPoll {
     @Column(name = "meeting_at")
     private LocalDateTime meetingAt;
     private Integer chosenOption;
+    @lombok.Setter private Long seriesRoot;
+    @lombok.Setter private int repeatWeeks;
 
     @Column(name = "meeting_notes", columnDefinition = "text")
     private String meetingNotes;
@@ -65,8 +68,23 @@ public class ChatPoll {
     @Column(name = "meeting_reminded_at")
     private LocalDateTime meetingRemindedAt;
 
+    private LocalDateTime responseDueAt;
+
+    private void planResponse(LocalDateTime at) {
+        // Do not ask twice at confirmation or overlap the final 30-minute reminder.
+        var earliest=spring.study.common.time.ServiceTime.now().plusHours(1);
+        var next=at.minusDays(1);
+        if(next.isBefore(earliest)) next=earliest;
+        responseDueAt=next.isBefore(at.minusMinutes(30)) ? next : null;
+    }
+
+    public void responseRequested() { responseDueAt=null; }
+
     public void editMeeting(String notes, LocalDateTime at) {
-        if (!at.equals(meetingAt)) meetingRemindedAt = null;
+        if (!at.equals(meetingAt)) {
+            meetingRemindedAt = null;
+            planResponse(at);
+        }
         meetingNotes = notes;
         meetingAt = at;
         meetingRevision++;
@@ -78,6 +96,7 @@ public class ChatPoll {
 
     public void confirm(int index, LocalDateTime at) {
         chosenOption = index;
+        planResponse(at);
         meetingAt = at;
     }
 }

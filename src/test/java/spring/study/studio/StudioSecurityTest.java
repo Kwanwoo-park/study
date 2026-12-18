@@ -76,6 +76,7 @@ class StudioSecurityTest {
     @Import({RateLimitTestConfig.class,StudioSecurity.class,StudioPage.class, Operations.class, Diagnostics.class})
     static class Config {
         @Bean JwtAuthenticationFilter jwt() {return JwtFilterFixture.anonymous(mock(JwtCookieService.class));}
+        @Bean Maintenance maintenance() {return mock(Maintenance.class);}
         @Bean OpsControls controls() {return mock(OpsControls.class);}
         @Bean OpsMonitor monitor() {return mock(OpsMonitor.class);}
         @Bean OpsStore store() {return mock(OpsStore.class);}
