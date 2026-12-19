@@ -1,21 +1,21 @@
 package spring.study.member.facade;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.account.service.AccountService;
+import spring.study.board.service.BoardService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.MemberNavigation;
+import spring.study.follow.service.FollowService;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.board.service.BoardService;
-import spring.study.follow.service.FollowService;
 import spring.study.member.service.MemberService;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
@@ -28,8 +28,8 @@ public class MemberViewFacade {
     private final AccountService accountService;
     private final VisibilityAccessPolicy visibilityPolicy;
 
-    public String login(Model model, String error, String exception, String url, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String login(Model model, String error, String exception, String url) {
+        Member member = jwtManager.getLoginMember();
 
         if (member != null) {
             if (member.getRole() == Role.USER)
@@ -45,8 +45,8 @@ public class MemberViewFacade {
         return "member/login";
     }
 
-    public String detail(String email, Model model, HttpServletRequest request){
-        Member member = jwtManager.getLoginMember(request);
+    public String detail(String email, Model model) {
+        Member member = jwtManager.getLoginMember();
 
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/member/detail?email=" + email;
@@ -76,8 +76,8 @@ public class MemberViewFacade {
         return "member/info_find";
     }
 
-    public String updatePassword(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String updatePassword(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/member/updatePassword";
 
@@ -87,8 +87,8 @@ public class MemberViewFacade {
         return "member/updatePassword";
     }
 
-    public String updatePhone(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String updatePhone(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/member/updatePhone";
 
@@ -106,8 +106,8 @@ public class MemberViewFacade {
         return "member/updatePassword";
     }
 
-    public String withdrawal(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String withdrawal(Model model) {
+        Member member = jwtManager.getLoginMember();
 
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/member/withdrawal";
@@ -117,21 +117,19 @@ public class MemberViewFacade {
         return "member/withdrawal";
     }
 
-    public String memberFind(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String memberFind(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/member/search";
 
-        model.addAttribute("profile", member.getProfile());
-        model.addAttribute("email", member.getEmail());
+        MemberNavigation.addTo(model, member);
 
         return "member/member_find";
     }
 
     public String memberDetail(Model model,
                                MemberRequestDto memberRequestDto,
-                               String source,
-                               HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+                               String source) {
+        Member member = jwtManager.getLoginMember();
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/member/search/detail?email=" + memberRequestDto.getEmail();
 
@@ -158,8 +156,7 @@ public class MemberViewFacade {
         model.addAttribute("board_count", boardService.countByMember(search_member, includePrivateBoards));
         model.addAttribute("follower_count", followService.countFollowers(search_member));
         model.addAttribute("following_count", followService.countFollowing(search_member));
-        model.addAttribute("profile", member.getProfile());
-        model.addAttribute("email", member.getEmail());
+        MemberNavigation.addTo(model, member);
         model.addAttribute("chatEntry", "chat".equalsIgnoreCase(source));
         model.addAttribute("transferAccounts", accountService.findActiveByMember(search_member));
 

@@ -45,7 +45,11 @@ public class MobilePushTransport {
     public boolean enabled(PushDevice.Platform platform) {
         return platform == PushDevice.Platform.ANDROID ? configured("push.fcm.project-id") && configured("push.fcm.credentials-file")
                 : configured("push.apns.team-id") && configured("push.apns.key-id")
-                  && configured("push.apns.topic") && configured("push.apns.key-file");
+                  && configured(topic(platform)) && configured("push.apns.key-file");
+    }
+
+    private static String topic(PushDevice.Platform platform) {
+        return platform == PushDevice.Platform.MACOS ? "push.apns.mac-topic" : "push.apns.topic";
     }
 
     public Outcome send(PushDevice device, long notificationId, String title, String body)
@@ -55,9 +59,14 @@ public class MobilePushTransport {
 
     public Outcome send(PushDevice device, long notificationId, String title, String body, String category)
             throws IOException, InterruptedException, GeneralSecurityException {
+        return send(device,notificationId,title,body,category,null);
+    }
+
+    public Outcome send(PushDevice device, long notificationId, String title, String body, String category, Long badge)
+            throws IOException, InterruptedException, GeneralSecurityException {
         HttpRequest request = device.getPlatform() == PushDevice.Platform.ANDROID
-                ? fcm(device.getToken(), notificationId, title, body, category)
-                : apns(device.getToken(), notificationId, title, body, category);
+                ? fcm(device.getToken(), notificationId, title, body, category, badge)
+                : apns(device, notificationId, title, body, category, badge);
         var response = client.send(request, HttpResponse.BodyHandlers.ofString());
         int status = response.statusCode();
         if (status >= 200 && status < 300) return Outcome.SENT;
@@ -66,14 +75,16 @@ public class MobilePushTransport {
         return Outcome.REJECTED;
     }
 
-    private HttpRequest fcm(String device, long id, String title, String body, String category)
+    private HttpRequest fcm(String device, long id, String title, String body, String category, Long badge)
             throws IOException, InterruptedException, GeneralSecurityException {
         String project = property("push.fcm.project-id");
         if (!project.matches("[a-zA-Z0-9-]+")) throw new GeneralSecurityException("Invalid Firebase project ID");
         URI uri = URI.create("https://fcm.googleapis.com/v1/projects/" + project + "/messages:send");
         if (!category.isBlank()) {
-            var data = Map.of("studyNotificationId", Long.toString(id), "category", category, "title", title, "body", body);
-            var message = Map.of("token", device, "data", data, "android", Map.of("priority", "HIGH", "ttl", "3600s"));
+            var data = new java.util.HashMap<>(Map.of("studyNotificationId", Long.toString(id), "category", category, "title", title, "body", body));
+            if (badge != null) data.put("badge",badge.toString());
+            var message = Map.of("token", device, "data", data, "android", Map.of("priority", "HIGH",
+                    "ttl", category.equals("STUDY_CALL") ? "0s" : "3600s"));
             return builder(uri, firebaseToken()).POST(HttpRequest.BodyPublishers.ofString(
                     json.writeValueAsString(Map.of("message", message)))).build();
         }
@@ -84,18 +95,23 @@ public class MobilePushTransport {
                         "android", Map.of("ttl", "3600s", "notification", Map.of("tag", "study-" + id))))))).build();
     }
 
-    private HttpRequest apns(String device, long id, String title, String body, String category)
+    private HttpRequest apns(PushDevice device, long id, String title, String body, String category, Long badge)
             throws IOException, GeneralSecurityException {
-        String host = environment.getProperty("push.apns.sandbox", Boolean.class, false)
+        Map<String,Object> aps = new java.util.HashMap<>(Map.of("alert", Map.of("title",title,"body",body),
+                "sound","default","category",category));
+        if (badge != null) aps.put("badge",badge);
+        boolean mac = device.getPlatform() == PushDevice.Platform.MACOS;
+        boolean call = (mac && category.equals("KW_CALL")) || category.equals("STUDY_CALL");
+        String host = environment.getProperty(mac ? "push.apns.mac-sandbox" : "push.apns.sandbox", Boolean.class, false)
                 ? "api.sandbox.push.apple.com" : "api.push.apple.com";
-        return builder(URI.create("https://" + host + "/3/device/" + device), appleToken())
+        return builder(URI.create("https://" + host + "/3/device/" + device.getToken()), appleToken())
                 .version(HttpClient.Version.HTTP_2)
-                .header("apns-topic", property("push.apns.topic"))
+                .header("apns-topic", property(topic(device.getPlatform())))
                 .header("apns-push-type", "alert")
                 .header("apns-collapse-id", "study-" + id)
-                .header("apns-expiration", Long.toString(Instant.now().plus(Duration.ofHours(1)).getEpochSecond()))
+                .header("apns-expiration", call ? "0" : Long.toString(Instant.now().plus(Duration.ofHours(1)).getEpochSecond()))
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of(
-                        "aps", Map.of("alert", Map.of("title", title, "body", body), "sound", "default", "category", category),
+                        "aps", aps,
                         "studyNotificationId", Long.toString(id))))).build();
     }
 

@@ -1,6 +1,5 @@
 package spring.study.recommendation.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -10,6 +9,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.MemberNavigation;
 import spring.study.recommendation.dto.VideoForm;
 import spring.study.recommendation.facade.RecommendationFacade;
 
@@ -31,8 +31,8 @@ public class RecommendationController {
 
     @PostMapping("/recommendation/{id}/save")
     @ResponseBody
-    public ResponseEntity<Void> save(@PathVariable int id, @RequestParam boolean saved, HttpServletRequest request) {
-        var viewer = auth.getLoginMember(request);
+    public ResponseEntity<Void> save(@PathVariable int id, @RequestParam boolean saved) {
+        var viewer = auth.getLoginMember();
         if (viewer == null) return ResponseEntity.status(401).build();
         if (!recommendations.setSaved(viewer.getId(), id, saved)) {
             return spring.study.common.component.BusinessResponse.VIDEO_MISSING.expected(ResponseEntity.notFound().build());
@@ -44,25 +44,23 @@ public class RecommendationController {
     public String watch(@RequestParam(defaultValue = "false") boolean embedded,
                         @RequestParam(defaultValue = "false") boolean saved,
                         @RequestParam(required = false) Integer id,
-                        @RequestParam(defaultValue = "0") int page,
-                        HttpServletRequest request, Model model) {
-        var viewer = auth.getLoginMember(request);
+                        @RequestParam(defaultValue = "0") int page, Model model) {
+        var viewer = auth.getLoginMember();
         if (viewer == null) {
             if (id == null) return "redirect:/member/login?url=/recommendation";
             String target = "/recommendation?id=" + id + "&page=" + page;
             return "redirect:/member/login?url=" + URLEncoder.encode(target, StandardCharsets.UTF_8);
         }
 
-        model.addAttribute("email", viewer.getEmail());
-        model.addAttribute("profile", viewer.getProfile());
+        MemberNavigation.addTo(model, viewer);
         model.addAttribute("embedded", embedded);
         return recommendations.watch(id, page, model, viewer.getId(), saved);
     }
 
     @PostMapping("/recommendation/{id}/view")
     @ResponseBody
-    public ResponseEntity<Long> recordView(@PathVariable int id, HttpServletRequest request) {
-        var viewer = auth.getLoginMember(request);
+    public ResponseEntity<Long> recordView(@PathVariable int id) {
+        var viewer = auth.getLoginMember();
         if (viewer == null) return ResponseEntity.status(401).build();
         return recommendations.recordView(id, viewer.getId())
                 .map(ResponseEntity::ok)

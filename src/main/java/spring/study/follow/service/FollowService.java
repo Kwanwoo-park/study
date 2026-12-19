@@ -1,16 +1,18 @@
 package spring.study.follow.service;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.follow.dto.FollowRequestDto;
 import spring.study.follow.entity.Follow;
-import spring.study.member.entity.Member;
 import spring.study.follow.repository.FollowRepository;
+import spring.study.member.entity.Member;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @RequiredArgsConstructor
 @Service
@@ -47,32 +49,20 @@ public class FollowService {
         return followRepository.existsByFollowerAndFollowing(follower, following);
     }
 
-
+    /** The client looks up each flag by follow or favorite row ID. */
     @Transactional(readOnly = true)
-    public List<Follow> findByFollower(Member member) {
-        return followRepository.findByFollower(member);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Follow> getFollowers(Member member, int cursor, int limit) {
-        return followRepository.findByFollowing(
-                member,
-                PageRequest.of(cursor, limit, Sort.by("id").descending())
-        );
+    public Map<Long, Boolean> followingByRow(Member viewer, Map<Long, Long> profileIds) {
+        if (profileIds.isEmpty()) return Map.of();
+        var followed = followRepository.findFollowedIds(viewer, profileIds.values());
+        var flags = new HashMap<Long, Boolean>();
+        profileIds.forEach((rowId, profileId) -> flags.put(rowId, followed.contains(profileId)));
+        return flags;
     }
 
     @Transactional(readOnly = true)
     public List<Follow> getVisibleFollowers(Member target, Member viewer, int cursor, int limit) {
         return followRepository.findVisibleFollowers(
                 target, viewer, PageRequest.of(cursor, limit, Sort.by("id").descending())
-        );
-    }
-
-    @Transactional(readOnly = true)
-    public List<Follow> getFollowing(Member member, int cursor, int limit) {
-        return followRepository.findByFollower(
-                member,
-                PageRequest.of(cursor, limit, Sort.by("id").descending())
         );
     }
 

@@ -5,8 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <!--부트스트랩 css 추가-->
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link th:replace="~{fragments/common :: commonStyles}">
+  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -24,7 +23,6 @@
 </div>
 
 <!--부트스트랩 js, jquery 추가-->
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 </body>
 </html>

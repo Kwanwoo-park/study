@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>내가 저장한 게시글</title>
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/board/content.css?v=20261217-theme">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">

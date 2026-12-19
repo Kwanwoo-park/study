@@ -34,6 +34,9 @@ public class ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
 
     @Transactional(readOnly = true)
+    public Set<Long> hiddenPreviews(Member me) { return chatMessageRepository.hiddenPreviews(me); }
+
+    @Transactional(readOnly = true)
     public Slice<ChatSearchResult> search(ChatRoom room, Member member, String query, LocalDateTime start, LocalDateTime end, int page) {
         return chatMessageRepository.searchVisible(room, member, KeyboardSearch.containsPatterns(query),
                 ChatMessage.CENSORED_MESSAGE, start, end, PageRequest.of(page, 50));

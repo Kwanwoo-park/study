@@ -21,6 +21,9 @@ import java.util.Optional;
 
 @Repository
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, String> {
+    @Query("select distinct h.message.room.id from ChatMessageHidden h where h.member=:me and h.message.registerTime=h.message.room.lastChatTime")
+    java.util.Set<Long> hiddenPreviews(@Param("me") Member me);
+
     @Query("""
             select new spring.study.chat.dto.ChatSearchResult(m.id, m.message, m.registerTime)
             from message m

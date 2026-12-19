@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/chat/chat.css?v=20261217-theme">
     <title>Chat List</title>
 </head>
@@ -32,8 +31,7 @@
             </div>
         </div>
     </div>
-    <script src="/js/lib/jquery.min.js"></script>
-    <script src="/js/lib/bootstrap.min.js"></script>
+    <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <script src="/js/chat/list.js?v=20261116-navigation"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
     <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.thymeleaf.context.Context;
 import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
@@ -88,6 +89,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.List;
+import java.util.Set;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -118,7 +120,7 @@ class StandalonePageViewTest {
         Member viewer = Member.builder().id(1L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
         Member author = Member.builder().id(2L).email("author@example.test").profile("/img/author.png").name("작성자").build();
         Board board = Board.builder().id(42L).member(author).content("게시글 본문\n다크모드에서도 읽을 수 있는 내용").build();
-        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
         when(boards.existBoard(42L)).thenReturn(true);
         when(boards.findById(42L)).thenReturn(board);
         when(boards.getBoardIdList(42L, author, false)).thenReturn(new long[]{0, 0});
@@ -141,10 +143,33 @@ class StandalonePageViewTest {
                     .andReturn();
             String html = result.getResponse().getContentAsString();
             int navigationStart = html.indexOf("<nav class=\"navi\">");
-            assertThat(html).containsOnlyOnce("/js/common/theme.js");
+            assertThat(html).containsOnlyOnce("/js/common/theme.js")
+                    .containsOnlyOnce("/css/lib/bootstrap.min.css")
+                    .containsOnlyOnce("/css/common/common.css")
+                    .containsSubsequence("/css/lib/bootstrap.min.css", "/css/common/common.css");
+            if (route.getKey().startsWith("follow")) {
+                assertThat(html).contains("data-mode=\"" + route.getKey() + "\"", "data-target-email=\"author@example.test\"")
+                        .containsOnlyOnce("/js/member/list.js")
+                        .containsSubsequence("/js/common/format.js", "/js/member/list.js", "/js/follow/follow.js");
+            }
             assertThat(html.substring(navigationStart, html.indexOf("</nav>", navigationStart)))
                     .contains(viewer.getProfile(), "profile-icon", "data-theme=\"system\"").doesNotContain(author.getProfile());
             Files.writeString(output.resolve(route.getKey() + ".html"), html);
+        }
+    }
+
+    @Test
+    void profileGallerySharesTheListScriptsAndKeepsSeparateModalControls() {
+        var engine = context.getBean(SpringTemplateEngine.class);
+        String gallery = engine.process("fragments/board-modal", Set.of("profileGallery"), new Context());
+
+        assertThat(gallery).containsOnlyOnce("/js/member/list.js")
+                .containsSubsequence("/js/lib/jquery.min.js", "/js/lib/bootstrap.min.js",
+                        "/js/member/list.js", "/js/follow/modal.js", "/js/favorite/modal.js");
+        for (String type : List.of("follower", "following", "favorite")) {
+            for (String suffix : List.of("", "Overlay", "Body", "Close")) {
+                assertThat(gallery).containsOnlyOnce("id=\"" + type + "Modal" + suffix + "\"");
+            }
         }
     }
 
@@ -160,7 +185,7 @@ class StandalonePageViewTest {
         board.setImg(new PersistentBag<>(null, images.subList(0, imageCount)));
         board.setFavorites(new PersistentBag<>());
         board.setComment(new PersistentBag<>());
-        when(jwtManager.getLoginMember(any())).thenReturn(owner);
+        when(jwtManager.getLoginMember()).thenReturn(owner);
         when(boards.existBoard(43L)).thenReturn(true);
         when(boards.findById(43L)).thenReturn(board);
         when(boards.getBoardIdList(43L, owner, true)).thenReturn(new long[]{0, 0});
@@ -192,7 +217,7 @@ class StandalonePageViewTest {
     @Test
     void standaloneSearchAcceptsLegacyFeedLinks() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").build();
-        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
         MvcResult result = mvc.perform(get("/board/main")).andExpect(status().isOk()).andReturn();
@@ -200,6 +225,7 @@ class StandalonePageViewTest {
         String feed = result.getResponse().getContentAsString();
         assertThat(feed).contains("href=\"/board/search\"", "href=\"/board/bookmarks\"",
                         "오늘의 명언", quote.author(), quote.url(), quote.date(), "daily-quote.js")
+                .containsPattern("<details\\b(?![^>]*\\sopen\\b)[^>]*id=\"personal-hub\"")
                 .doesNotContain("id=\"board-query\"");
 
         mvc.perform(get("/board/main").param("query", "C++ & Java").param("savedOnly", "true"))
@@ -223,7 +249,7 @@ class StandalonePageViewTest {
 
     @Test
     void boardSearchRemembersFiltersAfterLogin() throws Exception {
-        when(jwtManager.getLoginMember(any())).thenReturn(null);
+        when(jwtManager.getLoginMember()).thenReturn(null);
         MockMvcBuilders.webAppContextSetup(context).build()
                 .perform(get("/board/search?query=coffee&savedOnly=true"))
                 .andExpect(redirectedUrl("/member/login?url=%2Fboard%2Fsearch%3Fquery%3Dcoffee%26savedOnly%3Dtrue"));
@@ -232,7 +258,7 @@ class StandalonePageViewTest {
     @Test
     void bookmarksWeekAndDraftsUseCurrentViewer() throws Exception {
         Member viewer = Member.builder().id(7L).email("weekly@example.test").profile("/img/viewer.png").role(Role.USER).build();
-        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
         when(bookmarks.list(viewer, 0)).thenReturn(new PageImpl<>(List.of(
                 new BoardBookmarkDto(42L, "작성자", "저장한 글", "/img/first-photo.webp"),
                 new BoardBookmarkDto(43L, "작성자", "사진이 없는 글", null))));
@@ -269,14 +295,14 @@ class StandalonePageViewTest {
     @Test
     void onlyVerifiedGuestsSeeAppealFields() throws Exception {
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        when(jwtManager.getLoginMember(any())).thenReturn(null);
+        when(jwtManager.getLoginMember()).thenReturn(null);
         String guestHtml = mvc.perform(get("/appeal").param("email", "guest@example.test"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(guestHtml).contains("id=\"appealVerificationSend\"", "guest@example.test")
                 .containsPattern("<fieldset id=\"appealFields\"[^>]*\\bhidden[^>]*\\bdisabled[^>]*>");
 
         Member viewer = Member.builder().id(7L).email("viewer@example.test").build();
-        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
         String signedInHtml = mvc.perform(get("/appeal")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(signedInHtml).contains("id=\"appealHistory\"")
@@ -319,7 +345,7 @@ class StandalonePageViewTest {
 
     @Test
     void onlySessionsTabLoadsLoginHistory() throws Exception {
-        when(jwtManager.getLoginMember(any())).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
+        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         String dashboard = mvc.perform(get("/admin/administrator")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -351,7 +377,7 @@ class StandalonePageViewTest {
     @Test
     void adminListsPreservePageAndSizeWhenNavigating() throws Exception {
         Member admin = Member.builder().id(4L).email("admin@example.test").name("관리자").role(Role.ADMIN).build();
-        when(jwtManager.getLoginMember(any())).thenReturn(admin);
+        when(jwtManager.getLoginMember()).thenReturn(admin);
         var page = PageRequest.of(1, 2);
         var board = Board.builder().id(9L).member(admin).content("내용").build();
         when(boards.findAll(1, 2)).thenReturn(new PageView<>(List.of(new BoardResponseDto(board)), page, 3, 2));
@@ -370,7 +396,7 @@ class StandalonePageViewTest {
     @Test
     void chatListShowsFourProfilesAtMostAndOnlyPositiveUnreadCounts() throws Exception {
         Member viewer = Member.builder().id(1L).email("viewer@example.test").profile("/viewer.png").role(Role.USER).build();
-        when(jwtManager.getLoginMember(any())).thenReturn(viewer);
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
         var peers = java.util.stream.IntStream.rangeClosed(1, 5)
                 .mapToObj(i -> Member.builder().name("친구" + i).profile("/peer-" + i + ".png").build()).toList();
         var rows = java.util.stream.IntStream.rangeClosed(0, 5)

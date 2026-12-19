@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${diary == null ? '일기 쓰기' : '일기 수정'}">일기 쓰기</title>
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/diary/write.css?v=20260914">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">

@@ -43,7 +43,7 @@ public class ChatChannelAuthorization {
     private static final Pattern ROOM_ID = Pattern.compile("[a-zA-Z0-9_-]{1,128}");
     private static final Set<String> CLIENT_SEND = Set.of("/api/chat/message/send", "/api/audio/signal");
     private static final String LIMIT_QUEUE = "/queue/request-limit";
-    private static final Set<String> USER_SUBSCRIPTIONS = Set.of("/user/queue/audio-call", "/user" + LIMIT_QUEUE);
+    private static final Set<String> USER_SUBSCRIPTIONS = Set.of("/user/queue/chat-events", "/user/queue/audio-call", "/user" + LIMIT_QUEUE);
 
     private final ChatRoomMemberService memberships;
     private final IpBlockClientAddress clientAddress;

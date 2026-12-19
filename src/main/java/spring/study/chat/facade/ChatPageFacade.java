@@ -1,6 +1,5 @@
 package spring.study.chat.facade;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +9,7 @@ import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
@@ -24,12 +24,11 @@ public class ChatPageFacade {
     private final ChatRoomService roomService;
     private final ChatRoomMemberService roomMemberService;
 
-    public String chatList(Model model, String query, int page, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String chatList(Model model, String query, int page) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/chat/chatList";
 
-        model.addAttribute("profile", member.getProfile());
-        model.addAttribute("email", member.getEmail());
+        MemberNavigation.addTo(model, member);
 
         if (member.getRole() == Role.ADMIN) {
             var result = roomService.adminRooms(query, page);
@@ -45,8 +44,8 @@ public class ChatPageFacade {
         return "chat/chatList";
     }
 
-    public String chatRoom(String roomId, Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String chatRoom(String roomId, Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/chat/chatRoom?roomId=" + roomId;
 
         ChatRoom room = roomService.find(roomId);

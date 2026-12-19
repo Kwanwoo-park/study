@@ -4,8 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.common.component.BusinessResponse;
 import spring.study.common.dto.PageView;
 import spring.study.common.service.VisibilityAccessPolicy;
@@ -19,10 +19,8 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -60,18 +58,14 @@ public class FollowFacade {
             rows = followService.getVisibleFollowing(target, viewer, cursor, limit);
         }
 
-        Set<Long> following = new HashSet<>();
-        for (Follow link : followService.findByFollower(viewer)) {
-            following.add(link.getFollowing().getId());
-        }
-        Map<Long, Boolean> flags = new HashMap<>();
+        var profileIds = new HashMap<Long, Long>();
         for (Follow row : rows) {
             Member profile = direction == Direction.FOLLOWERS ? row.getFollower() : row.getFollowing();
-            flags.put(row.getId(), following.contains(profile.getId()));
+            profileIds.put(row.getId(), profile.getId());
         }
         return ResponseEntity.ok(Map.of(
                 direction == Direction.FOLLOWERS ? "follower" : "following", rows.stream().map(FollowResponseDto::new).toList(),
-                "follow", flags,
+                "follow", followService.followingByRow(viewer, profileIds),
                 "email", viewer.getEmail(),
                 "totalCount", total,
                 "nextCursor", PageView.nextCursor(cursor, limit, total),

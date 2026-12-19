@@ -1,20 +1,24 @@
-.follower-modal.hidden {
+.follower-modal.hidden,
+.following-modal.hidden {
     display: none;
 }
 
-.follower-modal {
+.follower-modal,
+.following-modal {
     position: fixed;
     inset: 0;
     z-index: 9999;
 }
 
-.follower-modal-overlay {
+.follower-modal-overlay,
+.following-modal-overlay {
     position: absolute;
     inset: 0;
     background: rgba(0, 0, 0, 0.7);
 }
 
-.follower-modal-content {
+.follower-modal-content,
+.following-modal-content {
     position: relative;
     width: min(700px, 92vw);
     max-height: 85vh;
@@ -27,7 +31,8 @@
     gap: 16px;
 }
 
-.follower-modal-close {
+.follower-modal-close,
+.following-modal-close {
     position: absolute;
     top: 10px;
     right: 14px;
@@ -37,56 +42,66 @@
     cursor: pointer;
 }
 
-.follower-modal-title {
+.follower-modal-title,
+.following-modal-title {
     margin: 0;
     text-align: center;
 }
 
-.follower-modal-body {
+.follower-modal-body,
+.following-modal-body {
     overflow: auto;
     padding: 4px;
 }
 
-.follower-modal-list {
+.follower-modal-list,
+.following-modal-list {
     list-style: none;
     margin: 0;
     padding: 0;
 }
 
-.follower-modal-item {
+.follower-modal-item,
+.following-modal-item {
     padding: 12px 0;
     border-bottom: 1px solid #e9e9e9;
 }
 
-.follower-modal-item:last-child {
+.follower-modal-item:last-child,
+.following-modal-item:last-child {
     border-bottom: none;
 }
 
-.follower-modal-profile-row {
+.follower-modal-profile-row,
+.following-modal-profile-row {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-.follower-modal-profile-img {
+.follower-modal-profile-img,
+.following-modal-profile-img {
     width: 30px;
     height: 30px;
     border-radius: 50%;
 }
 
-.follower-modal-profile-link {
+.follower-modal-profile-link,
+.following-modal-profile-link {
     color: inherit;
     text-decoration: none;
     font-weight: bold;
 }
 
-.follower-modal-profile-info {
+.follower-modal-profile-info,
+.following-modal-profile-info {
     display: flex;
     min-width: 0;
     flex-direction: column;
 }
 
-.follower-modal-email {
+.follower-modal-email,
+.following-modal-email {
     overflow: hidden;
     color: #6c757d;
     font-size: 0.875rem;
@@ -95,16 +110,19 @@
     white-space: nowrap;
 }
 
-.follower-modal-actions {
+.follower-modal-actions,
+.following-modal-actions {
     margin-left: auto;
     display: flex;
     gap: 6px;
 }
 
-body.dark-mode .follower-modal-content .follower-modal-email {
+body.dark-mode .follower-modal-content .follower-modal-email,
+body.dark-mode .following-modal-content .following-modal-email {
     color: var(--text-secondary);
 }
 
-body.follower-modal-open {
+body.follower-modal-open,
+body.following-modal-open {
     overflow: hidden;
 }

@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AppealApiControllerTest {
-    private final JwtManager jwtManager = mock(JwtManager.class);
+    private final JwtManager jwtManager = spy(JwtManager.class);
     private final AppealService service = mock(AppealService.class);
     private final EmailVerificationService verificationService = mock(EmailVerificationService.class);
     private final spring.study.member.service.MemberService memberService = mock(spring.study.member.service.MemberService.class);
@@ -122,7 +122,7 @@ class AppealApiControllerTest {
 
     @Test
     void signedInMemberCanReadHistoryButCannotSubmit() throws Exception {
-        when(jwtManager.getLoginMember(any())).thenReturn(member);
+        when(jwtManager.getLoginMember()).thenReturn(member);
 
         mvc.perform(get("/api/appeal/context")).andExpect(status().isOk()).andExpect(jsonPath("appeals").isArray());
         submit().andExpect(status().isForbidden());

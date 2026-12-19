@@ -1,6 +1,5 @@
 package spring.study.notification.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -16,8 +15,8 @@ public class NotificationViewController {
     private final JwtManager jwtManager;
 
     @GetMapping("/list")
-    public String getNotification(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String getNotification(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/notification/list";
 
         model.addAttribute("member", member);

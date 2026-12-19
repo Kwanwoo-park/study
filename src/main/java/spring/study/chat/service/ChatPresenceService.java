@@ -22,7 +22,7 @@ public class ChatPresenceService {
         long now = System.currentTimeMillis();
         var rooms = redisTemplate.opsForZSet();
         rooms.removeRangeByScore(ACTIVE, 0, now);
-        rooms.removeRangeByScore(WATCHING, 0, now);
+
     }
 
     public long countActiveConnections() {
@@ -34,21 +34,30 @@ public class ChatPresenceService {
         String key = createKey(roomId, member);
         long expires = System.currentTimeMillis() + ACTIVE_TTL.toMillis();
         var rooms = redisTemplate.opsForZSet();
-        rooms.add(ACTIVE, key, expires);
-        if (atLatest) rooms.add(WATCHING, key, expires);
-        else rooms.remove(WATCHING, key);
+        String device = session();
+        rooms.add(ACTIVE, key + ":" + device, expires);
+        if (atLatest) {
+            rooms.add(WATCHING + ":" + key, device, expires);
+            redisTemplate.expire(WATCHING + ":" + key, ACTIVE_TTL.plusSeconds(5));
+        } else rooms.remove(WATCHING + ":" + key, device);
     }
 
     public void inactive(String roomId, Member member) {
         var rooms = redisTemplate.opsForZSet();
         String key = createKey(roomId, member);
-        rooms.remove(ACTIVE, key);
-        rooms.remove(WATCHING, key);
+        String device = session();
+        rooms.remove(ACTIVE, key + ":" + device);
+        rooms.remove(WATCHING + ":" + key, device);
     }
 
     public boolean watching(String roomId, Member member) {
-        Double expires = redisTemplate.opsForZSet().score(WATCHING, createKey(roomId, member));
-        return expires != null && expires > System.currentTimeMillis();
+        var count = redisTemplate.opsForZSet().count(WATCHING + ":" + createKey(roomId, member),
+                System.currentTimeMillis()+1, Double.POSITIVE_INFINITY);
+        return count != null && count > 0;
+    }
+
+    private String session() {
+        return java.util.Objects.requireNonNullElse(spring.study.chat.client.DeviceIdentity.session(),"web");
     }
 
     private String createKey(String roomId, Member member) {

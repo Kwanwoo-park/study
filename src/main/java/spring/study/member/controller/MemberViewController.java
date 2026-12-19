@@ -1,30 +1,30 @@
 package spring.study.member.controller;
 
-import spring.study.member.facade.MemberViewFacade;
-
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import spring.study.member.dto.MemberRequestDto;
+import spring.study.member.facade.MemberViewFacade;
 
 @RequiredArgsConstructor
 @Controller
 @RequestMapping("/member")
-@Slf4j
 public class MemberViewController {
     private final MemberViewFacade facade;
 
     @GetMapping("/login")
-    public String login(Model model, @RequestParam(value = "error", required = false) String error, @RequestParam(value = "exception", required = false) String exception, @RequestParam(value = "url", required = false) String url, HttpServletRequest request) {
-        return facade.login(model, error, exception, url, request);
+    public String login(
+            Model model,
+            @RequestParam(value = "error", required = false) String error,
+            @RequestParam(value = "exception", required = false) String exception,
+            @RequestParam(value = "url", required = false) String url) {
+        return facade.login(model, error, exception, url);
     }
 
     @GetMapping("/detail")
-    public String detail(@RequestParam String email, Model model, HttpServletRequest request){
-        return facade.detail(email, model, request);
+    public String detail(@RequestParam String email, Model model) {
+        return facade.detail(email, model);
     }
 
     @GetMapping("/find")
@@ -43,13 +43,13 @@ public class MemberViewController {
     }
 
     @GetMapping("/updatePassword")
-    public String updatePassword(Model model, HttpServletRequest request) {
-        return facade.updatePassword(model, request);
+    public String updatePassword(Model model) {
+        return facade.updatePassword(model);
     }
 
     @GetMapping("/updatePhone")
-    public String updatePhone(Model model, HttpServletRequest request) {
-        return facade.updatePhone(model, request);
+    public String updatePhone(Model model) {
+        return facade.updatePhone(model);
     }
 
     @GetMapping("/updatePassword/{email}")
@@ -58,20 +58,19 @@ public class MemberViewController {
     }
 
     @GetMapping("/withdrawal")
-    public String withdrawal(Model model, HttpServletRequest request) {
-        return facade.withdrawal(model, request);
+    public String withdrawal(Model model) {
+        return facade.withdrawal(model);
     }
 
     @GetMapping("/search")
-    public String memberFind(Model model, HttpServletRequest request) {
-        return facade.memberFind(model, request);
+    public String memberFind(Model model) {
+        return facade.memberFind(model);
     }
 
     @GetMapping("/search/detail")
     public String memberDetail(Model model,
                                MemberRequestDto memberRequestDto,
-                               @RequestParam(value = "source", required = false) String source,
-                               HttpServletRequest request) {
-        return facade.memberDetail(model, memberRequestDto, source, request);
+                               @RequestParam(value = "source", required = false) String source) {
+        return facade.memberDetail(model, memberRequestDto, source);
     }
 }

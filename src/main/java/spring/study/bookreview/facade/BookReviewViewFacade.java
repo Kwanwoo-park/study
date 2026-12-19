@@ -1,17 +1,17 @@
 package spring.study.bookreview.facade;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import spring.study.bookreview.dto.BookReviewResponseDto;
 import spring.study.bookreview.service.BookReviewService;
 import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
@@ -23,9 +23,8 @@ public class BookReviewViewFacade {
 
     public String list(String keyword,
                        int page,
-                       Model model,
-                       HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+                       Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) {
             return "redirect:/member/login?error=true&exception=Not Found&url=/book-reviews";
         }
@@ -37,8 +36,8 @@ public class BookReviewViewFacade {
         return "bookreview/list";
     }
 
-    public String detail(Long id, Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String detail(Long id, Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) {
             return "redirect:/member/login?error=true&exception=Not Found&url=/book-reviews/" + id;
         }
@@ -52,8 +51,8 @@ public class BookReviewViewFacade {
         }
     }
 
-    public String write(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String write(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) {
             return "redirect:/member/login?error=true&exception=Not Found&url=/book-reviews/write";
         }
@@ -63,8 +62,8 @@ public class BookReviewViewFacade {
         return "bookreview/form";
     }
 
-    public String edit(Long id, Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String edit(Long id, Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) {
             return "redirect:/member/login?error=true&exception=Not Found&url=/book-reviews/" + id + "/edit";
         }
@@ -80,8 +79,7 @@ public class BookReviewViewFacade {
     }
 
     private void addCommonModel(Model model, Member member) {
-        model.addAttribute("email", member.getEmail());
-        model.addAttribute("profile", member.getProfile());
+        MemberNavigation.addTo(model, member);
         model.addAttribute("isAdmin", member.getRole() == Role.ADMIN);
     }
 }

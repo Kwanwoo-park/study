@@ -37,6 +37,9 @@ import java.util.*;
 @RequiredArgsConstructor
 @Slf4j
 public class ChatFacade {
+    @org.springframework.beans.factory.annotation.Autowired
+    private spring.study.chat.client.ChatChanges changes;
+
     private static final int CHAT_RECOVERY_PAGE_SIZE = 100;
     private final ChatRoomService roomService;
     private final ChatRoomMemberService roomMemberService;
@@ -162,6 +165,7 @@ public class ChatFacade {
         room.setHostId(member.getId());
 
         roomMemberService.save(member, room);
+        if (changes!=null) changes.personal(member,room.getRoomId(),"ROOM",null);
 
         return ResponseEntity.ok(Map.of(
                 "result", room.getId(),
@@ -205,9 +209,11 @@ public class ChatFacade {
             room = roomService.createDirectRoom(first, second);
             roomMemberService.save(first, room);
             roomMemberService.save(second, room);
+            if(changes!=null) changes.room(room,member,"ROOM",null);
         } else if (!participants.contains(member.getId())) {
             // Only the person explicitly opening the thread rejoins.
             roomMemberService.save(member,room);
+            if(changes!=null) changes.room(room,member,"ROOM",null);
             room.addCount();
         }
         return ResponseEntity.ok(Map.of("result", room.getId(), "room", room));
@@ -270,6 +276,7 @@ public class ChatFacade {
         messageService.validateOwner(originalMessage, member);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> updateMessage(String messageId, ChatMessageRequestDto requestDto, Member member) {
         validateMessageUpdate(messageId, member);
         String content = requestDto.getMessage();
@@ -277,6 +284,7 @@ public class ChatFacade {
         ChatMessageEventDto event = ChatMessageEventDto.updated(message);
 
         updateRoomSummary(message.getRoom());
+        if (changes != null) changes.room(message.getRoom(), member, "UPDATED", messageId);
         broadcast(event);
 
         return ResponseEntity.ok(Map.of(
@@ -285,12 +293,14 @@ public class ChatFacade {
         ));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> deleteMessage(String messageId, ChatMessageDeleteScope scope, Member member) {
         ChatMessage message = messageService.findById(messageId);
         validateParticipant(message, member);
 
         if (scope == ChatMessageDeleteScope.ME) {
             messageHiddenService.hideForMember(message, member);
+            if (changes != null) changes.personal(member,message.getRoom().getRoomId(),"HIDDEN",messageId);
 
             return ResponseEntity.ok(Map.of(
                     "result", messageId,
@@ -302,6 +312,7 @@ public class ChatFacade {
         ChatMessageEventDto event = ChatMessageEventDto.deletedForAll(deletedMessage);
 
         updateRoomSummary(deletedMessage.getRoom());
+        if (changes != null) changes.room(deletedMessage.getRoom(), member, "DELETED_FOR_ALL",messageId);
         broadcast(event);
 
         return ResponseEntity.ok(Map.of(

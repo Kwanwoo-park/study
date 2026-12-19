@@ -4,8 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Administrator View</title>
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link th:replace="~{fragments/common :: commonStyles}">
+  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link th:replace="~{fragments/admin-navigation :: styles}">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -30,8 +29,7 @@
   <button type="button" id="change" class="btn btn-success"></button>
   <button type="button" id="delete" class="btn btn-danger">Delete</button>
 </div>
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/admin/updateMember.js?v=20261116"></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>

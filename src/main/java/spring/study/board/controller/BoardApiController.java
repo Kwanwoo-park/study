@@ -1,21 +1,18 @@
 package spring.study.board.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.board.dto.BoardRequestDto;
-import spring.study.board.facade.BoardFacade;
 import spring.study.board.facade.BoardBookmarkFacade;
+import spring.study.board.facade.BoardFacade;
 import spring.study.common.entity.CommonVisibility;
-import spring.study.common.facade.CommonFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.ModeratedContent;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -24,62 +21,62 @@ import java.util.Map;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/board")
-@Slf4j
 public class BoardApiController {
     private final BoardFacade boardFacade;
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
     private final ModerationFacade moderationFacade;
     private final BoardBookmarkFacade bookmarkFacade;
 
     @GetMapping("/shared-previews")
-    public ResponseEntity<?> sharedPreviews(@RequestParam List<Long> ids, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        return member == null ? commonFacade.unauthorized() : boardFacade.sharedPreviews(ids, member);
+    public ResponseEntity<?> sharedPreviews(@RequestParam List<Long> ids) {
+        Member member = jwtManager.requireMember();
+        return boardFacade.sharedPreviews(ids, member);
     }
 
     @PutMapping("/bookmarks/{boardId}")
-    public ResponseEntity<?> bookmark(@PathVariable Long boardId, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+    public ResponseEntity<?> bookmark(@PathVariable Long boardId) {
+        Member member = jwtManager.requireMember();
         return bookmarkFacade.save(boardId, member);
     }
 
     @DeleteMapping("/bookmarks/{boardId}")
-    public ResponseEntity<?> deleteBookmark(@PathVariable Long boardId, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+    public ResponseEntity<?> deleteBookmark(@PathVariable Long boardId) {
+        Member member = jwtManager.requireMember();
         return bookmarkFacade.delete(boardId, member);
     }
 
     @GetMapping("/load")
-    public ResponseEntity<?> getBoards(@RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "10", name = "limit") int limit, @RequestParam(required = false) String before, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> getBoards(
+            @RequestParam(defaultValue = "0", name = "cursor") int cursor,
+            @RequestParam(defaultValue = "10", name = "limit") int limit,
+            @RequestParam(required = false) String before) {
+        Member member = jwtManager.requireMember();
         return boardFacade.load(cursor, limit, before, member);
     }
 
     @GetMapping("/search")
-    public ResponseEntity<?> search(@RequestParam(defaultValue = "") String query, @RequestParam(defaultValue = "false") boolean savedOnly, @RequestParam(defaultValue = "0") int cursor, @RequestParam(defaultValue = "20") int limit, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+    public ResponseEntity<?> search(
+            @RequestParam(defaultValue = "") String query,
+            @RequestParam(defaultValue = "false") boolean savedOnly,
+            @RequestParam(defaultValue = "0") int cursor,
+            @RequestParam(defaultValue = "20") int limit) {
+        Member member = jwtManager.requireMember();
         return boardFacade.search(cursor, limit, query, savedOnly, member);
     }
 
     @GetMapping("/member/detail")
-    public ResponseEntity<?> loadMemberBoards(@RequestParam String email, @RequestParam(defaultValue = "0", name = "cursor") int cursor, @RequestParam(defaultValue = "10", name = "limit") int limit, @RequestParam(required = false) String before, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> loadMemberBoards(
+            @RequestParam String email,
+            @RequestParam(defaultValue = "0", name = "cursor") int cursor,
+            @RequestParam(defaultValue = "10", name = "limit") int limit,
+            @RequestParam(required = false) String before) {
+        Member member = jwtManager.requireMember();
         return boardFacade.loadMemberBoards(cursor, limit, before, email, member);
     }
 
     @GetMapping("/detail")
-    public ResponseEntity<?> detail(@RequestParam Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> detail(@RequestParam Long id) {
+        Member member = jwtManager.requireMember();
         return boardFacade.detail(id, member);
     }
 
@@ -89,11 +86,8 @@ public class BoardApiController {
                                               @RequestPart("file") List<MultipartFile> files,
                                               @RequestParam(required = false) String publishId,
                                               @RequestParam(defaultValue = "false") boolean draft,
-                                              @RequestParam(required = false) java.time.LocalDateTime publishAt,
-                                              HttpServletRequest request, HttpServletResponse response) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+                                              @RequestParam(required = false) java.time.LocalDateTime publishAt, HttpServletResponse response) {
+        Member member = jwtManager.requireMember();
         if (publishId != null) {
             if (!publishId.matches("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
                 return ResponseEntity.badRequest().body(Map.of("message", "게시 요청 ID가 올바르지 않습니다"));
@@ -102,8 +96,9 @@ public class BoardApiController {
             if (existing != null) return ResponseEntity.ok(Map.of("result", existing));
         }
 
-        ResponseEntity<?> validation = validateContent(content, member, response);
-        if (validation != null) return validation;
+        var rejection = ModeratedContent.BOARD.rejectionFor(
+                moderationFacade.validate(content, member, response));
+        if (rejection != null) return rejection;
 
         BoardRequestDto post = BoardRequestDto.builder().content(content).visibility(visibility).build();
         if (publishAt != null && !publishAt.isAfter(spring.study.common.time.ServiceTime.now()))
@@ -116,8 +111,8 @@ public class BoardApiController {
     }
 
     @PostMapping(value = "/write", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> rejectTextOnlyPost(HttpServletRequest request) {
-        if (jwtManager.getLoginMember(request) == null) return commonFacade.unauthorized();
+    public ResponseEntity<?> rejectTextOnlyPost() {
+        jwtManager.requireMember();
         return ResponseEntity.badRequest().body(Map.of(
                 "result", -99,
                 "message", "사진을 한 장 이상 첨부해 주세요. 앱을 사용 중이라면 최신 버전에서 다시 시도해 주세요."
@@ -125,34 +120,21 @@ public class BoardApiController {
     }
 
     @PatchMapping("/view")
-    public ResponseEntity<?> boardViewAction(@RequestBody BoardRequestDto boardRequestDto, HttpServletRequest request, HttpServletResponse response){
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> boardViewAction(@RequestBody BoardRequestDto boardRequestDto, HttpServletResponse response) {
+        Member member = jwtManager.requireMember();
         ResponseEntity<?> permission = boardFacade.validateUpdate(boardRequestDto.getId(), member);
         if (permission != null) return permission;
 
-        ResponseEntity<?> validation = validateContent(boardRequestDto.getContent(), member, response);
-        if (validation != null) return validation;
+        var rejection = ModeratedContent.BOARD.rejectionFor(
+                moderationFacade.validate(boardRequestDto.getContent(), member, response));
+        if (rejection != null) return rejection;
 
         return boardFacade.update(boardRequestDto, member);
     }
 
     @DeleteMapping("/view/delete")
-    public ResponseEntity<?> boardViewDeleteAction(@RequestParam() Long id, HttpServletRequest request){
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> boardViewDeleteAction(@RequestParam Long id) {
+        Member member = jwtManager.requireMember();
         return boardFacade.deleteBoard(id, member);
-    }
-
-    private ResponseEntity<?> validateContent(String content, Member member, HttpServletResponse response) {
-        int risk = moderationFacade.validate(content, member, response);
-        if (risk == 0) return null;
-
-        if (risk == -99)
-            return ResponseEntity.badRequest().body(Map.of("result", -99, "message", "게시글 내용이 없습니다"));
-
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("result", -risk, "message", "금칙어를 사용하였습니다"));
     }
 }

@@ -58,7 +58,7 @@ class MemberPasswordChangeControllerTest {
     @Test
     void passwordChangeNeedsUnusedEmailProof() {
         MemberRequestDto request = MemberRequestDto.builder().password("new-password").build();
-        when(jwtManager.getLoginMember(httpRequest)).thenReturn(member);
+        when(jwtManager.requireMember()).thenReturn(member);
         when(emailVerification.consumePasswordChange("7", member.getEmail())).thenReturn(false);
 
         ResponseEntity<?> response = controller.changeOwnPassword(request, httpRequest, httpResponse);
@@ -72,7 +72,7 @@ class MemberPasswordChangeControllerTest {
     void recoveryChecksProofBeforeAccountLookup() {
         MemberRequestDto request = MemberRequestDto.builder().email("member@example.com").password("new-password").build();
         request.setVerificationToken("invalid-proof");
-        ResponseEntity<?> response = controller.updatePasswordAction(request, httpRequest, httpResponse);
+        ResponseEntity<?> response = controller.updatePasswordAction(request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(emailVerification).consume(EmailVerificationPurpose.EMAIL, member.getEmail(), member.getEmail(), "invalid-proof");

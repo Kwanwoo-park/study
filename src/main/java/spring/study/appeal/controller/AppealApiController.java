@@ -1,6 +1,5 @@
 package spring.study.appeal.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,12 +23,8 @@ public class AppealApiController {
     private final CommonFacade commonFacade;
 
     @GetMapping("/context")
-    public ResponseEntity<?> context(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-
-        if (member == null)
-            return commonFacade.unauthorized();
-
+    public ResponseEntity<?> context() {
+        Member member = jwtManager.requireMember();
         return appealFacade.context(member);
     }
 
@@ -52,10 +47,10 @@ public class AppealApiController {
     }
 
     @PostMapping
-    public ResponseEntity<?> create(@Valid @RequestBody AppealRequestDto requestDto, BindingResult bindingResult, HttpServletRequest request) {
+    public ResponseEntity<?> create(@Valid @RequestBody AppealRequestDto requestDto, BindingResult bindingResult) {
         if (bindingResult.hasErrors())
             return commonFacade.validationFailure(bindingResult, "상소문 입력 내용을 확인해주세요");
 
-        return appealFacade.create(requestDto, jwtManager.getLoginMember(request));
+        return appealFacade.create(requestDto, jwtManager.getLoginMember());
     }
 }

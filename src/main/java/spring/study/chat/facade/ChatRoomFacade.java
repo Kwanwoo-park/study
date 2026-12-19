@@ -21,6 +21,9 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class ChatRoomFacade {
+    @org.springframework.beans.factory.annotation.Autowired
+    private spring.study.chat.client.ChatChanges changes;
+
     private final ChatRoomService chatRoomService;
     private final ChatRoomMemberService chatRoomMemberService;
     private final ChatMessageImgService imgService;
@@ -29,8 +32,9 @@ public class ChatRoomFacade {
     private final NotificationService notificationService;
 
     public ResponseEntity<?> rooms(Member member) {
+        var hidden = messages.hiddenPreviews(member);
         List<MobileChatRoomResponse> list = chatRoomMemberService.directory(member).stream()
-                .map(row -> MobileChatRoomResponse.from(row.room(), row.participants(), row.unreadCount()))
+                .map(row -> MobileChatRoomResponse.from(row.room(), row.participants(), row.unreadCount(), hidden.contains(row.room().getId())))
                 .toList();
         return ResponseEntity.ok(Map.of("result", 1L, "list", list));
     }
@@ -58,6 +62,7 @@ public class ChatRoomFacade {
         boolean latest = boundary != null && !messages.hasNewer(room, member, boundary);
         chatPresenceService.active(roomId, member, latest);
         if (boundary != null && chatRoomMemberService.advance(member, room, boundary.getRegisterTime(), boundary.getId())) {
+            if (changes != null) changes.room(room, member, "READ", boundary.getId());
             // A grouped alert is written just after its message. Bound it to the read request only at the live edge.
             notificationService.markGroupUrlRead(member, Group.CHAT, roomId,
                     latest ? checkedAt : boundary.getRegisterTime());

@@ -22,6 +22,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MobilePushFacade {
     private final PushDeviceService devices;
+    private final spring.study.notification.push.MobilePushTransport transport;
     private final NotificationService notifications;
     private final MemberService members;
     private final ChatRoomService rooms;
@@ -43,6 +44,9 @@ public class MobilePushFacade {
     }
 
     public ResponseEntity<?> register(UUID id, Member member, Device request, String sessionId) {
+        if (request.platform() == PushDevice.Platform.MACOS && !transport.enabled(request.platform())) {
+            return ResponseEntity.status(503).body(Map.of("message", "서버의 Mac 푸시 설정이 필요합니다."));
+        }
         devices.register(id, member.getId(), request.platform(), request.token(), sessionId, request.actions());
         return ResponseEntity.noContent().build();
     }

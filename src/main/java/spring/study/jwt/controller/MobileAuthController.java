@@ -18,8 +18,8 @@ public class MobileAuthController {
     private final JwtManager jwtManager;
 
     @GetMapping("/me")
-    public ResponseEntity<?> me(HttpServletRequest request) {
-        return mobileAuthFacade.me(jwtManager.getLoginMember(request));
+    public ResponseEntity<?> me() {
+        return mobileAuthFacade.me(jwtManager.getLoginMember());
     }
 
     @PostMapping("/login")

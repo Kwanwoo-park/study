@@ -30,7 +30,7 @@ public class OrganizerController {
     @ModelAttribute("viewer")
     Member viewer(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        var me = auth.getLoginMember(request);
+        var me = auth.getLoginMember();
         if (me == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         if (!"GET".equals(request.getMethod()) && !"1".equals(request.getHeader("X-Study-Action")))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -132,7 +132,9 @@ public class OrganizerController {
     @PostMapping(value = "/api/organizer/notifications/{id}", consumes = "application/json")
     @ResponseBody
     public void respond(@ModelAttribute(value = "viewer", binding = false) Member me, @PathVariable long id, @RequestBody PersonalOrganizer.Action data) {
-        if ("REPLY".equals(data.action())) {
+        if ("READ".equals(data.action())) {
+            chat.readNotification(me, id);
+        } else if ("REPLY".equals(data.action())) {
             chat.replyToNotification(me, id, data.key(), data.text());
         } else {
             reminders.respond(me, id, data.action());

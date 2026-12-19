@@ -22,7 +22,7 @@ public class ServiceReviewFacade {
         if (ledger.latest() == null) ledger.check();
         model.addAttribute("audit", ledger.latest());
         model.addAttribute("pushRows", java.util.List.of(push.summary(PushDevice.Platform.ANDROID),
-                push.summary(PushDevice.Platform.IOS)));
+                push.summary(PushDevice.Platform.IOS), push.summary(PushDevice.Platform.MACOS)));
         model.addAttribute("days", activity.snapshot());
         model.addAttribute("release", deployment.snapshot());
         model.addAttribute("features", MobileCapabilities.CURRENT.features());

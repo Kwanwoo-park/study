@@ -1,6 +1,5 @@
 package spring.study.todo.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -12,9 +11,8 @@ import spring.study.member.entity.Member;
 import spring.study.todo.dto.TodoCompletionRequestDto;
 import spring.study.todo.dto.TodoDueDateRequestDto;
 import spring.study.todo.dto.TodoRequestDto;
-import spring.study.todo.facade.TodoFacade;
 import spring.study.todo.entity.TodoDueFilter;
-
+import spring.study.todo.facade.TodoFacade;
 
 @RestController
 @RequiredArgsConstructor
@@ -28,55 +26,47 @@ public class TodoApiController {
     public ResponseEntity<?> list(@RequestParam(required = false) Boolean completed,
                                   @RequestParam(required = false) TodoDueFilter due,
                                   @RequestParam(defaultValue = "0") int page,
-                                  @RequestParam(defaultValue = "20") int size, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+                                  @RequestParam(defaultValue = "20") int size) {
+        Member member = jwtManager.requireMember();
         return todoFacade.list(member, completed, due, page, size);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> detail(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> detail(@PathVariable Long id) {
+        Member member = jwtManager.requireMember();
         return todoFacade.detail(id, member);
     }
 
     @PostMapping
-    public ResponseEntity<?> create(@Valid @RequestBody TodoRequestDto dto, BindingResult errors, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+    public ResponseEntity<?> create(@Valid @RequestBody TodoRequestDto dto, BindingResult errors) {
+        Member member = jwtManager.requireMember();
         if (errors.hasErrors()) return commonFacade.validationFailure(errors, "할 일을 확인해주세요");
 
         return todoFacade.create(dto, member);
     }
 
     @PostMapping("/series")
-    public ResponseEntity<?> createSeries(@Valid @RequestBody TodoRequestDto dto, BindingResult errors, HttpServletRequest request) {
+    public ResponseEntity<?> createSeries(@Valid @RequestBody TodoRequestDto dto, BindingResult errors) {
         if (dto.frequency() == null) errors.rejectValue("frequency", "required", "반복 주기를 선택해주세요");
-        return create(dto, errors, request);
+        return create(dto, errors);
     }
 
     @DeleteMapping("/series/{id}")
-    public ResponseEntity<?> stopSeries(@PathVariable long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        return member == null ? commonFacade.unauthorized() : todoFacade.stopSeries(id, member);
+    public ResponseEntity<?> stopSeries(@PathVariable long id) {
+        Member member = jwtManager.requireMember();
+        return todoFacade.stopSeries(id, member);
     }
 
     @PatchMapping("/{id}/due-date")
-    public ResponseEntity<?> updateDueDate(@PathVariable Long id, @RequestBody TodoDueDateRequestDto dto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> updateDueDate(@PathVariable Long id, @RequestBody TodoDueDateRequestDto dto) {
+        Member member = jwtManager.requireMember();
         return todoFacade.updateDueDate(id, dto.dueDate(), member);
     }
 
     @PatchMapping("/{id}")
     public ResponseEntity<?> update(@PathVariable Long id, @Valid @RequestBody TodoRequestDto dto,
-                                    BindingResult errors, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+                                    BindingResult errors) {
+        Member member = jwtManager.requireMember();
         if (errors.hasErrors()) return commonFacade.validationFailure(errors, "할 일을 확인해주세요");
 
         return todoFacade.update(id, dto.content(), member);
@@ -84,19 +74,16 @@ public class TodoApiController {
 
     @PatchMapping("/{id}/completion")
     public ResponseEntity<?> updateCompletion(@PathVariable Long id, @Valid @RequestBody TodoCompletionRequestDto dto,
-                                              BindingResult errors, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+                                              BindingResult errors) {
+        Member member = jwtManager.requireMember();
         if (errors.hasErrors()) return commonFacade.validationFailure(errors, "완료 여부를 확인해주세요");
 
         return todoFacade.updateCompletion(id, dto.completed(), member);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        Member member = jwtManager.requireMember();
         return todoFacade.delete(id, member);
     }
 }

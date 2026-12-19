@@ -44,11 +44,16 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
             local found = false
             local foundIndex = 0
             for index, participant in ipairs(call.participants) do
-                if participant.email == ARGV[1]
-                        and participant.status == 'INVITED'
-                        and redis.call('get', KEYS[index + 1]) == ARGV[4] then
+                local seat = redis.call('get', KEYS[index + 1])
+                local normal = ARGV[6] == 'accept' and participant.status == 'INVITED' and seat == ARGV[4]
+                local late = ARGV[6] == 'join' and call.state == 'ACTIVE' and participant.status ~= 'JOINED'
+                        and (not seat or seat == ARGV[4])
+                local transfer = ARGV[6] == 'transfer' and call.state == 'ACTIVE' and participant.status == 'JOINED'
+                        and seat == ARGV[4] and participant.sessionId == ARGV[7] and ARGV[7] ~= ARGV[2]
+                if participant.email == ARGV[1] and (normal or late or transfer) then
                     participant.status = 'JOINED'
                     participant.sessionId = ARGV[2]
+                    if ARGV[5] ~= '' then participant.resumeDigest = ARGV[5] end
                     found = true
                     foundIndex = index
                     break
@@ -68,7 +73,44 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
             return updated
             """, String.class);
 
-    private static final DefaultRedisScript<String> REJECT_SCRIPT = new DefaultRedisScript<>("""
+    // Atomically rebind only this member's existing seat. An old socket's
+    // delayed disconnect can no longer remove it once the session ID changes.
+    private static final DefaultRedisScript<String> RESUME_SCRIPT = new DefaultRedisScript<>("""
+            local raw = redis.call('get', KEYS[1])
+            if not raw then return '' end
+            local call = cjson.decode(raw)
+            if call.state ~= 'ACTIVE' or ARGV[3] == '' then return '' end
+            for i, p in ipairs(call.participants) do
+                if p.email == ARGV[1] and p.status == 'JOINED' and p.resumeDigest == ARGV[3]
+                        and redis.call('get', KEYS[i + 1]) == ARGV[4] then
+                    p.sessionId = ARGV[2]
+                    local updated = cjson.encode(call)
+                    redis.call('set', KEYS[1], updated, 'KEEPTTL')
+                    return updated
+                end
+            end
+            return ''
+            """, String.class);
+
+    // A sole participant must not keep a call for twelve hours by renewing
+    // after the last invitation expires. Count only keys for the same call.
+    private static final String REMAINING_TTL = """
+            local function remaining(call, id, activeTTL)
+                local joined = 0
+                local invitationTTL = 0
+                for i, p in ipairs(call.participants) do
+                    if p.status == 'JOINED' then joined = joined + 1 end
+                    if p.status == 'INVITED' and redis.call('get', KEYS[i + 1]) == id then
+                        invitationTTL = math.max(invitationTTL, redis.call('pttl', KEYS[i + 1]))
+                    end
+                end
+                if joined == 0 then return 0 end
+                if joined == 1 then return invitationTTL end
+                return tonumber(activeTTL)
+            end
+            """;
+
+    private static final DefaultRedisScript<String> REJECT_SCRIPT = new DefaultRedisScript<>(REMAINING_TTL + """
             local raw = redis.call('get', KEYS[1])
             if not raw then return '' end
             local call = cjson.decode(raw)
@@ -86,16 +128,9 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
             end
             if not found then return '' end
 
-            local available = 0
-            for index, participant in ipairs(call.participants) do
-                if participant.status == 'JOINED'
-                        or (participant.status == 'INVITED'
-                        and redis.call('get', KEYS[index + 1]) == ARGV[3]) then
-                    available = available + 1
-                end
-            end
+            local ttl = remaining(call, ARGV[3], ARGV[2])
             local updated = cjson.encode(call)
-            if available <= 1 then
+            if ttl <= 0 then
                 redis.call('del', KEYS[1])
                 for index = 2, #KEYS do
                     if redis.call('get', KEYS[index]) == ARGV[3] then redis.call('del', KEYS[index]) end
@@ -103,17 +138,17 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
                 return 'ENDED:' .. updated
             end
 
-            redis.call('set', KEYS[1], updated, 'PX', ARGV[2])
+            redis.call('set', KEYS[1], updated, 'PX', ttl)
             for index, participant in ipairs(call.participants) do
                 if participant.status == 'JOINED'
                         and redis.call('get', KEYS[index + 1]) == ARGV[3] then
-                    redis.call('pexpire', KEYS[index + 1], ARGV[2])
+                    redis.call('pexpire', KEYS[index + 1], ttl)
                 end
             end
             return 'UPDATED:' .. updated
             """, String.class);
 
-    private static final DefaultRedisScript<String> LEAVE_SCRIPT = new DefaultRedisScript<>("""
+    private static final DefaultRedisScript<String> LEAVE_SCRIPT = new DefaultRedisScript<>(REMAINING_TTL + """
             local raw = redis.call('get', KEYS[1])
             if not raw then return '' end
             local call = cjson.decode(raw)
@@ -132,17 +167,9 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
             end
             if not found then return '' end
 
-            local joined = 0
-            local invited = 0
-            for index, participant in ipairs(call.participants) do
-                if participant.status == 'JOINED' then joined = joined + 1 end
-                if participant.status == 'INVITED'
-                        and redis.call('get', KEYS[index + 1]) == ARGV[4] then
-                    invited = invited + 1
-                end
-            end
+            local ttl = remaining(call, ARGV[4], ARGV[3])
             local updated = cjson.encode(call)
-            if joined == 0 or (joined == 1 and invited == 0) then
+            if ttl <= 0 then
                 redis.call('del', KEYS[1])
                 for index = 2, #KEYS do
                     if redis.call('get', KEYS[index]) == ARGV[4] then redis.call('del', KEYS[index]) end
@@ -150,17 +177,17 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
                 return 'ENDED:' .. updated
             end
 
-            redis.call('set', KEYS[1], updated, 'PX', ARGV[3])
+            redis.call('set', KEYS[1], updated, 'PX', ttl)
             for index, participant in ipairs(call.participants) do
                 if participant.status == 'JOINED'
                         and redis.call('get', KEYS[index + 1]) == ARGV[4] then
-                    redis.call('pexpire', KEYS[index + 1], ARGV[3])
+                    redis.call('pexpire', KEYS[index + 1], ttl)
                 end
             end
             return 'UPDATED:' .. updated
             """, String.class);
 
-    private static final DefaultRedisScript<Long> TOUCH_SCRIPT = new DefaultRedisScript<>("""
+    private static final DefaultRedisScript<Long> TOUCH_SCRIPT = new DefaultRedisScript<>(REMAINING_TTL + """
             local raw = redis.call('get', KEYS[1])
             if not raw then return 0 end
             local call = cjson.decode(raw)
@@ -179,12 +206,17 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
             if not found then return 0 end
             local memberCallId = redis.call('get', KEYS[foundIndex + 1])
             if memberCallId and memberCallId ~= ARGV[4] then return 0 end
-            redis.call('pexpire', KEYS[1], ARGV[3])
-            redis.call('set', KEYS[foundIndex + 1], ARGV[4], 'PX', ARGV[3])
+            local ttl = remaining(call, ARGV[4], ARGV[3])
+            if ttl <= 0 then
+                redis.call('del', KEYS[1], KEYS[foundIndex + 1])
+                return 0
+            end
+            redis.call('pexpire', KEYS[1], ttl)
+            redis.call('set', KEYS[foundIndex + 1], ARGV[4], 'PX', ttl)
             for index, participant in ipairs(call.participants) do
                 if participant.status == 'JOINED'
                         and redis.call('get', KEYS[index + 1]) == ARGV[4] then
-                    redis.call('pexpire', KEYS[index + 1], ARGV[3])
+                    redis.call('pexpire', KEYS[index + 1], ttl)
                 end
             end
             return 1
@@ -254,17 +286,31 @@ public class RedisAudioCallStateStore implements AudioCallStateStore {
     }
 
     @Override
-    public Optional<AudioCall> join(AudioCall call, String memberEmail, String sessionId, Duration ttl) {
+    public Optional<AudioCall> join(AudioCall call, String memberEmail, String sessionId, Duration ttl, String digest) {
         String result = redisTemplate.execute(
                 JOIN_SCRIPT,
                 keys(call),
                 memberEmail,
                 sessionId,
                 Long.toString(ttl.toMillis()),
-                call.callId()
+                call.callId(),
+                digest == null ? "" : digest, "accept", ""
         );
 
         return result.isBlank() ? Optional.empty() : Optional.of(deserialize(result));
+    }
+
+    @Override
+    public Optional<AudioCall> enter(AudioCall call,String email,String session,Duration ttl,String digest,String oldSession) {
+        String result = redisTemplate.execute(JOIN_SCRIPT,keys(call),email,session,Long.toString(ttl.toMillis()),
+                call.callId(),digest,oldSession==null?"join":"transfer",oldSession==null?"":oldSession);
+        return result == null || result.isBlank()? Optional.empty():Optional.of(deserialize(result));
+    }
+
+    @Override
+    public Optional<AudioCall> resume(AudioCall call, String memberEmail, String sessionId, String digest) {
+        String result = redisTemplate.execute(RESUME_SCRIPT, keys(call), memberEmail, sessionId, digest, call.callId());
+        return result == null || result.isBlank() ? Optional.empty() : Optional.of(deserialize(result));
     }
 
     @Override

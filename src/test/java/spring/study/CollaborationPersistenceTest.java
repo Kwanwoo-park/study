@@ -39,6 +39,7 @@ class CollaborationPersistenceTest {
     @Autowired ChatFacade facade;
     @MockitoSpyBean ChatRoomService rs;
     @MockitoSpyBean ChatRoomMemberService ms;
+    @MockitoBean spring.study.chat.client.ChatChanges changes;
     @MockitoBean ChatMessageService chat;
     @MockitoBean ChatMessageHiddenService hidden;
     @MockitoBean ChatMessageImgService imgs;

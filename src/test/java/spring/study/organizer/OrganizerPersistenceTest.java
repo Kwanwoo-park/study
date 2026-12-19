@@ -13,6 +13,7 @@ import spring.study.account.entity.*;
 import spring.study.admin.service.LedgerCheck;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.board.service.BoardService;
+import spring.study.chat.client.ChatChanges;
 import spring.study.chat.dto.ChatPollResponse;
 import spring.study.chat.entity.*;
 import spring.study.chat.facade.ChatSendFacade;
@@ -68,6 +69,7 @@ class OrganizerPersistenceTest {
     @MockitoBean ChatMessageImgService images;
     @MockitoBean ChatImageUploadService uploads;
     @MockitoBean ChatPresenceService presence;
+    @MockitoBean ChatChanges changes;
     @MockitoBean ImageS3Service storage;
     @MockitoBean MessageProducer producer;
     @MockitoBean ModerationPolicy moderation;

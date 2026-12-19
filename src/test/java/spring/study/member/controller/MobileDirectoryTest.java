@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -38,6 +39,7 @@ import spring.study.chat.controller.ChatViewController;
 import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.facade.ChatPageFacade;
 import spring.study.chat.service.ChatRoomService;
+import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.controller.MobileAuthController;
@@ -51,7 +53,6 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,7 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @ExtendWith(MockitoExtension.class)
 class MobileDirectoryTest {
-    @Mock private JwtManager auth;
+    @Spy private JwtManager auth;
     @Mock private AccountService accounts;
     @InjectMocks private AccountFacade accountFacade;
     @Mock private ChatRoomService rooms;
@@ -81,17 +82,18 @@ class MobileDirectoryTest {
     void setUp() throws Exception {
         var common = new CommonFacade();
         mvc = MockMvcBuilders.standaloneSetup(
-                new AccountApiController(auth, accountFacade, common),
+                new AccountApiController(auth, accountFacade),
                 new AdminApiController(auth, common, admin, null, null, null, null, null, null),
                 new ChatApiController(auth, common, chat, null, null, null, null),
                 new ChatViewController(chatPage), new MobileAuthController(mobileAuth, auth),
-                new MobileReadController(auth, common, null, null, reads, new DailyQuotes())).build();
+                new MobileReadController(auth, null, null, reads, new DailyQuotes()))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
     @Test
     void accountListIncludesTypeCodesAndDisplayNames() throws Exception {
         var member = Member.builder().name("회원").role(Role.USER).build();
-        when(auth.getLoginMember(any())).thenReturn(member);
+        when(auth.getLoginMember()).thenReturn(member);
         var types = List.of(AccountType.DEPOSIT_WITHDRAWAL, AccountType.INSTALLMENT_SAVINGS, AccountType.TIME_DEPOSIT);
         when(accounts.findByMember(member)).thenReturn(types.stream()
                 .map(type -> Account.builder().accountType(type).member(member).build())
@@ -111,7 +113,7 @@ class MobileDirectoryTest {
     void createGroupRoomReturnsPublicRoomIdAlongsideNumericResult() throws Exception {
         var member = Member.builder().role(Role.USER).build();
         var room = ChatRoom.builder().id(17L).roomId("4acd2014-cd5c-4212-b691-c1cb083ae558").name("모임").count(1L).build();
-        when(auth.getLoginMember(any())).thenReturn(member);
+        when(auth.getLoginMember()).thenReturn(member);
         when(rooms.createRoom("모임", 1L)).thenReturn(room);
 
         mvc.perform(post("/api/chat/createRoom").param("name", "모임")).andExpect(status().isOk())
@@ -125,26 +127,26 @@ class MobileDirectoryTest {
         String online = "/api/admin/member/online";
         mvc.perform(get(online)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("유효하지 않은 세션"));
-        when(auth.getLoginMember(any())).thenReturn(Member.builder().role(Role.USER).build());
+        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
         mvc.perform(get("/api/admin/system/processes")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("잘못된 접근입니다"));
         mvc.perform(get("/api/admin/chat/rooms")).andExpect(status().isForbidden());
-        verify(auth, never()).logout(any());
+        verify(auth, never()).logout();
 
         mvc.perform(get(online)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("잘못된 접근입니다"));
-        verify(auth).logout(any());
+        verify(auth).logout();
     }
 
     @Test
     void onlyAdminsGetTheDirectoryAndTheWebViewUsesTheSameRows() throws Exception {
         String path = "/api/admin/chat/rooms";
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        when(auth.getLoginMember(any())).thenReturn(Member.builder().role(Role.USER).build());
+        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
         mvc.perform(get(path)).andExpect(status().isForbidden());
         verifyNoInteractions(rooms);
 
-        when(auth.getLoginMember(any())).thenReturn(Member.builder().role(Role.ADMIN).build());
+        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.ADMIN).build());
         var list = List.of(new AdminChatRoom("new", "최근 방", 3L), new AdminChatRoom("old", "이전 방", 2L));
         when(rooms.adminRooms()).thenReturn(list);
         var page = new org.springframework.data.domain.SliceImpl<>(list, org.springframework.data.domain.PageRequest.of(0, 30), true);
@@ -170,7 +172,7 @@ class MobileDirectoryTest {
     void chatSearchPreservesTheArrayAndAdvertisesTheNextPage() throws Exception {
         var viewer = Member.builder().email("first@example.test").build();
         var room = ChatRoom.builder().roomId("joined").name("공부").count(1L).build();
-        when(auth.getLoginMember(any())).thenReturn(viewer);
+        when(auth.getLoginMember()).thenReturn(viewer);
         when(rooms.find("joined")).thenReturn(room);
         when(membership.exist(viewer, room)).thenReturn(true);
         var hit = new ChatSearchResult("m1", "검색", LocalDateTime.of(2026, 12, 10, 12, 0));
@@ -192,7 +194,7 @@ class MobileDirectoryTest {
         }
         var viewer = Member.builder().email("first@example.test").build();
         var hidden = Member.builder().email("hidden@example.test").build();
-        when(auth.getLoginMember(any())).thenReturn(viewer);
+        when(auth.getLoginMember()).thenReturn(viewer);
         when(members.findMemberOrNull("unknown@example.test")).thenReturn(null);
         when(members.findMemberOrNull(hidden.getEmail())).thenReturn(hidden);
         mvc.perform(get(profile).param("email", "unknown@example.test")).andExpect(status().isForbidden());
@@ -213,7 +215,7 @@ class MobileDirectoryTest {
     void boardMatchesKeepTheGroupAndPageAndRejectInvalidQueries() throws Exception {
         String path = "/api/mobile/board/matches";
         var viewer = Member.builder().email("first@example.test").build();
-        when(auth.getLoginMember(any())).thenReturn(viewer);
+        when(auth.getLoginMember()).thenReturn(viewer);
         mvc.perform(get(path)).andExpect(status().isBadRequest());
         mvc.perform(get(path).param("query", "x".repeat(256))).andExpect(status().isBadRequest());
         mvc.perform(get(path).param("query", "a").param("page", "-1")).andExpect(status().isBadRequest());
@@ -232,7 +234,7 @@ class MobileDirectoryTest {
     void membersGetOnlyTodaysQuote() throws Exception {
         String path = "/api/mobile/daily-quote";
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        when(auth.getLoginMember(any())).thenReturn(Member.builder().role(Role.USER).build());
+        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
         mvc.perform(get(path)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.text").isNotEmpty())
@@ -251,7 +253,7 @@ class MobileDirectoryTest {
                 .andExpect(header().string("Cache-Control", containsString("max-age=300")))
                 .andExpect(jsonPath("$.features").value(features)).andExpect(jsonPath("$.email").doesNotExist());
         mvc.perform(get("/api/mobile/auth/me")).andExpect(status().isUnauthorized());
-        when(auth.getLoginMember(any())).thenReturn(Member.builder().email("member@example.test").role(Role.USER).build());
+        when(auth.getLoginMember()).thenReturn(Member.builder().email("member@example.test").role(Role.USER).build());
         mvc.perform(get("/api/mobile/auth/me")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("member@example.test"))
                 .andExpect(jsonPath("$.features").value(features));

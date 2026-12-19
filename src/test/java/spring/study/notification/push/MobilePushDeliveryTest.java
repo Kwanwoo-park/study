@@ -23,6 +23,51 @@ import static org.mockito.Mockito.*;
 class MobilePushDeliveryTest {
     @Test
     @SuppressWarnings("unchecked")
+    void callsHideDetailsAndRespectExpiryAndRoomSettings() throws Exception {
+        var devices = mock(PushDeviceService.class);
+        var transport = mock(MobilePushTransport.class);
+        var sessions = mock(RefreshTokenService.class);
+        RedisTemplate<String, String> redis = mock(RedisTemplate.class);
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(anyString(), eq("sending"), any(Duration.class))).thenReturn(true);
+        var rooms = mock(ChatRoomService.class);
+        var participants = mock(ChatRoomMemberService.class);
+        var room = mock(spring.study.chat.entity.ChatRoom.class);
+        var membership = mock(spring.study.chat.entity.ChatRoomMember.class);
+        var member = mock(Member.class);
+        when(member.getId()).thenReturn(8L);
+        when(member.isAudioCallEnabled()).thenReturn(true);
+        when(member.isPushPreview()).thenReturn(true);
+        when(rooms.find("room")).thenReturn(room);
+        when(participants.find(member, room)).thenReturn(membership);
+        var mac = new PushDevice("m", 8L, PushDevice.Platform.MACOS, "apns", "session");
+        var ios = new PushDevice("i", 8L, PushDevice.Platform.IOS, "apns-ios", "session");
+        var android = new PushDevice("a", 8L, PushDevice.Platform.ANDROID, "fcm", "session");
+        when(devices.find(8L)).thenReturn(List.of(mac, ios, android));
+        when(sessions.isSessionValid("session", 8L)).thenReturn(true);
+        when(transport.enabled(any())).thenReturn(true);
+        when(transport.send(any(PushDevice.class), anyLong(), anyString(), anyString(), anyString()))
+                .thenReturn(MobilePushTransport.Outcome.SENT);
+        var delivery = new PushDelivery(devices, transport, redis, rooms, participants, sessions);
+        var call = Notification.builder().id(11L).member(member).message("private")
+                .readStatus(Status.UNREAD).notiGroup(Group.CALL).url("/chat/chatRoom?roomId=room&callId=c").build();
+        call.changeUpdateTime(LocalDateTime.now().minusMinutes(1));
+        delivery.deliver(call);
+        call.changeUpdateTime(LocalDateTime.now());
+        when(membership.isPushMuted()).thenReturn(true);
+        delivery.deliver(call);
+        verifyNoInteractions(devices);
+        when(membership.isPushMuted()).thenReturn(false);
+        delivery.deliver(call);
+        verify(transport).send(mac, 11L, "Kwanwoo Chat", "전화가 왔습니다.", "KW_CALL");
+        verify(transport).send(ios, 11L, "수신 전화", "앱에서 통화를 확인하세요.", "STUDY_CALL");
+        verify(transport).send(android, 11L, "수신 전화", "앱에서 통화를 확인하세요.", "STUDY_CALL");
+        verify(transport, never()).send(any(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void dueAlertsHideTextAndPruneExpiredDevices() throws Exception {
         var devices = mock(PushDeviceService.class);
         var transport = mock(MobilePushTransport.class);

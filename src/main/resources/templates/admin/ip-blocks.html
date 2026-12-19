@@ -4,10 +4,7 @@
   <title>IP·이메일 영구 차단</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link th:replace="~{fragments/common :: commonStyles}">
-  <link rel="stylesheet" href="/css/admin/admin.css?v=20261217-theme">
-  <link th:replace="~{fragments/admin-navigation :: styles}">
+  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>

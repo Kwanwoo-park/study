@@ -4,6 +4,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import spring.study.common.web.MemberNavigation;
 import org.springframework.web.bind.annotation.*;
 import spring.study.member.entity.Member;
 
@@ -22,8 +23,7 @@ public class StudioPage {
 
     @GetMapping("/studio")
     public String page(@AuthenticationPrincipal Member member, Model model) {
-        model.addAttribute("email", member.getEmail());
-        model.addAttribute("profile", member.getProfile());
+        MemberNavigation.addTo(model, member);
         model.addAttribute("admin", member.getRole() == spring.study.member.entity.Role.ADMIN);
         return "studio/index";
     }

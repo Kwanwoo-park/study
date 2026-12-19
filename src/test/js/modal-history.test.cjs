@@ -4,7 +4,8 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['common/format', 'board/common-actions', 'board/editor', 'member/boardModal', 'favorite/modal', 'comment/modal'].map(name =>
+const scripts = ['common/format', 'board/common-actions', 'board/editor', 'member/boardModal',
+    'member/list', 'follow/modal', 'favorite/modal', 'comment/modal'].map(name =>
     readFileSync(join(__dirname, `../../main/resources/static/js/${name}.js`), 'utf8'));
 
 function element(...classes) {
@@ -12,7 +13,11 @@ function element(...classes) {
     classList.remove = classList.delete;
     classList.contains = classList.has;
     classList.toggle = (name, enabled) => enabled ? classList.add(name) : classList.delete(name);
-    return {classList, innerHTML: '', children: [], addEventListener() {}};
+    return {
+        classList, innerHTML: '', children: [], addEventListener() {},
+        append(...rows) { this.children.push(...rows); },
+        replaceChildren(...rows) { this.children = rows; }
+    };
 }
 
 function createPage(url, state = null, deleteResponse) {
@@ -47,6 +52,7 @@ function createPage(url, state = null, deleteResponse) {
     location.reload = () => reloads.push({url: location.href, state: history.state});
     const document = {
         body: element(),
+        createElement: () => element(),
         getElementById(id) {
             if (!elements.has(id)) elements.set(id, element('hidden'));
             return elements.get(id);
@@ -66,7 +72,7 @@ function createPage(url, state = null, deleteResponse) {
                 assert.equal(options.method, 'DELETE');
                 return deleteResponse;
             }
-            if (request.pathname === '/api/favorite/list') return {json: async () => ({result: 10, list: [], nextCursor: 0})};
+            if (request.pathname === '/api/favorite/list') return {ok: true, json: async () => ({result: 10, list: [], nextCursor: 0})};
             const board = {id: Number(request.searchParams.get('id')), img: [], registerTime: '2026-12-06',
                 member: {email: 'author@example.test', name: 'Author'}, content: 'Post'};
             return {json: async () => ({result: 10, board})};
@@ -109,6 +115,33 @@ test('deleting from a profile modal clears its history state before refreshing t
     const reopened = createPage(page.location.href, page.history.state);
     assert.equal(reopened.visible('boardModal'), false);
     assert.deepEqual(reopened.requested, []);
+});
+
+test('a late follower response cannot reopen a closed modal or replace the next profile', async () => {
+    const page = createPage('/member/detail');
+    const {window, location} = page;
+    const pending = Promise.withResolvers();
+    const requests = [];
+    window.fetch = (url, {signal}) => {
+        requests.push({url, signal});
+        if (requests.length === 1) return pending.promise;
+        return {ok: true, json: async () => ({result: 10, follower: [], nextCursor: 0})};
+    };
+    window.initFollowerModal();
+    const first = window.openFollowerModal('a+b@example.test');
+    assert.match(requests[0].url, /email=a%2Bb%40example.test&cursor=0&limit=10/);
+    window.closeFollowerModal();
+    assert.equal(location.pathname, '/member/detail');
+    assert.equal(requests[0].signal.aborted, true);
+    await window.openFollowerModal('second@example.test');
+    pending.resolve({ok: true, json: async () => ({result: -1})});
+    await first;
+    assert.equal(location.search, '?email=second%40example.test');
+    const body = window.document.getElementById('followerModalBody');
+    assert.equal(body.children[0].textContent, '팔로워가 없습니다');
+    window.closeFollowerModal();
+    assert.equal(page.visible('followerModal'), false);
+    assert.equal(location.pathname, '/member/detail');
 });
 
 test('restores likes on a fresh load of the home page and closes with Back', async () => {

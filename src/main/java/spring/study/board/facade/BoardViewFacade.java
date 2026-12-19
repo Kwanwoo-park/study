@@ -1,26 +1,26 @@
 package spring.study.board.facade;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.entity.Board;
+import spring.study.board.service.BoardBookmarkService;
+import spring.study.board.service.BoardService;
 import spring.study.comment.service.CommentService;
 import spring.study.common.component.DailyQuotes;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.MemberNavigation;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.playground.component.RooftopRoom;
-import spring.study.board.service.BoardService;
-import spring.study.board.service.BoardBookmarkService;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -38,13 +38,13 @@ public class BoardViewFacade {
     private final RooftopRoom rooftop;
     private final DailyQuotes quotes;
 
-    public String getBoardListPage(Model model, Integer page, Integer size, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String getBoardListPage(Model model, Integer page, Integer size) {
+        Member member = jwtManager.getLoginMember();
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/all";
 
         if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
+            jwtManager.logout();
             return "redirect:/member/login?error=true&exception=Wrong Accept";
         }
 
@@ -56,8 +56,7 @@ public class BoardViewFacade {
 
     public String searchPage(Model model, Member viewer, String query, boolean savedOnly, BoardSearchGroup group, int page) {
         int index = group != null && page >= 0 && page <= Integer.MAX_VALUE / 10 ? page : 0;
-        model.addAttribute("email", viewer.getEmail());
-        model.addAttribute("profile", viewer.getProfile());
+        MemberNavigation.addTo(model, viewer);
         model.addAttribute("query", query);
         model.addAttribute("savedOnly", savedOnly);
         model.addAttribute("group", group);
@@ -74,34 +73,32 @@ public class BoardViewFacade {
         return "board/search";
     }
 
-    public String mainPage(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String mainPage(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/main";
 
         model.addAttribute("rooftopCount", rooftop.size());
         model.addAttribute("quote", quotes.today());
-        model.addAttribute("profile", member.getProfile());
-        model.addAttribute("email", member.getEmail());
+        MemberNavigation.addTo(model, member);
 
         return "board/main";
     }
 
-    public String getBoardWritePage(Model model, HttpServletRequest request){
-        Member member = jwtManager.getLoginMember(request);
+    public String getBoardWritePage(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/write";
 
         model.addAttribute("name", member.getName());
-        model.addAttribute("profile", member.getProfile());
-        model.addAttribute("email", member.getEmail());
+        MemberNavigation.addTo(model, member);
 
         model.addAttribute("draftOwnerId", member.getId());
         return "board/write";
     }
 
-    public String getBoardViewPage(Model model, BoardRequestDto boardRequestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String getBoardViewPage(Model model, BoardRequestDto boardRequestDto) {
+        Member member = jwtManager.getLoginMember();
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/view?id=" + boardRequestDto.getId();
 
@@ -122,8 +119,7 @@ public class BoardViewFacade {
             model.addAttribute("commentCount", commentService.countComments(board));
             model.addAttribute("bookmarked", bookmarkService.contains(member, board.getId()));
             model.addAttribute("member", member.getEmail());
-            model.addAttribute("email", member.getEmail());
-            model.addAttribute("profile", member.getProfile());
+            MemberNavigation.addTo(model, member);
             model.addAttribute("previous", ids[0]);
             model.addAttribute("next", ids[1]);
         } else {

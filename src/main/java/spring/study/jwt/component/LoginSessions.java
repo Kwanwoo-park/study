@@ -47,7 +47,7 @@ public class LoginSessions {
     }
 
     public AuthenticationTokens startMobile(Member member, String ip) {
-        return issue(member, ip, "MOBILE");
+        return issue(member, ip, spring.study.chat.client.DeviceIdentity.platform());
     }
 
     private AuthenticationTokens issue(Member member, String ip, String client) {

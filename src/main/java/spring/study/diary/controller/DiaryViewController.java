@@ -1,6 +1,5 @@
 package spring.study.diary.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -8,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.MemberNavigation;
 import spring.study.diary.facade.DiaryFacade;
 import spring.study.member.entity.Member;
 
@@ -19,14 +19,14 @@ public class DiaryViewController {
     private final JwtManager jwtManager;
 
     @GetMapping("/write")
-    public String write(@RequestParam(required = false) Long id, Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String write(@RequestParam(required = false) Long id, Model model) {
+        Member member = jwtManager.getLoginMember();
 
         if (member == null) {
             return "redirect:/member/login?error=true&exception=Not Found&url=/diary/write";
         }
 
-        addMemberModel(model, member);
+        MemberNavigation.addTo(model, member);
         model.addAttribute("draftOwnerId", member.getId());
         if (id != null) {
             model.addAttribute("diary", diaryFacade.findDetail(id, member));
@@ -36,23 +36,18 @@ public class DiaryViewController {
     }
 
     @GetMapping({"", "/list"})
-    public String list(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+    public String list(Model model) {
+        Member member = jwtManager.getLoginMember();
         if (member == null) {
             return "redirect:/member/login?error=true&exception=Not Found&url=/diary/list";
         }
 
-        addMemberModel(model, member);
+        MemberNavigation.addTo(model, member);
         long count = diaryFacade.count(member);
         model.addAttribute("diaries", diaryFacade.findByMember(member, 0, DiaryFacade.LIST_PAGE_SIZE));
         model.addAttribute("count", count);
         model.addAttribute("hasNext", count > DiaryFacade.LIST_PAGE_SIZE);
 
         return "diary/list";
-    }
-
-    private void addMemberModel(Model model, Member member) {
-        model.addAttribute("email", member.getEmail());
-        model.addAttribute("profile", member.getProfile());
     }
 }

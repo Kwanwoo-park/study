@@ -4,8 +4,7 @@
     <title>개인 소장본</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/collection/save.css?v=20261206-delete-dialog">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -58,8 +57,7 @@
         <button type="button" class="btn btn-danger" id="collection-delete-confirm">삭제</button>
     </div>
 </dialog>
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/image-upload.js?v=20261116"></script>
 <script src="/js/collection/save.js?v=20261206-search"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>

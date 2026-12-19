@@ -1,7 +1,6 @@
 package spring.study.favorite.facade;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -13,7 +12,6 @@ import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.dto.FavoriteResponseDto;
 import spring.study.favorite.entity.Favorite;
 import spring.study.favorite.service.FavoriteService;
-import spring.study.follow.entity.Follow;
 import spring.study.follow.service.FollowService;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
@@ -21,14 +19,11 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class FavoriteFacade {
     private final MemberService members;
     private final FavoriteService favoriteService;
@@ -45,14 +40,17 @@ public class FavoriteFacade {
 
         long totalCount = favoriteService.countFavorites(board);
         List<Favorite> favorites = favoriteService.getFavorites(board, cursor, limit);
-        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
+        var profileIds = new HashMap<Long, Long>();
+        for (Favorite favorite : favorites) {
+            profileIds.put(favorite.getId(), favorite.getMember().getId());
+        }
 
         return ResponseEntity.ok(Map.of(
                 "list", favorites.stream().map(FavoriteResponseDto::new).toList(),
                 "email", member.getEmail(),
-                "following", checkFollowing(favorites, followService.findByFollower(member)),
+                "following", followService.followingByRow(member, profileIds),
                 "totalCount", totalCount,
-                "nextCursor", nextCursor,
+                "nextCursor", PageView.nextCursor(cursor, limit, totalCount),
                 "result", 10L
         ));
     }
@@ -85,21 +83,6 @@ public class FavoriteFacade {
         }
         return ResponseEntity.ok(Map.of("result", favorite == null ? 1L : favorite.getId(),
                 "liked", liked, "count", favoriteService.countFavorites(board)));
-    }
-
-    private HashMap<Long, Boolean> checkFollowing(List<Favorite> favorites, List<Follow> myFollowings) {
-        Set<Long> followingMemberIds = new HashSet<>();
-        for (Follow myFollowing : myFollowings) {
-            followingMemberIds.add(myFollowing.getFollowing().getId());
-        }
-
-        HashMap<Long, Boolean> followingStatus = new HashMap<>();
-        for (Favorite favorite : favorites) {
-            Long memberId = favorite.getMember().getId();
-            followingStatus.put(favorite.getId(), followingMemberIds.contains(memberId));
-        }
-
-        return followingStatus;
     }
 
     private ResponseEntity<?> forbiddenBoard() {

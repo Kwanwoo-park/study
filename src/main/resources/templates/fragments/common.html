@@ -91,6 +91,14 @@
 </button>
 
 <link th:fragment="commonStyles" rel="stylesheet" href="/css/common/common.css?v=20261217-theme">
+<th:block th:fragment="bootstrapStyles">
+  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
+  <link th:replace="~{fragments/common :: commonStyles}">
+</th:block>
+<th:block th:fragment="bootstrapScripts">
+  <script src="/js/lib/jquery.min.js"></script>
+  <script src="/js/lib/bootstrap.min.js"></script>
+</th:block>
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261217-theme"></script>
 <th:block th:fragment="commonScript">
   <script src="/js/common/read.js?v=20261217"></script>

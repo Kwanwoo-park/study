@@ -81,6 +81,7 @@ class StudioSecurityTest {
         @Bean OpsMonitor monitor() {return mock(OpsMonitor.class);}
         @Bean OpsStore store() {return mock(OpsStore.class);}
         @Bean ResourceHistory resources() {return mock(ResourceHistory.class);}
+        @Bean spring.study.chat.client.ChatDevices chatDevices() { return mock(spring.study.chat.client.ChatDevices.class); }
         @Bean JobMonitor jobs() {return mock(JobMonitor.class);}
         @Bean TraceTimeline traces() {return mock(TraceTimeline.class);}
         @Bean ApiMetrics metrics() {return new ApiMetrics(new TraceFlow());}

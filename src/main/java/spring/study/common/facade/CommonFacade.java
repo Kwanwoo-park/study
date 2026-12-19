@@ -19,27 +19,10 @@ public class CommonFacade {
         ));
     }
 
-    @SuppressWarnings("unchecked")
-    public <T> ResponseEntity<T> unauthorized() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body((T) Map.of(
-                "result", -10L,
-                "message", "유효하지 않은 세션"
-        ));
-    }
-
-    @SuppressWarnings("unchecked")
-    public <T> ResponseEntity<T> wrongAccess() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body((T) Map.of(
+    public ResponseEntity<?> wrongAccess() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
                 "result", -10L,
                 "message", "잘못된 접근입니다"
-        ));
-    }
-
-    @SuppressWarnings("unchecked")
-    public <T> ResponseEntity<T> abnormalAccess() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body((T) Map.of(
-                "result", -10L,
-                "message", "비정상적인 접근입니다"
         ));
     }
 }

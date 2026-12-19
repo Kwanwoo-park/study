@@ -33,7 +33,9 @@ final class HttpRatePolicy {
         if (path.startsWith("/login/oauth2/code/") && ("GET".equals(method) || "POST".equals(method))) {
             buckets.add(LOGIN.forSubject(ip(address)));
         }
-        if (isRead(request)) {
+        if (("PUT".equals(method) || "GET".equals(method)) && path.matches("/api/chat/rooms/[^/]+/files/[0-9a-f-]{36}")) {
+            buckets.add(CHAT_CHUNK.forSubject(subject));
+        } else if (isRead(request)) {
             if (path.startsWith("/api/")) buckets.add((path.equals("/api/member/logout") ? WRITE : READ).forSubject(subject));
             if (isSearch(request, path)) buckets.add(SEARCH.forSubject(subject));
             if (path.equals("/api/notification/stream")) buckets.add(SSE_CONNECT.forSubject(subject));
@@ -57,7 +59,7 @@ final class HttpRatePolicy {
             buckets.add((route.equals("POST /api/chat/message/check") ? READ : WRITE).forSubject(subject));
         }
         switch (route) {
-            case "POST /api/chat/message/share-board" -> buckets.add(WS_MESSAGE.forSubject(subject));
+            case "POST /api/chat/message/share-board", "POST /api/chat/message/outbox" -> buckets.add(WS_MESSAGE.forSubject(subject));
             case "POST /api/board/write" -> buckets.add(POST.forSubject(subject));
             case "POST /api/comment", "POST /api/reply" -> buckets.add(COMMENT.forSubject(subject));
             case "PATCH /api/account/tran" -> buckets.add(TRANSFER.forSubject(subject));

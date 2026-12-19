@@ -2,6 +2,11 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
   <link th:fragment="styles" rel="stylesheet" href="/css/admin/navigation.css?v=20261212-sessions">
+  <th:block th:fragment="pageStyles">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <link rel="stylesheet" href="/css/admin/admin.css?v=20261217-theme">
+    <link th:replace="~{fragments/admin-navigation :: styles}">
+  </th:block>
 </head>
 <body>
 <nav class="admin-bottom-nav" aria-label="관리자 메뉴" th:fragment="bottom(section)">

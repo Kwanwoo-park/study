@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link th:replace="~{fragments/common :: commonStyles}">
+  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/chat/admin-list.css?v=20260918">
   <title>Chat List</title>
 </head>
@@ -54,8 +53,7 @@
     <a th:if="${hasNext}" th:href="@{/chat/chatList(query=${query},page=${page + 1})}">다음</a>
   </nav>
 </div>
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

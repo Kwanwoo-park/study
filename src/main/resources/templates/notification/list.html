@@ -5,8 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--부트스트랩 css 추가-->
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/notification/list.css?v=20261217-theme">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -42,8 +41,7 @@
     <button type="button" id="notification-more" class="btn btn-outline-primary notification-more" onclick="fnLoadMoreNotifications()">더보기</button>
 </div>
 <!--부트스트랩 js, jquery 추가-->
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/notification/list.js?v=20261219-collab"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>

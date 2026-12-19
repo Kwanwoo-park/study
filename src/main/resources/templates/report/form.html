@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>신고하기</title>
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/report/form.css?v=20260830">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -80,8 +79,7 @@
         </form>
     </section>
 </main>
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/report/form.js?v=20261116-navigation"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>

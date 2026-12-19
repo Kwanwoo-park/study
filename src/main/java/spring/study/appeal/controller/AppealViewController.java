@@ -1,6 +1,5 @@
 package spring.study.appeal.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -16,9 +15,8 @@ public class AppealViewController {
 
     @GetMapping("/appeal")
     public String appeal(Model model,
-                         @RequestParam(defaultValue = "") String email,
-                         HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
+                         @RequestParam(defaultValue = "") String email) {
+        Member member = jwtManager.getLoginMember();
         model.addAttribute("authenticated", member != null);
         model.addAttribute("email", member == null ? email.trim() : member.getEmail());
         model.addAttribute("name", member == null ? "" : member.getName());

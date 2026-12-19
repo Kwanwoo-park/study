@@ -4,10 +4,7 @@
   <title>신고 처리 내역</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link th:replace="~{fragments/common :: commonStyles}">
-  <link rel="stylesheet" href="/css/admin/admin.css?v=20261217-theme">
-  <link th:replace="~{fragments/admin-navigation :: styles}">
+  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -34,8 +31,7 @@
   <nav id="report-history-pagination" class="admin-report-pagination" aria-label="신고 처리 내역 페이지"></nav>
 </main>
 
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/format.js?v=20261216"></script>
 <script src="/js/report/format.js?v=20261216"></script>
 <script src="/js/admin/reportHistory.js?v=20261216-format"></script>

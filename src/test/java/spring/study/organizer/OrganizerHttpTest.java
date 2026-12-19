@@ -35,7 +35,7 @@ class OrganizerHttpTest {
     void onlyTheAuthenticatedPrincipalCanReadPrivateData() throws Exception {
         mvc.perform(get("/api/organizer")).andExpect(status().isUnauthorized());
         verifyNoInteractions(personal, chat, reminders);
-        when(session.getLoginMember(any())).thenReturn(owner);
+        when(session.getLoginMember()).thenReturn(owner);
         mvc.perform(get("/api/organizer").param("viewer.id", "99").param("viewer.role", "ADMIN"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
         verify(personal).summary(same(owner));
@@ -44,7 +44,7 @@ class OrganizerHttpTest {
 
     @Test
     void actionRequiresApplicationHeaderAndCarriesTheLoggedInUser() throws Exception {
-        when(session.getLoginMember(any())).thenReturn(owner);
+        when(session.getLoginMember()).thenReturn(owner);
         String path = "/api/organizer/notifications/12";
         String body = "{\"action\":\"HOUR\",\"key\":\"my-key\"}";
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -58,7 +58,7 @@ class OrganizerHttpTest {
 
     @Test
     void replyUsesChatAndDoesNotApplyAReminder() throws Exception {
-        when(session.getLoginMember(any())).thenReturn(owner);
+        when(session.getLoginMember()).thenReturn(owner);
         mvc.perform(post("/api/organizer/notifications/12").header("X-Study-Action", "1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"action\":\"REPLY\",\"key\":\"my-key\",\"text\":\"네\"}"))

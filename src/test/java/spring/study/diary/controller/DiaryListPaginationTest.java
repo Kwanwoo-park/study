@@ -11,7 +11,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.aws.service.ImageS3Service;
-import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.entity.Diary;
 import spring.study.diary.facade.DiaryFacade;
@@ -23,8 +22,7 @@ import spring.study.member.entity.Role;
 import java.time.LocalDateTime;
 
 import static org.hamcrest.Matchers.hasSize;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -50,10 +48,10 @@ class DiaryListPaginationTest {
         em.flush();
         em.clear();
 
-        JwtManager jwtManager = mock(JwtManager.class);
-        when(jwtManager.getLoginMember(any())).thenReturn(owner);
+        JwtManager jwtManager = spy(JwtManager.class);
+        when(jwtManager.getLoginMember()).thenReturn(owner);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new DiaryViewController(facade, jwtManager),
-                new DiaryApiController(facade, jwtManager, new CommonFacade())).build();
+                new DiaryApiController(facade, jwtManager)).build();
 
         mvc.perform(get("/diary/list")).andExpect(status().isOk())
                 .andExpect(model().attribute("diaries", hasSize(30)))

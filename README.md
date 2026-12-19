@@ -6,6 +6,10 @@ Spring Boot 4.0.10과 Java 17로 구현한 웹·모바일 커뮤니티 서비스
 
 [운영 서비스](https://www.kwanwoo.site) · [웹 포트폴리오](https://www.kwanwoo.site/portfolio)
 
+## 여러 기기의 채팅과 통화
+
+서버 배포 전에 [채팅 클라이언트 연동 절차](docs/chat-clients.md)를 확인합니다. 기기별 설정, 변경 이력 복구, 통화 이어받기, 분할 파일 전송, 알림 동작, 보관 기간과 운영 점검을 설명합니다.
+
 ## 목차
 
 - [프로젝트 핵심](#프로젝트-핵심)
@@ -62,6 +66,17 @@ Spring Boot Application
 | Coturn | 서로 다른 NAT/방화벽 환경에서 WebRTC 미디어 relay |
 
 서버 코드는 `src/main/java/spring/study` 아래 도메인별 패키지에 있습니다. HTTP 요청은 대체로 Controller → Facade → Service → Repository 순서로 처리합니다. `src/main/resources` 아래의 `templates`와 `static/js`에 Thymeleaf 화면과 JavaScript가 있습니다.
+
+### 웹과 API의 공통 처리
+
+| 작업 | 재사용할 코드 | 동작 |
+| --- | --- | --- |
+| 로그인이 필요한 API | `JwtManager.requireMember()` | 로그인 정보가 없거나 차단된 회원이면 `GlobalExceptionHandler`가 HTTP 401과 `result=-10`을 반환합니다. |
+| 비로그인 화면과 별도 응답이 있는 경로 | `JwtManager.getLoginMember()` | 회원이 없으면 `null`을 반환합니다. 각 경로에서 로그인 후 돌아갈 주소나 응답을 결정합니다. |
+| 회원 메뉴 | `MemberNavigation.addTo(model, viewer)` | 현재 로그인한 회원의 이메일과 프로필을 메뉴에 전달합니다. 조회 대상은 별도 모델 속성으로 전달합니다. |
+| 게시글·댓글·답글·채팅 입력 | `ModerationFacade.validate`, `ModeratedContent` | 수정 권한을 먼저 확인하고, 금칙어 검사 결과를 각 API의 응답 코드와 문구로 변환합니다. |
+| 화면 리소스 | `fragments/common` | Bootstrap을 사용하는 화면은 `bootstrapStyles`, jQuery와 Bootstrap 스크립트가 모두 필요한 화면은 `bootstrapScripts`를 포함합니다. 공통 CSS만 필요하면 `commonStyles`를 씁니다. |
+| 팔로워·팔로잉·좋아요 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
 
 ## 채팅 및 알림 처리 흐름
 

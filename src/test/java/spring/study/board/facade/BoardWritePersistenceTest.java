@@ -32,7 +32,6 @@ import spring.study.board.service.BoardService;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.entity.CommonVisibility;
-import spring.study.common.facade.CommonFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
@@ -217,8 +216,8 @@ class BoardWritePersistenceTest {
         var facade = new BoardFacade(null, boardService, null, null, null,
                 imageService, null, storage, null, null, transactions);
         JwtManager jwt = mock(JwtManager.class);
-        when(jwt.getLoginMember(any())).thenReturn(member);
-        var controller = new BoardApiController(facade, jwt, mock(CommonFacade.class), mock(ModerationFacade.class), null);
+        when(jwt.requireMember()).thenReturn(member);
+        var controller = new BoardApiController(facade, jwt, mock(ModerationFacade.class), null);
         return MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

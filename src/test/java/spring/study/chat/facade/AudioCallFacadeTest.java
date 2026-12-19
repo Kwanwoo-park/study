@@ -171,6 +171,27 @@ class AudioCallFacadeTest {
         assertEquals(204, facade.incoming("room-1", receiver).getStatusCode().value());
     }
 
+    @Test
+    void resumeOnlyWithOwnerAndKeyAndIgnoreOldDisconnect() {
+        String key = "b".repeat(64);
+        facade.signal(caller.getEmail(), CALLER_SESSION, new AudioCallSignalRequest(
+                "call-1", "room-1", AudioCallSignalType.CALL, null, null, null, null, null, false, key));
+        accept(receiver, RECEIVER_SESSION);
+        var wrong = new AudioCallSignalRequest("call-1", "room-1", AudioCallSignalType.RESUME,
+                null, null, null, null, null, null, "a".repeat(64));
+        var valid = new AudioCallSignalRequest("call-1", "room-1", AudioCallSignalType.RESUME,
+                null, null, null, null, null, null, key);
+        facade.signal(caller.getEmail(), "other", wrong);
+        facade.signal(receiver.getEmail(), "other", valid);
+        assertEquals(CALLER_SESSION, callStateStore.find("call-1").orElseThrow().callerSessionId());
+        assertEquals(RECEIVER_SESSION, callStateStore.find("call-1").orElseThrow().receiverSessionId());
+        clearInvocations(messagingTemplate);
+        facade.signal(caller.getEmail(), "new", valid);
+        assertSessionSignal(caller, AudioCallSignalType.RESUMED, null);
+        facade.handleDisconnect(caller.getEmail(), CALLER_SESSION);
+        assertEquals("new", callStateStore.find("call-1").orElseThrow().callerSessionId());
+    }
+
     private void startCall() {
         facade.signal(caller.getEmail(), CALLER_SESSION, request(AudioCallSignalType.CALL));
     }
@@ -235,8 +256,19 @@ class AudioCallFacadeTest {
         }
 
         @Override
+        public synchronized Optional<AudioCall> resume(AudioCall call, String email, String sessionId, String digest) {
+            AudioCall current = calls.get(call.callId());
+            if (current == null || current.participant(email)
+                    .filter(p -> p.status() == AudioCallParticipantStatus.JOINED && digest.equals(p.resumeDigest())).isEmpty())
+                return Optional.empty();
+            AudioCall updated = current.withParticipant(email, sessionId, AudioCallParticipantStatus.JOINED);
+            calls.put(call.callId(), updated);
+            return Optional.of(updated);
+        }
+
+        @Override
         public synchronized Optional<AudioCall> join(
-                AudioCall call, String memberEmail, String sessionId, Duration ttl) {
+                AudioCall call, String memberEmail, String sessionId, Duration ttl, String digest) {
             AudioCall current = calls.get(call.callId());
             if (!hasStatus(current, memberEmail, AudioCallParticipantStatus.INVITED)) {
                 return Optional.empty();

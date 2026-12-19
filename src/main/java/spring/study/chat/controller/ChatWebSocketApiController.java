@@ -20,12 +20,18 @@ import java.security.Principal;
 public class ChatWebSocketApiController {
     private final ChatSendFacade chatSendFacade;
     private final AudioCallFacade audioCallFacade;
+    @org.springframework.beans.factory.annotation.Autowired
+    private spring.study.chat.client.ChatChanges changes;
 
     @MessageMapping("/chat/message/send")
     public ResponseEntity<?> sendMessage(@RequestBody ChatMessageRequestDto message, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).build();
         message.setEmail(principal.getName());
-        return chatSendFacade.messageSend(message);
+        var response = chatSendFacade.messageSend(message);
+        if (changes != null && message.getId() != null && message.getId().length() <= 128)
+            changes.emit(principal.getName(),new spring.study.chat.client.ChatChanges.Event(0,message.getRoomId(),
+                    response.getStatusCode().is2xxSuccessful() ? "ACK" : "SEND_FAILED",message.getId(),null,true));
+        return response;
     }
 
     @MessageMapping("/audio/signal")

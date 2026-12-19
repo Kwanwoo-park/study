@@ -40,6 +40,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class ChatSendFacade {
+    @org.springframework.beans.factory.annotation.Autowired
+    private spring.study.chat.client.ChatChanges changes;
+
     private static final String PHOTO_UNAVAILABLE = "사용할 수 있는 사진을 찾을 수 없습니다";
 
     private final ChatRoomService roomService;
@@ -61,6 +64,18 @@ public class ChatSendFacade {
         roomMemberService.requireMembership(owner, roomService.findForUpdate(roomId));
         sendText(owner, roomId, UUID.randomUUID().toString(), "옥상 놀이터에 초대합니다.\n/playground",
                 "초대 메시지를 보낼 수 없습니다.");
+    }
+
+    @Transactional
+    public void readNotification(Member owner, long id) {
+        var alert = notificationService.lockUnread(owner, id, Group.CHAT);
+        var room = roomService.find(alert.getUrl());
+        if (room == null || !roomMemberService.exist(owner,room)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        messageService.findReference(room,owner,alert.getTargetId()).ifPresent(message -> {
+            if (roomMemberService.advance(owner, room, message.getRegisterTime(), message.getId()) && changes != null)
+                changes.room(room,owner,"READ",message.getId());
+        });
+        notificationService.updateRead(alert);
     }
 
     @Transactional
@@ -120,11 +135,16 @@ public class ChatSendFacade {
 
         roomMemberService.save(member, room);
         room.addCount();
+        if (changes != null) changes.room(room, member, "ROOM", null);
         sendMembershipEvent(dto, member.getName() + "님이 입장했습니다");
         return ResponseEntity.ok(Map.of("result", 1L));
     }
 
     private ResponseEntity<?> leave(ChatMessageRequestDto dto, Member member, ChatRoom room) {
+        if (changes != null) {
+            changes.room(room, member, "ROOM", null);
+            changes.personal(member,room.getRoomId(),"LEFT",null);
+        }
         roomMemberService.delete(member, room);
         room.subCount();
         if (room.getCount() > 0) {
@@ -233,6 +253,7 @@ public class ChatSendFacade {
         dto.setMember(null);
         producer.sendMessage(dto);
         notifyParticipants(room, member, messageId);
+        if (changes != null) changes.room(room, member, "POSTED", messageId);
         return messageReceipt(messageId);
     }
 

@@ -90,6 +90,7 @@ class StudioPersistenceTest {
     @MockitoBean spring.study.studio.ops.OpsControls controls;
     @MockitoBean ActivitySummary activity;
     @MockitoBean RooftopRoom room;
+    @MockitoBean spring.study.chat.client.ChatChanges changes;
     @MockitoBean NotificationService alerts;
     @MockitoBean VisibilityAccessPolicy visibility;
     @Autowired MemoFacade memos;

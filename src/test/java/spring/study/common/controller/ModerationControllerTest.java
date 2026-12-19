@@ -8,7 +8,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import spring.study.board.controller.BoardApiController;
@@ -22,6 +21,9 @@ import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.reply.controller.ReplyApiController;
+import spring.study.reply.dto.ReplyRequestDto;
+import spring.study.reply.facade.ReplyFacade;
 
 import java.util.List;
 import java.util.Map;
@@ -41,21 +43,22 @@ class ModerationControllerTest {
     @Mock private ModerationFacade moderationFacade;
     @Mock private BoardFacade boardFacade;
     @Mock private ChatFacade chatFacade;
+    @Mock private ReplyFacade replyFacade;
     @InjectMocks private BoardApiController boardController;
     @InjectMocks private ChatApiController chatController;
+    @InjectMocks private ReplyApiController replyController;
 
     private final Member member = Member.builder().id(1L).role(Role.USER).build();
-    private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
     @Test
     void rejectedContentDoesNotReachBoardWrite() {
         BoardRequestDto dto = BoardRequestDto.builder().content("금칙어").build();
-        when(jwtManager.getLoginMember(request)).thenReturn(member);
+        when(jwtManager.requireMember()).thenReturn(member);
         when(moderationFacade.validate(dto.getContent(), member, response)).thenReturn(3);
 
         var photo = new MockMultipartFile("file", "photo.png", "image/png", new byte[]{1});
-        ResponseEntity<?> result = boardController.boardWriteAction(dto.getContent(), null, List.of(photo), null, false, null, request, response);
+        ResponseEntity<?> result = boardController.boardWriteAction(dto.getContent(), null, List.of(photo), null, false, null, response);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(result.getBody()).isEqualTo(Map.of("result", -3, "message", "금칙어를 사용하였습니다"));
@@ -67,24 +70,40 @@ class ModerationControllerTest {
         BoardRequestDto dto = BoardRequestDto.builder().id(10L).content("금칙어").build();
         ResponseEntity<?> forbidden = ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(Map.of("result", -1, "message", "본인 게시글만 수정할 수 있습니다"));
-        when(jwtManager.getLoginMember(request)).thenReturn(member);
+        when(jwtManager.requireMember()).thenReturn(member);
         doReturn(forbidden).when(boardFacade).validateUpdate(dto.getId(), member);
 
-        assertThat(boardController.boardViewAction(dto, request, response)).isSameAs(forbidden);
+        assertThat(boardController.boardViewAction(dto, response)).isSameAs(forbidden);
 
         verifyNoInteractions(moderationFacade);
         verify(boardFacade, never()).update(dto, member);
     }
 
     @Test
+    void blankReplyKeepsDistinctCreateAndEditResults() {
+        var dto = ReplyRequestDto.builder().reply(" ").build();
+        when(jwtManager.requireMember()).thenReturn(member);
+        when(moderationFacade.validate(dto.getReply(), member, response)).thenReturn(-99);
+
+        var created = replyController.replyAPI(dto, response);
+        var edited = replyController.updateReply(7L, dto, response);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(edited.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(created.getBody()).isEqualTo(Map.of("result", -99, "message", "답글이 없습니다"));
+        assertThat(edited.getBody()).isEqualTo(Map.of("result", -10, "message", "답글이 없습니다"));
+        verify(replyFacade, never()).saveReply(dto, member);
+        verify(replyFacade, never()).updateReply(7L, dto, member);
+    }
+
+    @Test
     void chatEditChecksAccessThenModerates() {
         ChatMessageRequestDto dto = ChatMessageRequestDto.builder().message("수정 내용").build();
         ResponseEntity<?> updated = ResponseEntity.ok(Map.of("result", "message-1"));
-        when(jwtManager.getLoginMember(request)).thenReturn(member);
+        when(jwtManager.requireMember()).thenReturn(member);
         when(moderationFacade.validate(dto.getMessage(), member, response)).thenReturn(0);
         doReturn(updated).when(chatFacade).updateMessage("message-1", dto, member);
 
-        assertThat(chatController.updateMessage("message-1", dto, request, response)).isSameAs(updated);
+        assertThat(chatController.updateMessage("message-1", dto, response)).isSameAs(updated);
 
         InOrder order = inOrder(chatFacade, moderationFacade);
         order.verify(chatFacade).validateMessageUpdate("message-1", member);

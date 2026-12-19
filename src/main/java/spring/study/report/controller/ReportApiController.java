@@ -1,11 +1,9 @@
 package spring.study.report.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.ReportRequestDto;
@@ -17,33 +15,25 @@ import spring.study.report.facade.ReportFacade;
 public class ReportApiController {
     private final ReportFacade reportFacade;
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
 
     @PostMapping
-    public ResponseEntity<?> create(@Valid @RequestBody ReportRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> create(@Valid @RequestBody ReportRequestDto requestDto) {
+        Member member = jwtManager.requireMember();
         return reportFacade.create(requestDto, member);
     }
 
     @GetMapping("/my")
     public ResponseEntity<?> findMyReports(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
-            HttpServletRequest request
+            @RequestParam(defaultValue = "20") int size
     ) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+        Member member = jwtManager.requireMember();
         return reportFacade.findByReporter(member, page, size);
     }
 
     @PatchMapping("/{id}/cancel")
-    public ResponseEntity<?> cancel(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> cancel(@PathVariable Long id) {
+        Member member = jwtManager.requireMember();
         return reportFacade.cancel(id, member);
     }
 }

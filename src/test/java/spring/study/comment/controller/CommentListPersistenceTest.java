@@ -15,7 +15,6 @@ import spring.study.board.service.BoardService;
 import spring.study.comment.entity.Comment;
 import spring.study.comment.facade.CommentFacade;
 import spring.study.comment.service.CommentService;
-import spring.study.common.facade.CommonFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
@@ -25,7 +24,6 @@ import spring.study.notification.service.NotificationService;
 import spring.study.reply.entity.Reply;
 import spring.study.reply.service.ReplyService;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -54,9 +52,9 @@ class CommentListPersistenceTest {
         TestTransaction.end();
 
         JwtManager jwtManager = mock(JwtManager.class);
-        when(jwtManager.getLoginMember(any())).thenReturn(author);
+        when(jwtManager.requireMember()).thenReturn(author);
         var mvc = MockMvcBuilders.standaloneSetup(new CommentApiController(
-                jwtManager, new CommonFacade(), comments, mock(ModerationFacade.class))).build();
+                jwtManager, comments, mock(ModerationFacade.class))).build();
 
         mvc.perform(get("/api/comment/list").param("id", board.getId().toString()).param("limit", "2"))
                 .andExpect(status().isOk())

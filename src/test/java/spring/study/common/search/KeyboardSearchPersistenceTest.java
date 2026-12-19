@@ -15,7 +15,6 @@ import spring.study.collection.controller.CollectionApiController;
 import spring.study.collection.entity.Collection;
 import spring.study.collection.facade.CollectionFacade;
 import spring.study.collection.service.CollectionService;
-import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.dto.DiaryListResponseDto;
 import spring.study.diary.entity.Diary;
@@ -34,7 +33,6 @@ import spring.study.memo.entity.MemoColor;
 import spring.study.memo.service.MemoService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -107,9 +105,9 @@ class KeyboardSearchPersistenceTest {
         collect(other, "다른 회원 Test");
 
         JwtManager jwt = mock(JwtManager.class);
-        when(jwt.getLoginMember(any())).thenReturn(owner);
+        when(jwt.requireMember()).thenReturn(owner);
         var mvc = MockMvcBuilders.standaloneSetup(new CollectionApiController(
-                new CollectionFacade(collections, mock(ImageS3Service.class)), jwt, new CommonFacade())).build();
+                new CollectionFacade(collections, mock(ImageS3Service.class)), jwt)).build();
 
         mvc.perform(get("/api/collection/load")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.collection.length()").value(30))

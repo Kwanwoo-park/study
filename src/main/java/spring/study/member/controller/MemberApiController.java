@@ -28,13 +28,16 @@ public class MemberApiController {
     private final MemberWithdrawalFacade withdrawal;
 
     @PatchMapping("/login")
-    public ResponseEntity<?> loginAction(@RequestBody MemberRequestDto dto, HttpServletRequest request, HttpServletResponse response) {
+    public ResponseEntity<?> loginAction(
+            @RequestBody MemberRequestDto dto,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         return memberFacade.login(dto, request, response, ClientIpResolver.resolve(request));
     }
 
     @GetMapping("/logout")
     public ResponseEntity<?> logoutAction(HttpServletRequest request, HttpServletResponse response) {
-        return memberFacade.logout(jwtManager.getLoginMember(request), request, response);
+        return memberFacade.logout(jwtManager.getLoginMember(), request, response);
     }
 
     @PostMapping("/register")
@@ -44,22 +47,19 @@ public class MemberApiController {
     }
 
     @GetMapping("/duplicateCheck")
-    public ResponseEntity<?> duplicateCheck(@RequestParam() String email) {
+    public ResponseEntity<?> duplicateCheck(@RequestParam String email) {
         return memberFacade.duplicateCheck(email);
     }
 
     @PatchMapping("/detail/action")
-    public ResponseEntity<?> detailAction(@RequestPart MultipartFile file, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> detailAction(@RequestPart MultipartFile file) {
+        Member member = jwtManager.requireMember();
         return memberFacade.changeProfileImage(file, member);
     }
 
     @GetMapping("/find/email")
-    public ResponseEntity<?> findAction(@RequestParam String email, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+    public ResponseEntity<?> findAction(@RequestParam String email) {
+        Member member = jwtManager.requireMember();
         if (!member.getEmail().equals(email)) return commonFacade.wrongAccess();
         return memberFacade.findEmail(email);
     }
@@ -70,26 +70,22 @@ public class MemberApiController {
     }
 
     @PatchMapping("/updatePassword")
-    public ResponseEntity<?> updatePasswordAction(@RequestBody MemberRequestDto memberUpdateDto, HttpServletRequest request, HttpServletResponse response) {
-        return memberFacade.recoverPassword(memberUpdateDto, jwtManager.getLoginMember(request));
+    public ResponseEntity<?> updatePasswordAction(@RequestBody MemberRequestDto memberUpdateDto) {
+        return memberFacade.recoverPassword(memberUpdateDto, jwtManager.getLoginMember());
     }
 
     @PostMapping("/password-verification/send")
-    public ResponseEntity<?> sendPasswordCode(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> sendPasswordCode() {
+        Member member = jwtManager.requireMember();
         return memberFacade.sendPasswordCode(member);
     }
 
     @PostMapping("/password-verification/verify")
     public ResponseEntity<?> verifyPasswordChange(
             @Valid @RequestBody PasswordVerificationRequestDto verificationRequest,
-            BindingResult bindingResult,
-            HttpServletRequest request
+            BindingResult bindingResult
     ) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
+        Member member = jwtManager.requireMember();
         if (bindingResult.hasErrors()) return commonFacade.validationFailure(bindingResult, "인증번호를 확인해주세요");
 
         return memberFacade.verifyPasswordChange(verificationRequest.getCode(), member);
@@ -101,38 +97,30 @@ public class MemberApiController {
             HttpServletRequest request,
             HttpServletResponse response
     ) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+        Member member = jwtManager.requireMember();
         return memberFacade.changeOwnPassword(memberUpdateDto.getPassword(), member, request, response);
     }
 
     @PatchMapping("/updatePhone")
-    public ResponseEntity<?> updatePhone(@RequestBody @Valid MemberRequestDto memberUpdateDto, HttpServletRequest request) {
+    public ResponseEntity<?> updatePhone(@RequestBody @Valid MemberRequestDto memberUpdateDto) {
         return memberFacade.updatePhone(memberUpdateDto);
     }
 
     @PatchMapping("/visibility")
-    public ResponseEntity<?> updateVisibility(@RequestBody MemberRequestDto memberUpdateDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> updateVisibility(@RequestBody MemberRequestDto memberUpdateDto) {
+        Member member = jwtManager.requireMember();
         return memberFacade.updateVisibility(memberUpdateDto.getVisibility(), member);
     }
 
     @GetMapping("/search")
-    public ResponseEntity<?> searchMember(@RequestParam() String name, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> searchMember(@RequestParam String name) {
+        Member member = jwtManager.requireMember();
         return memberFacade.search(name, member);
     }
 
     @DeleteMapping("/withdrawal")
     public ResponseEntity<?> withdrawalAction(HttpServletRequest request, HttpServletResponse response) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+        Member member = jwtManager.requireMember();
         return withdrawal.withdraw(member, request, response);
     }
 }

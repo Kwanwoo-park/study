@@ -2,8 +2,8 @@ package spring.study.board.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
@@ -12,6 +12,7 @@ import spring.study.board.entity.Board;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 
 import java.util.Map;
@@ -24,8 +25,7 @@ public class BoardBookmarkFacade {
     private final VisibilityAccessPolicy visibilityPolicy;
 
     public String view(Model model, Member member, int page) {
-        model.addAttribute("email", member.getEmail());
-        model.addAttribute("profile", member.getProfile());
+        MemberNavigation.addTo(model, member);
         model.addAttribute("bookmarks", bookmarks.list(member, page));
         return "board/bookmarks";
     }

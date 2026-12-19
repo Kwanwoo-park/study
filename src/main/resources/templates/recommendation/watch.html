@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${selected == null ? '관리자의 추천' : selected.displayTitle() + ' · 관리자의 추천'}">관리자의 추천</title>
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/recommendation.css?v=20261217-duration">
     <meta name="video-csrf" th:content="${_csrf.token}">
     <script defer src="/js/video-library.js"></script>

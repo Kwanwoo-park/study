@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>내 신고 내역</title>
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/report/form.css?v=20260830">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -31,8 +30,7 @@
         <div id="myReportPagination" class="report-pagination" aria-label="신고 목록 페이지"></div>
     </section>
 </main>
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/format.js?v=20261216"></script>
 <script src="/js/report/format.js?v=20261216"></script>
 <script src="/js/report/my.js?v=20261216-format"></script>

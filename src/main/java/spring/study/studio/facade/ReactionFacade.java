@@ -20,6 +20,9 @@ import static spring.study.studio.MemberMark.Kind.CHAT_EMOJI;
 @Service
 @RequiredArgsConstructor
 public class ReactionFacade {
+    @org.springframework.beans.factory.annotation.Autowired
+    private spring.study.chat.client.ChatChanges changes;
+
     private final MemberInteractions interactions;
     private final RoomAccess access;
     private final VisibilityAccessPolicy visibility;
@@ -31,7 +34,9 @@ public class ReactionFacade {
 
     @Transactional
     public Reactions react(Member viewer, String type, String key, String emoji) {
-        return interactions.react(viewer, target(viewer, type, key), key, emoji);
+        var result = interactions.react(viewer, target(viewer, type, key), key, emoji);
+        if (changes != null && "chat".equals(type)) changes.room(access.messageRoom(viewer,key),viewer,"REACTION",key);
+        return result;
     }
 
     private Kind target(Member viewer, String type, String key) {

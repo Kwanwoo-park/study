@@ -1,15 +1,18 @@
 package spring.study.follow.repository;
 
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.follow.entity.Follow;
 import spring.study.member.entity.Member;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public interface FollowRepository extends JpaRepository<Follow, Long> {
@@ -22,6 +25,7 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
                               where visibleFollow.follower = :viewer and visibleFollow.following = f.follower))
             """)
     @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = {"follower", "following"})
     List<Follow> findVisibleFollowers(@Param("target") Member target, @Param("viewer") Member viewer, Pageable pageable);
 
     @Query("""
@@ -44,6 +48,7 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
                               where visibleFollow.follower = :viewer and visibleFollow.following = f.following))
             """)
     @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = {"follower", "following"})
     List<Follow> findVisibleFollowing(@Param("target") Member target, @Param("viewer") Member viewer, Pageable pageable);
 
     @Query("""
@@ -70,13 +75,8 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     Follow findByFollowerAndFollowing(Member follower, Member following);
 
     @Transactional(readOnly = true)
-    List<Follow> findByFollower(Member member);
-
-    @Transactional(readOnly = true)
-    List<Follow> findByFollower(Member follower, Pageable pageable);
-
-    @Transactional(readOnly = true)
-    List<Follow> findByFollowing(Member following, Pageable pageable);
+    @Query("select f.following.id from follow f where f.follower = :viewer and f.following.id in :ids")
+    Set<Long> findFollowedIds(@Param("viewer") Member viewer, @Param("ids") Collection<Long> ids);
 
     @Transactional(readOnly = true)
     long countByFollower(Member follower);

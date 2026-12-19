@@ -1,23 +1,25 @@
 package spring.study.admin.facade;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.ui.Model;
-import spring.study.admin.component.DeploymentMetadata;
-import spring.study.admin.service.SystemIncidentService;
-import spring.study.admin.service.AccountFlowService;
-import spring.study.account.entity.AccountTransactionType;
-import java.util.Arrays;
-import spring.study.common.service.JwtManager;
-import spring.study.member.dto.MemberRequestDto;
-import spring.study.forbidden.entity.Status;
-import spring.study.member.entity.Member;
-import spring.study.member.entity.Role;
-import spring.study.forbidden.service.ForbiddenService;
-import spring.study.member.service.MemberService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.Model;
+import spring.study.account.entity.AccountTransactionType;
+import spring.study.admin.component.DeploymentMetadata;
+import spring.study.admin.service.AccountFlowService;
+import spring.study.admin.service.SystemIncidentService;
+import spring.study.common.service.JwtManager;
+import spring.study.common.web.MemberNavigation;
+import spring.study.forbidden.entity.Status;
+import spring.study.forbidden.service.ForbiddenService;
+import spring.study.member.dto.MemberRequestDto;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
+import spring.study.member.service.MemberService;
+
+import java.util.Arrays;
+import java.util.function.Function;
 
 @Service
 @Transactional(readOnly = true)
@@ -28,7 +30,6 @@ public class AdminViewFacade {
     private final ForbiddenService forbiddenService;
     private final SystemIncidentService incidents;
     private final DeploymentMetadata deploymentMetadata;
-
     private final AccountFlowService flow;
 
     public String accountTransactions(Model model, int days, String type, int page) {
@@ -47,16 +48,8 @@ public class AdminViewFacade {
         return "error/404";
     }
 
-    public String admin(HttpServletRequest request){
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/administrator";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        return "admin/administrator";
+    public String admin() {
+        return asAdmin("/admin/administrator", ignored -> "admin/administrator");
     }
 
     public String incident(Model model, long id) {
@@ -79,117 +72,67 @@ public class AdminViewFacade {
         return "admin/system_incidents";
     }
 
-    public String member_check(Model model, HttpServletRequest request, Integer page, Integer size){
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/memberCheck";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        model.addAttribute("member", memberService.findAll(page, size));
-
-        return "admin/member_check";
+    public String memberCheck(Model model, Integer page, Integer size) {
+        return asAdmin("/admin/memberCheck", ignored -> {
+            model.addAttribute("member", memberService.findAll(page, size));
+            return "admin/member_check";
+        });
     }
 
-    public String memberDetail(Model model, MemberRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/member/detail";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        model.addAttribute("member", memberService.findMember(requestDto.getEmail()));
-
-        return "admin/update_member";
+    public String memberDetail(Model model, MemberRequestDto requestDto) {
+        return asAdmin("/admin/member/detail", ignored -> {
+            model.addAttribute("member", memberService.findMember(requestDto.getEmail()));
+            return "admin/update_member";
+        });
     }
 
-    public String forbiddenWordList(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/forbidden/word/list";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        model.addAttribute("list", forbiddenService.findAll());
-
-        return "admin/forbidden_word_list";
+    public String forbiddenWordList(Model model) {
+        return asAdmin("/admin/forbidden/word/list", ignored -> {
+            model.addAttribute("list", forbiddenService.findAll());
+            return "admin/forbidden_word_list";
+        });
     }
 
-    public String forbiddenWordRequests(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/forbidden/word/apply";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        model.addAttribute("list", forbiddenService.findByStatusNot(Status.APPROVAL));
-
-        return "admin/forbidden_word_apply";
+    public String forbiddenWordRequests(Model model) {
+        return asAdmin("/admin/forbidden/word/apply", ignored -> {
+            model.addAttribute("list", forbiddenService.findByStatusNot(Status.APPROVAL));
+            return "admin/forbidden_word_apply";
+        });
     }
 
-    public String reportList(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/report";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        model.addAttribute("email", member.getEmail());
-        model.addAttribute("profile", member.getProfile());
-
-        return "admin/report_apply";
+    public String reportList(Model model) {
+        return asAdmin("/admin/report", member -> {
+            MemberNavigation.addTo(model, member);
+            return "admin/report_apply";
+        });
     }
 
-    public String reportProcessList(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/report/process";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        return "admin/report_process";
+    public String reportProcessList() {
+        return asAdmin("/admin/report/process", ignored -> "admin/report_process");
     }
 
-    public String reportHistory(HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/report/history";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        return "admin/report_history";
+    public String reportHistory() {
+        return asAdmin("/admin/report/history", ignored -> "admin/report_history");
     }
 
-    public String appealList(Model model, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/admin/appeal";
-
-        if (member.getRole() != Role.ADMIN) {
-            jwtManager.logout(request);
-            return "redirect:/member/login?error=true&exception=Wrong Accept";
-        }
-
-        model.addAttribute("email", member.getEmail());
-        model.addAttribute("profile", member.getProfile());
-
-        return "admin/appeal_list";
+    public String appealList(Model model) {
+        return asAdmin("/admin/appeal", member -> {
+            MemberNavigation.addTo(model, member);
+            return "admin/appeal_list";
+        });
     }
 
     public String page() {
         return "admin/files";
+    }
+
+    private String asAdmin(String path, Function<Member, String> render) {
+        Member viewer = jwtManager.getLoginMember();
+        if (viewer == null) return "redirect:/member/login?error=true&exception=Not Found&url=" + path;
+        if (viewer.getRole() != Role.ADMIN) {
+            jwtManager.logout();
+            return "redirect:/member/login?error=true&exception=Wrong Accept";
+        }
+        return render.apply(viewer);
     }
 }

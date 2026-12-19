@@ -1,17 +1,17 @@
 package spring.study.todo.facade;
 
-import spring.study.common.time.ServiceTime;
-
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.ui.Model;
 import org.springframework.data.domain.Page;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.ui.Model;
+import spring.study.common.time.ServiceTime;
+import spring.study.common.web.MemberNavigation;
 import spring.study.diary.dto.DiaryListResponseDto;
-import spring.study.todo.dto.TodoResponseDto;
 import spring.study.diary.service.DiaryService;
 import spring.study.member.entity.Member;
+import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.service.TodoService;
 
 import java.time.DayOfWeek;
@@ -35,8 +35,7 @@ public class WeekReviewFacade {
 
     public String week(Member member, Model model, int weeksAgo) {
         Week review = load(member, weeksAgo);
-        model.addAttribute("email", member.getEmail());
-        model.addAttribute("profile", member.getProfile());
+        MemberNavigation.addTo(model, member);
         model.addAttribute("weekStart", review.start());
         model.addAttribute("weekEnd", review.end());
         model.addAttribute("weeksAgo", review.weeksAgo());

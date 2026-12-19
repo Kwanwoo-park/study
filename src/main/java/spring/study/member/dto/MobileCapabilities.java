@@ -7,5 +7,5 @@ public record MobileCapabilities(List<String> features) {
             "bookmarks", "weekReview", "collectionTotal", "memberContact", "transferRecipients",
             "adminChatRooms", "recurringTodos", "bugReports", "memoHistory", "personalHub", "dailyQuote", "recommendedVideo",
             "profileInfo", "rooftopCount", "boardMatches", "adminRoomPages",
-            "deviceSessions", "pushPreferences", "mobilePush", "chatReceipt", "organizer", "memberStudio"));
+            "deviceSessions", "pushPreferences", "mobilePush", "chatReceipt", "chatClients", "chatSync", "chatFiles", "callHistory", "organizer", "memberStudio"));
 }

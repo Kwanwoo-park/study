@@ -84,6 +84,7 @@ class MobileContractTest {
                 mock(spring.study.studio.StudioPage.class),
                 mock(spring.study.organizer.OrganizerController.class),
                 mock(PersonalHubController.class), mock(RecommendationController.class), mock(DeviceSessionController.class),
+                mock(spring.study.chat.client.ClientController.class), mock(spring.study.chat.client.ChatFiles.class),
                 mock(MobilePushController.class), mock(ChatApiController.class)).build();
         var mappings = mvc.getDispatcherServlet().getWebApplicationContext().getBean(RequestMappingHandlerMapping.class);
         var handlers = new HashMap<String, HandlerMethod>();

@@ -1,6 +1,5 @@
 package spring.study.diary.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -12,10 +11,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.dto.DiaryRequestDto;
 import spring.study.diary.facade.DiaryFacade;
@@ -29,61 +27,46 @@ import java.util.List;
 public class DiaryApiController {
     private final DiaryFacade diaryFacade;
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> detail(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> detail(@PathVariable Long id) {
+        Member member = jwtManager.requireMember();
         return diaryFacade.findById(id, member);
     }
 
     @GetMapping("/list")
-    public ResponseEntity<?> list(@RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> list(@RequestParam(defaultValue = "0") int page) {
+        Member member = jwtManager.requireMember();
         return diaryFacade.load(member, page, DiaryFacade.LIST_PAGE_SIZE);
     }
 
     @GetMapping("/search")
-    public ResponseEntity<?> search(@RequestParam String title, @RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> search(@RequestParam String title, @RequestParam(defaultValue = "0") int page) {
+        Member member = jwtManager.requireMember();
         return diaryFacade.search(member, title, page, DiaryFacade.LIST_PAGE_SIZE);
     }
 
     @PostMapping("/image/upload")
-    public ResponseEntity<?> uploadImages(@RequestPart("file") List<MultipartFile> files, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> uploadImages(@RequestPart("file") List<MultipartFile> files) {
+        jwtManager.requireMember();
         return diaryFacade.uploadImages(files);
     }
 
     @PostMapping("/write")
-    public ResponseEntity<?> create(@Valid @RequestBody DiaryRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> create(@Valid @RequestBody DiaryRequestDto requestDto) {
+        Member member = jwtManager.requireMember();
         return diaryFacade.create(requestDto, member);
     }
 
     @PatchMapping("/update")
-    public ResponseEntity<?> update(@Valid @RequestBody DiaryRequestDto requestDto, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> update(@Valid @RequestBody DiaryRequestDto requestDto) {
+        Member member = jwtManager.requireMember();
         return diaryFacade.update(requestDto, member);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        Member member = jwtManager.requireMember();
         return diaryFacade.delete(id, member);
     }
 }

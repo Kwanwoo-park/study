@@ -30,6 +30,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.recommendation.config.RecommendationSecurityConfig;
 import spring.study.recommendation.controller.RecommendationController;
+import spring.study.recommendation.controller.MobileRecommendationController;
 import spring.study.recommendation.dto.VideoItem;
 import spring.study.recommendation.dto.VideoLink;
 import spring.study.recommendation.facade.RecommendationFacade;
@@ -269,6 +270,43 @@ class RecommendationControllerTest {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void nativeMemberCatalogUsesViewerAndOnlyTheSavedSelection() throws Exception {
+        mvc.perform(get(WATCH).param("native", "1")).andExpect(status().isUnauthorized());
+        when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(FILE)));
+        when(videos.findSaved(7L, 1)).thenReturn(Optional.of(FILE));
+        when(videos.savedIds(7L, List.of(1))).thenReturn(List.of(1));
+        mvc.perform(get(WATCH).with(user(member(Role.USER))).param("native", "1")
+                        .param("saved", "true").param("id", "1"))
+                .andExpect(status().isOk()).andExpect(cookie().exists("VIDEO-VIEW-CSRF"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.selected.link.url").value(FILE.link().url()))
+                .andExpect(jsonPath("$.savedIds[0]").value(1))
+                .andExpect(jsonPath("$.csrf").isNotEmpty());
+        verify(videos, never()).recordView(anyInt(), anyLong());
+        verify(videos, never()).find(anyInt());
+    }
+
+    @Test
+    void nativeEditorRequiresAdminAndCsrfAndSharesFormValidation() throws Exception {
+        mvc.perform(get(PAGE).with(user(member(Role.USER))).param("native", "1"))
+                .andExpect(status().isForbidden());
+        var admin = user(member(Role.ADMIN));
+        mvc.perform(get(PAGE).param("native", "1").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.csrf").isNotEmpty())
+                .andExpect(cookie().exists("ADMIN-VIDEO-CSRF"));
+        String invalid = "{\"url\":\"invalid\"}";
+        mvc.perform(post(PAGE).param("native", "1").with(admin)
+                .contentType("application/json").content(invalid)).andExpect(status().isForbidden());
+        mvc.perform(withToken(post(PAGE).param("native", "1").with(admin)
+                .contentType("application/json").content(invalid)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isNotEmpty());
+        when(videos.remove(51)).thenReturn(true);
+        mvc.perform(withToken(post(PAGE + "/remove").param("native", "1").param("id", "51").with(admin)))
+                .andExpect(status().isNoContent());
+        verify(videos).remove(51);
+    }
+
     private static VideoItem item(Integer id, String title, String link) {
         return new VideoItem(id, title, VideoLink.parse(link).orElseThrow(), null);
     }
@@ -292,7 +330,7 @@ class RecommendationControllerTest {
     @EnableWebSecurity
     @EnableMethodSecurity
     @Import({RateLimitTestConfig.class, RecommendationSecurityConfig.class, RecommendationController.class,
-            RecommendationFacade.class, JwtManager.class})
+            MobileRecommendationController.class, RecommendationFacade.class, JwtManager.class})
     static class Config {
         @Bean RecommendationService videos() { return mock(RecommendationService.class); }
 

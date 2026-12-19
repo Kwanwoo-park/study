@@ -8,12 +8,8 @@
     <!-- 게시판 css 추가 -->
     <link rel="stylesheet" href="/css/board.css?v=20261217-theme">
     <!--부트스트랩 css 추가 -->
-    <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-    <link th:replace="~{fragments/common :: commonStyles}">
-    <!--jQuery 추가 -->
-    <script src="/js/lib/jquery.min.js"></script>
-    <!--부트스트랩 script 추가 -->
-    <script src="/js/lib/bootstrap.min.js"></script>
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <!-- jQuery Validation Plugin 추가 -->
     <script src="https://cdn.jsdelivr.net/npm/jquery-validation@1.19.3/dist/jquery.validate.min.js"></script>
   </head>

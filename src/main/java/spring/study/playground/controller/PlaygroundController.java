@@ -1,6 +1,5 @@
 package spring.study.playground.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -13,9 +12,9 @@ public class PlaygroundController {
     private final JwtManager jwt;
 
     @GetMapping("/playground")
-    public String rooftop(HttpServletRequest request, HttpServletResponse response) {
+    public String rooftop(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        if (jwt.getLoginMember(request) == null) return "redirect:/member/login?url=/playground";
+        if (jwt.getLoginMember() == null) return "redirect:/member/login?url=/playground";
         return "playground/rooftop";
     }
 }

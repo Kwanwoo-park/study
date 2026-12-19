@@ -31,8 +31,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -53,7 +52,7 @@ class TodoPersistenceTest {
     void seriesEndpointsRequireBothOptionsAndOnlyTheOwnerCanStop() throws Exception {
         var owner = members.saveAndFlush(member("series-owner@example.test", "01077778888"));
         var other = members.saveAndFlush(member("series-other@example.test", "01088889999"));
-        var auth = mock(JwtManager.class);
+        var auth = spy(JwtManager.class);
         var facade = new TodoFacade(service, series, null, null, null, null, null);
         var mvc = MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -62,7 +61,7 @@ class TodoPersistenceTest {
                 {"content":"독서 회고","dueDate":"2027-01-03","frequency":"WEEKLY"}
                 """;
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isUnauthorized());
-        when(auth.getLoginMember(any())).thenReturn(owner);
+        when(auth.getLoginMember()).thenReturn(owner);
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.todo.frequency").value("WEEKLY")).andExpect(jsonPath("$.todo.repeatActive").value(true));
         var first = service.findByMember(owner, null, 0, 10).getContent().get(0);
@@ -72,9 +71,9 @@ class TodoPersistenceTest {
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
                 {"content":"누락","frequency":"DAILY"}
                 """)).andExpect(status().isBadRequest());
-        when(auth.getLoginMember(any())).thenReturn(other);
+        when(auth.getLoginMember()).thenReturn(other);
         mvc.perform(delete(path + "/" + first.seriesId())).andExpect(status().isNotFound());
-        when(auth.getLoginMember(any())).thenReturn(owner);
+        when(auth.getLoginMember()).thenReturn(owner);
         mvc.perform(delete(path + "/" + first.seriesId())).andExpect(status().isOk());
         mvc.perform(get("/api/todo/" + first.id())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.todo.repeatActive").value(false));

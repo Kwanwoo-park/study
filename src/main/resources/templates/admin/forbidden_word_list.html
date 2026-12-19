@@ -4,10 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Administrator View</title>
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link th:replace="~{fragments/common :: commonStyles}">
-  <link rel="stylesheet" href="/css/admin/admin.css?v=20261217-theme">
-  <link th:replace="~{fragments/admin-navigation :: styles}">
+  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -39,8 +36,7 @@
     <hr>
   </div>
 </div>
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/admin/forbiddenWordList.js?v=20261116"></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>

@@ -22,6 +22,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.common.exception.RateLimitExceeded;
+import spring.study.common.exception.SessionRequiredException;
 
 import java.io.IOException;
 import java.util.Map;
@@ -29,6 +30,12 @@ import java.util.Map;
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(SessionRequiredException.class)
+    public ResponseEntity<?> sessionRequired(SessionRequiredException error) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("result", -10L, "message", error.getMessage()));
+    }
 
     @ExceptionHandler(RateLimitExceeded.class)
     public ResponseEntity<?> rateLimited(RateLimitExceeded exceeded, HttpServletRequest request) {

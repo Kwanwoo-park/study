@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="scripts">
+    <script src="/js/common/format.js?v=20261216"></script>
+    <script src="/js/follow/actions.js?v=20261116"></script>
+    <script src="/js/member/list.js?v=20261218"></script>
+</th:block>
+<div th:fragment="followModal(type, title)" th:id="|${type}Modal|" th:class="|${type}-modal hidden|">
+    <div th:id="|${type}ModalOverlay|" th:class="|${type}-modal-overlay|"></div>
+    <div th:class="|${type}-modal-content|">
+        <button type="button" th:id="|${type}ModalClose|" th:class="|${type}-modal-close|" aria-label="닫기">×</button>
+        <h4 th:id="|${type}ModalTitle|" th:class="|${type}-modal-title|" th:text="${title}"></h4>
+        <div th:id="|${type}ModalBody|" th:class="|${type}-modal-body|"></div>
+    </div>
+</div>
+</html>

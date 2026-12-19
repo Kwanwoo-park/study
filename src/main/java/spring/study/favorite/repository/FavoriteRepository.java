@@ -1,14 +1,15 @@
 package spring.study.favorite.repository;
 
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
-import spring.study.favorite.entity.Favorite;
 import spring.study.favorite.dto.BoardFavoriteCount;
+import spring.study.favorite.entity.Favorite;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -26,6 +27,7 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
     Favorite findByMemberAndBoard(Member member, Board board);
 
     @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = {"board", "member"})
     List<Favorite> findByBoard(Board board, Pageable pageable);
 
     @Transactional(readOnly = true)

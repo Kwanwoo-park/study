@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
+import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.facade.FavoriteFacade;
 import spring.study.favorite.service.FavoriteService;
@@ -26,6 +27,7 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
 import spring.study.notification.service.NotificationService;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -42,6 +44,38 @@ class RelationshipConcurrencyTest {
     @Autowired FollowFacade follows;
     @Autowired FollowService links;
     @MockitoBean NotificationService notifications;
+
+    @Test
+    void followingFlagsMatchOnlyVisiblePageRowsInBothDirectionsAndLikes() {
+        var viewer = member("viewer", "01012340101");
+        var author = member("writer", "01012340102");
+        var friend = member("friend", "01012340103");
+        var stranger = member("stranger", "01012340104");
+        var hidden = member("hidden", "01012340105");
+        hidden.changeVisibility(CommonVisibility.PRIVATE);
+        members.saveAndFlush(hidden);
+        links.save(viewer, friend);
+        var incoming = links.save(friend, author);
+        var outgoing = links.save(author, friend);
+        var other = links.save(stranger, author);
+        links.save(hidden, author);
+
+        var followers = (Map<?, ?>) follows.getFollower(author.getEmail(), viewer, 0, 10).getBody();
+        assertThat(followers.get("follow")).isEqualTo(Map.of(incoming.getId(), true, other.getId(), false));
+        assertThat(followers.get("totalCount")).isEqualTo(2L);
+        var following = (Map<?, ?>) follows.getFollowing(author.getEmail(), viewer, 0, 10).getBody();
+        assertThat(following.get("follow")).isEqualTo(Map.of(outgoing.getId(), true));
+
+        var board = boards.save(Board.builder().member(author).content("post").build());
+        var first = favorites.save(friend, board);
+        var second = favorites.save(stranger, board);
+        var latest = (Map<?, ?>) likes.getList(board.getId(), viewer, 0, 1).getBody();
+        assertThat(latest.get("following")).isEqualTo(Map.of(second.getId(), false));
+        assertThat(latest.get("nextCursor")).isEqualTo(2);
+        var earlier = (Map<?, ?>) likes.getList(board.getId(), viewer, 1, 1).getBody();
+        assertThat(earlier.get("following")).isEqualTo(Map.of(first.getId(), true));
+        assertThat(earlier.get("nextCursor")).isEqualTo(0);
+    }
 
     @Test
     void repeatedConcurrentChangesCreateOneRowAndOneNotificationPerTransition() throws Exception {

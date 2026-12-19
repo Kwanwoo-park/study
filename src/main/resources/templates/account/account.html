@@ -4,8 +4,7 @@
   <title>Account</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link th:replace="~{fragments/common :: commonStyles}">
+  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/account/page.css?v=20261217-theme">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -63,8 +62,7 @@
 </main>
 
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
-<script src="/js/lib/jquery.min.js"></script>
-<script src="/js/lib/bootstrap.min.js"></script>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/format.js?v=20261216"></script>
 <script src="/js/account/format.js?v=20261216-format"></script>
 <script src="/js/account/moves.js?v=20261216-retry"></script>

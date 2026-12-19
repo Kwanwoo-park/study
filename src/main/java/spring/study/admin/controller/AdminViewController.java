@@ -1,9 +1,6 @@
 package spring.study.admin.controller;
 
 import jakarta.servlet.http.HttpServletResponse;
-import spring.study.admin.facade.AdminViewFacade;
-
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -12,6 +9,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import spring.study.admin.facade.AdminViewFacade;
 import spring.study.member.dto.MemberRequestDto;
 
 @RequiredArgsConstructor
@@ -26,8 +24,8 @@ public class AdminViewController {
     }
 
     @GetMapping("/administrator")
-    public String admin(HttpServletRequest request){
-        return facade.admin(request);
+    public String admin() {
+        return facade.admin();
     }
 
     @GetMapping("/account/transactions")
@@ -63,43 +61,44 @@ public class AdminViewController {
     }
 
     @GetMapping("/memberCheck")
-    public String member_check(Model model, HttpServletRequest request, @RequestParam(required = false, defaultValue = "0") Integer page, @RequestParam(required = false, defaultValue = "5") Integer size){
-        return facade.member_check(model, request, page, size);
+    public String memberCheck(Model model, @RequestParam(defaultValue = "0") Integer page,
+                              @RequestParam(defaultValue = "5") Integer size) {
+        return facade.memberCheck(model, page, size);
     }
 
     @GetMapping("/member/detail")
-    public String memberDetail(Model model, MemberRequestDto requestDto, HttpServletRequest request) {
-        return facade.memberDetail(model, requestDto, request);
+    public String memberDetail(Model model, MemberRequestDto requestDto) {
+        return facade.memberDetail(model, requestDto);
     }
 
     @GetMapping("/forbidden/word/list")
-    public String forbiddenWordList(Model model, HttpServletRequest request) {
-        return facade.forbiddenWordList(model, request);
+    public String forbiddenWordList(Model model) {
+        return facade.forbiddenWordList(model);
     }
 
     @GetMapping("/forbidden/word/apply")
-    public String forbiddenWordRequests(Model model, HttpServletRequest request) {
-        return facade.forbiddenWordRequests(model, request);
+    public String forbiddenWordRequests(Model model) {
+        return facade.forbiddenWordRequests(model);
     }
 
     @GetMapping("/report")
-    public String reportList(Model model, HttpServletRequest request) {
-        return facade.reportList(model, request);
+    public String reportList(Model model) {
+        return facade.reportList(model);
     }
 
     @GetMapping("/report/process")
-    public String reportProcessList(HttpServletRequest request) {
-        return facade.reportProcessList(request);
+    public String reportProcessList() {
+        return facade.reportProcessList();
     }
 
     @GetMapping("/report/history")
-    public String reportHistory(HttpServletRequest request) {
-        return facade.reportHistory(request);
+    public String reportHistory() {
+        return facade.reportHistory();
     }
 
     @GetMapping("/appeal")
-    public String appealList(Model model, HttpServletRequest request) {
-        return facade.appealList(model, request);
+    public String appealList(Model model) {
+        return facade.appealList(model);
     }
 
     @GetMapping("/files")

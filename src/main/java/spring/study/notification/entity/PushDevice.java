@@ -42,5 +42,5 @@ public class PushDevice {
         return this;
     }
 
-    public enum Platform { ANDROID, IOS }
+    public enum Platform { ANDROID, IOS, MACOS }
 }

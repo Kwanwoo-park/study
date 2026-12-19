@@ -12,6 +12,10 @@ import spring.study.chat.repository.AudioCallStateStore;
 import spring.study.common.exception.BusinessStateException;
 
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Optional;
 
 @Service
@@ -32,9 +36,37 @@ public class AudioCallSignalingService {
     }
 
     public AudioCall accept(AudioCall call, String memberEmail, String sessionId) {
+        return accept(call, memberEmail, sessionId, null);
+    }
+
+    public static String digest(String key) {
+        if (key == null) return null;
+        if (!key.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("잘못된 통화 복구 키입니다.");
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    public boolean canResume(String memberEmail, String sessionId) {
+        if (memberEmail == null || memberEmail.isBlank() || sessionId == null || sessionId.isBlank()) return false;
+        return findByMember(memberEmail).filter(c -> c.state() == AudioCallState.ACTIVE)
+                .flatMap(c -> c.participant(memberEmail))
+                .filter(p -> p.ownsSession(sessionId) && p.resumeDigest() != null).isPresent();
+    }
+
+    public AudioCall resume(AudioCall call, String email, String sessionId, String key) {
+        if (key == null || call.state() != AudioCallState.ACTIVE)
+            throw new BusinessStateException("통화 복구 시간이 만료되었습니다.");
+        return callStateStore.resume(call, email, sessionId, digest(key))
+                .orElseThrow(() -> new BusinessStateException("통화를 복구할 수 없습니다."));
+    }
+
+    public AudioCall accept(AudioCall call, String memberEmail, String sessionId, String key) {
         requireInvited(call, memberEmail);
 
-        return callStateStore.join(call, memberEmail, sessionId, ACTIVE_TTL)
+        return callStateStore.join(call, memberEmail, sessionId, ACTIVE_TTL, digest(key))
                 .orElseThrow(() -> new BusinessStateException("다른 기기에서 이미 통화를 받았거나 통화가 종료되었습니다."));
     }
 
@@ -89,10 +121,17 @@ public class AudioCallSignalingService {
         return call;
     }
 
+    public AudioCall enter(AudioCall call,String email,String session,String key,String old) {
+        if (key==null || call.state()!=AudioCallState.ACTIVE) throw new BusinessStateException("종료된 통화입니다.");
+        return callStateStore.enter(call,email,session,ACTIVE_TTL,digest(key),old)
+                .orElseThrow(()->new BusinessStateException("통화 상태가 변경되었습니다."));
+    }
+
     public AudioCall requireCall(AudioCallSignalRequest request, String senderEmail) {
         AudioCall call = callStateStore.find(request.callId()).orElseThrow(() -> new IllegalStateException("유효한 통화가 아닙니다."));
 
-        if (!call.roomId().equals(request.roomId()) || !call.contains(senderEmail))
+        if (!call.roomId().equals(request.roomId()) || !(call.contains(senderEmail) ||
+                (request.type()==spring.study.chat.dto.AudioCallSignalType.JOIN && call.participant(senderEmail).isPresent())))
             throw new BusinessStateException("유효한 통화가 아닙니다.");
 
         return call;

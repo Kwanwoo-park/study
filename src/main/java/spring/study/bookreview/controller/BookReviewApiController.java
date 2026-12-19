@@ -1,6 +1,5 @@
 package spring.study.bookreview.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -23,55 +22,41 @@ public class BookReviewApiController {
     @GetMapping
     public ResponseEntity<?> list(@RequestParam(defaultValue = "") String keyword,
                                   @RequestParam(defaultValue = "0") int page,
-                                  @RequestParam(defaultValue = "9") int size,
-                                  HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+                                  @RequestParam(defaultValue = "9") int size) {
+        jwtManager.requireMember();
         return bookReviewFacade.list(keyword, page, size);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> detail(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-        if (member == null) return commonFacade.unauthorized();
-
+    public ResponseEntity<?> detail(@PathVariable Long id) {
+        jwtManager.requireMember();
         return bookReviewFacade.detail(id);
     }
 
     @PostMapping
-    public ResponseEntity<?> create(@Valid @RequestBody BookReviewRequestDto requestDto, BindingResult bindingResult, HttpServletRequest request) {
+    public ResponseEntity<?> create(@Valid @RequestBody BookReviewRequestDto requestDto, BindingResult bindingResult) {
         if (bindingResult.hasErrors())
             return commonFacade.validationFailure(bindingResult, "독후감 입력 내용을 확인해주세요");
 
-        Member member = jwtManager.getLoginMember(request);
-
-        if (member == null)
-            return commonFacade.unauthorized();
-
+        Member member = jwtManager.requireMember();
         return bookReviewFacade.create(requestDto, member);
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<?> update(@PathVariable Long id, @Valid @RequestBody BookReviewRequestDto requestDto, BindingResult bindingResult, HttpServletRequest request) {
+    public ResponseEntity<?> update(
+            @PathVariable Long id,
+            @Valid @RequestBody BookReviewRequestDto requestDto,
+            BindingResult bindingResult) {
         if (bindingResult.hasErrors())
             return commonFacade.validationFailure(bindingResult, "독후감 입력 내용을 확인해주세요");
 
-        Member member = jwtManager.getLoginMember(request);
-
-        if (member == null)
-            return commonFacade.unauthorized();
-
+        Member member = jwtManager.requireMember();
         return bookReviewFacade.update(id, requestDto, member);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id, HttpServletRequest request) {
-        Member member = jwtManager.getLoginMember(request);
-
-        if (member == null)
-            return commonFacade.unauthorized();
-
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        Member member = jwtManager.requireMember();
         return bookReviewFacade.delete(id, member);
     }
 }

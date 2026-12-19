@@ -10,6 +10,10 @@ import java.util.stream.Collectors;
 
 public record MobileChatRoomResponse(String roomId, String name, String lastMessage, LocalDateTime lastChatTime, long unreadCount, List<MobileMemberResponse> participants, String groupName) {
     public static MobileChatRoomResponse from(ChatRoom room, List<Member> participants, long unreadCount) {
+        return from(room, participants, unreadCount, false);
+    }
+
+    public static MobileChatRoomResponse from(ChatRoom room, List<Member> participants, long unreadCount, boolean hidden) {
         String displayName = room.getName();
         if (!participants.isEmpty())
             displayName = participants.stream().map(Member::getName).collect(Collectors.joining(" · "));
@@ -17,7 +21,7 @@ public record MobileChatRoomResponse(String roomId, String name, String lastMess
         return new MobileChatRoomResponse(
                 room.getRoomId(),
                 displayName,
-                room.getLastMessage(),
+                hidden ? null : room.getLastMessage(),
                 room.getLastChatTime(),
                 unreadCount,
                 participants.stream().map(MobileMemberResponse::new).toList(),
