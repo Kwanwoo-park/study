@@ -1,4 +1,4 @@
-/* Desktop rail, compact rail and bottom bar share the same links and focus order. */
+/* The rail and mobile More panel share the same shortcut links. */
 .navi, .navi * { box-sizing: border-box; }
 .navi {
     --icon: 21px;
@@ -45,8 +45,8 @@
     background: var(--accent-soft);
     font-weight: 750;
 }
-.nav-video-short { display: none; }
-.nav-settings-toggle { cursor: pointer; }
+.nav-video-short, .nav-mobile-label, .nav-more-links { display: none; }
+.navi button { cursor: pointer; }
 .nav-account .profile-icon {
     width: calc(var(--icon) + 5px);
     height: calc(var(--icon) + 5px);
@@ -88,7 +88,8 @@
     box-shadow: var(--nav-shadow);
     scrollbar-width: thin;
 }
-.nav-settings.open .nav-settings-menu { display: grid; gap: 4px; }
+.nav-settings.open .nav-settings-menu { display: block; }
+.nav-preferences { display: grid; gap: 4px; }
 .nav-settings-title { padding: 6px 10px 12px; border-bottom: 1px solid var(--border-color); font-weight: 750; }
 .nav-settings-item, .nav-settings-choices button {
     display: block;
@@ -147,7 +148,6 @@
     .navi .nav-write:hover { color: white; background: var(--action-hover); }
     .nav-group { padding: 22px 14px 6px; font-size: .74rem; font-weight: 650; color: var(--text-secondary); }
     .nav-settings { margin-top: auto; padding-top: 15px; }
-    .nav-settings .nav-mobile-shortcut { display: none; }
     .navi .nav-account { margin-top: 4px; padding-left: 11px; color: var(--text-primary); }
     .navi .nav-account::after {
         content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--text-secondary);
@@ -188,34 +188,77 @@
 }
 @media (max-width: 840px) {
     .navi {
-        --icon: 21px;
+        --icon: 25px;
         inset: auto 0 0;
         justify-content: center;
-        padding: 7px max(4px, env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+        padding: 4px max(4px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
         border-top: 1px solid var(--border-color);
-        box-shadow: 0 -4px 15px rgb(28 56 45 / 4%);
+        box-shadow: 0 -4px 15px rgb(0 0 0 / 5%);
     }
-    .navi .study-brand, .navi .nav-group, .navi .nav-work, .nav-search-prefix, .nav-video-title { display: none; }
+    .navi .study-brand, .navi .nav-group, .navi > [data-nav-more],
+    .navi .nav-desktop-label, .navi .nav-gear, .nav-video-title { display: none; }
+    .navi .nav-mobile-label { display: inline; }
     .navi .nav-video-short { display: inline; }
-    .navi .nav-home, .navi .nav-search { order: -1; }
-    .navi > .nav-item-link, .navi > .nav-settings { min-width: 0; max-width: 86px; flex: 1 1 0; }
+    .navi > .nav-item-link, .navi > .nav-settings { min-width: 0; max-width: 112px; flex: 1 1 0; }
     .navi .nav-item-link {
         flex-direction: column;
         justify-content: center;
         gap: 4px;
         padding: 0;
-        min-height: 49px;
-        font-size: clamp(.62rem, 2.75vw, .74rem);
-        border-radius: 10px;
+        min-height: 56px;
+        font-size: clamp(.75rem, 3.25vw, .84rem);
+        line-height: 1.25;
     }
-    .navi .nav-write > svg { background: var(--action-bg); color: white; border-radius: 7px; }
-    .navi .profile-icon { width: var(--icon); height: var(--icon); }
+    .navi .notification-count-badge {
+        top: 0;
+        right: auto;
+        left: calc(50% + 4px);
+        padding-inline: 4px;
+        box-shadow: 0 0 0 2px var(--surface-bg);
+    }
+    .nav-settings:has(.nav-more-links [aria-current]) .nav-settings-toggle {
+        color: var(--accent);
+        background: var(--accent-soft);
+    }
     .nav-settings-menu {
-        left: auto;
-        right: 12px;
+        left: max(12px, env(safe-area-inset-left));
+        right: max(12px, env(safe-area-inset-right));
+        margin-inline: auto;
+        width: auto;
+        max-width: 480px;
         bottom: calc(74px + env(safe-area-inset-bottom));
         max-height: calc(100vh - 88px);
         max-height: calc(100dvh - 88px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+    }
+    .nav-settings-menu:not(.show-preferences) .nav-preferences { display: none; }
+    .nav-settings-menu:not(.show-preferences) .nav-more-links {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .navi .nav-more-links .nav-item-link {
+        min-height: 76px;
+        gap: 8px;
+        padding: 8px 2px;
+        background: var(--surface-muted);
+        color: var(--text-primary);
+        white-space: normal;
+        text-align: center;
+        word-break: keep-all;
+    }
+    .navi .nav-more-links .nav-item-link:is([aria-current], :focus-visible, :active) {
+        color: var(--accent);
+        background: var(--accent-soft);
+    }
+    .nav-more-links svg { color: var(--accent); }
+    .nav-preferences :is(.nav-settings-item, button) { min-height: 46px; }
+    #navPreferencesBack {
+        justify-self: start;
+        padding: 0 10px;
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font: 650 .94rem var(--font-ui);
     }
     body:has(> .navi) > .container { scroll-padding-bottom: 82px; }
     body:has(> .navi):not(.standalone-page) > .container {

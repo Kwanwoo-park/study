@@ -351,26 +351,26 @@ body.incoming-call-open {
 
 body.dark-mode {
     color-scheme: dark;
-    --accent: #8ddbc0;
-    --accent-soft: #203e35;
-    --action-bg: #207760;
-    --action-hover: #1a6651;
-    --page-bg: #101b18;
-    --surface-bg: #182723;
-    --surface-muted: #20322d;
-    --text-primary: #eff6ef;
-    --text-secondary: #b5c8bf;
-    --link-color: #95e2c6;
-    --danger-text: #ffacaf;
+    --accent: #c8bcff;
+    --accent-soft: #34304c;
+    --action-bg: #6652b9;
+    --action-hover: #5845a5;
+    --page-bg: #12141d;
+    --surface-bg: #20232f;
+    --surface-muted: #282b39;
+    --text-primary: #f3f4f6;
+    --text-secondary: #cbd5e1;
+    --link-color: #93c5fd;
+    --danger-text: #ffa4af;
     --success-text: #86efac;
     --warning-text: #fdd68b;
-    --switch-off: #6d827a;
-    --border-color: #344a41;
-    --nav-shadow: 0 12px 38px rgb(0 0 0 / 32%);
+    --switch-off: #697789;
+    --border-color: #374151;
+    --nav-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
     --panel-shadow: none;
-    --input-bg: #11201c;
+    --input-bg: #111827;
     --input-text: var(--text-primary);
-    --input-border: #4a635a;
+    --input-border: #4b5563;
 }
 
 /* Let nested text inherit the foreground of its button, badge or message. */
@@ -685,9 +685,11 @@ body.dark-mode .btn-light {
 .table th, .table td { border-color: var(--border-color); vertical-align: middle; }
 .table thead th { background: var(--surface-muted); font-size: .9rem; font-weight: 650; }
 ::selection { color: #123c30; background: #b4ead2; }
+.dark-mode::selection, .dark-mode ::selection { color: var(--input-bg); background: var(--link-color); }
 .btn-success, .btn-outline-success { --btn-fill: #146c43; --btn-ink: var(--success-text); }
 .btn-danger, .btn-outline-danger { --btn-fill: #b42335; --btn-ink: var(--danger-text); }
 .btn-secondary, .btn-outline-secondary { --btn-fill: #52655f; --btn-ink: var(--text-secondary); }
+.dark-mode :is(.btn-secondary, .btn-outline-secondary) { --btn-fill: #475569; }
 .btn-outline-dark { --btn-fill: #374151; --btn-ink: var(--text-primary); }
 .btn-outline-light { --btn-fill: #f8fafc; --btn-ink: #f8fafc; --btn-on-fill: #21243a; }
 .btn-outline-primary { --btn-fill: var(--action-bg); --btn-ink: var(--accent); }

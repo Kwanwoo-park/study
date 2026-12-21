@@ -153,7 +153,8 @@ class StandalonePageViewTest {
                     .andExpect(content().string(containsString("/js/common/common.js")))
                     .andReturn();
             String html = result.getResponse().getContentAsString();
-            int navigationStart = html.indexOf("<nav class=\"navi\">");
+            int navigationStart = html.indexOf("<nav class=\"navi\"");
+            assertThat(navigationStart).isNotNegative();
             assertThat(html).containsOnlyOnce("/js/common/theme.js")
                     .containsOnlyOnce("/css/lib/bootstrap.min.css")
                     .containsOnlyOnce("/css/common/common.css")
@@ -164,7 +165,9 @@ class StandalonePageViewTest {
                         .containsSubsequence("/js/common/format.js", "/js/member/list.js", "/js/follow/follow.js");
             }
             assertThat(html.substring(navigationStart, html.indexOf("</nav>", navigationStart)))
-                    .contains(viewer.getProfile(), "profile-icon", "data-theme=\"system\"").doesNotContain(author.getProfile());
+                    .contains(viewer.getProfile(), "profile-icon", "data-theme=\"system\"", "id=\"navMoreLinks\"")
+                    .containsOnlyOnce("href=\"/memos\"")
+                    .doesNotContain(author.getProfile());
             Files.writeString(output.resolve(route.getKey() + ".html"), html);
         }
     }

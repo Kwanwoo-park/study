@@ -10,13 +10,20 @@
     box-shadow: var(--nav-shadow);
 }
 .login-scene {
+    --scene-sky: #edf2e4;
+    --scene-shade: transparent;
     padding: 42px;
-    background: linear-gradient(#edf2e4 43%, transparent 61%),
-                url("/img/study/lakeside.svg") 60% bottom / auto 58% no-repeat, #edf2e4;
+    background: linear-gradient(var(--scene-sky) 43%, var(--scene-shade) 61%),
+                url("/img/study/lakeside.svg") 60% bottom / auto 58% no-repeat, var(--scene-sky);
     color: #143f34;
 }
-.login-scene .study-brand, .login-scene .study-brand:hover { color: #143f34; }
-.login-scene .study-brand span { color: #176653; }
+.dark-mode .login-scene {
+    --scene-sky: var(--input-bg);
+    --scene-shade: rgb(17 24 39 / 42%);
+    color: var(--text-primary);
+}
+.login-scene .study-brand, .login-scene .study-brand:hover { color: inherit; }
+.login-scene .study-brand span { color: var(--accent); }
 .login-scene p { margin: 58px 0 0; font-size: clamp(2rem, 3vw, 2.6rem); font-weight: 800; line-height: 1.25; letter-spacing: -.055em; }
 .login-card { padding: clamp(32px, 5vw, 58px); min-width: 0; }
 .login-card h1 { margin: 0 0 28px; font-size: 1.85rem; font-weight: 800; }
@@ -57,7 +64,6 @@
     .login-panel { grid-template-columns: minmax(0,1fr); box-shadow: none; border: none; border-radius: 0; }
     .login-scene { padding: 22px 24px; background: none; }
     .login-scene .study-brand, .login-scene .study-brand:hover { color: var(--text-primary); }
-    .login-scene .study-brand span { color: var(--accent); }
     .login-scene p { display: none; }
     .login-card { padding: 12px 24px; }
     .login-card h1 { margin-bottom: 20px; font-size: 1.6rem; }

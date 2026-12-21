@@ -62,6 +62,7 @@ body:has(.video-page) { padding-bottom: 0; }
         radial-gradient(circle at 5% 0%, #fff1 32%, transparent 32.4%),
         linear-gradient(125deg, var(--cover-start), var(--cover-end));
 }
+.dark-mode .video-cover { --cover-start: #35456a; --cover-end: var(--input-bg); }
 .video-cover[data-provider="Vimeo"] { --cover-start: #047f9c; --cover-end: #153456; }
 .video-cover[data-provider="YouTube"] { --cover-start: #c04d61; --cover-end: #552342; }
 .video-cover img {

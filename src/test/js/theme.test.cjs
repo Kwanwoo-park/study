@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
-const theme = readFileSync(join(__dirname, '../../main/resources/static/js/common/theme.js'), 'utf8');
+const resource = path => readFileSync(join(__dirname, '../../main/resources', path), 'utf8');
+const theme = resource('static/js/common/theme.js');
+const themeMeta = resource('templates/playground/rooftop.html').match(/<meta name="theme-color"[^>]*>/)[0];
 
 function element() {
     const classes = new Set();
@@ -28,7 +30,10 @@ function loadTheme({saved, dark = false, memo = false, storageDisabled = false} 
     const body = element();
     const choices = memo ? [] : ['system', 'light', 'dark'].map(theme => ({...element(), dataset: {theme}}));
     const toggle = memo ? element() : null;
-    const browserColor = {content: '#f6f3e9', dataset: {dark: '#182521'}};
+    const browserColor = {
+        content: themeMeta.match(/content="([^"]+)"/)[1],
+        dataset: {dark: themeMeta.match(/data-dark="([^"]+)"/)[1]},
+    };
     const document = {
         ...element(),
         documentElement: {style: {}},
@@ -81,11 +86,25 @@ function loadTheme({saved, dark = false, memo = false, storageDisabled = false} 
     };
 }
 
+test('the rooftop and main site share the dark page and panel colors', () => {
+    function darkPalette(path) {
+        const block = resource(path).match(/body\.dark-mode\s*\{([^}]+)\}/)[1];
+        return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[\da-f]+)/gi)].map(([, key, value]) => [key, value]));
+    }
+    const site = darkPalette('static/css/common/common.css');
+    const roof = darkPalette('static/css/playground/rooftop.css');
+    assert.equal(site['page-bg'], '#12141d');
+    assert.equal(site['surface-bg'], '#20232f');
+    assert.equal(roof.ground, site['page-bg']);
+    assert.equal(roof.paper, site['surface-bg']);
+    assert.equal(loadTheme({saved: 'dark'}).browserColor.content, roof.ground);
+});
+
 test('the default theme follows live system changes without persisting a fixed mode', () => {
     const ui = loadTheme({dark: true});
     assert.equal(ui.isDark(), true);
     assert.equal(ui.scheme(), 'dark');
-    assert.equal(ui.browserColor.content, '#182521');
+    assert.equal(ui.browserColor.content, '#12141d');
     ui.ready();
     assert.equal(ui.choice('system').getAttribute('aria-pressed'), 'true');
     ui.systemChange(false);

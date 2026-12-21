@@ -251,50 +251,77 @@ function fnInitSettingsMenu() {
     const settings = document.querySelector('.nav-settings');
     const toggle = document.getElementById('navSettingsToggle');
     const menu = document.getElementById('navSettingsMenu');
-
     if (!settings || !toggle || !menu) return;
+
+    const shortcuts = document.getElementById('navMoreLinks');
+    const preferences = document.getElementById('navPreferencesOpen');
+    const back = document.getElementById('navPreferencesBack');
+    const mobile = window.matchMedia?.('(max-width: 840px)');
+
+    function close() {
+        settings.classList.remove('open');
+        toggle.setAttribute('aria-expanded', 'false');
+        menu.setAttribute('aria-hidden', 'true');
+        menu.classList.remove('show-preferences');
+    }
+
+    // Move the actual links so the active page, avatar and navigation behavior stay in sync.
+    if (mobile && shortcuts) {
+        const nav = settings.parentElement;
+        const rail = Array.from(nav.children);
+        const memo = nav.querySelector('.nav-memo');
+        const extras = rail.filter(item => item !== memo && item.hasAttribute('data-nav-more'));
+        function layout() {
+            close();
+            if (mobile.matches) {
+                shortcuts.prepend(memo, ...extras);
+                nav.querySelector('.notification-dot').before(nav.querySelector('.nav-write'));
+            } else {
+                nav.append(...rail);
+            }
+        }
+        if (mobile.matches) layout();
+        if (mobile.addEventListener) mobile.addEventListener('change', layout);
+        else mobile.addListener(layout);
+    }
+
+    function loadPreferences() {
+        fnLoadMemberVisibility();
+        callAlerts.loadPreference();
+    }
 
     document.getElementById('call-alert-switch')?.addEventListener('click', callAlerts.togglePreference);
     document.getElementById('profile-public-switch')?.addEventListener('click', fnSetMemberVisibility);
-    toggle.addEventListener('click', function(event) {
-        event.stopPropagation();
-        const isOpen = settings.classList.toggle('open');
-        toggle.setAttribute('aria-expanded', String(isOpen));
-        toggle.setAttribute('aria-label', isOpen ? '개인 설정 닫기' : '개인 설정 열기');
-        menu.setAttribute('aria-hidden', String(!isOpen));
-        if (isOpen) {
-            fnLoadMemberVisibility();
-            callAlerts.loadPreference();
-        }
+    toggle.addEventListener('click', () => {
+        if (settings.classList.contains('open')) return close();
+        settings.classList.add('open');
+        toggle.setAttribute('aria-expanded', 'true');
+        menu.setAttribute('aria-hidden', 'false');
+        menu.scrollTop = 0;
+        if (!mobile?.matches) loadPreferences();
+    });
+    preferences?.addEventListener('click', () => {
+        menu.classList.add('show-preferences');
+        menu.scrollTop = 0;
+        back.focus();
+        loadPreferences();
+    });
+    back?.addEventListener('click', () => {
+        menu.classList.remove('show-preferences');
+        menu.scrollTop = 0;
+        preferences.focus();
     });
 
-    menu.addEventListener('click', function(event) {
-        event.stopPropagation();
+    document.addEventListener('click', event => {
+        if (settings.classList.contains('open') && (!settings.contains(event.target) || event.target.closest('a'))) close();
     });
-
-    document.addEventListener('click', function() {
-        fnCloseSettingsMenu();
-    });
-
-    document.addEventListener('keydown', function(event) {
-        if (event.key === 'Escape') {
-            fnCloseSettingsMenu();
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && settings.classList.contains('open')) {
+            if (menu.classList.contains('show-preferences')) return back.click();
+            close();
             toggle.focus();
         }
     });
-}
-
-function fnCloseSettingsMenu() {
-    const settings = document.querySelector('.nav-settings');
-    const toggle = document.getElementById('navSettingsToggle');
-    const menu = document.getElementById('navSettingsMenu');
-
-    if (!settings || !toggle || !menu) return;
-
-    settings.classList.remove('open');
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.setAttribute('aria-label', '개인 설정 열기');
-    menu.setAttribute('aria-hidden', 'true');
 }
 
 function fnSetUnreadDot(unreadCount) {

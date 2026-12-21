@@ -61,7 +61,8 @@ test('all application scripts parse and only bottom navigation uses location.rep
             text = text.replace(/^function (?:followNavLink|fnDetail|fnNavigationLogout)\([^]*?^\}/gm, '');
         }
         if (normalized.endsWith('/templates/fragments/common.html')) {
-            const start = text.indexOf('<nav class="navi">');
+            const start = text.indexOf('<nav class="navi"');
+            assert.notEqual(start, -1);
             const end = text.indexOf('</nav>', start) + '</nav>'.length;
             const navigation = text.slice(start, end);
             assert.equal(/location\s*\.\s*href\s*=/.test(navigation), false);
@@ -80,6 +81,15 @@ test('the introduction links to the rooftop and password login resumes there', (
     context.document.getElementById = () => ({value: '', addEventListener() {}});
     vm.runInContext(source('member/login.js'), context);
     assert.equal(context.loginDestination(), 'https://www.kwanwoo.site/playground');
+});
+
+test('personal shortcuts stay in the sidebar without duplicating the profile menu', () => {
+    const common = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
+    const profile = readFileSync(join(resources, 'templates/member/detail.html'), 'utf8');
+    const menu = profile.match(/<div class="profileActionMenu">([^]*?)<\/div>/)[1];
+    const sidebar = [...common.matchAll(/<a [^>]*\bnav-work\b[^>]*href="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(sidebar, ['/studio', '/todo', '/memos', '/diary/list']);
+    for (const href of sidebar) assert.ok(!menu.includes('href="' + href + '"'), href);
 });
 
 test('bottom navigation replaces history while profile menus and notification targets preserve it', async () => {
@@ -138,24 +148,98 @@ test('a successful detail-page deletion replaces the deleted post in history', a
     assert.equal(messages.at(-1), '삭제가 완료되었습니다');
 });
 
+function control(on, off) {
+    const state = {};
+    const classes = new Set();
+    return {
+        dataset: {on, off}, state, attributes: {}, listeners: {}, disabled: true,
+        classList: {
+            add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name),
+        },
+        getAttribute(name) { return this.attributes[name]; },
+        setAttribute(name, value) { this.attributes[name] = value; },
+        addEventListener(name, listener) { this.listeners[name] = listener; },
+        querySelector() { return state; },
+        click() { this.listeners.click({currentTarget: this}); },
+        focus() { this.focused = true; },
+    };
+}
+
+test('mobile keeps five actions, opens preferences from More and restores the sidebar on resize', () => {
+    const {context} = environment();
+    loadCommon(context);
+    const fragment = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
+    const links = [...fragment.matchAll(/<a [^>]*data-nav-replace[^>]*href="([^"]+)"/g)]
+        .map(([tag, href]) => ({href, hasAttribute: name => tag.includes(name)}));
+    const settings = control(), toggle = control(), menu = control(), preferences = control(), back = control();
+    const alerts = links.find(item => item.href === '/notification/list');
+    const memo = links.find(item => item.href === '/memos');
+    const write = links.find(item => item.href === '/board/write');
+    const rail = settings.parentElement = {
+        children: [...links.slice(0, -1), settings, links.at(-1)],
+        querySelector: selector => ({'.notification-dot': alerts, '.nav-memo': memo, '.nav-write': write})[selector],
+        append(...items) { this.children = items; shortcuts.children = [preferences]; },
+    };
+    settings.hasAttribute = () => false;
+    alerts.before = item => {
+        rail.children = rail.children.filter(child => child !== item);
+        rail.children.splice(rail.children.indexOf(alerts), 0, item);
+    };
+    const shortcuts = {
+        children: [preferences],
+        prepend(...items) {
+            rail.children = rail.children.filter(child => !items.includes(child));
+            this.children.unshift(...items);
+        },
+    };
+    const controls = {navSettingsToggle: toggle, navSettingsMenu: menu, navMoreLinks: shortcuts,
+        navPreferencesOpen: preferences, navPreferencesBack: back};
+    const media = {matches: true, addEventListener(type, listener) { this[type] = listener; }};
+    context.window.matchMedia = () => media;
+    context.document.querySelector = () => settings;
+    context.document.getElementById = id => controls[id];
+    context.document.addEventListener = (type, listener) => { context.document[type] = listener; };
+    let loads = 0;
+    context.fnLoadMemberVisibility = () => loads++;
+    vm.runInContext('callAlerts.loadPreference = () => {}', context);
+    const original = [...rail.children];
+    context.fnInitSettingsMenu();
+    const primary = ['/board/main', '/chat/chatList', '/board/write', '/notification/list', '더보기'];
+    assert.deepEqual(rail.children.map(item => item.href ?? '더보기'), primary);
+    assert.deepEqual(shortcuts.children.slice(0, 6).map(item => item.href),
+        ['/memos', '/member/search', '/recommendation', '/studio', '/todo', '/diary/list']);
+    assert.match(shortcuts.children[6].href, /\/member\/detail/);
+    assert.equal(shortcuts.children[7], preferences);
+    toggle.click();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(loads, 0);
+    preferences.click();
+    assert.equal(loads, 1);
+    assert.equal(menu.classList.contains('show-preferences'), true);
+    context.document.keydown({key: 'Escape'});
+    assert.equal(menu.classList.contains('show-preferences'), false);
+    assert.equal(preferences.focused, true);
+    context.document.keydown({key: 'Escape'});
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    toggle.click();
+    media.matches = false;
+    media.change();
+    assert.equal(menu.getAttribute('aria-hidden'), 'true');
+    assert.deepEqual(rail.children, original);
+    media.matches = true;
+    media.change();
+    assert.deepEqual(rail.children.map(item => item.href ?? '더보기'), primary);
+    assert.equal(shortcuts.children.length, 8);
+});
+
 test('settings switches show the confirmed value, block duplicate saves and preserve it on failure', async () => {
     const {context} = environment();
-    function control(on, off) {
-        const state = {};
-        return {
-            dataset: {on, off}, state, attributes: {}, listeners: {}, disabled: true,
-            getAttribute(name) { return this.attributes[name]; },
-            setAttribute(name, value) { this.attributes[name] = value; },
-            addEventListener(name, listener) { this.listeners[name] = listener; },
-            querySelector() { return state; },
-        };
-    }
     const menu = control(), toggle = control();
     const profile = control('공개', '비공개'), call = control('허용', '미허용');
     const controls = {navSettingsToggle: toggle, navSettingsMenu: menu,
         'profile-public-switch': profile, 'call-alert-switch': call};
     context.document.getElementById = id => controls[id];
-    context.document.querySelector = () => ({classList: {toggle: () => true}});
+    context.document.querySelector = () => control();
     let complete, writes = 0, payload;
     context.fetch = (url, options) => {
         if (options.method === 'PATCH') {
