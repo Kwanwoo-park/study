@@ -49,6 +49,20 @@ public class Board extends BasetimeEntity implements Serializable {
     @NotNull
     private String content;
 
+    @Column(nullable = false, columnDefinition = "bigint default 0", updatable = false)
+    private long price;
+
+    @Column(length = 80, updatable = false)
+    private String preview;
+
+    @JsonIgnore
+    @Column(name = "payout_account", length = 32, updatable = false)
+    private String payoutAccount;
+
+    public boolean isPaid() {
+        return price > 0;
+    }
+
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(

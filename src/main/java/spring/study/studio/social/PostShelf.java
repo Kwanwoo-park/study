@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
-import spring.study.board.entity.BoardImg;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.member.entity.Member;
 
@@ -20,7 +19,8 @@ public class PostShelf {
     private final EntityManager em;
     private final org.springframework.context.ApplicationEventPublisher events;
 
-    public record Item(long id, String content, String visibility, List<String> photos, String status, LocalDateTime at) {}
+    public record Item(long id, String content, String visibility, List<String> photos, String status, LocalDateTime at,
+                       long price, String preview) {}
     public record Edit(String content, CommonVisibility visibility, LocalDateTime at, boolean publish) {}
 
     @Transactional(readOnly=true)
@@ -30,7 +30,8 @@ public class PostShelf {
                 and (publication<>'TRASH' or release_at>?2) order by board_id desc
                 """, Board.class).setParameter(1,me.getId()).setParameter(2,ServiceTime.now()).getResultList();
         return entries.stream().map(b -> new Item(b.getId(), b.getContent(), b.getVisibility().name(),
-                b.getImg().stream().map(BoardImg::getImgSrc).toList(), b.getPublication(), b.getReleaseAt())).toList();
+                b.getImg().stream().map(image -> image.displayUrl(b)).toList(), b.getPublication(), b.getReleaseAt(),
+                b.getPrice(), b.getPreview())).toList();
     }
 
     Board lock(long id) {

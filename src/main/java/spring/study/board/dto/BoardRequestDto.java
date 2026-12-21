@@ -19,6 +19,9 @@ public class BoardRequestDto {
     private java.time.LocalDateTime publishAt;
     private Member member;
     private CommonVisibility visibility;
+    private long price;
+    private String preview;
+    private String payoutAccount;
 
     @Builder
     public BoardRequestDto(Long id, String content, Member member, CommonVisibility visibility) {
@@ -35,6 +38,11 @@ public class BoardRequestDto {
                 .visibility(visibility)
                 .build();
         board.setPublishId(publishId);
+        if (price > 0) {
+            board.setPrice(price);
+            board.setPreview(preview);
+            board.setPayoutAccount(payoutAccount);
+        }
         if (draft || publishAt != null) {
             board.setPublication(publishAt == null ? "DRAFT" : "SCHEDULED");
             board.setReleaseAt(publishAt);

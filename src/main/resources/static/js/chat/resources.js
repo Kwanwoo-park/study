@@ -16,12 +16,9 @@
             const results = await api('/rooms/' + room + '/resources?page=' + page);
             if (ticket !== revision) return;
             for (const message of results) {
-                for (const hit of message.text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
-                    let url;
-                    try { url = new URL(hit[0]); } catch { continue; }
-                    if (url.username || url.password) continue;
+                for (const {url} of chatWebLinks(message.text)) {
                     const isFile = /\.(pdf|zip|txt|csv|docx?|xlsx?|pptx?|hwp[x]?|gz|7z|mp[34]|jpe?g|png|webp)$/i.test(url.pathname);
-                    const link = el('a', {href:url.href, target:'_blank', rel:'noopener noreferrer', class:'text-break'}, url.host + url.pathname);
+                    const link = el('a', {href:url.href, target:'_self', rel:'noreferrer', class:'text-break'}, url.host + url.pathname);
                     const source = el('a', {href:'/chat/chatRoom?roomId='+room+'&messageId='+encodeURIComponent(message.id)}, '원문');
                     (isFile ? files : links).append(row(link, source));
                 }

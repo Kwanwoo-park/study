@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>내 일기</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/diary/list.css?v=20261217-theme">
+    <link rel="stylesheet" href="/css/diary/list.css?v=20261221-grove">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -14,7 +14,10 @@
     <header class="d-flex align-items-center justify-content-between mb-4">
         <div>
             <h1 class="simple-page-title mb-1">내 일기</h1>
-            <p class="text-muted mb-0">총 <span id="diaryCount" th:text="${count}">0</span>개의 일기가 있습니다.</p>
+            <p class="text-muted mb-0">
+                <img class="diary-private-lock" src="/img/diary/private-lock.png" alt="">
+                나만 볼 수 있는 일기 <span id="diaryCount" th:text="${count}">0</span>개
+            </p>
         </div>
         <div class="diary-list-actions">
             <a class="btn btn-primary" href="/diary/write">일기 쓰기</a>
@@ -44,11 +47,6 @@
            th:href="@{/diary/write(id=${diary.id})}">
             <div class="d-flex justify-content-between align-items-center">
                 <div class="diary-title-group">
-                    <img th:if="${diary.visibility.name() == 'PRIVATE'}"
-                         class="diary-private-lock"
-                         src="/img/diary/private-lock.png"
-                         alt="비공개"
-                         title="비공개 일기">
                     <strong th:text="${diary.title}">제목</strong>
                 </div>
                 <small th:text="${#temporals.format(diary.registerTime, 'yyyy-MM-dd HH:mm')}">작성일</small>
@@ -62,7 +60,7 @@
     <div id="diaryLoadStatus" class="diary-load-status" role="status" aria-live="polite"></div>
     <div id="diaryScrollSentinel" class="diary-scroll-sentinel" aria-hidden="true"></div>
 </main>
-<script src="/js/diary/list.js?v=20261116"></script>
+<script src="/js/diary/list.js?v=20261221-private"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

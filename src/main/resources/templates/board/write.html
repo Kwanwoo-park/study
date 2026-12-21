@@ -6,24 +6,52 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/board/write.css?v=20261217-shelf">
+    <link rel="stylesheet" href="/css/board/write.css?v=20261221-paid">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
     <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
-    <div class="container">
+    <main class="container board-composer">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <h1 class="simple-page-title">게시글 작성</h1>
         <form id="boardWriteForm" class="board-write-form" method="post" enctype="multipart/form-data" th:attr="data-draft-key=|board:${draftOwnerId}|">
             <div class="imgDiv">
                 <input type="file" id="upload" name="file" accept="image/*" onchange="fnLoad(this)" class="is-hidden" multiple/>
-                <button type="button" class="btn btn-outline-primary" id="btn" aria-describedby="photoHint">사진 선택</button>
+                <button type="button" class="btn btn-outline-primary" id="btn" aria-describedby="photoHint">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M14 3H6Q3 3 3 6v12q0 3 3 3h12q3 0 3-3v-8M16 5h6m-3-3v6"/>
+                        <circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/>
+                    </svg>
+                    사진 선택
+                </button>
             </div>
             <p id="photoHint" class="small text-muted" role="status">본문을 작성하려면 먼저 사진을 선택해 주세요.</p>
             <label for="content">본문</label>
-            <textarea class="form-control" rows="5" id="content" name="content" data-draft-field disabled></textarea>
+            <textarea class="form-control" rows="5" id="content" name="content" data-draft-field placeholder="사진과 함께 나눌 이야기를 적어 보세요." disabled></textarea>
             <div class="form-group" id="visibilityGroup">
                 <label th:replace="~{fragments/common :: visibilitySwitch('visibility', true, true)}"></label>
+                <label class="paid-toggle">
+                    유료 게시글
+                    <input id="paidPost" type="checkbox" role="switch" class="form-switch-control" value="paid"
+                           data-off-value="free" data-draft-field aria-controls="saleFields">
+                </label>
             </div>
+            <fieldset id="saleFields" class="sale-fields" hidden disabled>
+                <label for="postPreview">구매 전 소개</label>
+                <input class="form-control" id="postPreview" maxlength="80" data-draft-field required
+                       placeholder="본문과 사진을 소개해 주세요 (최대 80자)">
+                <div class="sale-terms">
+                    <label>판매 가격 (원)
+                        <input class="form-control" id="postPrice" type="number" min="1" max="1000000"
+                               step="1" inputmode="numeric" placeholder="1 ~ 1,000,000" data-draft-field required>
+                    </label>
+                    <label>정산받을 입출금 계좌
+                        <select class="form-select" id="payoutAccount" required disabled></select>
+                    </label>
+                </div>
+                <p id="payoutStatus" role="status"></p>
+                <small>구매 전에는 소개만 보여요. 결제 금액은 전액 정산되며, 저장 후에는 소개와 가격, 정산 계좌를 바꿀 수 없어요.</small>
+            </fieldset>
             <p class="small" data-draft-status role="status"></p>
             <button type="button" class="btn btn-outline-secondary btn-sm" data-draft-clear hidden>기기 임시저장 지우기</button>
             <details class="schedule-post">
@@ -39,13 +67,14 @@
                 <button type="button" class="btn btn-primary" onclick="fnSave()" id="submit" disabled>게시하기</button>
             </div>
         </form>
-	</div>
+    </main>
     <!--부트스트랩 js, jquery 추가-->
 	<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <script src="/js/common/image-swipe.js"></script>
     <script src="/js/common/image-upload.js?v=20261116"></script>
     <script src="/js/common/text-draft.js?v=20261210-form-switch"></script>
-	<script src="/js/board/write.js?v=20261219-collab"></script>
+    <script src="/js/board/payment.js?v=20261221-paid"></script>
+	<script src="/js/board/write.js?v=20261221-paid"></script>
 	<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

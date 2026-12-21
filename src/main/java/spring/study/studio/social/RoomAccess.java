@@ -100,7 +100,8 @@ public class RoomAccess {
         spring.study.studio.Checks.require(page >= 0 && page < 10000, "페이지를 확인해 주세요.");
         var room = room(viewer, code);
         return visibleMessages(viewer, "select m.id, m.message " + VISIBLE_TEXT + """
-                and m.room = :room and (lower(m.message) like '%https://%' or lower(m.message) like '%http://%')
+                and m.room = :room and (lower(m.message) like '%https://%' or lower(m.message) like '%http://%'
+                    or lower(m.message) like '%www.%')
                 order by m.registerTime desc, m.id desc
                 """, Resource.class).setParameter("room", room).setFirstResult(page * 30).setMaxResults(30).getResultList();
     }

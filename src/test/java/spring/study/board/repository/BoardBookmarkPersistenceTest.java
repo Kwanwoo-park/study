@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Import;
 import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.dto.BoardCursor;
 import spring.study.board.dto.BoardFeedPage;
+import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.service.BoardBookmarkService;
@@ -41,7 +42,7 @@ class BoardBookmarkPersistenceTest {
         var first = boards.homeFeed(author, null, null, size);
         assertThat(first.hasNext()).isTrue();
         assertThat(first.getContent().get(0).getId()).isEqualTo(two.getId());
-        var page = BoardFeedPage.from(first, BoardCursor.parse(0, 1, null), () -> boards.countHomeFeed(author));
+        var page = BoardFeedPage.from(first, BoardCursor.parse(0, 1, null), () -> boards.countHomeFeed(author), BoardResponseDto::new);
         assertThat(page.response()).containsEntry("nextCursor", 2).containsEntry("totalCount", 2L);
         var anchor = BoardCursor.parse(1, 1, page.nextBefore());
         assertThat(anchor.pageable().getOffset()).isZero();
@@ -52,7 +53,7 @@ class BoardBookmarkPersistenceTest {
         em.clear();
         var last = boards.homeFeed(author, anchor.time(), anchor.id(), anchor.pageable());
         assertThat(last).extracting(Board::getId).containsExactly(one.getId());
-        var result = BoardFeedPage.from(last, anchor, () -> { throw new AssertionError("Keyset pages must not count the feed"); });
+        var result = BoardFeedPage.from(last, anchor, () -> { throw new AssertionError("Keyset pages must not count the feed"); }, BoardResponseDto::new);
         assertThat(result.response()).containsEntry("nextCursor", 0).doesNotContainKeys("nextBefore", "totalCount");
         em.find(Board.class, one.getId()).changeVisibility(CommonVisibility.PRIVATE);
         assertThat(boards.profileFeed(author, false, anchor.time(), anchor.id(), size)).isEmpty();

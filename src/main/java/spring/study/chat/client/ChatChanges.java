@@ -7,8 +7,10 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import spring.study.chat.dto.CallTakenEvent;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.repository.ChatRoomMemberRepository;
 import spring.study.member.entity.Member;
@@ -55,9 +57,9 @@ public class ChatChanges {
         });
     }
 
-    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
-    public void callTaken(CallLedger.Taken taken) {
-        emit(taken.email(),new Event(0,taken.roomId(),"CALL_TAKEN",taken.callId(),null,true));
+    @TransactionalEventListener(fallbackExecution = true)
+    public void callTaken(CallTakenEvent taken) {
+        emit(taken.email(), new Event(0, taken.roomId(), "CALL_TAKEN", taken.callId(), null, true));
     }
 
     public void emit(String email, Event event) {

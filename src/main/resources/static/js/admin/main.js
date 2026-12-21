@@ -69,10 +69,10 @@ function fnRecentReportDraw(reports) {
         };
         card.innerHTML = `
             <div class="admin-report-card-title">
-                <strong>#${report.id} ${formatReportTargetType(report.targetType)}</strong>
-                <span>${escapeHtml(formatReportReason(report))}</span>
+                <strong>#${report.id} ${escapeHtml(ReportFormat.target(report.targetType))}</strong>
+                <span>${escapeHtml(ReportFormat.reason(report))}</span>
             </div>
-            <div class="admin-report-card-meta">대상 ID: ${escapeHtml(report.targetId)}</div>
+            <div class="admin-report-card-meta">${ReportFormat.targetLabel(report.targetType)}: ${escapeHtml(report.targetId)}</div>
             <div class="admin-report-card-meta">신고자: ${escapeHtml(report.reporterName)}</div>
             <p>${escapeHtml(report.description)}</p>
         `;
@@ -222,36 +222,6 @@ function formatBytes(bytes) {
     }
 
     return value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1) + units[unitIndex];
-}
-
-function formatReportTargetType(value) {
-    return {
-        MEMBER: '회원',
-        BOARD: '게시글',
-        COMMENT: '댓글',
-        CHAT_MESSAGE: '채팅 메시지'
-    }[value] || value;
-}
-
-function formatReportReason(report) {
-    const value = report.reason;
-    const label = {
-        SPAM: '스팸/도배',
-        ABUSE: '욕설/괴롭힘',
-        HATE: '혐오 표현',
-        SEXUAL: '성적인 콘텐츠',
-        FRAUD: '사기/허위 정보',
-        PERSONAL_INFO: '개인정보 노출',
-        COPYRIGHT: '저작권 침해',
-        ETC: '기타'
-    }[value] || value;
-
-    const detail = report.reasonDetail;
-    if (value === 'ETC' && detail) {
-        return `${label}: ${detail}`;
-    }
-
-    return label;
 }
 
 function fnBoardMove(id) {

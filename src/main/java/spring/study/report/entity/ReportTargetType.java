@@ -4,5 +4,6 @@ public enum ReportTargetType {
     MEMBER,
     BOARD,
     COMMENT,
-    CHAT_MESSAGE
+    CHAT_MESSAGE,
+    FORBIDDEN_WORD
 }

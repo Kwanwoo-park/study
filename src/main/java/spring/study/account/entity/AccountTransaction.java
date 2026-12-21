@@ -43,6 +43,12 @@ public class AccountTransaction implements Serializable {
     @Column(nullable = false, length = 20)
     private AccountTransactionType transactionType;
 
+    public enum PaymentPurpose { BOARD, SUPPORT, SPLIT }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_purpose", length = 16, columnDefinition = "varchar(16)")
+    private PaymentPurpose paymentPurpose;
+
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

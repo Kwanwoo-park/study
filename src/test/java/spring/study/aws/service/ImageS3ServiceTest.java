@@ -2,6 +2,9 @@ package spring.study.aws.service;
 
 import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.model.DeleteObjectRequest;
+import com.amazonaws.services.s3.model.GetObjectRequest;
+import com.amazonaws.services.s3.model.PutObjectRequest;
+import com.amazonaws.services.s3.model.S3Object;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
@@ -10,10 +13,13 @@ import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
 import spring.study.common.component.ImageFiles;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class ImageS3ServiceTest {
@@ -21,6 +27,28 @@ class ImageS3ServiceTest {
     private final spring.study.aws.repository.ImageDeletionRepository jobs =
             mock(spring.study.aws.repository.ImageDeletionRepository.class);
     private final ImageS3Service service = new ImageS3Service(s3, jobs);
+
+    @Test
+    void paidPhotosOnlyStoreEncryptedBytesInTheImageBucket() throws Exception {
+        ReflectionTestUtils.setField(service, "bucketName", "test-images");
+        var file = new MockMultipartFile("file", "photo.jpg", "image/jpeg", "fixture-photo".getBytes());
+        var key = BoardImg.paidObjectKey(file.getOriginalFilename());
+        var photo = service.uploadPaidPhoto(file, key);
+        var put = ArgumentCaptor.forClass(PutObjectRequest.class);
+        verify(s3).putObject(put.capture());
+        var encrypted = put.getValue().getInputStream().readAllBytes();
+        assertThat(put.getValue().getMetadata().getContentType()).isEqualTo("application/octet-stream");
+        assertThat(encrypted).isNotEqualTo(file.getBytes());
+        assertThat(photo.getPhotoKey()).hasSize(32);
+        when(s3.getObject(any(GetObjectRequest.class))).thenAnswer(call -> {
+            var object = new S3Object();
+            object.setObjectContent(new ByteArrayInputStream(encrypted));
+            return object;
+        });
+        assertThat(service.readPaidPhoto(photo)).isEqualTo(file.getBytes());
+        encrypted[encrypted.length - 1] ^= 1;
+        assertThatThrownBy(() -> service.readPaidPhoto(photo)).isInstanceOf(IOException.class);
+    }
 
     @Test
     void singleAndBatchUploadsShareValidation() {

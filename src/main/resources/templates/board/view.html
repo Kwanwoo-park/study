@@ -1,35 +1,37 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-	<title>Board List</title>
+	<title>게시글 · Kwanwoo Study</title>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-	<link rel="stylesheet" href="/css/board/view.css?v=20261217-theme">
-	<link rel="stylesheet" href="/css/board/content.css?v=20261217-theme">
+	<link rel="stylesheet" href="/css/board/view.css?v=20261221-paid">
+	<link rel="stylesheet" href="/css/board/content.css?v=20261221-paid">
 	<link rel="stylesheet" href="/css/comment/modal.css?v=20261217-theme">
     <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
 <body class="standalone-page board-view-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
-<button type="button" th:unless="${previous == 0}" id="left" class="left" th:onclick="openAdjacentBoard([[${previous}]])">←</button>
-<button type="button" th:unless="${next == 0}" id="right" class="right" th:onclick="openAdjacentBoard([[${next}]])">→</button>
 	<div class="container">
 		<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-		<th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
-		<h1 class="simple-page-title">게시글</h1>
+        <div class="board-view-toolbar">
+            <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
+            <h1 class="simple-page-title">게시글</h1>
+            <button type="button" th:unless="${previous == 0}" id="left" class="btn btn-outline-secondary btn-sm" aria-label="이전 게시글" th:onclick="openAdjacentBoard([[${previous}]])">←</button>
+            <button type="button" th:unless="${next == 0}" id="right" class="btn btn-outline-secondary btn-sm" aria-label="다음 게시글" th:onclick="openAdjacentBoard([[${next}]])">→</button>
+        </div>
 		<header class="board-post-header">
-			<div class="profile" th:onclick="fnProfile([[${board.member.email}]])">
-				<img th:src="${board.member.profile}" class="profile-img">
+			<a class="profile" th:href="@{/member/search/detail(email=${board.member.email})}">
+				<img th:src="${board.member.profile}" class="profile-img" alt="">
 				<span th:text="${board.member.name}" class="name"></span>
-			</div>
+			</a>
 			<div class="board-owner-actions" th:if="${#strings.equals(board.member.email, member)}">
-				<button type="button" id="edit" class="board-owner-action" onclick="boardEditor.edit()">Edit</button>
+				<button type="button" id="edit" class="board-owner-action" onclick="boardEditor.edit()">수정</button>
 				<button type="button" id="complete" class="board-owner-action is-hidden"
-						th:onclick="boardEditor.saveContent([[${board.id}]])">Complete</button>
+						th:onclick="boardEditor.saveContent([[${board.id}]])">저장</button>
 				<button type="button" id="delete" class="board-owner-action"
-						th:onclick="fnDelete([[${board.id}]])">Delete</button>
+						th:onclick="fnDelete([[${board.id}]])">삭제</button>
 				<div class="visibility-editor">
 					<label th:replace="~{fragments/common :: visibilitySwitch('editVisibility', ${board.visibility.name() == 'PUBLIC'}, false)}"></label>
 					<div class="visibility-actions">
@@ -45,19 +47,61 @@
 				</div>
 			</div>
 		</header>
+        <section th:if="${board.locked}" class="board-checkout" id="boardCheckout" aria-labelledby="checkoutTitle"
+                 th:attr="data-board-id=${board.id},data-price=${board.price}">
+            <div class="checkout-heading">
+                <span class="post-lock">유료 게시글</span>
+                <span th:text="|본문 · 사진 ${board.photoCount}장|"></span>
+            </div>
+            <h2 id="checkoutTitle" th:text="${board.preview}"></h2>
+            <div class="checkout-amount">
+                <span>결제 금액</span>
+                <strong th:text="|${#numbers.formatInteger(board.price, 1, 'COMMA')}원|"></strong>
+            </div>
+            <label for="paymentAccount">결제할 입출금 계좌</label>
+            <select class="form-select" id="paymentAccount" disabled></select>
+            <p role="status" id="paymentStatus">계좌를 불러오고 있어요.</p>
+            <p class="checkout-note">결제하면 본문과 사진이 바로 열리고 추가 결제 없이 다시 읽을 수 있어요.
+                글이 삭제되거나 공개 범위가 바뀌면 읽지 못할 수 있어요. 결제 후에는 취소할 수 없어요.</p>
+            <button type="button" class="btn btn-primary" id="purchaseButton" disabled
+                    th:text="|${#numbers.formatInteger(board.price, 1, 'COMMA')}원 결제하고 읽기|"></button>
+            <div class="checkout-tools">
+                <a href="/board/purchases">구매한 글</a>
+                <button class="board-bookmark-icon" type="button" aria-label="나만 저장"
+                        th:title="${bookmarked ? '저장 취소' : '나만 저장'}"
+                        th:attr="data-board-bookmark=${board.id},data-saved=${bookmarked},aria-pressed=${bookmarked}"></button>
+                <a class="report-button" th:href="@{/report(targetType='BOARD',targetId=${board.id})}">신고</a>
+            </div>
+        </section>
+        <th:block th:unless="${board.locked}">
+        <p class="post-paid-label" th:if="${board.price > 0}">
+            <span th:text="${#strings.equals(board.member.email, member)} ? '판매 중' : '구매 완료'"></span>
+            <span th:text="| · ${#numbers.formatInteger(board.price, 1, 'COMMA')}원|"></span>
+        </p>
+        <pre th:text="${board.content}" id="content"></pre>
+        <textarea th:text="${board.content}" class="form-control is-hidden mb-3" rows="5" id="editContent"
+                  aria-label="게시글 본문" name="content"></textarea>
 		<div th:unless="${boardImages.isEmpty()}" class="main-image-wrapper board-gallery">
-			<button th:if="${boardImages.size() > 1}" type="button" class="arrow is-invisible" th:id="'left' + ${board.id}" th:onclick="fnLeft([[${board.id}]], boardImages)">‹</button>
-			<img th:src="${boardImages[0].imgSrc}" class="board-gallery-image"
+			<button th:if="${boardImages.size() > 1}" type="button" class="arrow is-invisible" aria-label="이전 사진" th:id="'left' + ${board.id}" th:onclick="fnLeft([[${board.id}]], boardImages)">‹</button>
+			<img th:src="${boardImages[0].imgSrc}" class="board-gallery-image" alt="게시글 사진"
 				 th:id="'main_img' + ${board.id}" th:ondblclick="fnOnlyLike([[${board.id}]])">
 			<input type="hidden" th:id="'img' + ${board.id}" th:value="0">
-			<button th:if="${boardImages.size() > 1}" type="button" class="arrow" th:id="'right' + ${board.id}" th:onclick="fnRight([[${board.id}]], boardImages)">›</button>
+			<button th:if="${boardImages.size() > 1}" type="button" class="arrow" aria-label="다음 사진" th:id="'right' + ${board.id}" th:onclick="fnRight([[${board.id}]], boardImages)">›</button>
 			<span th:if="${boardImages.size() > 1}" class="image-counter" th:id="'imageCounter' + ${board.id}" th:text="'1 / ' + ${boardImages.size()}"></span>
 		</div>
 		<div class="info">
 			<div class="icon-box">
-				<img th:id="'like' + ${board.id}" th:if="${like}" th:src="@{/img/} + ic_favorite.png" class="icon" th:onclick="fnLike([[${board.id}]])">
-				<img th:id="'like' + ${board.id}" th:unless="${like}" th:src="@{/img/} + ic_favorite_border.png" class="icon" th:onclick="fnLike([[${board.id}]])">
-				<img th:id="'comment' + ${board.id}" th:src="@{/img/} + ic_chat_black.png" class="icon" th:onclick="fnComment([[${board.id}]])">
+                <button type="button" class="post-like" aria-label="좋아요" th:attr="aria-pressed=${like}"
+                        th:onclick="fnLike([[${board.id}]])">
+                    <img th:id="'like' + ${board.id}" class="icon" alt=""
+                         th:src="${like} ? @{/img/ic_favorite.png} : @{/img/ic_favorite_border.png}">
+                </button>
+                <button type="button" class="discussion-link" id="favorite-list" th:onclick="fnHref([[${board.id}]])">좋아요</button>
+                <label for="favorite-list" th:id="'like_cnt' + ${board.id}" th:text="${favoriteCount}"></label>
+                <button type="button" class="discussion-link" id="comment-list" th:onclick="fnComment([[${board.id}]])">
+                    <img th:id="'comment' + ${board.id}" src="/img/ic_chat_black.png" class="icon" alt="">댓글
+                </button>
+                <label for="comment-list" th:id="'comment_cnt' + ${board.id}" th:text="${commentCount}"></label>
 				<button class="board-bookmark-icon" type="button" aria-label="나만 저장"
 				        th:title="${bookmarked ? '저장 취소' : '나만 저장'}"
 				        th:attr="data-board-bookmark=${board.id},data-saved=${bookmarked},aria-pressed=${bookmarked}"></button>
@@ -69,20 +113,11 @@
 				   class="btn btn-outline-danger btn-sm report-button"
 				   th:href="@{/report(targetType='BOARD',targetId=${board.id})}">신고</a>
 			</div>
-			<div class="like" th:onclick="fnHref([[${board.id}]])">
-				<label class="form-label">좋아요</label>
-				<label class="form-label" th:id="'like_cnt' + ${board.id}" th:text="${favoriteCount}"></label>
-				<label class="form-label">개</label>
-			</div>
-			<span th:text="${board.member.name}" class="name"></span>
-			<pre th:text="${board.content}" id="content"></pre>
-			<textarea th:text="${board.content}" class="form-control is-hidden" rows="5" cols="" id="editContent" name="content"></textarea>
-			<div class="comment" th:onclick="fnComment([[${board.id}]])">
-				<label class="form-label">댓글</label>
-				<label class="form-label" th:id="'comment_cnt' + ${board.id}" th:text="${commentCount}"></label>
-				<label class="form-label">개 모두 보기</label>
-			</div>
 		</div>
+        <a th:if="${board.member.acceptsSupport and !#strings.equals(board.member.email, member)}"
+           class="btn btn-outline-primary btn-sm mt-2"
+           th:href="@{/account/payments(support=${board.member.id},board=${board.id})}">작성자 후원하기</a>
+        </th:block>
 	</div>
     <th:block th:replace="~{fragments/comment-modal :: commentModal}"></th:block>
     <th:block th:replace="~{fragments/favorite-modal :: favoriteModal}"></th:block>
@@ -92,12 +127,13 @@
             <th:block th:replace="~{fragments/member-list :: scripts}"></th:block>
             <script src="/js/favorite/modal.js?v=20261218-list"></script>
 			<script src="/js/common/image-swipe.js"></script>
-			<script src="/js/board/common-actions.js?v=20261217-feed"></script>
+			<script src="/js/board/common-actions.js?v=20261221-paid"></script>
 			<script src="/js/comment/panel.js?v=20261216-format"></script>
 			<script src="/js/comment/modal.js?v=20261206-modal-history"></script>
 			<script src="/js/board/content.js?v=20261011"></script>
 			<script src="/js/board/bookmarks.js?v=20261208-icon"></script>
 			<script src="/js/board/editor.js?v=20261216"></script>
+            <script th:if="${board.locked}" src="/js/board/payment.js?v=20261221-paid"></script>
 			<script src="/js/board/view.js?v=20261216-editor"></script>
 			<script th:replace="~{fragments/common :: commonScript}"></script>
 			<script th:if="${boardImages.size() > 1}" th:inline="javascript">

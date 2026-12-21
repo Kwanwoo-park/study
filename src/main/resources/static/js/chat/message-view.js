@@ -1,3 +1,27 @@
+// Keep the original text and offsets for inline links, quotes and editing.
+function* chatWebLinks(message) {
+    const closing = {')': '(', ']': '[', '}': '{'};
+    const punctuation = /[.,;:!?…。！？，、]+$/u;
+    for (const {index, 0: match} of message.matchAll(/(?:https?:\/\/|www\.)[^\s<>"'“”‘’「」『』【】]+/gi)) {
+        if (index && !/[\s([{<"'“‘「『【]/.test(message[index - 1])) continue;
+        if (/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(match)) continue;
+        let label = match.replace(punctuation, '');
+        // Keep balanced parentheses in paths such as /wiki/Java_(language).
+        while (closing[label.at(-1)]) {
+            const end = label.at(-1);
+            if (label.split(end).length <= label.split(closing[end]).length) break;
+            label = label.slice(0, -1).replace(punctuation, '');
+        }
+        const address = /^www\./i.test(label) ? 'https://' + label : label;
+        const authority = /^https?:\/\/([^/?#]+)/i.exec(address)?.[1];
+        if (!authority || authority.includes('@')) continue;
+        let url;
+        try { url = new URL(address); } catch { continue; }
+        if (!url.hostname) continue;
+        yield {index, label, url};
+    }
+}
+
 function createMessageView({roomId, email, isAdmin, censoredMessage, openReference, getReadAt, getReadId = () => ''}) {
     // Batch a page of shared videos so chat history uses at most one catalog read per 100 titles.
     const previews = new Map();
@@ -147,24 +171,58 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
             appendChatImageCount(body, imageSources);
         } else {
             const text = document.createElement('pre');
-            text.className = 'chat-message-text';
-            const share = /^▶ (.{1,120})\n\/recommendation\?id=(\d{1,10})&t=(\d{1,7})$/.exec(data.message || '');
-            if (share && Number(share[2]) > 0 && Number(share[2]) <= 2147483647 && Number(share[3]) < 3600000) {
-                const link = document.createElement('a');
-                link.href = '/recommendation?id='+share[2]+'&t='+share[3];
-                link.textContent = '▶ '+share[1]+' · '+Math.floor(share[3]/60)+':'+String(share[3]%60).padStart(2,'0');
-                text.append(link);
-                videoPreview(share[2], link);
-            } else if (data.message === '옥상 놀이터에 초대합니다.\n/playground') {
-                const invitation = document.createElement('a');
-                invitation.href = '/playground';
-                invitation.textContent = '옥상 놀이터에 초대합니다 · 입장하기';
-                text.append(invitation);
-            } else text.innerText = data.message || '';
+            renderMessageText(text, data, data.type);
             body.append(text);
         }
 
         messageMain.append(body);
+    }
+
+    function renderMessageText(text, data, type) {
+        const message = data.message || '';
+        text.className = 'chat-message-text';
+        text.replaceChildren();
+        delete text.dataset.original;
+        if (type !== 'TALK' || isCensoredMessage(data)) {
+            text.textContent = message;
+            return;
+        }
+
+        const share = /^▶ (.{1,120})\n\/recommendation\?id=(\d{1,10})&t=(\d{1,7})$/.exec(message);
+        const video = share && Number(share[2]) > 0 && Number(share[2]) <= 2147483647 && Number(share[3]) < 3600000;
+        if (video || message === '옥상 놀이터에 초대합니다.\n/playground') {
+            const link = document.createElement('a');
+            text.dataset.original = message;
+            text.classList.add('chat-link-only');
+            if (video) {
+                link.href = '/recommendation?id='+share[2]+'&t='+share[3];
+                link.textContent = '▶ '+share[1]+' · '+Math.floor(share[3]/60)+':'+String(share[3]%60).padStart(2,'0');
+                videoPreview(share[2], link);
+            } else {
+                link.href = '/playground';
+                link.textContent = '옥상 놀이터에 초대합니다 · 입장하기';
+            }
+            text.append(link);
+            return;
+        }
+
+        let offset = 0;
+        for (const {index, label, url} of chatWebLinks(message)) {
+            const link = document.createElement('a');
+            link.href = url.href;
+            link.target = '_self';
+            link.rel = 'noreferrer';
+            if (message.trim() === label) {
+                text.classList.add('chat-link-only');
+                link.textContent = message;
+                text.append(link);
+                return;
+            }
+            link.textContent = label;
+            text.append(message.slice(offset, index), link);
+            offset = index + label.length;
+        }
+        text.append(message.slice(offset));
     }
 
     function showEditedIndicator(area, data) {
@@ -274,7 +332,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         const messageText = row ? row.querySelector('.chat-message-text') : null;
         if (!messageText) return;
 
-        const editedMessage = window.prompt('수정할 메시지를 입력해 주세요.', messageText.innerText);
+        const editedMessage = window.prompt('수정할 메시지를 입력해 주세요.', messageText.dataset.original ?? messageText.textContent);
         if (editedMessage === null) return;
         if (!editedMessage.trim()) {
             alert('메시지를 입력해 주세요.');
@@ -365,8 +423,10 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         const row = document.getElementById('chat-message-' + event.id);
         if (!row) return;
 
-        const messageText = row.querySelector('.chat-message-text');
-        if (messageText) messageText.innerText = event.message;
+        const messageText = row.querySelector('pre.chat-message-text');
+        if (!messageText) return;
+        renderMessageText(messageText, event, row.dataset.messageType);
+        window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: event}));
         window.ChatQuotes?.refresh();
 
         const messageArea = row.querySelector('.chat-message-content');

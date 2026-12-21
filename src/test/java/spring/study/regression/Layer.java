@@ -3,6 +3,7 @@ package spring.study.regression;
 import org.springframework.core.io.Resource;
 import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
+import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Controller;
 import org.springframework.stereotype.Service;
 
@@ -13,14 +14,34 @@ import java.util.Map;
 enum Layer {
     FACADE, SERVICE, CONTROLLER, REPOSITORY, OTHER;
 
-    static Map<String, Layer> index(Resource[] classes) throws IOException {
+    record Index(Map<String, Layer> types, Map<String, String> enclosingTypes) {
+        String owner(String name) {
+            while (enclosingTypes.containsKey(name)) name = enclosingTypes.get(name);
+            return name;
+        }
+
+        Layer get(String name) {
+            return types.getOrDefault(owner(name), OTHER);
+        }
+    }
+
+    static Index index(Resource[] classes) throws IOException {
         var readers = new CachingMetadataReaderFactory();
         Map<String, Layer> layers = new HashMap<>();
+        Map<String, String> enclosingTypes = new HashMap<>();
         for (var resource : classes) {
             var metadata = readers.getMetadataReader(resource).getAnnotationMetadata();
-            layers.put(metadata.getClassName(), classify(metadata));
+            String name = metadata.getClassName();
+            String enclosing = metadata.getEnclosingClassName();
+            // Records and helpers belong to their enclosing type. Nested beans have their own boundary.
+            if (enclosing != null && !metadata.isAnnotated(Component.class.getName())
+                    && !name.endsWith("Facade") && !name.endsWith("Service")) {
+                enclosingTypes.put(name, enclosing);
+            } else {
+                layers.put(name, classify(metadata));
+            }
         }
-        return layers;
+        return new Index(layers, enclosingTypes);
     }
 
     private static Layer classify(AnnotationMetadata metadata) {

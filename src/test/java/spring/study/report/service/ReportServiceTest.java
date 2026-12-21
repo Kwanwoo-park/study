@@ -56,7 +56,8 @@ class ReportServiceTest {
                 org.mockito.Mockito.mock(spring.study.board.service.BoardService.class),
                 org.mockito.Mockito.mock(spring.study.comment.service.CommentService.class),
                 org.mockito.Mockito.mock(spring.study.chat.service.ChatMessageService.class),
-                new MemberSanctionService(memberSanctionRepository, eventPublisher), notificationService);
+                new MemberSanctionService(memberSanctionRepository, eventPublisher), notificationService,
+                org.mockito.Mockito.mock(spring.study.forbidden.service.ForbiddenService.class));
     }
 
     @Test

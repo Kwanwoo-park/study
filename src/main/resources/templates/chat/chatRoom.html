@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/chat/chat.css?v=20261217-workspace">
+    <link rel="stylesheet" href="/css/chat/chat.css?v=20261221-grove">
     <link rel="stylesheet" href="/css/chat/room-details.css?v=room-polls">
     <link rel="stylesheet" href="/css/chat/search.css?v=20261216-pages">
-    <title>Chatting Room</title>
+    <title>채팅방 · Kwanwoo Study</title>
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="chat-conversation" th:classappend="${isMobile} ? 'mobile-view' : ''">
     <script th:replace="~{fragments/common :: themeScript}"></script>
     <input type="hidden" id="room" th:value="${room}">
     <input type="hidden" id="email" th:value="${member}">
@@ -18,7 +18,7 @@
     <header class="chat-room-header">
         <th:block th:replace="~{fragments/common :: pageBack('/chat/chatList')}"></th:block>
         <div class="chat-room-participants">
-                <a id="chat-organize" class="btn btn-sm btn-outline-secondary" th:href="@{/organizer(tab='rooms',room=${room})}">방 관리</a>
+                <a id="chat-organize" class="btn btn-sm btn-outline-secondary" th:href="@{/studio(room=${room})} + '#chat'">방 관리</a>
                 <script defer src="/js/chat/organize.js"></script>
                 <span th:each="name, stat : ${participantNames}"
                       th:text="${name + (stat.last ? '' : ', ')}">참여자</span>
@@ -40,6 +40,7 @@
         </div>
         <nav class="room-studio-row d-flex gap-1" aria-label="채팅방 모임과 업무">
             <a class="btn btn-sm btn-outline-primary flex-shrink-0" th:href="@{/studio(room=${room})} + '#rooms'">모임 · 회의록</a>
+            <a class="btn btn-sm btn-outline-primary flex-shrink-0" th:href="@{/account/payments(room=${room})}">더치페이</a>
             <a id="room-studio" th:href="@{/studio(room=${room},section='tasks')} + '#rooms'"
                class="btn btn-sm btn-outline-primary flex-grow-1 text-truncate" style="min-width:0">그룹 할 일 · 고정</a>
         </nav>
@@ -135,11 +136,14 @@
         <button type="button" class="btn btn-outline-secondary btn-sm" id="chat-reply-cancel">답장 취소</button>
     </div>
     <div class="chat-room-controls">
-        <textarea class="form-control" id="chat" name="chat" rows="1" maxlength="255" placeholder="보낼 메시지를 입력하세요." onkeydown="send(event)"></textarea>
+        <textarea class="form-control" id="chat" name="chat" aria-label="메시지" rows="1" maxlength="255" placeholder="메시지 입력" onkeydown="send(event)"></textarea>
         <button type="button" value="전송" class="btn btn-primary" onclick="sendMsg()">전송</button>
         <input type="file" id="upload" name="file" accept="image/*" onchange="fnLoad(this)" class="is-hidden" multiple/>
-        <button type="button" class="btn btn-primary" id="btn">이미지 전송</button>
-        <button type="button" value="방나가기" class="btn btn-danger" onclick="quit()" formmethod="post">방 나가기</button>
+        <button type="button" class="btn btn-outline-primary" id="btn" aria-label="이미지 전송" title="이미지 전송">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/>
+            </svg>
+        </button>
     </div>
 
     <div id="chat-details-overlay" class="chat-details-overlay" hidden>
@@ -152,6 +156,7 @@
                 </button>
             </header>
             <div class="chat-details-body">
+                <button type="button" class="btn btn-outline-danger btn-sm" onclick="quit()">방 나가기</button>
                 <div class="chat-details-summary">
                     <h3 id="chat-details-room-name">채팅방</h3>
                     <button type="button" id="chat-details-refresh" class="btn btn-outline-primary btn-sm">새로고침</button>
@@ -217,13 +222,14 @@
     <script src="/js/common/image-upload.js?v=20261116"></script>
     <script src="/js/chat/quotes.js"></script>
     <script src="/js/chat/shared-boards.js?v=20261212"></script>
-    <script src="/js/common/read.js?v=20261216"></script>
-    <link rel="stylesheet" href="/css/studio/base.css?v=20261219-collab">
+    <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
+    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <script src="/js/studio/kit.js?v=20261219-collab"></script>
-    <script src="/js/chat/resources.js"></script>
+    <script src="/js/chat/message-view.js?v=20261221-links"></script>
+    <script src="/js/chat/resources.js?v=20261221-links"></script>
     <script src="/js/studio/social.js?v=20261219-collab"></script>
-    <script src="/js/chat/message-view.js?v=20261219-collab"></script>
-    <script src="/js/chat/chat.js?v=20261216-recovery"></script>
+    <script src="/js/chat/sender.js?v=20261221"></script>
+    <script src="/js/chat/chat.js?v=20261221-sender"></script>
     <script src="/js/chat/search.js?v=20261216-pages"></script>
     <script src="/js/chat/room-details.js?v=20261116"></script>
     <script src="/js/chat/polls.js"></script>
@@ -231,6 +237,5 @@
     <script src="/js/chat/call-media.js?v=20261216-recovery"></script>
     <script src="/js/chat/screen-share.js"></script>
     <script src="/js/chat/audio-call.js?v=20261217-share"></script>
-    <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

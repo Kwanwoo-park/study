@@ -4,19 +4,74 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-function setup({stubCount = true} = {}) {
+function setup({stubCount = true, titleOnly = false} = {}) {
     const hidden = new Set();
     const banner = {dataset: {}, classList: {add: value => hidden.add(value)}};
     const context = vm.createContext({
         document: {body: {}, addEventListener() {}, querySelector() {return null;}, getElementById: id => id === 'notification-banner' ? banner : null},
         window: {}, localStorage: {getItem() {return null;}}, console,
     });
-    for (const name of ['read.js', 'ringtone.js', 'call-alerts.js', 'common.js']) {
+    const scripts = titleOnly ? ['read.js', 'common.js'] : ['read.js', 'ringtone.js', 'call-alerts.js', 'common.js'];
+    if (titleOnly) context.document.currentScript = {hasAttribute: name => name === 'data-title-only'};
+    for (const name of scripts) {
         vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/common', name), 'utf8'), context);
     }
     if (stubCount) vm.runInContext('fnUpdateUnreadDot = async () => {};', context);
     return {context, banner, hidden, run: code => vm.runInContext(code, context)};
 }
+
+test('the tab title and navigation badge share one unread count and preserve the page title', () => {
+    const {context} = setup();
+    const icon = {classList: {toggle() {}}, setAttribute(key, value) { this[key] = value; }};
+    const badge = {setAttribute() {}};
+    context.document.getElementById = id => id === 'notification-nav-icon' ? icon : badge;
+    const title = '(2026) 게시글 · Kwanwoo Study';
+    context.document.title = title;
+    for (const [count, label] of [[0, ''], [3, '3'], [3, '3'], [99, '99'], [105, '99+'], [1, '1'], [0, '']]) {
+        context.fnSetUnreadDot(count);
+        assert.equal(context.document.title, label ? '(' + label + ') ' + title : title);
+        assert.equal(badge.textContent, label);
+        assert.equal(icon['aria-label'], count ? '미확인 알림 ' + count + '개' : '미확인 알림 없음');
+    }
+});
+
+test('standalone views refresh the tab on receipt and read without mounting alerts or opening pages', async () => {
+    const {context} = setup({stubCount:false, titleOnly:true});
+    const events = {};
+    context.document.title = '채팅방';
+    let count = 2;
+    context.fetch = async () => ({ok:true, json:async () => ({result:10, count})});
+    context.EventSource = class {
+        addEventListener(name, listener) { events[name] = listener; }
+        close() {}
+    };
+    const stop = context.startNotificationFeed();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(context.document.title, '(2) 채팅방');
+    count = 4;
+    await events.notification();
+    assert.equal(context.document.title, '(4) 채팅방');
+    count = 0;
+    await events['notification-read']();
+    assert.equal(context.document.title, '채팅방');
+    stop();
+});
+
+test('a delayed count cannot restore a badge that was already cleared', async () => {
+    const {context} = setup({stubCount:false});
+    context.document.title = '내 작업실';
+    const pending = [];
+    context.fetch = () => new Promise(resolve => pending.push(count => resolve({
+        ok:true, json:async () => ({result:10, count}),
+    })));
+    const before = context.fnUpdateUnreadDot();
+    const after = context.fnUpdateUnreadDot();
+    pending[1](0);
+    await after;
+    pending[0](7);
+    await before;
+    assert.equal(context.document.title, '내 작업실');
+});
 
 test('a short rate limit delays the stream and leaving the page cancels the pending connection', async () => {
     const {context, run} = setup({stubCount: false});

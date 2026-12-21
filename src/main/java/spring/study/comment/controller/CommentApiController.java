@@ -1,6 +1,5 @@
 package spring.study.comment.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -55,9 +54,8 @@ public class CommentApiController {
     @DeleteMapping("/delete")
     public ResponseEntity<?> commentDelete(
             @RequestParam Long id,
-            @RequestBody(required = false) CommentRequestDto commentRequestDto,
-            HttpServletRequest request) {
+            @RequestBody(required = false) CommentRequestDto commentRequestDto) {
         Member member = jwtManager.requireMember();
-        return commentFacade.deleteComment(id, commentRequestDto, member, request);
+        return commentFacade.deleteComment(id, commentRequestDto, member);
     }
 }

@@ -61,7 +61,8 @@ public class PersonalOrganizer {
     @Transactional(readOnly = true)
     public List<Bookmark> bookmarks(Member me) {
         return em.createQuery("""
-                select b.id,b.member.name,substring(b.content,1,150),bm.folder
+                select b.id,b.member.name,
+                    case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content,1,150) end,bm.folder
                 from BoardBookmark bm join bm.board b where bm.member=:me and
                 (b.visibility=:visible or b.member=:me or exists
                  (select f.id from follow f where f.follower=:me and f.following=b.member))

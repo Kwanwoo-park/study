@@ -2,6 +2,7 @@
     const form = document.getElementById('reportForm');
     const targetTypeDisplay = document.getElementById('targetTypeDisplay');
     const targetIdDisplay = document.getElementById('targetIdDisplay');
+    const word = document.getElementById('word');
     const reason = document.getElementById('reason');
     const reasonDetailGroup = document.getElementById('reasonDetailGroup');
     const reasonDetail = document.getElementById('reasonDetail');
@@ -11,9 +12,10 @@
     const descriptionCount = document.getElementById('descriptionCount');
     const message = document.getElementById('reportMessage');
     const submitButton = document.getElementById('submitButton');
+    const submitLabel = submitButton.textContent;
     const cancelButton = document.getElementById('cancelButton');
 
-    renderTargetType();
+    targetTypeDisplay.textContent = ReportFormat.target(targetTypeDisplay.dataset.value);
     toggleReasonDetail();
     updateReasonDetailCount();
     updateDescriptionCount();
@@ -27,17 +29,6 @@
         event.preventDefault();
         submitReport();
     });
-
-    function renderTargetType() {
-        const labels = {
-            MEMBER: '회원',
-            BOARD: '게시글',
-            COMMENT: '댓글',
-            CHAT_MESSAGE: '채팅 메시지'
-        };
-        const value = targetTypeDisplay.dataset.value;
-        targetTypeDisplay.textContent = labels[value] || value || '-';
-    }
 
     function updateDescriptionCount() {
         descriptionCount.textContent = String(description.value.length);
@@ -61,7 +52,7 @@
     async function submitReport() {
         const payload = {
             targetType: targetTypeDisplay.dataset.value || '',
-            targetId: (targetIdDisplay.dataset.value || '').trim(),
+            targetId: word ? word.value.trim() : (targetIdDisplay.dataset.value || '').trim(),
             reason: reason.value,
             reasonDetail: reasonDetail.value.trim(),
             description: description.value.trim(),
@@ -95,6 +86,11 @@
             }
 
             if (response.status === 409) {
+                if (word) {
+                    showMessage('이미 접수되었거나 등록된 단어입니다.', 'error');
+                    word.focus();
+                    return;
+                }
                 showMessage('이미 신고한 대상입니다.', 'error');
                 moveToOriginalPage();
                 return;
@@ -105,6 +101,10 @@
                 return;
             }
 
+            if (word) {
+                window.location.href = '/report/my';
+                return;
+            }
             showMessage('신고가 접수되었습니다.', 'success');
             moveToOriginalPage();
         } catch (error) {
@@ -117,19 +117,19 @@
 
     function validate(payload) {
         if (!payload.targetType) return '신고 대상을 선택해주세요.';
-        if (!payload.targetId) return '대상 ID를 입력해주세요.';
+        if (!payload.targetId) return word ? '신청할 단어를 입력해주세요.' : '대상 ID를 입력해주세요.';
         if (!payload.reason) return '신고 사유를 선택해주세요.';
         if (payload.reason === 'ETC' && !payload.reasonDetail) return '기타 신고 사유를 입력해주세요.';
         if (payload.reasonDetail.length > 200) return '기타 신고 사유는 200자 이하로 입력해주세요.';
         if (!payload.description) return '상세 내용을 입력해주세요.';
         if (payload.description.length > 1000) return '상세 내용은 1000자 이하로 입력해주세요.';
-        if (payload.targetId.length > 100) return '대상 ID는 100자 이하로 입력해주세요.';
+        if (payload.targetId.length > 100) return word ? '단어는 100자 이하로 입력해주세요.' : '대상 ID는 100자 이하로 입력해주세요.';
         return '';
     }
 
     function setLoading(isLoading) {
         submitButton.disabled = isLoading;
-        submitButton.textContent = isLoading ? '제출 중' : '신고 제출';
+        submitButton.textContent = isLoading ? '제출 중' : submitLabel;
     }
 
     function showMessage(text, type) {

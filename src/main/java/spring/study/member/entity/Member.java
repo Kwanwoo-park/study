@@ -95,6 +95,19 @@ public class Member extends BasetimeEntity implements UserDetails {
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean pushPreview;
 
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
+    @Column(name = "support_account", length = 32)
+    private String supportAccount;
+
+    public boolean acceptsSupport() {
+        return supportAccount != null && !isAccessBlocked();
+    }
+
+    public void receiveSupportIn(String account) {
+        this.supportAccount = account;
+    }
+
     @Column(name = "last_login_time")
     private LocalDateTime lastLoginTime;
 

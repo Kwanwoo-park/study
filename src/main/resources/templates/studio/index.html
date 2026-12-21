@@ -6,25 +6,42 @@
     <title>내 작업실</title>
     <script th:replace="~{fragments/common :: themeScript}"></script>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/studio/base.css?v=20261219-collab">
+    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/common/calendar.css?v=20261221-workspace">
 </head>
 <body>
-<th:block th:replace="~{fragments/common :: memberNavi(${email},${profile})}"></th:block>
+<th:block th:if="${param.embedded == null}">
+    <th:block th:replace="~{fragments/common :: memberNavi(${email},${profile})}"></th:block>
+</th:block>
 <main class="studio studio-main">
-    <header class="studio-row"><h1>내 작업실</h1><a class="studio-btn" href="/board/main">홈</a></header>
-    <nav aria-label="내 작업실" class="studio-row" id="studio-nav">
-        <a href="#today">오늘</a><a href="#month">캘린더 · 회고</a><a href="#tasks">할 일</a>
-        <a href="#saved">저장 메시지</a><a href="#focus">집중</a><a href="#posts">게시글 보관함</a>
-        <a href="#notes">메모 폴더·공유</a><a href="#rooms">모임 · 그룹 할 일</a><a href="#muted">숨긴 작성자</a>
-        <a th:if="${admin}" href="#ops">운영 현황</a>
+    <header class="studio-row">
+        <h1>내 작업실</h1>
+        <details class="planner-more">
+            <summary>더보기</summary>
+            <div>
+                <a href="#quiet">방해 금지</a><a href="#reports">내 버그 신고</a>
+                <a href="#muted">숨긴 작성자</a><a th:if="${admin}" href="#ops">운영 현황</a>
+            </div>
+        </details>
+        <a th:if="${param.embedded == null}" class="studio-btn" href="/board/main">홈</a>
+    </header>
+    <nav aria-label="내 작업실" class="planner-nav" id="studio-nav">
+        <a href="#today">오늘</a><a href="#month">일정</a><a href="#tasks">할 일</a>
+        <a href="#rooms">모임</a><a href="#folders">보관함</a>
     </nav>
     <div id="workspace" aria-live="polite"></div>
 </main>
-<th:block th:replace="~{fragments/common :: commonScript}"></th:block>
+<th:block th:if="${param.embedded == null}">
+    <th:block th:replace="~{fragments/common :: commonScript}"></th:block>
+</th:block>
+<th:block th:if="${param.embedded != null}">
+    <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
+</th:block>
 <script src="/js/studio/kit.js?v=20261219-collab"></script>
 <script th:if="${admin}" src="/js/studio/diagnostics.js?v=20261219-collab"></script>
 <script th:if="${admin}" src="/js/studio/ops.js?v=20261219-collab"></script>
-<script src="/js/common/calendar.js?v=20261219-collab"></script>
-<script src="/js/studio/work.js?v=20261219-collab"></script>
+<script src="/js/common/calendar.js?v=20261221-layout"></script>
+<script src="/js/studio/organizer.js?v=20261221-workspace"></script>
+<script src="/js/studio/work.js?v=20261221-payments"></script>
 </body>
 </html>

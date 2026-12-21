@@ -95,7 +95,7 @@ test('bottom navigation replaces history while profile menus and notification ta
     context.fnDetail('member@example.test');
 
     const profile = readFileSync(join(resources, 'templates/member/detail.html'), 'utf8');
-    for (const href of ['/report/my', '/admin/report', '/forbidden/list']) {
+    for (const href of ['/report/my', '/admin/report']) {
         assert.ok(profile.includes('href="' + href + '"'));
     }
     context.fnNotificationMove('CHAT', 'room-1');

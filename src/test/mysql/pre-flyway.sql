@@ -1,6 +1,9 @@
 -- Disposable CI database only. Minimal legacy tables needed by the incremental migrations.
 CREATE TABLE member (member_id BIGINT PRIMARY KEY);
+CREATE TABLE diary (id BIGINT PRIMARY KEY, visibility VARCHAR(20) NOT NULL DEFAULT 'PUBLIC');
+INSERT INTO diary (id, visibility) VALUES (1, 'PUBLIC'), (2, 'PRIVATE');
 CREATE TABLE board (board_id BIGINT PRIMARY KEY, member_id BIGINT, register_time DATETIME(6));
+CREATE TABLE board_img (id BIGINT PRIMARY KEY, board_id BIGINT, img_src VARCHAR(255));
 CREATE TABLE message (id VARCHAR(255) PRIMARY KEY, room_id BIGINT, register_time DATETIME(6));
 CREATE TABLE favorite (id BIGINT PRIMARY KEY, `member` BIGINT, board BIGINT);
 CREATE TABLE follow (id BIGINT PRIMARY KEY, follower BIGINT, `following` BIGINT);
@@ -20,6 +23,12 @@ CREATE TABLE board_bookmark (id BIGINT PRIMARY KEY);
 CREATE TABLE push_device (id VARCHAR(36) PRIMARY KEY);
 CREATE TABLE chat_room_member (member_id BIGINT, room_id BIGINT, PRIMARY KEY (member_id, room_id));
 CREATE TABLE bug_report (id BIGINT PRIMARY KEY);
+CREATE TABLE report (
+    id BIGINT PRIMARY KEY,
+    target_type ENUM('MEMBER','BOARD','COMMENT','CHAT_MESSAGE') NOT NULL,
+    action ENUM('NONE','CONTENT_DELETE','WARNING','TEMPORARY_SUSPEND','PERMANENT_BAN') NOT NULL
+);
+INSERT INTO report VALUES (1, 'MEMBER', 'WARNING'), (2, 'CHAT_MESSAGE', 'NONE');
 CREATE TABLE admin_file (id VARCHAR(36) PRIMARY KEY, original_filename VARCHAR(255), created_at DATETIME(6));
 CREATE TABLE admin_memo (id BIGINT PRIMARY KEY);
 INSERT INTO account_transaction VALUES (1), (2);

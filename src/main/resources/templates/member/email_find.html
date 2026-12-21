@@ -1,20 +1,21 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>이메일 입력</title>
+    <title>이메일로 찾기 · Kwanwoo Study</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
+<header th:replace="~{fragments/common :: accessHeader}"></header>
 <div class="container">
-    <h1>Find</h1>
+    <h1>이메일로 찾기</h1>
     <form method="dialog">
         <div class="mb-3">
-            <label for="email" class="form-label">Email</label>
-            <button type="button" id="email_certification" class="btn btn-primary inline-action-button">Email Certification</button>
+            <label for="email" class="form-label">이메일</label>
+            <button type="button" id="email_certification" class="btn btn-primary inline-action-button">인증번호 발송</button>
             <input type="email" class="form-control" id="email" name="email" placeholder="name@example.com" required>
             <div class="form-group last mb-4 check_input is-hidden" id="check">
                 <label for="memailconfirm" id="memailconfirmTxt">인증번호를 입력해주세요</label>
@@ -22,7 +23,7 @@
                 <small id="email-verification-help">인증번호를 5회 틀리면 이 주소의 이메일 인증이 영구 차단됩니다.</small>
             </div>
         </div>
-        <button type="button" class="btn btn-success" onclick="history.back(-1)">Previous</button>
+        <button type="button" class="btn btn-outline-secondary" onclick="history.back(-1)">이전</button>
         <button type="button" class="btn btn-primary is-hidden" id="find">인증 확인</button>
     </form>
 </div>

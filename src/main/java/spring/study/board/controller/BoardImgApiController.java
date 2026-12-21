@@ -18,6 +18,11 @@ public class BoardImgApiController {
     private final BoardImgFacade boardImgFacade;
     private final JwtManager jwtManager;
 
+    @GetMapping("/paid/{boardId}/{imageId}")
+    public ResponseEntity<byte[]> paidPhoto(@PathVariable Long boardId, @PathVariable Long imageId) {
+        return boardImgFacade.paidPhoto(boardId, imageId, jwtManager.requireMember());
+    }
+
     @PostMapping("/save")
     public ResponseEntity<Map<String, Object>> boardImgSave(
             @RequestParam Long id,

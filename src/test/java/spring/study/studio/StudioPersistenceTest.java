@@ -326,6 +326,17 @@ class StudioPersistenceTest {
         assertThatThrownBy(()->community.detail(user("outside",3),"team")).isInstanceOf(ResponseStatusException.class);
     }
 
+    @Test void sharedResourcesAlsoIncludeWebAddressesWithoutAScheme() {
+        var chat = ChatRoom.builder().roomId("links").name("자료").count(1L).build();
+        em.persist(chat);
+        em.persist(ChatRoomMember.builder().member(me).room(chat).build());
+        em.persist(ChatMessage.builder().id("link").room(chat).member(me).type(MessageType.TALK)
+                .message("자료 WWW.example.test/guide").build());
+        em.persist(ChatMessage.builder().id("plain").room(chat).member(me).type(MessageType.TALK)
+                .message("일반 대화").build());
+        assertThat(community.resources(me, "links", 0)).extracting(RoomAccess.Resource::id).containsExactly("link");
+    }
+
     @Test void reactionsRespectTargetAndViewerAndHideWithPinnedMessages() {
         var board = Board.builder().member(me).content("글").build();
         em.persist(board);

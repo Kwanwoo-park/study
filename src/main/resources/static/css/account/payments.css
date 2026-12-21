@@ -1,0 +1,61 @@
+.payment-page.container {
+    width: min(100%, 680px);
+    padding: 28px 18px 90px;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.payment-page header h1 { font-size: clamp(1.55rem, 5vw, 1.95rem); font-weight: 780; margin: 14px 0 6px; }
+.payment-page p { margin: 0; color: var(--text-secondary); font-size: .9rem; line-height: 1.6; }
+.payment-page a { color: var(--accent); font-weight: 650; text-decoration: none; }
+.payment-page a:hover { text-decoration: underline; }
+.payment-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border-color); margin: 20px 0; }
+.payment-tabs a {
+    padding: 12px 0; text-align: center; color: var(--text-secondary);
+    border-bottom: 3px solid transparent; font-size: clamp(.77rem, 3.35vw, .94rem);
+}
+.payment-tabs a[aria-current] { border-color: var(--accent); color: var(--accent); }
+#paymentContent { display: grid; gap: 16px; }
+#paymentContent > * { min-width: 0; }
+.payment-box {
+    padding: clamp(16px, 4vw, 26px); display: grid; gap: 14px; min-width: 0;
+    border: 1px solid var(--border-color); border-radius: var(--panel-radius);
+    background: var(--surface-bg); box-shadow: var(--panel-shadow);
+}
+.payment-box > * { min-width: 0; }
+.payment-box h2 { margin: 0; font-weight: 750; font-size: 1.24rem; }
+.payment-box label { display: grid; gap: 7px; font-size: .92rem; font-weight: 650; min-width: 0; }
+.payment-box :is(select,input:not([type="checkbox"])) {
+    background: var(--input-bg); border: 1px solid var(--input-border); color: var(--input-text);
+    padding: 11px; width: 100%; min-width: 0; border-radius: 10px; font-size: 1rem; font-weight: 450;
+}
+.payment-box .pay-number { font-weight: 750; font-size: 1.2rem; color: var(--accent); }
+.payment-row, .payment-actions { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.payment-actions { justify-content: flex-start; gap: 8px; }
+.payment-box .payment-btn {
+    padding: 9px 15px; background: var(--surface-muted); color: var(--text-primary); border: 1px solid var(--border-color);
+    border-radius: 11px; font-size: .94rem; font-weight: 680; min-height: 42px;
+}
+.payment-actions .payment-btn { flex: 1; padding-inline: 8px; white-space: nowrap; }
+.payment-box .pay-primary { color: #fff; background: var(--action-bg); border-color: transparent; padding-block: 13px; }
+.payment-box .pay-primary:hover:enabled { background: var(--action-hover); }
+.payment-box button:disabled { opacity: .55; cursor: not-allowed; }
+.payment-total { display: grid; gap: 8px; border-radius: 12px; background: var(--accent-soft); padding: 16px; }
+.payment-total strong { font-size: 1.4rem; color: var(--accent); }
+.payment-list { display: grid; }
+.payment-list > * { display: grid; gap: 5px; border-bottom: 1px solid var(--border-color); padding: 14px 0; }
+.payment-list > :last-child { border-bottom: 0; padding-bottom: 0; }
+.payment-list .payment-row { flex-wrap: nowrap; }
+.payment-list .payment-row strong:last-child { color: var(--accent); flex-shrink: 0; }
+.payment-list .pay-message { color: var(--text-primary); white-space: pre-wrap; }
+.payment-box fieldset { max-height: 255px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 10px; padding: 6px 12px; }
+.payment-box legend { font-size: .88rem; color: var(--text-secondary); float: none; width: auto; margin: 0; }
+.payment-box .pay-choice { display: flex; align-items: center; padding: 10px 0; gap: 9px; }
+.pay-choice input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--action-bg); }
+.pay-choice span { margin-left: auto; color: var(--accent); font-size: .82rem; }
+#paymentNotice:not(:empty), .payment-box .payment-feedback:not(:empty) { padding: 12px; background: var(--surface-muted); border-radius: 10px; }
+#paymentNotice:not(:empty) { margin-top: 16px; }
+.payment-page .pay-error { color: var(--danger-text); }
+@media (max-width: 380px) {
+    .payment-page.container { padding-inline: 10px; }
+    .payment-box { padding: 14px; }
+}

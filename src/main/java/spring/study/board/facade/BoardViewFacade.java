@@ -2,27 +2,20 @@ package spring.study.board.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.board.component.BoardDetailReader;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.dto.BoardSearchGroup;
-import spring.study.board.entity.Board;
-import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
-import spring.study.comment.service.CommentService;
-import spring.study.common.component.DailyQuotes;
 import spring.study.common.service.JwtManager;
-import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.web.MemberNavigation;
-import spring.study.favorite.service.FavoriteService;
-import spring.study.follow.service.FollowService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.playground.component.RooftopRoom;
-
-import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -30,13 +23,8 @@ import java.util.List;
 public class BoardViewFacade {
     private final BoardService boardService;
     private final JwtManager jwtManager;
-    private final FavoriteService favoriteService;
-    private final CommentService commentService;
-    private final FollowService followService;
-    private final VisibilityAccessPolicy visibilityPolicy;
-    private final BoardBookmarkService bookmarkService;
+    private final BoardDetailReader details;
     private final RooftopRoom rooftop;
-    private final DailyQuotes quotes;
 
     public String getBoardListPage(Model model, Integer page, Integer size) {
         Member member = jwtManager.getLoginMember();
@@ -79,7 +67,6 @@ public class BoardViewFacade {
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/main";
 
         model.addAttribute("rooftopCount", rooftop.size());
-        model.addAttribute("quote", quotes.today());
         MemberNavigation.addTo(model, member);
 
         return "board/main";
@@ -102,38 +89,25 @@ public class BoardViewFacade {
         if (member == null)
             return "redirect:/member/login?error=true&exception=Not Found&url=/board/view?id=" + boardRequestDto.getId();
 
-        if (boardService.existBoard(boardRequestDto.getId())) {
-            Board board = boardService.findById(boardRequestDto.getId());
-            boolean includePrivate = isOwnerOrFollower(member, board.getMember());
-
-            if (!visibilityPolicy.canViewBoard(board, member, includePrivate)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "비공개 게시물입니다.");
-            }
-
-            long[] ids = boardService.getBoardIdList(boardRequestDto.getId(), board.getMember(), includePrivate);
-
-            model.addAttribute("board", board);
-            model.addAttribute("boardImages", List.copyOf(board.getImg()));
-            model.addAttribute("like", favoriteService.existFavorite(member, board));
-            model.addAttribute("favoriteCount", favoriteService.countFavorites(board));
-            model.addAttribute("commentCount", commentService.countComments(board));
-            model.addAttribute("bookmarked", bookmarkService.contains(member, board.getId()));
-            model.addAttribute("member", member.getEmail());
-            MemberNavigation.addTo(model, member);
-            model.addAttribute("previous", ids[0]);
-            model.addAttribute("next", ids[1]);
-        } else {
-            return "redirect:/member/detail?email="+member.getEmail();
+        BoardDetailReader.Detail detail;
+        try {
+            var found = details.find(boardRequestDto.getId(), member);
+            if (found.isEmpty()) return "redirect:/member/detail?email=" + member.getEmail();
+            detail = found.get();
+        } catch (AccessDeniedException denied) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, denied.getMessage(), denied);
         }
 
+        model.addAttribute("board", detail.board());
+        model.addAttribute("boardImages", detail.board().getImg());
+        model.addAttribute("like", detail.liked());
+        model.addAttribute("favoriteCount", detail.favoriteCount());
+        model.addAttribute("commentCount", detail.commentCount());
+        model.addAttribute("bookmarked", detail.bookmarked());
+        model.addAttribute("member", member.getEmail());
+        MemberNavigation.addTo(model, member);
+        model.addAttribute("previous", detail.neighbors().previous());
+        model.addAttribute("next", detail.neighbors().next());
         return "board/view";
-    }
-
-    private boolean isOwnerOrFollower(Member viewer, Member author) {
-        if (viewer == null || author == null || viewer.getId() == null || author.getId() == null) {
-            return false;
-        }
-
-        return viewer.getId().equals(author.getId()) || followService.existFollow(viewer, author);
     }
 }

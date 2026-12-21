@@ -1,21 +1,23 @@
 package spring.study.report.service;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.ReportProcessRequestDto;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.dto.ReportResponseDto;
 import spring.study.report.entity.Report;
+import spring.study.report.entity.ReportAction;
 import spring.study.report.entity.ReportReason;
 import spring.study.report.entity.ReportStatus;
-import spring.study.report.entity.ReportAction;
+import spring.study.report.entity.ReportTargetType;
 import spring.study.report.repository.ReportRepository;
 
 import java.time.LocalDateTime;
@@ -31,6 +33,16 @@ public class ReportService {
     @Transactional
     public Report create(ReportRequestDto requestDto, Member reporter) {
         validateReasonDetail(requestDto);
+        if (requestDto.getTargetType() == ReportTargetType.FORBIDDEN_WORD) {
+            if (reportRepository.existsByPendingWord(requestDto.getTargetId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 접수된 단어입니다");
+            }
+            try {
+                return reportRepository.saveAndFlush(requestDto.toEntity(reporter));
+            } catch (DataIntegrityViolationException duplicate) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 접수된 단어입니다", duplicate);
+            }
+        }
 
         boolean alreadyReported = reportRepository.existsByReporterAndTargetTypeAndTargetIdAndStatusNot(
                 reporter,
@@ -120,6 +132,13 @@ public class ReportService {
         if (report.getStatus() != ReportStatus.PENDING && report.getStatus() != ReportStatus.REVIEWING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리가 끝난 신고입니다");
         }
+        if (report.getTargetType() == ReportTargetType.FORBIDDEN_WORD) {
+            validateWordDecision(requestDto);
+            return;
+        }
+        if (requestDto.getAction() == ReportAction.REGISTER_WORD || requestDto.getRisk() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "금칙어 신청에서만 단어를 등록할 수 있습니다");
+        }
         if (requestDto.getStatus() == ReportStatus.REJECTED && requestDto.getAction() != ReportAction.NONE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "반려 신고에는 제재를 적용할 수 없습니다");
         }
@@ -127,6 +146,17 @@ public class ReportService {
                 && (requestDto.getSuspendedUntil() == null
                 || !requestDto.getSuspendedUntil().isAfter(LocalDateTime.now()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "임시 정지 종료 시각은 현재보다 이후여야 합니다");
+        }
+    }
+
+    private void validateWordDecision(ReportProcessRequestDto request) {
+        boolean valid = switch (request.getStatus()) {
+            case REVIEWING, REJECTED -> request.getAction() == ReportAction.NONE && request.getRisk() == null;
+            case RESOLVED -> request.getAction() == ReportAction.REGISTER_WORD && request.getRisk() != null;
+            default -> false;
+        };
+        if (!valid || request.getSuspendedUntil() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "금칙어 신청은 검토, 반려 또는 위험도를 지정한 승인만 가능합니다");
         }
     }
 

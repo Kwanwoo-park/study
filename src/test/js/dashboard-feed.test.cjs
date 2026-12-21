@@ -38,6 +38,7 @@ test('an unavailable activity card does not prevent other cards or reports loadi
         }
     };
     load(scope, 'common/read');
+    load(scope, 'report/format');
     load(scope, 'admin/main');
     const states = [];
     scope.renderActivityCard = (el, data) => states.push(data.count);

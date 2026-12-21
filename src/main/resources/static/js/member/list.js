@@ -65,7 +65,8 @@ function bindMemberList(container, {type, modal = false, rowClass, rowHtml}) {
             const profile = favorites ? item.member : item[type];
             const email = escapeHtml(profile.email);
             const button = profile.email === data.email ? '' : `
-                <button type="button" class="btn btn-success" data-action="follow" data-email="${email}">${followed[item.id] ? 'Unfollow' : 'Follow'}</button>`;
+                <button type="button" class="btn btn-outline-primary" data-action="follow"
+                        data-following="${Boolean(followed[item.id])}" data-email="${email}">${followed[item.id] ? '팔로우 취소' : '팔로우'}</button>`;
             const row = document.createElement('li');
             row.className = rowClass;
             row.innerHTML = rowHtml({

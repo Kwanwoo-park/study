@@ -45,7 +45,6 @@ import spring.study.common.service.JwtManager;
 import spring.study.jwt.controller.MobileAuthController;
 import spring.study.jwt.facade.MobileAuthFacade;
 import spring.study.member.dto.MobileCapabilities;
-import spring.study.common.component.DailyQuotes;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
@@ -86,7 +85,7 @@ class MobileDirectoryTest {
                 new AdminApiController(auth, common, admin, null, null, null, null, null, null),
                 new ChatApiController(auth, common, chat, null, null, null, null),
                 new ChatViewController(chatPage), new MobileAuthController(mobileAuth, auth),
-                new MobileReadController(auth, null, null, reads, new DailyQuotes()))
+                new MobileReadController(auth, null, null, reads))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -228,22 +227,6 @@ class MobileDirectoryTest {
                 .andExpect(MobileContractTest.example(path))
                 .andExpect(jsonPath("$[0].group").value("REPLY")).andExpect(jsonPath("$[0].hasNext").value(true))
                 .andExpect(jsonPath("$[0].hits[0].boardId").value(42));
-    }
-
-    @Test
-    void membersGetOnlyTodaysQuote() throws Exception {
-        String path = "/api/mobile/daily-quote";
-        mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
-        mvc.perform(get(path)).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.text").isNotEmpty())
-                .andExpect(jsonPath("$.author").isNotEmpty())
-                .andExpect(jsonPath("$.url").isString())
-                .andExpect(jsonPath("$.source").isString())
-                .andExpect(jsonPath("$.paraphrased").isBoolean())
-                .andExpect(jsonPath("$.date").isString())
-                .andExpect(jsonPath("$.nextChangeAt").isNumber());
     }
 
     @Test

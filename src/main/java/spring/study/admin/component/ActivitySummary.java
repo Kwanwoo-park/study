@@ -17,7 +17,9 @@ import java.util.*;
 @Component
 public class ActivitySummary implements HandlerInterceptor, WebMvcConfigurer {
     private static final Set<String> AREAS = Set.of("chat", "board", "todo", "memos", "organizer", "diary",
-            "comment", "favorite", "reply", "collection", "playground", "game", "recommendation", "account", "studio");
+            "comment", "favorite", "reply", "collection", "playground", "recommendation", "account", "studio");
+    private static final Set<String> NON_ACTIVITY_ROUTES = Set.of(
+            "/api/studio/maintenance", "/api/studio/token");
     private final TreeMap<LocalDate, Map<String, Set<Long>>> days = new TreeMap<>();
 
     @Override public void addInterceptors(InterceptorRegistry registry) {
@@ -28,9 +30,10 @@ public class ActivitySummary implements HandlerInterceptor, WebMvcConfigurer {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (ex != null || res.getStatus() >= 300 || auth == null || !(auth.getPrincipal() instanceof Member me)) return;
         var route = String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
-        if (route.contains("/presence/") || route.contains("/audio/incoming")) return;
-        var parts = route.replaceFirst("^/(api/)?", "").split("/", 2);
-        if (AREAS.contains(parts[0])) visit(ServiceTime.today(), me.getId(), parts[0]);
+        if (NON_ACTIVITY_ROUTES.contains(route)
+                || route.contains("/presence/") || route.contains("/audio/incoming")) return;
+        String area = route.replaceFirst("^/(api/)?", "").split("/", 2)[0];
+        if (AREAS.contains(area)) visit(ServiceTime.today(), me.getId(), area);
     }
 
     synchronized void visit(LocalDate day, long member, String area) {

@@ -7,8 +7,11 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.springframework.util.StringUtils;
 
 import java.io.Serializable;
+import java.util.Locale;
+import java.util.UUID;
 
 @NoArgsConstructor
 @Getter
@@ -18,8 +21,13 @@ public class BoardImg implements Serializable {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JsonIgnore
     @NotNull
     private String imgSrc;
+
+    @JsonIgnore
+    @Column(name = "photo_key", length = 32, updatable = false)
+    private byte[] photoKey;
 
     @JsonIgnore
     @JoinColumn(name = "board_id")
@@ -36,5 +44,13 @@ public class BoardImg implements Serializable {
     public void addBoard(Board board) {
         this.board = board;
         board.getImg().add(this);
+    }
+
+    public String displayUrl(Board post) {
+        return post.isPaid() ? "/api/boardImg/paid/" + post.getId() + "/" + id : imgSrc;
+    }
+
+    public static String paidObjectKey(String filename) {
+        return "private/paid-board/" + UUID.randomUUID() + "." + StringUtils.getFilenameExtension(filename).toLowerCase(Locale.ROOT);
     }
 }

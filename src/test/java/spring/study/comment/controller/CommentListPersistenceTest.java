@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import spring.study.board.component.BoardPurchases;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
 import spring.study.comment.entity.Comment;
@@ -32,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.open-in-view=false"}, showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({CommentFacade.class, CommentService.class, BoardService.class, ReplyService.class, VisibilityAccessPolicy.class})
+@Import({CommentFacade.class, CommentService.class, BoardService.class, BoardPurchases.class, ReplyService.class, VisibilityAccessPolicy.class})
 class CommentListPersistenceTest {
     @Autowired private TestEntityManager entityManager;
     @Autowired private CommentFacade comments;

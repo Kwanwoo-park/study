@@ -16,12 +16,13 @@ import java.util.Objects;
 public class AccountTransactionResponseDto {
     private Long id;
     private AccountTransactionType transactionType;
+    private AccountTransaction.PaymentPurpose paymentPurpose;
     private AccountTransactionStatus transactionStatus;
     private long amount;
     private long fee;
     private String withdrawalAccount;
     private String depositAccount;
-    private long balanceAfterTransaction;
+    private Long balanceAfterTransaction;
     private String memo;
     private String counterpartyName;
     private String bankName;
@@ -43,6 +44,16 @@ public class AccountTransactionResponseDto {
         this.balanceAfterTransaction = entity.getBalanceAfterTransaction();
         this.memo = entity.getMemo();
         this.counterpartyName = entity.getCounterpartyName();
+        if (transactionType == AccountTransactionType.PAYMENT) {
+            this.paymentPurpose = Objects.requireNonNullElse(entity.getPaymentPurpose(), AccountTransaction.PaymentPurpose.BOARD);
+            // The ledger stores the payer's closing balance and the seller's private account label.
+            this.counterpartyName = null;
+            if (!isAccountOwner(entity.getWithdrawalAccount(), member)) {
+                this.withdrawalAccount = null;
+                this.balanceAfterTransaction = null;
+            }
+            if (!isAccountOwner(entity.getDepositAccount(), member)) this.depositAccount = null;
+        }
         this.bankName = entity.getBankName();
         this.transactionTime = entity.getTransactionTime();
         this.cancelable = canTransactionCancel(entity, member);
@@ -52,6 +63,7 @@ public class AccountTransactionResponseDto {
         return canMemberCancel(entity, member)
                 && entity.getTransactionStatus() == AccountTransactionStatus.COMPLETED
                 && entity.getTransactionType() != AccountTransactionType.CANCEL
+                && entity.getTransactionType() != AccountTransactionType.PAYMENT
                 && entity.getTransactionType() != AccountTransactionType.INTEREST
                 && entity.getTransactionType() != AccountTransactionType.TERMINATION
                 && entity.getTransactionType() != AccountTransactionType.SAVINGS_PAYMENT
@@ -71,6 +83,6 @@ public class AccountTransactionResponseDto {
     }
 
     private boolean isAccountOwner(Account account, Member member) {
-        return account != null && account.getMember() != null && Objects.equals(account.getMember().getId(), member.getId());
+        return member != null && account != null && account.getMember() != null && Objects.equals(account.getMember().getId(), member.getId());
     }
 }

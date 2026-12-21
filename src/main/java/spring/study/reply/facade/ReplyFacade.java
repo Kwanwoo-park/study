@@ -1,17 +1,13 @@
 package spring.study.reply.facade;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.comment.entity.Comment;
 import spring.study.comment.service.CommentService;
-import spring.study.common.dto.PageView;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.member.entity.Member;
-import spring.study.member.entity.Role;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 import spring.study.reply.dto.ReplyRequestDto;
@@ -22,9 +18,12 @@ import spring.study.reply.service.ReplyService;
 import java.util.List;
 import java.util.Map;
 
+import static spring.study.common.web.BoardInteractionResponses.discussionPage;
+import static spring.study.common.web.BoardInteractionResponses.forbiddenBoard;
+import static spring.study.common.web.BoardInteractionResponses.forbiddenReply;
+
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class ReplyFacade {
     private final CommentService commentService;
     private final ReplyService replyService;
@@ -60,20 +59,12 @@ public class ReplyFacade {
         long totalCount = replyService.countReplies(comment);
         List<ReplyResponseDto> list = replyService.getReplies(comment, cursor, limit)
                 .stream().map(ReplyResponseDto::new).toList();
-        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
-
-        return ResponseEntity.ok(Map.of(
-                "result", 10L,
-                "member", member.getEmail(),
-                "totalCount", totalCount,
-                "nextCursor", nextCursor,
-                "list", list
-        ));
+        return discussionPage(member, cursor, limit, totalCount, list);
     }
 
     public ResponseEntity<?> validateUpdate(Long id, Member member) {
         Reply target = replyService.findById(id);
-        if (!isOwnerOrAdmin(target, member)) return forbiddenReply();
+        if (!VisibilityAccessPolicy.isOwnerOrAdmin(target.getMember(), member)) return forbiddenReply();
         if (!visibilityPolicy.canViewBoard(target.getComment().getBoard(), member)) return forbiddenBoard();
         return null;
     }
@@ -86,28 +77,8 @@ public class ReplyFacade {
 
     public ResponseEntity<?> deleteReply(Long id, Member member) {
         Reply target = replyService.findById(id);
-        if (!isOwnerOrAdmin(target, member)) return forbiddenReply();
+        if (!VisibilityAccessPolicy.isOwnerOrAdmin(target.getMember(), member)) return forbiddenReply();
         replyService.deleteReply(id);
         return ResponseEntity.ok(Map.of("result", id));
     }
-
-    private boolean isOwnerOrAdmin(Reply reply, Member member) {
-        return member.getRole() == Role.ADMIN
-                || (reply.getMember() != null && reply.getMember().getId().equals(member.getId()));
-    }
-
-    private ResponseEntity<?> forbiddenReply() {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                "result", -403L,
-                "message", "본인이 작성한 답글만 수정하거나 삭제할 수 있습니다"
-        ));
-    }
-
-    private ResponseEntity<?> forbiddenBoard() {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                "result", -403L,
-                "message", "접근할 수 없는 게시글입니다"
-        ));
-    }
-
 }

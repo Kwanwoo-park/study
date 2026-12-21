@@ -947,14 +947,6 @@ body.dark-mode .admin-report-dashboard {
     box-shadow: 0 0 12px rgba(0, 0, 0, 0.35);
 }
 
-.admin-forbidden-text {
-    font-size: 20px;
-}
-
-.admin-forbidden-annotation {
-    color: var(--text-secondary);
-}
-
 .admin-forbidden-apply-page {
     padding-top: 28px;
     padding-bottom: 48px;
@@ -1288,7 +1280,7 @@ body.dark-mode .admin-forbidden-apply-item {
     gap: 12px;
 }
 
-.admin-report-process-form label {
+.admin-report-process-form label:not([hidden]) {
     display: block;
     margin: 0;
 }

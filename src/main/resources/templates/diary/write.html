@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${diary == null ? '일기 쓰기' : '일기 수정'}">일기 쓰기</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/diary/write.css?v=20260914">
+    <link rel="stylesheet" href="/css/diary/write.css?v=20261221-private">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -36,10 +36,7 @@
                       th:text="${diary != null ? diary.content : ''}" data-draft-field></textarea>
         </div>
 
-        <div class="form-group diary-visibility-field">
-            <label th:replace="~{fragments/common :: visibilitySwitch('visibility', ${diary == null || diary.visibility == null || diary.visibility.name() == 'PUBLIC'}, ${diary == null})}"></label>
-            <small class="form-text text-muted">공개 여부는 언제든지 수정할 수 있습니다.</small>
-        </div>
+        <p class="diary-field-help">일기는 나만 볼 수 있습니다.</p>
 
         <section class="diary-section" aria-labelledby="diary-image-title">
             <div class="diary-section-header">
@@ -81,7 +78,7 @@
 </main>
 <script src="/js/common/image-upload.js?v=20261116"></script>
 <script src="/js/common/text-draft.js?v=20261210-form-switch"></script>
-<script src="/js/diary/write.js?v=20261210-form-switch"></script>
+<script src="/js/diary/write.js?v=20261221-private"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

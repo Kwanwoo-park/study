@@ -2,27 +2,29 @@ package spring.study.report.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import spring.study.board.service.BoardService;
+import spring.study.chat.service.ChatMessageService;
+import spring.study.comment.service.CommentService;
+import spring.study.forbidden.service.ForbiddenService;
 import spring.study.member.entity.Member;
+import spring.study.member.service.MemberService;
+import spring.study.notification.entity.Group;
+import spring.study.notification.service.NotificationService;
 import spring.study.report.dto.ReportProcessRequestDto;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.dto.ReportResponseDto;
-import spring.study.report.entity.ReportStatus;
-import spring.study.report.service.ReportService;
-
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import spring.study.report.entity.Report;
 import spring.study.report.entity.ReportAction;
-import spring.study.member.service.MemberService;
+import spring.study.report.entity.ReportStatus;
+import spring.study.report.entity.ReportTargetType;
+import spring.study.report.service.ReportService;
 import spring.study.sanction.service.MemberSanctionService;
-import spring.study.board.service.BoardService;
-import spring.study.comment.service.CommentService;
-import spring.study.chat.service.ChatMessageService;
-import spring.study.notification.service.NotificationService;
-import spring.study.notification.entity.Group;
+
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -39,9 +41,13 @@ public class ReportFacade {
     private final ChatMessageService chatMessageService;
     private final MemberSanctionService sanctions;
     private final NotificationService notificationService;
+    private final ForbiddenService forbiddenService;
 
     @Transactional
     public ResponseEntity<?> create(ReportRequestDto requestDto, Member reporter) {
+        if (requestDto.getTargetType() == ReportTargetType.FORBIDDEN_WORD) {
+            requestDto.setTargetId(forbiddenService.checkRequestedWord(requestDto.getTargetId()));
+        }
         Report report = reportService.create(requestDto, reporter);
         notifyAdministrators(report);
 
@@ -71,7 +77,9 @@ public class ReportFacade {
     @Transactional
     public ResponseEntity<?> process(Long id, ReportProcessRequestDto requestDto, Member admin) {
         Report report = reportService.process(id, requestDto);
-        if (requestDto.getStatus() == ReportStatus.RESOLVED && isMemberSanction(requestDto.getAction())) {
+        if (report.getAction() == ReportAction.REGISTER_WORD) {
+            forbiddenService.register(report.getTargetId(), requestDto.getRisk());
+        } else if (requestDto.getStatus() == ReportStatus.RESOLVED && isMemberSanction(requestDto.getAction())) {
             Member target = resolveTargetMember(report);
             sanctions.apply(report, requestDto, admin, target);
             if (requestDto.getAction() != ReportAction.WARNING) {
@@ -109,14 +117,16 @@ public class ReportFacade {
                 "list", reports
         ));
     }
+
     private void notifyAdministrators(Report report) {
-        String targetName = switch (report.getTargetType()) {
-            case MEMBER -> "회원";
-            case BOARD -> "게시글";
-            case COMMENT -> "댓글";
-            case CHAT_MESSAGE -> "채팅 메시지";
+        String subject = switch (report.getTargetType()) {
+            case MEMBER -> "회원 신고가";
+            case BOARD -> "게시글 신고가";
+            case COMMENT -> "댓글 신고가";
+            case CHAT_MESSAGE -> "채팅 메시지 신고가";
+            case FORBIDDEN_WORD -> "금칙어 신청이";
         };
-        String message = "새 " + targetName + " 신고가 접수되었습니다. 신고자: " + report.getReporter().displayName();
+        String message = "새 " + subject + " 접수되었습니다. 신고자: " + report.getReporter().displayName();
         String url = "/admin/report?reportId=" + report.getId();
 
         memberService.findAdministrators().forEach(admin ->
@@ -145,6 +155,7 @@ public class ReportFacade {
     private Member resolveTargetMember(Report report) {
         try {
             return switch (report.getTargetType()) {
+                case FORBIDDEN_WORD -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "금칙어 신청에는 회원 제재를 적용할 수 없습니다");
                 case MEMBER -> reportedMember(report.getTargetId());
                 case BOARD -> boardService.findById(Long.valueOf(report.getTargetId())).getMember();
                 case COMMENT -> commentService.findById(Long.valueOf(report.getTargetId())).getMember();

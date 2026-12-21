@@ -1,6 +1,7 @@
 {
   "openapi": "3.0.3",
-  "info": {"title": "Study mobile capabilities and search", "version": "1.0.0"},
+  "info": {"title": "Study mobile capabilities and search", "version": "2.0.0"},
+  "x-retired-operations": {"GET /api/mobile/daily-quote": "dailyQuote"},
   "paths": {
     "/api/chat/client/devices": {"put": {"summary": "기기 등록과 개별 수신 설정", "x-mobile-features": ["chatClients"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"os": {"type": "string"}, "version": {"type": "string"}, "label": {"type": "string"}, "messages": {"type": "boolean"}, "calls": {"type": "boolean"}, "online": {"type": "boolean"}}}}}}, "responses": {"200": {"description": "성공", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"os": {"type": "string"}, "version": {"type": "string"}, "label": {"type": "string"}, "messages": {"type": "boolean"}, "calls": {"type": "boolean"}, "online": {"type": "boolean"}, "id": {"type": "string"}, "platform": {"type": "string"}, "current": {"type": "boolean"}, "seenAt": {"type": "integer", "format": "int64"}}}}}}}, "default": {"description": "권한 또는 요청 오류"}}}},
     "/api/chat/client/release": {"get": {"summary": "업데이트와 점검 일정", "x-mobile-features": ["chatClients"], "responses": {"200": {"description": "성공", "content": {"application/json": {"schema": {"type": "object", "properties": {"latest": {"type": "string"}, "minimum": {"type": "string"}, "url": {"type": "string"}, "notes": {"type": "string"}, "maintenance": {"type": "string"}}}}}}, "default": {"description": "권한 또는 요청 오류"}}}},
@@ -146,12 +147,6 @@
       }
     },
     "/api/member/hub": {"get": {"x-mobile-features": ["personalHub"], "parameters": [{"name": "query", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "scope", "in": "query", "required": false, "schema": {"type": "string", "enum": ["ALL", "SAVED", "TODO", "MEMO", "BOARD", "CHAT", "DIARY", "MEMBER", "VIDEO"]}}], "responses": {"default": {"description": "Server response"}, "200": {"description": "Success", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/HubSection"}}}}}}}},
-    "/api/mobile/daily-quote": {
-      "get": {
-        "x-mobile-features": ["dailyQuote"],
-        "responses": {"default": {"description": "Server response"}}
-      }
-    },
     "/recommendation": {
       "get": {
         "x-mobile-features": ["recommendedVideo"],

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
+import spring.study.report.entity.ReportTargetType;
 
 @Controller
 @RequiredArgsConstructor
@@ -22,7 +23,11 @@ public class ReportViewController {
             @RequestParam(required = false) String targetType,
             @RequestParam(required = false) String targetId) {
         Member member = jwtManager.getLoginMember();
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/report";
+        if (member == null) {
+            String destination = ReportTargetType.FORBIDDEN_WORD.name().equals(targetType)
+                    ? "/report?targetType=FORBIDDEN_WORD" : "/report";
+            return "redirect:/member/login?error=true&exception=Not Found&url=" + destination;
+        }
 
         MemberNavigation.addTo(model, member);
         model.addAttribute("targetType", targetType);

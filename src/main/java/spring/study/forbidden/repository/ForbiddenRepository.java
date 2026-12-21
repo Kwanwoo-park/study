@@ -17,7 +17,7 @@ import java.util.List;
 public interface ForbiddenRepository extends JpaRepository<Forbidden, Long> {
     @Transactional
     @Modifying
-    @Query("update forbidden set status = :status where id in (:idList)")
+    @Query("update forbidden set status = :status where id in (:idList) and status <> spring.study.forbidden.entity.Status.APPROVAL")
     int updateStatusInIdList(@Param("status") Status status, @Param("idList") List<Long> idList);
 
     @Transactional(readOnly = true)
@@ -31,9 +31,6 @@ public interface ForbiddenRepository extends JpaRepository<Forbidden, Long> {
 
     @Transactional(readOnly = true)
     List<Forbidden> findByStatus(Status status);
-
-    @Transactional(readOnly = true)
-    List<Forbidden> findByStatusNot(Status status);
 
     @Transactional(readOnly = true)
     List<Forbidden> findByRisk(Risk risk);

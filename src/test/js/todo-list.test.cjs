@@ -58,13 +58,13 @@ const todo = (id = 1, content = '할 일', completed = false) => ({id, content, 
     registerTime: '2026-11-17T09:00:00', completedAt: completed ? '2026-11-18T10:00:00' : null});
 const page = (list = [], totalPages = list.length ? 1 : 0, totalElements = list.length) => ({list, totalPages, totalElements});
 
-async function setup(reply = async () => ({body: page()})) {
+async function setup(reply = async () => ({body: page()}), search = '') {
     const document = new Element();
     const window = new Element();
     window.confirm = () => true;
     const nodes = new Map();
     const tags = {todoCreateForm: 'form', todoContent: 'input', todoDueDate: 'input', todoFrequency: 'select', todoDueFilter: 'select'};
-    const ids = ['todoPage', 'todoCreateForm', 'todoContent', 'todoDueDate', 'todoFrequency', 'todoDateLabel', 'todoDueFilter', 'todoMessage'];
+    const ids = ['todoPage', 'todoSchedule', 'todoScheduleLabel', 'todoPendingPagination', 'todoCompletedPagination', 'todoCreateForm', 'todoContent', 'todoDueDate', 'todoFrequency', 'todoDateLabel', 'todoDueFilter', 'todoMessage'];
     for (const prefix of ['todoPending', 'todoCompleted']) {
         for (const part of ['List', 'Empty', 'Count', 'Previous', 'Next', 'PageNumber', 'Retry']) ids.push(prefix + part);
         tags[prefix + 'List'] = 'ul';
@@ -77,7 +77,7 @@ async function setup(reply = async () => ({body: page()})) {
     document.createElement = tag => new Element(tag);
     const requests = [];
     vm.runInNewContext(script, {
-        document, window, URLSearchParams, AbortController,
+        document, window, location:{search}, URLSearchParams, AbortController,
         fetch: async (url, options) => {
             requests.push({url, options});
             const response = await reply(url, options);
@@ -96,7 +96,13 @@ async function setup(reply = async () => ({body: page()})) {
 test('failed inline edits retain the entered content for retry', async () => {
     const ui = await setup(async (url, options) => options.method
         ? {status: 400, body: {message: '수정 실패'}} : {body: page(url.includes('completed=false') ? [todo()] : [])});
-    ui.rows()[0].children[2].children[0].emit('click');
+    const toggle = ui.rows()[0].children[2];
+    const actions = ui.rows()[0].children[3];
+    assert.ok(actions.hidden);
+    toggle.emit('click');
+    assert.equal(toggle.attributes['aria-expanded'], 'true');
+    assert.equal(actions.hidden, false);
+    actions.children[0].emit('click');
     const form = ui.rows()[0].children[0];
     form.children[0].value = '보존할 수정 내용';
     form.emit('submit');
@@ -178,4 +184,20 @@ test('completion moves a row between independently loaded sections and uncheckin
     assert.equal(ui.rows()[1].children[1].children.length, 1);
     assert.equal(ui.rows(true).length, 1);
     assert.ok(ui.requests.filter(request => !request.options.method).every(request => request.url.includes('size=20&completed=')));
+});
+
+test('calendar links prefill the first task only and skip invalid dates', async () => {
+    const ui = await setup(async () => ({body: page()}), '?date=2028-02-29');
+    assert.equal(ui.nodes.get('todoDueDate').value, '2028-02-29');
+    assert.match(ui.nodes.get('todoScheduleLabel').textContent, /2028-02-29/);
+    assert.equal(ui.nodes.get('todoPendingPagination').hidden, true);
+    ui.nodes.get('todoContent').value = '윤일 자료 준비';
+    ui.nodes.get('todoCreateForm').emit('submit');
+    await flush();
+    const request = ui.requests.find(r => r.options.method === 'POST');
+    assert.equal(JSON.parse(request.options.body).dueDate, '2028-02-29');
+    assert.equal(ui.nodes.get('todoDueDate').value, '');
+    assert.equal(ui.nodes.get('todoSchedule').open, false);
+    const invalid = await setup(undefined, '?date=2027-02-29');
+    assert.equal(invalid.nodes.get('todoDueDate').value, '');
 });

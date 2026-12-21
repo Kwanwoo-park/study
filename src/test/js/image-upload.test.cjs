@@ -135,7 +135,7 @@ function loadPage(path) {
     context.window = context;
     vm.runInContext(helper, context);
     if (path === 'chat/chat.js') {
-        for (const file of ['common/read.js', 'chat/message-view.js']) {
+        for (const file of ['common/read.js', 'chat/message-view.js', 'chat/sender.js']) {
             vm.runInContext(readFileSync(join(scripts, file), 'utf8'), context);
         }
     }
@@ -171,9 +171,46 @@ test('diary Cmd/Ctrl+S submits the same form for writing and editing without rep
         assert.equal(page.calls.length, 1);
         assert.equal(page.calls[0].url, endpoint);
         assert.equal(page.calls[0].method, method);
-        assert.equal(JSON.parse(page.calls[0].body).title, '오늘의 일기');
+        const payload = JSON.parse(page.calls[0].body);
+        assert.equal(payload.title, '오늘의 일기');
+        assert.equal(Object.hasOwn(payload, 'visibility'), false);
         assert.equal(page.context.location.href, '/diary/list');
     }
+});
+
+test('paid post publishing includes the selected payout account and changing price creates a new publish ID', async () => {
+    const page = loadPage('board/write.js');
+    const {context, element} = page;
+    const attempts = [];
+    context.crypto = {randomUUID: () => 'attempt-' + attempts.length};
+    context.fetch = async (url, {body}) => {
+        attempts.push(body);
+        return {ok: false, json: async () => ({message: 'fixture'})};
+    };
+    const input = element('upload');
+    input.files = [transientFile('paid.jpg')];
+    await context.fnLoad(input);
+    element('content').value = 'private';
+    element('paidPost').checked = true;
+    element('postPreview').value = '  preview  ';
+    element('postPrice').value = '750';
+    element('postPreview').reportValidity = element('postPrice').reportValidity = () => true;
+    await context.fnSave();
+    assert.equal(attempts.length, 0);
+    element('payoutAccount').value = '91900123';
+    await context.fnSave();
+    await context.fnSave();
+    assert.equal(attempts[0].get('preview'), 'preview');
+    assert.equal(attempts[0].get('content'), 'private');
+    assert.equal(attempts[0].get('payoutAccount'), '91900123');
+    assert.equal(attempts[0].get('price'), '750');
+    assert.equal(attempts[0].get('publishId'), attempts[1].get('publishId'));
+    element('postPrice').value = '1250';
+    await context.fnSave();
+    assert.notEqual(attempts[1].get('publishId'), attempts[2].get('publishId'));
+    element('paidPost').checked = false;
+    await context.fnSave();
+    for (const name of ['preview', 'price', 'payoutAccount']) assert.equal(attempts[3].has(name), false);
 });
 
 test('board writing requires a prepared photo before editing or publishing, including after reselecting', async () => {

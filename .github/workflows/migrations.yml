@@ -59,6 +59,13 @@ jobs:
           STUDY_BASELINE_VERSION=20261214_02 bash gradlew migrationBaseline
           bash gradlew migrateDatabase validateMigrations
           bash gradlew migrateDatabase validateMigrations
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(*) FROM report WHERE pending_word IS NULL AND action IN ('WARNING','NONE')")" = 2
+          mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO report VALUES (3,'FORBIDDEN_WORD','NONE','sample')"
+          if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO report VALUES (4,'FORBIDDEN_WORD','NONE','sample')"; then exit 1; fi
+          mysql -h127.0.0.1 -uci rehearsal -e "UPDATE report SET action='REGISTER_WORD', pending_word=NULL WHERE id=3"
+          mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO diary (id) VALUES (3)"
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(*) FROM diary WHERE visibility = 'PRIVATE'")" = 3
+          if mysql -h127.0.0.1 -uci rehearsal -e "UPDATE diary SET visibility = 'PUBLIC' WHERE id = 1"; then exit 1; fi
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM playground_avatar WHERE skin_rgb IS NULL AND member_id = 1')" = 1
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM flyway_schema_history WHERE success AND type = "SQL"')" -ge 4
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM account_transaction WHERE operation_key IS NULL')" = 2

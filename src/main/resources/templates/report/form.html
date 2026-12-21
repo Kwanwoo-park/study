@@ -9,12 +9,13 @@
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
-<main class="container report-page">
+<main class="container report-page" th:with="wordRequest=${targetType == 'FORBIDDEN_WORD'}">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="report-header">
         <div>
-            <h1 class="report-title">신고하기</h1>
-            <p class="report-description">문제가 있는 회원, 게시글, 댓글, 채팅 메시지를 신고할 수 있습니다.</p>
+            <h1 class="report-title" th:text="${wordRequest ? '금칙어 신청' : '신고하기'}">신고하기</h1>
+            <p class="report-description" th:if="${wordRequest}">단어와 신청 사유를 입력하세요. 관리자가 승인하면 금칙어에 등록됩니다.</p>
+            <p class="report-description" th:unless="${wordRequest}">문제가 있는 회원, 게시글, 댓글, 채팅 메시지를 신고할 수 있습니다.</p>
         </div>
         <a class="btn btn-outline-primary btn-sm" href="/report/my">내 신고 내역</a>
     </header>
@@ -27,7 +28,12 @@
                     <span class="readonly-label">신고 대상</span>
                     <div id="targetTypeDisplay" class="readonly-value" th:attr="data-value=${targetType}">-</div>
                 </div>
-                <div class="form-group">
+                <div class="form-group" th:if="${wordRequest}">
+                    <label for="word">신청 단어</label>
+                    <input id="word" class="form-control" type="text" maxlength="100" autocomplete="off" required
+                           placeholder="금칙어로 신청할 단어를 입력하세요">
+                </div>
+                <div class="form-group" th:unless="${wordRequest}">
                     <span class="readonly-label">대상 ID</span>
                     <div id="targetIdDisplay" class="readonly-value"
                          th:attr="data-value=${targetId}"
@@ -74,13 +80,15 @@
 
             <div class="report-actions">
                 <button type="button" class="btn btn-outline-secondary" id="cancelButton">취소</button>
-                <button type="submit" class="btn btn-primary" id="submitButton">신고 제출</button>
+                <button type="submit" class="btn btn-primary" id="submitButton"
+                        th:text="${wordRequest ? '금칙어 신청' : '신고 제출'}">신고 제출</button>
             </div>
         </form>
     </section>
 </main>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/report/form.js?v=20261116-navigation"></script>
+<script src="/js/report/format.js?v=20261221-words"></script>
+<script src="/js/report/form.js?v=20261221-words"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

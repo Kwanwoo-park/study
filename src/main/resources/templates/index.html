@@ -3,63 +3,54 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="게시글을 나누고 채팅으로 이야기를 이어가며, 해야 할 일을 정리하는 커뮤니티입니다.">
+  <meta name="description" content="글을 나누고 채팅으로 이야기를 이어가며, 해야 할 일을 정리하는 커뮤니티입니다.">
   <title>Kwanwoo Study · 서비스 소개</title>
   <link th:replace="~{fragments/common :: commonStyles}">
-  <link rel="stylesheet" href="/css/home.css?v=20261215-rooftop">
+  <link rel="stylesheet" href="/css/home.css?v=20261221-grove">
 </head>
 <body class="study-home">
 <script th:replace="~{fragments/common :: themeScript}"></script>
 <header class="home-header home-width">
-  <a class="home-brand" href="/">Kwanwoo <span>Study</span></a>
-  <a href="/member/login">로그인</a>
+  <a class="study-brand" href="/" aria-label="Kwanwoo Study 홈">Kwanwoo<span>Study</span></a>
+  <nav aria-label="둘러보기">
+    <a href="/playground">옥상 놀이터</a>
+    <a class="home-login" href="/member/login">로그인</a>
+  </nav>
 </header>
 <main class="home-width">
   <section class="home-hero" aria-labelledby="home-title">
     <div class="home-intro">
-      <p class="home-label">KWANWOO STUDY COMMUNITY</p>
-      <h1 id="home-title">읽고, 대화하고,<br>할 일로 남기는 공간.</h1>
-      <p>피드에서 관심사를 나누고 채팅으로 이야기를 이어가세요. 기억해 둘 일은 나만의 To-do에 정리할 수 있어요.</p>
+      <h1 id="home-title">읽고, 대화하고,<br><em>함께 자라는 곳.</em></h1>
+      <p>관심사가 비슷한 사람들과 모임을 만들어 보세요. 대화에서 떠오른 생각은 내 작업실에 기록하세요.</p>
       <div class="home-actions">
-        <a class="home-button home-primary" href="/member/login">서비스 시작</a>
-        <a class="home-button" href="#demo">가입 없이 체험하기</a>
-        <a class="home-button" href="/games">미니게임</a>
-        <a class="home-button" href="/playground">옥상 놀이터</a>
+        <a class="home-start" href="/member/login">시작하기
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </a>
+        <a href="#demo">가입 없이 둘러보기</a>
       </div>
     </div>
-    <div class="home-flow" aria-label="서비스 이용 흐름">
-      <span class="home-label">한 가지 이야기가 이어지는 방식</span>
-      <ol>
-        <li><strong>피드에서 발견</strong><span>관심 있는 글을 만나요.</span></li>
-        <li><strong>채팅에서 대화</strong><span>서로의 생각을 더 나눠요.</span></li>
-        <li><strong>To-do로 정리</strong><span>내가 할 일을 따로 적어요.</span></li>
-      </ol>
-    </div>
+    <img src="/img/study/lakeside.svg" width="800" height="460" alt="">
   </section>
   <section id="demo" class="home-demo" aria-labelledby="demo-title">
-    <p class="home-label">읽기 전용 체험 · 가상 데이터</p>
-    <h2 id="demo-title">주말 독서 모임을 예로 살펴봐요</h2>
-    <p>아래 내용은 예시입니다. 실제 게시글·메시지·할 일에는 영향을 주지 않아요.</p>
+    <h2 id="demo-title">주말 독서 모임의 하루</h2>
+    <p>게시글에서 시작한 약속을 할 일에 담기까지, 가상의 모임으로 살펴보세요.</p>
     <div class="home-examples">
       <article class="home-example">
-        <h3>피드</h3>
-        <p class="home-meta">하늘 · 예시 게시글</p>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>게시글</h3>
         <h4>이번 주말에 같이 책 읽을 분?</h4>
         <p>짧게 읽고 서로 마음에 든 문장을 나눠 보고 싶어요.</p>
-        <details><summary>예시 댓글 보기</summary><p>다온: 좋아요! 토요일 오후는 어때요?</p></details>
+        <details><summary>댓글 1개 보기</summary><p><strong>다온</strong> 좋아요! 토요일 오후는 어때요?</p></details>
       </article>
       <article class="home-example">
-        <h3>채팅</h3>
-        <p class="home-meta">하늘 · 다온의 예시 대화</p>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a9 9 0 1 1 4 3l-5 1Zm4-5h.2m3.8 0h.2m3.8 0h.2"/></svg>채팅</h3>
         <p class="home-bubble">토요일 오후에 만나요. 읽을 책은 각자 하나씩 골라 와요!</p>
         <p class="home-bubble home-reply">좋아요. 오늘 저녁에 책을 골라 둘게요.</p>
       </article>
       <article class="home-example">
-        <h3>나만의 To-do</h3>
-        <p class="home-meta">다온의 예시 목록 · 비공개</p>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/></svg>내 할 일</h3>
         <ul class="home-tasks">
-          <li><span class="home-task-status">미완료</span> 읽을 책 고르기</li>
-          <li><span class="home-task-status">완료</span> 모임 시간 확인하기</li>
+          <li><input type="checkbox" aria-label="읽을 책 고르기" disabled>읽을 책 고르기</li>
+          <li><input type="checkbox" aria-label="모임 시간 확인하기" disabled checked><s>모임 시간 확인하기</s></li>
         </ul>
       </article>
     </div>

@@ -5,44 +5,28 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
 import spring.study.forbidden.dto.ForbiddenRequestDto;
-import spring.study.forbidden.entity.Status;
-import spring.study.forbidden.facade.ForbiddenFacade;
+import spring.study.report.dto.ReportRequestDto;
+import spring.study.report.entity.ReportReason;
+import spring.study.report.entity.ReportTargetType;
+import spring.study.report.facade.ReportFacade;
 
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/forbidden/word")
 public class ForbiddenApiController {
     private final JwtManager jwtManager;
-    private final ForbiddenFacade forbiddenFacade;
+    private final ReportFacade reportFacade;
 
-    @GetMapping("/search")
-    public ResponseEntity<?> forbiddenWordSearch(@RequestParam String word) {
-        jwtManager.requireMember();
-        return forbiddenFacade.search(word);
-    }
-
-    @GetMapping("/proposal")
-    public ResponseEntity<?> searchProposals() {
-        jwtManager.requireMember();
-        return forbiddenFacade.getStatus(Status.PROPOSAL);
-    }
-
-    @GetMapping("/examine")
-    public ResponseEntity<?> searchUnderReview() {
-        jwtManager.requireMember();
-        return forbiddenFacade.getStatus(Status.EXAMINE);
-    }
-
-    @GetMapping("/approval")
-    public ResponseEntity<?> searchApproved() {
-        jwtManager.requireMember();
-        return forbiddenFacade.getStatus(Status.APPROVAL);
-    }
-
+    // Older mobile clients submit a word without a report reason.
     @PostMapping("/apply")
     public ResponseEntity<?> forbiddenWordApply(@RequestBody ForbiddenRequestDto requestDto) {
-        jwtManager.requireMember();
-        return forbiddenFacade.wordApply(requestDto);
+        var member = jwtManager.requireMember();
+        var report = new ReportRequestDto();
+        report.setTargetType(ReportTargetType.FORBIDDEN_WORD);
+        report.setTargetId(requestDto.getWord());
+        report.setReason(ReportReason.ETC);
+        report.setReasonDetail("금칙어 등록 요청");
+        report.setDescription("기존 신청 화면에서 접수된 금칙어입니다.");
+        return reportFacade.create(report, member);
     }
-
 }

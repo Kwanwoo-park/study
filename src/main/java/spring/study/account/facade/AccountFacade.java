@@ -81,7 +81,7 @@ public class AccountFacade {
     private ResponseEntity<?> moveFunds(AccountTranDto dto, Member member, boolean transfer) {
         return write(() -> {
             validateAmount(dto);
-            Account[] accounts = transfer ? lockPair(dto.getAccount(), dto.getTranAccount())
+            Account[] accounts = transfer ? accountService.lockPair(dto.getAccount(), dto.getTranAccount())
                     : new Account[]{lock(dto.getAccount()), null};
             Account source = accounts[0], target = accounts[1];
             requireOwner(source, member);
@@ -156,7 +156,7 @@ public class AccountFacade {
             if (settlementNumber == null || settlementNumber.isBlank())
                 throw new IllegalArgumentException("정산받을 입출금 계좌를 선택해주세요");
 
-            Account[] accounts = lockPair(number, settlementNumber);
+            Account[] accounts = accountService.lockPair(number, settlementNumber);
             LocalDateTime time = LocalDateTime.now();
             AccountSettlementResult settlement = accountService.closeInterestAccount(accounts[0], accounts[1], member, time);
 
@@ -277,18 +277,6 @@ public class AccountFacade {
         return accountService.findByAccountForUpdate(number);
     }
 
-    private Account[] lockPair(String source, String target) {
-        if (source == null || source.isBlank() || target == null || target.isBlank())
-            throw new IllegalArgumentException("존재하지 않는 계좌입니다");
-
-        if (source.equals(target)) throw new IllegalArgumentException("같은 계좌로 이체할 수 없습니다");
-
-        if (source.compareTo(target) < 0) return new Account[]{lock(source), lock(target)};
-
-        Account targetAccount = lock(target);
-        return new Account[]{lock(source), targetAccount};
-    }
-
     private ResponseEntity<?> accountNotFound() {
         return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                 "result", -10L,
@@ -325,6 +313,9 @@ public class AccountFacade {
         }
         if (type == AccountTransactionType.CANCEL) {
             throw new IllegalArgumentException("취소 거래는 다시 취소할 수 없습니다");
+        }
+        if (type == AccountTransactionType.PAYMENT) {
+            throw new IllegalArgumentException("결제는 거래 내역에서 취소할 수 없습니다");
         }
         if (type == AccountTransactionType.INTEREST || type == AccountTransactionType.TERMINATION
                 || type == AccountTransactionType.SAVINGS_PAYMENT || type == AccountTransactionType.TIME_DEPOSIT_OPENING) {

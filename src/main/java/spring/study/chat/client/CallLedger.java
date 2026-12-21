@@ -1,11 +1,13 @@
 package spring.study.chat.client;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.chat.domain.*;
+import spring.study.chat.dto.CallTakenEvent;
 import spring.study.chat.repository.AudioCallStateStore;
 import spring.study.member.entity.Member;
 import java.util.*;
@@ -14,8 +16,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CallLedger {
     private final JdbcTemplate db;
-    private final org.springframework.context.ApplicationEventPublisher events;
-    public record Taken(String email, String roomId, String callId) {}
+    private final ApplicationEventPublisher events;
     private final AudioCallStateStore calls;
 
     public record Entry(String id, String roomId, boolean video, boolean outgoing, String outcome,
@@ -51,7 +52,7 @@ public class CallLedger {
     }
 
     private void silence(AudioCall call,Member m) {
-        events.publishEvent(new Taken(m.getEmail(), call.roomId(), call.callId()));
+        events.publishEvent(new CallTakenEvent(m.getEmail(), call.roomId(), call.callId()));
     }
 
     @Transactional

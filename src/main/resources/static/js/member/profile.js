@@ -34,7 +34,14 @@
             tile.type = 'button';
             tile.className = 'board-gallery';
             const firstPhoto = board.img?.[0]?.imgSrc;
-            if (firstPhoto) {
+            if (board.locked) {
+                tile.classList.add('locked-tile');
+                const label = document.createElement('span');
+                label.className = 'post-lock';
+                label.textContent = board.price.toLocaleString('ko-KR') + '원';
+                tile.setAttribute('aria-label', '유료 게시글 ' + label.textContent + ' ' + board.preview);
+                tile.append(label);
+            } else if (firstPhoto) {
                 tile.setAttribute('aria-label', '게시글 보기');
                 const preview = document.createElement('img');
                 preview.className = 'board-gallery-image';

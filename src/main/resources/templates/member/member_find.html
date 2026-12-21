@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>Member List</title>
+  <title>회원 검색</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
@@ -12,11 +12,11 @@
   <main class="container member-search-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <section class="member-search-header">
-      <h1>Member Search</h1>
+      <h1>회원 검색</h1>
       <p>닉네임에 검색어가 포함된 회원을 찾습니다.</p>
     </section>
     <div class="member-search-box">
-      <input type="search" class="form-control" id="name" name="name" placeholder="닉네임 검색" autocomplete="off">
+      <input type="search" class="form-control" id="name" name="name" aria-label="닉네임 검색" placeholder="닉네임 검색" autocomplete="off">
     </div>
     <div class="member-search-results" id="searchResult" aria-live="polite"></div>
   </main>

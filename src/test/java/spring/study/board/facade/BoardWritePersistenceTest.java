@@ -14,7 +14,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.account.service.AccountService;
 import spring.study.aws.service.ImageS3Service;
+import spring.study.board.component.BoardPublisher;
+import spring.study.board.component.BoardPurchases;
 import spring.study.board.controller.BoardApiController;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.dto.BoardSearchCard;
@@ -64,9 +67,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
-@Import({BoardService.class, BoardImgService.class, TransactionRunner.class})
+@Import({BoardService.class, BoardPurchases.class, BoardImgService.class, TransactionRunner.class, AccountService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BoardWritePersistenceTest {
+    @Autowired AccountService accounts;
     @Autowired BoardRepository boards;
     @Autowired CommentRepository comments;
     @Autowired ReplyRepository replies;
@@ -99,6 +103,9 @@ class BoardWritePersistenceTest {
         mvc.perform(multipart("/api/board/write").file(new MockMultipartFile("file", "empty.png", "image/png", new byte[0]))
                         .param("content", "본문"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/board/write").file(photo("wrong-format.jpg"))
+                        .param("content", "본문"))
+                .andExpect(status().isBadRequest());
         mvc.perform(multipart("/api/board/write").file(new MockMultipartFile("file", "text.png", "image/png", new byte[]{1, 2, 3}))
                         .param("content", "본문"))
                 .andExpect(status().isBadRequest());
@@ -125,6 +132,44 @@ class BoardWritePersistenceTest {
     }
 
     @Test
+    void paidPostRequiresAnOwnedCheckingAccountAndStoresOnlyThePublicIntroForPreview() throws Exception {
+        var number = accounts.createAccount(member, null, null).getAccount();
+        var api = mvc(boardImgs);
+        for (String invalid : java.util.List.of("-1", "0", "1000001", "7.5")) {
+            api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
+                            .param("price", invalid).param("preview", "소개").param("payoutAccount", number))
+                    .andExpect(status().isBadRequest());
+        }
+        api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
+                        .param("price", "750").param("payoutAccount", number))
+                .andExpect(status().isBadRequest());
+        verify(storage, never()).uploadPaidPhoto(any(), anyString());
+        doAnswer(call -> {
+            var photo = BoardImg.builder().imgSrc(call.getArgument(1, String.class)).build();
+            photo.setPhotoKey(new byte[32]);
+            return photo;
+        }).when(storage).uploadPaidPhoto(any(), anyString());
+        api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
+                        .param("price", "750").param("preview", "소개").param("payoutAccount", "999"))
+                .andExpect(status().isBadRequest());
+        assertThat(boards.findByMember(member)).isEmpty();
+        verify(storage).deleteImage(anyString());
+        api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
+                        .param("price", "750").param("preview", " 소개 ").param("payoutAccount", number))
+                .andExpect(status().isOk());
+        assertThat(boards.findByMember(member)).singleElement().satisfies(board -> {
+            assertThat(board.getPrice()).isEqualTo(750);
+            assertThat(board.getPreview()).isEqualTo("소개");
+            assertThat(board.getPayoutAccount()).isEqualTo(number);
+            assertThat(board.getImg()).singleElement().satisfies(image -> {
+                assertThat(image.getImgSrc()).startsWith("private/paid-board/");
+                assertThat(image.getPhotoKey()).hasSize(32);
+            });
+        });
+        verify(storage, never()).uploadImageToS3(any(), anyString());
+    }
+
+    @Test
     void repeatedPublishReturnsOriginalPostWithoutUploadingAgain() throws Exception {
         doAnswer(call -> "https://example.test/" + call.getArgument(1, String.class))
                 .when(storage).uploadImageToS3(any(), anyString());
@@ -141,6 +186,31 @@ class BoardWritePersistenceTest {
 
         assertThat(boardService.findByMember(member)).hasSize(1);
         verify(storage).uploadImageToS3(any(), anyString());
+    }
+
+    @Test
+    void neighborsFollowDescendingIdsAndExcludeHiddenPosts() {
+        Long oldest = postId(CommonVisibility.PUBLIC, "LIVE");
+        Long older = postId(CommonVisibility.PRIVATE, "LIVE");
+        Long current = postId(CommonVisibility.PUBLIC, "LIVE");
+        postId(CommonVisibility.PUBLIC, "TRASH");
+        Long newer = postId(CommonVisibility.PRIVATE, "LIVE");
+        Long newest = postId(CommonVisibility.PUBLIC, "LIVE");
+
+        assertThat(boardService.neighbors(current, member, false))
+                .isEqualTo(new BoardService.Neighbors(newest, oldest));
+        assertThat(boardService.neighbors(current, member, true))
+                .isEqualTo(new BoardService.Neighbors(newer, older));
+        assertThat(boardService.neighbors(newest, member, false))
+                .isEqualTo(new BoardService.Neighbors(0L, current));
+        assertThat(boardService.neighbors(oldest, member, true))
+                .isEqualTo(new BoardService.Neighbors(older, 0L));
+    }
+
+    private Long postId(CommonVisibility visibility, String publication) {
+        Board board = Board.builder().member(member).content("게시글").visibility(visibility).build();
+        board.setPublication(publication);
+        return boards.save(board).getId();
     }
 
     @Test
@@ -191,6 +261,16 @@ class BoardWritePersistenceTest {
     }
 
     @Test
+    void paidPhotoUploadFailureDoesNotExposeStorageDetails() throws Exception {
+        doThrow(new IllegalArgumentException("fixture storage details")).when(storage).uploadPaidPhoto(any(), anyString());
+        mvc(boardImgs).perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
+                        .param("price", "750").param("preview", "소개").param("payoutAccount", "999"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value("게시글을 저장하지 못했습니다. 다시 시도해 주세요."));
+        verify(storage).deleteImage(anyString());
+    }
+
+    @Test
     void failedUploadOrFailedPhotoInsertLeavesNoPostAndCleansUpUploads() throws Exception {
         long before = boards.count();
         doAnswer(call -> "https://example.test/" + call.getArgument(1, String.class))
@@ -213,8 +293,8 @@ class BoardWritePersistenceTest {
     }
 
     private MockMvc mvc(BoardImgService imageService) {
-        var facade = new BoardFacade(null, boardService, null, null, null,
-                imageService, null, storage, null, null, transactions);
+        var publisher = new BoardPublisher(boardService, imageService, storage, transactions, accounts);
+        var facade = new BoardFacade(null, boardService, null, null, null, null, null, publisher, null);
         JwtManager jwt = mock(JwtManager.class);
         when(jwt.requireMember()).thenReturn(member);
         var controller = new BoardApiController(facade, jwt, mock(ModerationFacade.class), null);

@@ -1,0 +1,73 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
+const vm = require('node:vm');
+
+function reportForm(type, status = 200) {
+    const requests = [];
+    const nodes = {};
+    function getElementById(id) {
+        if (id === 'word' && type !== 'FORBIDDEN_WORD') return null;
+        if (id === 'targetIdDisplay' && type === 'FORBIDDEN_WORD') return null;
+        return nodes[id] ??= {
+            value: '', dataset: {}, classList: {add() {}, remove() {}, toggle() {}},
+            focus() { this.focused = true; },
+            addEventListener(event, handler) { this[event] = handler; }
+        };
+    }
+    getElementById('targetTypeDisplay').dataset.value = type;
+    if (type !== 'FORBIDDEN_WORD') getElementById('targetIdDisplay').dataset.value = '42';
+    const location = {origin: 'https://example.test', search: '?returnUrl=/board/main'};
+    const context = vm.createContext({
+        URL, URLSearchParams, window: {location}, document: {getElementById},
+        async fetch(path, options) {
+            requests.push({path, method: options.method, body: JSON.parse(options.body)});
+            return {ok: status === 200, status, json: async () => ({result: status === 200 ? 7 : -1})};
+        }
+    });
+    for (const script of ['format', 'form']) {
+        vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/report', script + '.js'), 'utf8'), context);
+    }
+    nodes.reason.value = 'ABUSE';
+    nodes.description.value = ' 신청 이유 ';
+    async function submit() {
+        nodes.reportForm.submit({preventDefault() {}});
+        await new Promise(resolve => setImmediate(resolve));
+    }
+    return {requests, nodes, location, submit};
+}
+
+test('a word is required, trimmed and sent through the regular report endpoint', async () => {
+    const {requests, nodes, location, submit} = reportForm('FORBIDDEN_WORD');
+    assert.equal(nodes.targetTypeDisplay.textContent, '금칙어 신청');
+    nodes.word.value = '  ';
+    await submit();
+    assert.equal(requests.length, 0);
+    assert.match(nodes.reportMessage.textContent, /단어/);
+    nodes.word.value = '  신청단어  ';
+    await submit();
+    assert.deepEqual(requests, [{path: '/api/report', method: 'POST', body: {
+        targetType: 'FORBIDDEN_WORD', targetId: '신청단어', reason: 'ABUSE',
+        reasonDetail: '', description: '신청 이유', snapshot: ''
+    }}]);
+    assert.equal(location.href, '/report/my');
+});
+
+test('a duplicate word keeps the form open with the existing input', async () => {
+    const {nodes, location, submit} = reportForm('FORBIDDEN_WORD', 409);
+    nodes.word.value = '중복단어';
+    await submit();
+    assert.equal(location.href, undefined);
+    assert.equal(nodes.word.value, '중복단어');
+    assert.equal(nodes.word.focused, true);
+    assert.equal(nodes.submitButton.disabled, false);
+    assert.match(nodes.reportMessage.textContent, /이미/);
+});
+
+test('ordinary reports keep the source identifier and return to the original page', async () => {
+    const {requests, location, submit} = reportForm('BOARD');
+    await submit();
+    assert.equal(requests[0].body.targetId, '42');
+    assert.equal(location.href, '/board/main');
+});

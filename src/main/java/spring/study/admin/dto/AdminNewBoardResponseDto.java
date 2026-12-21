@@ -12,6 +12,6 @@ public class AdminNewBoardResponseDto {
     public AdminNewBoardResponseDto(Board board) {
         this.id = board.getId();
         this.memberName = board.getMember().getName();
-        this.imageUrl = board.getImg().isEmpty() ? null : board.getImg().get(0).getImgSrc();
+        this.imageUrl = board.isPaid() || board.getImg().isEmpty() ? null : board.getImg().get(0).getImgSrc();
     }
 }

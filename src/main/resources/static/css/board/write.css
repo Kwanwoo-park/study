@@ -1,15 +1,44 @@
-.container {
-    align-items: center;
+.board-composer { align-items: center; }
+.board-composer .simple-page-title, .board-write-form { width: min(680px, 100%); }
+.board-composer .simple-page-title { margin: 28px auto 22px; }
+.board-write-form { padding-bottom: 22px; }
+.board-write-form > label { margin-block: 4px 8px; font-size: .92rem; font-weight: 650; }
+.board-write-form #content { padding: 15px; line-height: 1.65; }
+.board-write-form #visibilityGroup { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 18px 0 8px; }
+.paid-toggle { display: inline-flex; gap: 10px; align-items: center; cursor: pointer; font-weight: 600; }
+.sale-fields { min-width: 0; padding: 18px; margin: 14px 0; background: var(--surface-muted); border-radius: 14px; }
+.sale-fields label { min-width: 0; font-size: .92rem; font-weight: 650; }
+.sale-fields :is(input, select) { margin-top: 7px; }
+.sale-terms { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; margin-block: 14px; }
+.sale-fields small, #payoutStatus { color: var(--text-secondary); font-size: .87rem; }
+#payoutStatus:empty { display: none; }
+@media (max-width: 576px) {
+    .sale-terms { grid-template-columns: minmax(0, 1fr); }
 }
-
-.board-write-form { width: min(640px, 100%); }
-
+.board-write-form #photoHint { margin-bottom: 15px; text-align: center; }
+.board-write-form [data-draft-status]:empty { display: none; }
+.board-write-form .btnDiv:last-child { justify-content: flex-end; margin-top: 20px; }
+.board-write-form summary { color: var(--text-secondary); cursor: pointer; font-size: .95rem; font-weight: 600; }
 .imgDiv {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-evenly;
     position: relative;
     margin: 0 0 12px;
+    border-radius: 16px;
+    background: var(--surface-muted);
+}
+.imgDiv #btn {
+    width: 100%;
+    min-height: clamp(148px, 20vh, 220px);
+    border-radius: inherit;
+    border: 1px dashed var(--accent);
+}
+.imgDiv #btn svg { display: block; margin: 0 auto 12px; }
+.imgDiv img { border-radius: 12px; }
+@media (max-width: 576px) {
+    .board-composer .simple-page-title { margin: 18px auto; }
+    .board-write-form .btnDiv:last-child .btn { flex: auto; }
 }
 
 .schedule-post {margin-top:1rem;border-block:1px solid var(--border-color);padding:.8rem 0}

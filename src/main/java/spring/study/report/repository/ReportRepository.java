@@ -57,6 +57,8 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             ReportStatus status
     );
 
+    boolean existsByPendingWord(String word);
+
     @Transactional
     void deleteByReporter(Member reporter);
 }

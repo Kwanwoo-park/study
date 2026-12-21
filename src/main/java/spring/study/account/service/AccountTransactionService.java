@@ -89,6 +89,18 @@ public class AccountTransactionService {
         return record(AccountTransactionType.TRANSFER, source, target, amount, source.getAmount(), null, time);
     }
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public AccountTransaction recordPayment(Account source, Account target, long amount, String memo) {
+        return recordPayment(source, target, amount, memo, AccountTransaction.PaymentPurpose.BOARD);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public AccountTransaction recordPayment(Account source, Account target, long amount, String memo, AccountTransaction.PaymentPurpose purpose) {
+        var payment = record(AccountTransactionType.PAYMENT, source, target, amount, source.getAmount(), memo, LocalDateTime.now());
+        payment.setPaymentPurpose(purpose);
+        return payment;
+    }
+
     @Transactional
     public AccountTransaction recordDeposit(Account target, long amount, LocalDateTime time) {
         return record(AccountTransactionType.DEPOSIT, null, target, amount, target.getAmount(), null, time);

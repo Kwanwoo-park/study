@@ -8,7 +8,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const imageCount = document.getElementById('imageCount');
     const titleField = document.getElementById('title');
     const contentField = document.getElementById('content');
-    const visibilityField = document.getElementById('visibility');
     const submitButton = form.querySelector('button[type="submit"]');
     const deleteButton = document.getElementById('diaryDeleteButton');
     let selectedFiles = [];
@@ -22,7 +21,7 @@ document.addEventListener('DOMContentLoaded', function() {
         imageSelectButton.disabled = busy || count >= maxImageCount;
         imageInput.disabled = busy;
         submitButton.disabled = busy;
-        titleField.readOnly = contentField.readOnly = visibilityField.disabled = isSaving;
+        titleField.readOnly = contentField.readOnly = isSaving;
         if (deleteButton) deleteButton.disabled = busy;
         imagePreviewList.querySelectorAll('.image-remove-button').forEach(button => {
             button.disabled = busy;
@@ -139,7 +138,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const payload = {
                 title: titleField.value.trim(),
                 content: contentField.value,
-                visibility: visibilityField.checked ? 'PUBLIC' : 'PRIVATE',
                 images: existingImageUrls.concat(uploadedImageUrls)
                         .map(imageUrl => ({ imageUrl }))
             };

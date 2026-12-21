@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>Member Detail</title>
+  <title>회원 프로필 · Kwanwoo Study</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <!--부트스트랩 css 추가-->
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
   <link rel="stylesheet" href="/css/follow/modal.css?v=20261218">
   <link th:replace="~{fragments/common :: commonStyles}">
-  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261214-gallery">
-  <link rel="stylesheet" href="/css/board/content.css?v=20261217-theme">
+  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261221-grove">
+  <link rel="stylesheet" href="/css/board/content.css?v=20261221-paid">
   <link rel="stylesheet" href="/css/comment/modal.css?v=20261217-theme">
   <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -23,17 +23,16 @@
 <div class="container" th:attr="data-member-email=${member.email}">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <div class="profileDiv">
-      <img th:src="${member.profile}" class="profile-image-large" id="profile">
-      &nbsp;&nbsp;&nbsp;&nbsp;
+      <img th:src="${member.profile}" class="profile-image-large" id="profile" alt="프로필 사진">
       <div class="profileInfo">
         <div class="profileNameRow">
-          <label class="form-label profileName" th:text="${member.name}"></label>
+          <h1 class="profileName" th:text="${member.name}"></h1>
           <div class="profileActions">
             <button type="button" class="btn btn-outline-secondary profileMenuToggle" aria-label="메뉴 열기" aria-expanded="false">☰</button>
             <div class="profileActionMenu">
-              <button type="button" th:if="${status}" id="follow" class="btn btn-success">Unfollow</button>
-              <button type="button" th:unless="${status}" id="follow" class="btn btn-success">Follow</button>
-              <button type="button" th:unless="${chatEntry}" id="chatting" class="btn btn-success">Chatting</button>
+              <button type="button" id="follow" class="btn btn-outline-primary"
+                      th:attr="data-following=${status}" th:text="${status} ? '팔로우 취소' : '팔로우'"></button>
+              <button type="button" th:unless="${chatEntry}" id="chatting" class="btn btn-primary">채팅하기</button>
               <a class="btn btn-outline-danger"
                  th:href="@{/report(targetType='MEMBER',targetId=${member.email})}">
                 신고
@@ -47,17 +46,14 @@
             </div>
           </div>
         </div>
-        <div class="profileStats">
-          <label class="form-label">Posts: </label>
-          <label class="form-label" th:text="${board_count}"></label>
-          <label class="form-label" th:onclick="openFollowerModal([[${member.email}]])" > Follower: </label>
-          <label class="form-label" id="follower_label" th:text="${follower_count}" th:onclick="openFollowerModal([[${member.email}]])" ></label>
-          <label class="form-label" th:onclick="openFollowingModal([[${member.email}]])">Following: </label>
-          <label class="form-label" id="following_label" th:text="${following_count}" th:onclick="openFollowingModal([[${member.email}]])"></label>
-        </div>
+        <div th:replace="~{fragments/member-list :: profileStats}"></div>
+        <a th:if="${member.acceptsSupport()}" class="btn btn-outline-primary btn-sm mt-2"
+           th:href="@{/account/payments(support=${member.id})}">후원하기</a>
       </div>
     </div>
+    <h2 class="gallery-heading">게시글</h2>
     <div class="imgGrid"></div>
+    <p class="gallery-empty" th:if="${board_count == 0}">아직 게시글이 없어요.</p>
 </div>
 <th:block th:replace="~{fragments/board-modal :: profileGallery}"></th:block>
 <script src="/js/member/memberDetail.js?v=20261116-navigation"></script>

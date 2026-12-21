@@ -14,9 +14,12 @@
     <header class="report-header">
         <div>
             <h1 class="report-title">내 신고 내역</h1>
-            <p class="report-description">내가 제출한 신고의 접수 상태와 처리 결과를 확인할 수 있습니다.</p>
+            <p class="report-description">신고와 금칙어 신청의 접수 상태 및 처리 결과를 확인할 수 있습니다.</p>
         </div>
-        <a class="btn btn-outline-primary btn-sm" href="/board/main">돌아가기</a>
+        <div class="report-actions">
+            <a class="btn btn-outline-secondary btn-sm text-nowrap" href="/board/main">돌아가기</a>
+            <a class="btn btn-primary btn-sm text-nowrap" href="/report?targetType=FORBIDDEN_WORD">금칙어 신청</a>
+        </div>
     </header>
 
     <section class="report-panel" aria-labelledby="my-report-title">
@@ -32,8 +35,8 @@
 </main>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/report/format.js?v=20261216"></script>
-<script src="/js/report/my.js?v=20261216-format"></script>
+<script src="/js/report/format.js?v=20261221-words"></script>
+<script src="/js/report/my.js?v=20261221-words"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

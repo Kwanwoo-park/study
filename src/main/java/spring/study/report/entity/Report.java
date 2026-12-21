@@ -2,14 +2,13 @@ package spring.study.report.entity;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import spring.study.common.entity.BasetimeEntity;
 import spring.study.member.entity.Member;
-
-import java.time.LocalDateTime;
 
 @NoArgsConstructor
 @Getter
@@ -57,6 +56,18 @@ public class Report extends BasetimeEntity {
     @Lob
     @Column(columnDefinition = "TEXT")
     private String snapshot;
+
+    // Only open word requests share a unique key. All other reports can coexist.
+    @Column(name = "pending_word", length = 100, unique = true)
+    @Setter(AccessLevel.NONE)
+    private String pendingWord;
+
+    @PrePersist
+    @PreUpdate
+    private void syncPendingWord() {
+        pendingWord = targetType == ReportTargetType.FORBIDDEN_WORD
+                && (status == ReportStatus.PENDING || status == ReportStatus.REVIEWING) ? targetId : null;
+    }
 
     @Builder
     public Report(Long id, Member reporter, ReportStatus status, ReportTargetType targetType, ReportReason reason, String reasonDetail, String description, String targetId, ReportAction action, String reportMemo, String snapshot) {

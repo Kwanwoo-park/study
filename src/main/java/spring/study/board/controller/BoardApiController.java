@@ -86,7 +86,11 @@ public class BoardApiController {
                                               @RequestPart("file") List<MultipartFile> files,
                                               @RequestParam(required = false) String publishId,
                                               @RequestParam(defaultValue = "false") boolean draft,
-                                              @RequestParam(required = false) java.time.LocalDateTime publishAt, HttpServletResponse response) {
+                                              @RequestParam(required = false) java.time.LocalDateTime publishAt,
+                                              @RequestParam(defaultValue = "0") long price,
+                                              @RequestParam(required = false) String preview,
+                                              @RequestParam(required = false) String payoutAccount,
+                                              HttpServletResponse response) {
         Member member = jwtManager.requireMember();
         if (publishId != null) {
             if (!publishId.matches("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
@@ -101,6 +105,19 @@ public class BoardApiController {
         if (rejection != null) return rejection;
 
         BoardRequestDto post = BoardRequestDto.builder().content(content).visibility(visibility).build();
+        if (price < 0 || price > 1_000_000L || (price == 0 && (preview != null || payoutAccount != null)))
+            throw new IllegalArgumentException("유료 게시글 가격은 1원부터 100만 원까지 입력해 주세요.");
+        if (price > 0) {
+            if (preview == null || preview.isBlank() || preview.strip().length() > 80)
+                throw new IllegalArgumentException("구매 전 보여 줄 소개를 80자 이내로 입력해 주세요.");
+            if (payoutAccount == null || !payoutAccount.matches("[0-9]{1,32}"))
+                throw new IllegalArgumentException("정산받을 본인 입출금 계좌를 선택해 주세요.");
+            rejection = ModeratedContent.BOARD.rejectionFor(moderationFacade.validate(preview, member, response));
+            if (rejection != null) return rejection;
+            post.setPrice(price);
+            post.setPreview(preview.strip());
+            post.setPayoutAccount(payoutAccount);
+        }
         if (publishAt != null && !publishAt.isAfter(spring.study.common.time.ServiceTime.now()))
             return spring.study.common.component.BusinessResponse.INVALID_INPUT.expected(
                     ResponseEntity.badRequest().body(Map.of("message", "예약 시각은 현재보다 늦어야 합니다.")));

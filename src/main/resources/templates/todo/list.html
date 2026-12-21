@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>내 To-do list</title>
+    <title>내 할 일</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/todo/list.css?v=20261217-theme">
+    <link rel="stylesheet" href="/css/todo/list.css?v=20261221-grove">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -13,10 +13,9 @@
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="todo-page-header">
         <div>
-            <h1 class="simple-page-title">내 To-do list</h1>
-            <p>일기와 별개로 관리하는, 나만의 할 일 목록입니다.</p>
+            <h1 class="simple-page-title">내 할 일</h1>
         </div>
-        <div class="d-flex flex-wrap gap-2">
+        <div class="d-flex flex-wrap todo-links">
             <a class="btn btn-outline-secondary btn-sm" href="/memos">내 메모</a>
             <a class="btn btn-outline-primary btn-sm" href="/todo/week">주간 회고</a>
         </div>
@@ -25,21 +24,29 @@
     <p id="todoSourceHint" th:if="${sourceBoardId != null || sourceMessageId != null}">추가할 할 일을 입력하면 원문 링크가 저장됩니다.</p>
     <form id="todoCreateForm" class="todo-create-form"
           th:attr="data-board-id=${sourceBoardId},data-room-id=${sourceRoomId},data-message-id=${sourceMessageId}">
-        <label for="todoContent">새로운 할 일</label>
+        <label for="todoContent" class="sr-only">새로운 할 일</label>
         <div class="todo-create-fields">
             <input id="todoContent" class="form-control" type="text" maxlength="255"
                    placeholder="할 일을 입력하세요" required autocomplete="off" aria-describedby="todoHelp">
             <button class="btn btn-primary" type="submit">추가</button>
         </div>
-        <label id="todoDateLabel" for="todoDueDate">마감일 (선택)</label>
-        <input id="todoDueDate" class="form-control" type="date" aria-describedby="todoDueDateHelp">
-        <label for="todoFrequency">반복</label>
-        <select id="todoFrequency" class="form-control" aria-describedby="todoDueDateHelp">
-            <option value="">반복 안 함</option>
-            <option value="DAILY">매일</option>
-            <option value="WEEKLY">매주 (첫 마감일의 요일)</option>
-        </select>
-        <small><span id="todoHelp">최대 255자</span> · <span id="todoDueDateHelp">마감일에 미완료 상태면 사이트 알림을 받습니다.</span></small>
+        <details id="todoSchedule">
+            <summary id="todoScheduleLabel">마감일 · 반복 설정</summary>
+            <div class="todo-schedule-fields">
+                <label>
+                    <span id="todoDateLabel">마감일 (선택)</span>
+                    <input id="todoDueDate" class="form-control" type="date" aria-describedby="todoDueDateHelp">
+                </label>
+                <label>반복
+                    <select id="todoFrequency" class="form-control" aria-describedby="todoDueDateHelp">
+                        <option value="">반복 안 함</option>
+                        <option value="DAILY">매일</option>
+                        <option value="WEEKLY">매주 (첫 마감일의 요일)</option>
+                    </select>
+                </label>
+            </div>
+            <small><span id="todoHelp">최대 255자</span> · <span id="todoDueDateHelp">마감일에 미완료 상태면 사이트 알림을 받습니다.</span></small>
+        </details>
     </form>
 
     <div id="todoMessage" class="todo-message" role="status" aria-live="polite"></div>
@@ -52,7 +59,7 @@
     </dialog>
     <section class="todo-section" aria-labelledby="todoPendingTitle">
         <header class="todo-section-header">
-            <div>
+            <div class="todo-filter">
                 <h2 id="todoPendingTitle">미완료</h2>
                 <label for="todoDueFilter" class="sr-only">마감일로 보기</label>
                 <select class="form-control form-control-sm" id="todoDueFilter">
@@ -67,33 +74,27 @@
         <button id="todoPendingRetry" class="btn btn-outline-secondary is-hidden" type="button">미완료 목록 다시 불러오기</button>
         <ul id="todoPendingList" class="todo-list" aria-label="미완료 할 일"></ul>
         <p id="todoPendingEmpty" class="todo-empty is-hidden">미완료 할 일이 없습니다.</p>
-        <nav class="todo-pagination" aria-label="미완료 목록 페이지">
+        <nav class="todo-pagination" id="todoPendingPagination" hidden aria-label="미완료 목록 페이지">
             <button id="todoPendingPrevious" class="btn btn-outline-secondary btn-sm" type="button" disabled>이전</button>
             <span id="todoPendingPageNumber">0 / 0</span>
             <button id="todoPendingNext" class="btn btn-outline-secondary btn-sm" type="button" disabled>다음</button>
         </nav>
     </section>
-    <section class="todo-section todo-completed-section" aria-labelledby="todoCompletedTitle">
-        <header class="todo-section-header">
-            <div>
-                <h2 id="todoCompletedTitle">완료</h2>
-                <p>최근 완료한 순서</p>
-            </div>
-            <span id="todoCompletedCount" class="todo-count"></span>
-        </header>
+    <details class="todo-section todo-completed-section" id="todoCompleted">
+        <summary>완료 <span id="todoCompletedCount" class="todo-count"></span></summary>
         <button id="todoCompletedRetry" class="btn btn-outline-secondary is-hidden" type="button">완료 목록 다시 불러오기</button>
         <ul id="todoCompletedList" class="todo-list" aria-label="완료한 할 일"></ul>
         <p id="todoCompletedEmpty" class="todo-empty is-hidden">완료한 할 일이 없습니다.</p>
-        <nav class="todo-pagination" aria-label="완료 목록 페이지">
+        <nav class="todo-pagination" id="todoCompletedPagination" hidden aria-label="완료 목록 페이지">
             <button id="todoCompletedPrevious" class="btn btn-outline-secondary btn-sm" type="button" disabled>이전</button>
             <span id="todoCompletedPageNumber">0 / 0</span>
             <button id="todoCompletedNext" class="btn btn-outline-secondary btn-sm" type="button" disabled>다음</button>
         </nav>
-    </section>
+    </details>
     <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
 </main>
 <script src="/js/studio/kit.js?v=20261219-collab"></script>
-<script src="/js/todo/list.js?v=20261219-focus"></script>
+<script src="/js/todo/list.js?v=20261221-layout"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>

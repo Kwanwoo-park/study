@@ -1,8 +1,6 @@
 package spring.study.comment.facade;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -13,7 +11,6 @@ import spring.study.comment.dto.CommentListResponseDto;
 import spring.study.comment.dto.CommentRequestDto;
 import spring.study.comment.entity.Comment;
 import spring.study.comment.service.CommentService;
-import spring.study.common.dto.PageView;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -24,9 +21,12 @@ import spring.study.reply.service.ReplyService;
 import java.util.List;
 import java.util.Map;
 
+import static spring.study.common.web.BoardInteractionResponses.discussionPage;
+import static spring.study.common.web.BoardInteractionResponses.forbiddenBoard;
+import static spring.study.common.web.BoardInteractionResponses.forbiddenComment;
+
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class CommentFacade {
     private final CommentService commentService;
     private final BoardService boardService;
@@ -64,7 +64,7 @@ public class CommentFacade {
     public ResponseEntity<?> validateUpdate(Long id, Member member) {
         Comment target = commentService.findById(id);
 
-        if (!isOwnerOrAdmin(target, member)) {
+        if (!VisibilityAccessPolicy.isOwnerOrAdmin(target.getMember(), member)) {
             return forbiddenComment();
         }
 
@@ -86,11 +86,11 @@ public class CommentFacade {
         ));
     }
 
-    public ResponseEntity<?> deleteComment(Long id, CommentRequestDto dto, Member member, HttpServletRequest request) {
+    public ResponseEntity<?> deleteComment(Long id, CommentRequestDto dto, Member member) {
         Long commentId = dto != null && dto.getId() != null ? dto.getId() : id;
         Comment comment = commentService.findById(commentId);
 
-        if (!isOwnerOrAdmin(comment, member)) {
+        if (!VisibilityAccessPolicy.isOwnerOrAdmin(comment.getMember(), member)) {
             return forbiddenComment();
         }
 
@@ -118,34 +118,6 @@ public class CommentFacade {
 
         long totalCount = commentService.countComments(board);
         List<CommentListResponseDto> list = commentService.getComments(board, cursor, limit);
-        int nextCursor = PageView.nextCursor(cursor, limit, totalCount);
-
-        return ResponseEntity.ok(Map.of(
-                "result", 10L,
-                "member", member.getEmail(),
-                "totalCount", totalCount,
-                "nextCursor", nextCursor,
-                "list", list
-        ));
+        return discussionPage(member, cursor, limit, totalCount, list);
     }
-
-    private boolean isOwnerOrAdmin(Comment comment, Member member) {
-        return member.getRole() == Role.ADMIN
-                || (comment.getMember() != null && comment.getMember().getId().equals(member.getId()));
-    }
-
-    private ResponseEntity<?> forbiddenComment() {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                "result", -403L,
-                "message", "본인이 작성한 댓글만 수정하거나 삭제할 수 있습니다"
-        ));
-    }
-
-    private ResponseEntity<?> forbiddenBoard() {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                "result", -403L,
-                "message", "접근할 수 없는 게시글입니다"
-        ));
-    }
-
 }

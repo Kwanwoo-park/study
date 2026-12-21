@@ -6,7 +6,7 @@
     <meta name="referrer" content="same-origin">
     <title>내 메모 · Kwanwoo</title>
     <link th:replace="~{fragments/common :: commonStyles}">
-    <link rel="stylesheet" href="/css/memo/memos.css?v=20261217-history">
+    <link rel="stylesheet" href="/css/memo/memos.css?v=20261221-grove">
 </head>
 <body class="memo-page">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -122,5 +122,6 @@
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
 <script src="/js/memo/memos.js?v=20261216-recovery" defer></script>
+<th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
 </body>
 </html>

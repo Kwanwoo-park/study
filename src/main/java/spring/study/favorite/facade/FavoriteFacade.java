@@ -1,7 +1,6 @@
 package spring.study.favorite.facade;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +20,8 @@ import spring.study.notification.service.NotificationService;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import static spring.study.common.web.BoardInteractionResponses.forbiddenBoard;
 
 @Service
 @RequiredArgsConstructor
@@ -83,12 +84,5 @@ public class FavoriteFacade {
         }
         return ResponseEntity.ok(Map.of("result", favorite == null ? 1L : favorite.getId(),
                 "liked", liked, "count", favoriteService.countFavorites(board)));
-    }
-
-    private ResponseEntity<?> forbiddenBoard() {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                "result", -403L,
-                "message", "접근할 수 없는 게시글입니다"
-        ));
     }
 }

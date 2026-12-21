@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
-	<title>Board List</title>
+	<title>게시글 관리</title>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<!--부트스트랩 css 추가-->
@@ -13,16 +13,16 @@
 	<div id="wrapper">
 		<div class="container">
 			<th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
-			<h1>Board List</h1>
+			<h1>게시글 관리</h1>
 	    	<form method="dialog">
 			    <div class="col-md-12 mt-4">
 					<div class="float-left">
-						<button type="button" class="btn btn-primary" onclick="window.location.href = '/board/write'">Register</button>
+						<button type="button" class="btn btn-primary" onclick="window.location.href = '/board/write'">글쓰기</button>
 					</div>
 					<div class="float-right">
-						<button type="button" class="btn btn-primary" onclick="window.location.href = '/member/search'">Find</button>
-						<button type="button" class="btn btn-primary" onclick="window.location.href = '/chat/chatList'">Chatting</button>
-						<a type="button" class="btn btn-primary" th:href="@{/member/detail(email=${member.email})}">Detail</a>
+						<button type="button" class="btn btn-primary" onclick="window.location.href = '/member/search'">회원 검색</button>
+						<button type="button" class="btn btn-primary" onclick="window.location.href = '/chat/chatList'">채팅</button>
+						<a type="button" class="btn btn-primary" th:href="@{/member/detail(email=${member.email})}">내 정보</a>
 					</div>
 			        <table class="table table-striped table-horizontal table-bordered mt-3">
 			            <thead class="thead-strong">

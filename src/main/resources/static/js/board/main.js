@@ -1,4 +1,5 @@
-const container = document.querySelector('.container');
+const container = document.querySelector('.board-home');
+const posts = document.getElementById('feed-posts');
 
 window.addEventListener('load', () => {
     initCommentModal();
@@ -8,33 +9,65 @@ window.addEventListener('load', () => {
         params: {limit: 10},
         render: renderPosts,
         onEnd() {
-            const status = postElement('span', '', '모든 게시물을 불러왔습니다');
-            status.id = 'loading';
-            container.append(status);
+            if (!posts.childElementCount) {
+                const empty = postElement('div', 'feed-empty');
+                const write = postElement('a', 'btn btn-primary', '첫 글 쓰기');
+                write.href = '/board/write';
+                empty.append(postElement('h2', '', '아직 게시글이 없어요'), write);
+                posts.append(empty);
+                return;
+            }
+            posts.append(postElement('p', 'feed-end', '모든 게시물을 불러왔습니다'));
         },
     });
 });
 
 function renderPosts(data) {
     for (const board of data.boards) {
-        const post = postElement('div', 'main');
+        const post = postElement('article', 'feed-post');
         const content = postElement('pre', '', board.content);
-        post.append(createPostProfile(board.member));
+        post.append(createPostHeader(board, data.email));
+        if (board.locked) {
+            post.append(paidBoardPreview(board));
+            posts.append(post);
+            continue;
+        }
+        if (board.price > 0) {
+            const state = board.member.email === data.email ? '판매 중' : '구매 완료';
+            post.append(postElement('p', 'post-paid-label', state + ' · ' + board.price.toLocaleString('ko-KR') + '원'));
+        }
+        if (board.content) post.append(content);
         if (board.img.length) post.append(createPostGallery(board));
-        post.append(createPostInfo(board, data, content));
-        container.append(post);
-        initBoardContent(content);
+        post.append(createPostActions(board, data));
+        if (board.member.acceptsSupport && board.member.email !== data.email) {
+            const support = postElement('a', 'btn btn-sm btn-outline-primary mt-2', '작성자 후원하기');
+            support.href = '/account/payments?support=' + board.member.id + '&board=' + board.id;
+            post.append(support);
+        }
+        posts.append(post);
+        if (board.content) initBoardContent(content);
         enableBoardImageSwipe(board.id, board.img);
     }
 }
 
-function createPostProfile(member) {
-    const profile = postElement('div', 'profile');
+function createPostHeader(board, viewerEmail) {
+    const member = board.member;
+    const header = postElement('header', 'post-header');
+    const profile = postElement('a', 'post-profile');
+    profile.href = '/member/search/detail?email=' + encodeURIComponent(member.email);
     const image = postElement('img', 'profile-img');
     image.src = member.profile;
-    profile.onclick = () => fnProfile(member.email);
-    profile.append(image, postElement('span', 'name', member.name));
-    return profile;
+    image.alt = '';
+    profile.append(image, postElement('strong', '', member.name));
+    const date = new Date(board.registerTime);
+    const detail = postElement('a', 'post-date', date.toLocaleDateString('ko-KR'));
+    detail.href = '/board/view?id=' + board.id;
+    detail.setAttribute('aria-label', detail.textContent + ' 게시글 상세 보기');
+    header.append(profile, detail);
+    if (member.email !== viewerEmail) {
+        header.append(postButton('report-button', '신고', () => fnReportBoard(board.id)));
+    }
+    return header;
 }
 
 function createPostGallery(board) {
@@ -42,6 +75,8 @@ function createPostGallery(board) {
     const image = postElement('img', 'board-gallery-image');
     image.id = 'main_img' + board.id;
     image.src = board.img[0].imgSrc;
+    image.alt = board.member.name + '님의 게시글 사진';
+    image.loading = 'lazy';
     image.addEventListener('dblclick', () => fnOnlyLike(board.id));
 
     const index = document.createElement('input');
@@ -68,78 +103,66 @@ function galleryArrow(id, text, onClick) {
     const button = postElement('button', 'arrow', text);
     button.type = 'button';
     button.id = id;
+    button.setAttribute('aria-label', id.startsWith('left') ? '이전 사진' : '다음 사진');
     button.onclick = onClick;
     return button;
 }
 
-function createPostInfo(board, data, content) {
-    const id = board.id;
-    const info = postElement('div', 'info');
-    const date = new Date(board.registerTime);
-    const registration = `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`;
-    const author = postElement('a', 'name', board.member.name);
-    author.href = `/member/search/detail?email=${encodeURIComponent(board.member.email)}`;
-
-    info.append(
-        createPostActions(board, data.email, data.like[id], data.bookmarkedIds?.includes(id) === true),
-        createPostCount('like', '좋아요', 'like_cnt' + id, data.like_count[id], '개', () => fnHref(id)),
-        author,
-        content,
-        createPostCount('comment', '댓글', 'comment_cnt' + id, data.comment_count[id], '개 모두 보기', () => fnComment(id)),
-        postElement('label', 'date', registration)
-    );
-    if (window.studyReactions && data.email) {
-        const reaction = postElement('button','studio-btn','☺ 반응');
-        reaction.type = 'button';
-        reaction.onclick = () => window.studyReactions('board', id, board.member.email !== data.email && board.member.id);
-        info.append(reaction);
-    }
-    return info;
+function postButton(className, label, action) {
+    const button = postElement('button', className, label);
+    button.type = 'button';
+    button.onclick = action;
+    return button;
 }
 
-function createPostActions(board, viewerEmail, liked, saved) {
-    const actions = postElement('div', 'icon-box');
-    const like = postElement('img', 'icon');
-    like.id = 'like' + board.id;
-    like.src = liked ? '/img/ic_favorite.png' : '/img/ic_favorite_border.png';
-    like.onclick = () => fnLike(board.id);
+function createPostActions(board, data) {
+    const id = board.id;
+    const actions = postElement('div', 'post-actions');
+    const like = postButton('post-like', '', () => fnLike(id));
+    const heart = postElement('img', 'icon');
+    heart.id = 'like' + id;
+    heart.src = data.like[id] ? '/img/ic_favorite.png' : '/img/ic_favorite_border.png';
+    heart.alt = '';
+    like.setAttribute('aria-label', '좋아요');
+    like.setAttribute('aria-pressed', String(Boolean(data.like[id])));
+    like.append(heart);
+    const likes = postButton('post-count', '', () => fnHref(id));
+    likes.title = '좋아요를 누른 사람';
+    likes.append(postElement('span', 'post-label', '좋아요 '), postCount('like_cnt' + id, data.like_count[id]));
 
-    const comment = postElement('img', 'icon');
-    comment.id = 'comment' + board.id;
-    comment.src = '/img/ic_chat_black.png';
-    comment.onclick = () => fnComment(board.id);
-    actions.append(like, comment);
-    if (window.BoardBookmarks) actions.append(window.BoardBookmarks.button(board.id, saved));
+    const comments = postButton('post-comments', '', () => fnComment(id));
+    const bubble = postElement('img', 'icon');
+    bubble.id = 'comment' + id;
+    bubble.src = '/img/ic_chat_black.png';
+    bubble.alt = '';
+    comments.append(bubble, postElement('span', 'post-label', '댓글 '), postCount('comment_cnt' + id, data.comment_count[id]));
+    actions.append(like, likes, comments);
+    if (window.studyReactions && data.email) {
+        const other = board.member.email !== data.email && board.member.id;
+        actions.append(postButton('post-reaction', '반응', () => window.studyReactions('board', id, other)));
+    }
+
+    const tools = postElement('div', 'post-tools');
     const task = postElement('a', 'board-task-icon');
-    task.href = `/todo?boardId=${board.id}`;
+    task.href = '/todo?boardId=' + id;
     task.setAttribute('aria-label', '할 일로 저장');
     task.title = '할 일로 저장';
-    actions.append(task);
-
     const share = postElement('button', 'board-share-icon');
     share.type = 'button';
-    share.dataset.boardShare = board.id;
+    share.dataset.boardShare = id;
     share.setAttribute('aria-haspopup', 'dialog');
     share.setAttribute('aria-label', '채팅으로 공유');
     share.title = '채팅으로 공유';
-    actions.append(share);
-
-    if (board.member.email !== viewerEmail) {
-        const report = postElement('button', 'btn btn-outline-danger btn-sm report-button', '신고');
-        report.type = 'button';
-        report.onclick = () => fnReportBoard(board.id);
-        actions.append(report);
-    }
+    tools.append(task, share);
+    if (window.BoardBookmarks) tools.append(window.BoardBookmarks.button(id, data.bookmarkedIds?.includes(id) === true));
+    actions.append(tools);
     return actions;
 }
 
-function createPostCount(className, label, id, count, suffix, onClick) {
-    const row = postElement('div', className);
-    const total = postElement('label', 'form-label', count);
+function postCount(id, count) {
+    const total = postElement('span', '', count);
     total.id = id;
-    row.onclick = onClick;
-    row.append(postElement('label', 'form-label', label), total, postElement('label', 'form-label', suffix));
-    return row;
+    return total;
 }
 
 function postElement(tag, className, text = '') {

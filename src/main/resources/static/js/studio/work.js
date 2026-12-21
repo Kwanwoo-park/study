@@ -8,24 +8,29 @@
     const empty = text => panel(caption(text));
     const current = new Date(Date.now()+9*3600000).toISOString().slice(0,10);
     const params=new URLSearchParams(location.search);
-    let selectedMonth = current.slice(0,7);
-    const roomLink=(code,type,id)=>'/studio?room='+encodeURIComponent(code)+'&'+type+'='+id+'#rooms';
+    const {agenda, addTask, monthView, dayLabel, monday, shift} = StudyCalendar;
+    const requestedDay = params.get('date');
+    let selectedDay = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && !Number.isNaN(Date.parse(requestedDay)) &&
+        new Date(requestedDay).toISOString().slice(0,10) === requestedDay ? requestedDay : current;
+    let selectedMonth = selectedDay.slice(0,7);
+    let openReview = params.get('review') === '1';
+    function workspaceLink(tab, code, extra = {}) {
+        const query = new URLSearchParams();
+        if (code) query.set('room', code);
+        if (params.has('embedded')) query.set('embedded', '1');
+        for (const [name, value] of Object.entries(extra)) query.set(name, value);
+        return '/studio' + (query.size ? '?' + query : '') + '#' + tab;
+    }
+    const roomLink = (code, type, id) => workspaceLink('rooms', code, {[type]:id});
+    const chatLink = code => workspaceLink('chat', code);
+    const {organizer, folders, trash, chat, quiet, reports} = createStudioOrganizer({render, roomTabs, chatLink});
 
-    async function organizer(path,body) {
-        const response=await fetch('/api/organizer'+path,{method:body?'POST':'GET',cache:'no-store',
-            headers:{'X-Study-Action':'1','Content-Type':'application/json'},body:body && JSON.stringify(body)});
-        if(!response.ok) throw Error((await response.json().catch(()=>null))?.message || '일정을 확인할 수 없어요.');
-        return body ? render() : response.json();
-    }
-    function entries(list) {
-        return list.length ? list.map(e=>item(caption(e.day.slice(5)+' · '+e.kind),
-            e.link ? el('a',{href:e.link},e.title) : label(e.title))) : [caption('등록된 일정이 없어요.')];
-    }
     async function today() {
         const [m,f]=await Promise.all([api('/month/'+current.slice(0,7)),api('/focus')]);
-        return [panel(row(title('오늘 · '+current),link('할 일 추가','/todo'),link('메모 쓰기','/memos')),
-            ...entries(m.entries.filter(e=>e.day===current))),panel(row(title('집중 '+f.today+'분'),
-                link(f.remaining?'타이머 보기':'집중 시작','#focus'),link('모임 열기','#rooms')))];
+        const plans = m.entries.filter(e => e.day === current);
+        return [panel(el('div',{class:'cal-heading'},title('오늘 · ' + dayLabel(current)),addTask(current)),
+            agenda(plans)),row(link('메모 쓰기','/memos'),link('모임 열기','#rooms'),
+            link(f.remaining?'타이머 보기':'집중 시작','#focus'),caption('오늘 집중 '+f.today+'분'))];
     }
 
     async function tasks() {
@@ -38,7 +43,7 @@
                     location.hash='focus';
                 }))));
         return [caption('진행할 일과 이번 주에 기록한 집중 시간을 함께 표시합니다.'),
-            section('TODO','개인 할 일','/todo'),section('TASK','담당 그룹 할 일','#rooms')];
+            section('TODO','개인 할 일','/todo'),section('TASK','담당 그룹 할 일',roomLink(room,'section','tasks'))];
     }
     async function saved() {
         const query=field('폴더 또는 메시지 검색',{type:'search',maxlength:120});
@@ -61,40 +66,61 @@
         return [row(title('내 저장 메시지'),query,search),result];
     }
     let folder = '';
-    let room = new URLSearchParams(location.search).get('room');
+    let room = params.get('room');
     let timer;
     let generation = 0;
 
-    let weekStart;
-    const shift=(date,days)=>new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
+    function tabs(name, active, links, href = key => '#' + key) {
+        return el('nav', {class:'cal-tabs','aria-label':name},
+            Object.entries(links).map(([key,text]) =>
+                el('a', {href:href(key), 'aria-current':active === key && 'page'}, text)));
+    }
+    function roomTabs(code, active) {
+        return tabs('채팅방 메뉴', active, {meetings:'약속', tasks:'그룹 할 일', manage:'권한·공지', chat:'설정·예약'},
+            key => key === 'chat' ? chatLink(code) : roomLink(code, 'section', key));
+    }
+
     async function week() {
-        weekStart ||= shift(current,-((new Date(current).getUTCDay()+6)%7));
-        const end=shift(weekStart,6);
-        const months=[...new Set([weekStart.slice(0,7),end.slice(0,7)])];
-        const list=(await Promise.all(months.map(m=>api('/month/'+m)))).flatMap(m=>m.entries);
-        function move(n) { weekStart=shift(weekStart,7*n);render(); }
-        return [row(title('주간 일정'),button('지난주',()=>move(-1)),button('이번 주',()=>{weekStart=null;render();}),
-            button('다음 주',()=>move(1)),link('월간 회고','#month'),link('주간 회고','/todo/week')),...Array.from({length:7},(_,i)=>{
-                const date=shift(weekStart,i);
-                return panel(title(date+' · '+'월화수목금토일'[i]),...entries(list.filter(e=>e.day===date)));
-            })];
+        const start = monday(selectedDay);
+        const end = shift(start,6);
+        const months = [...new Set([start.slice(0,7),end.slice(0,7)])];
+        const list = (await Promise.all(months.map(m=>api('/month/'+m)))).flatMap(m=>m.entries);
+        const weeksAgo = (Date.parse(monday(current))-Date.parse(start))/604800000;
+        function move(date) {
+            selectedDay = date;
+            selectedMonth = date.slice(0,7);
+            render();
+        }
+        const controls = el('div',{class:'cal-heading'}, title(start.slice(0,4)+'년 '+dayLabel(start)+' – '+dayLabel(end)),
+            el('button',{type:'button',class:'cal-step','aria-label':'지난주',onclick:()=>move(shift(selectedDay,-7))},'‹'),
+            el('button',{type:'button',class:'cal-step','aria-label':'다음 주',onclick:()=>move(shift(selectedDay,7))},'›'),
+            button('이번 주',()=>move(current)));
+        const days = Array.from({length:7},(_,i)=>{
+            const date = shift(start,i);
+            const entries = list.filter(e=>e.day===date);
+            const heading = el('h3',{},el('time',{datetime:date,'aria-current':date===current && 'date'},dayLabel(date)));
+            const body = entries.length ? agenda(entries) : null;
+            return el('section',{class:'cal-day'},heading,body,addTask(date,true));
+        });
+        return [el('div',{class:'cal-week'},controls,...days),
+            weeksAgo>=0 && weeksAgo<=52 && link('주간 회고','/todo/week?weeksAgo='+weeksAgo)].filter(Boolean);
     }
 
     async function month() {
-        const pick = field('조회 월',{type:'month',value:selectedMonth});
-        pick.onchange = () => { if (pick.value) { selectedMonth=pick.value; render(); } };
         const m = await api('/month/'+selectedMonth);
-        const grid = el('div',{class:'month-grid'});
-        const agenda = panel();
-        const show = StudyCalendar.mount(grid, {
-            month: m.month, today: current, entries: m.entries, buttonClass: 'studio-btn',
-            onSelect(date, list) {
-                agenda.replaceChildren(title(date || '한 달 전체'), ...entries(list));
-            }
+        const view = monthView({
+            month:m.month, today:current, entries:m.entries, selected:selectedDay,
+            onSelect(date) { selectedDay = date; },
+            onMonth(value, date) { selectedMonth = value; selectedDay = date || current; render(); }
         });
-        show();
-        return [panel(row(title('한 달의 기록'),link('주간 일정','#week'),pick,button('전체',()=>show())),
-            el('p',{},'할 일 완료 '+m.completed+'건 · 글 '+m.posts+'개 · 일기 '+m.diaries+'편 · 집중 '+m.minutes+'분'),grid),agenda];
+        const review = el('details',{class:'cal-review'},el('summary',{},Number(m.month.slice(5))+'월 회고'),
+            row('할 일 완료 '+m.completed+'건', '글 '+m.posts+'개', '일기 '+m.diaries+'편', '집중 '+m.minutes+'분'));
+        if (openReview) {
+            openReview = false;
+            review.open = true;
+            target(review,true);
+        }
+        return [view,review];
     }
 
     async function focus(revision) {
@@ -148,6 +174,7 @@
                 render();
             }
             return panel(row(title(states[p.status]),p.at && caption((trash?'자동 삭제 ':'발행 ')+p.at.slice(0,16).replace('T',' '))),
+                p.price > 0 && caption('유료 · '+p.price.toLocaleString('ko-KR')+'원 · '+p.preview),
                 row(p.photos.map(src=>el('img',{src,loading:'lazy',class:'post-thumb',alt:'첨부 사진'}))),
                 trash?label(p.content):content,trash ? button('원본 복구',async()=>{await api(path+'/restore','POST'); render();}) :
                     row(visibility,time,button('예약',()=>save(false,time.value)),button('임시저장',()=>save(false,null)),
@@ -156,7 +183,7 @@
                     if(confirm('사진과 글을 영구 삭제할까요?')) {await api(path,'DELETE');render();}
                 },'danger'));
         }
-        return [row(title('게시글 보관함'),link('새 글','/board/write'),link('저장한 글 · 폴더','/organizer?tab=folders'),link('저장 메시지','#saved')),caption('삭제한 글은 30일 동안 복구할 수 있어요.'),
+        return [row(title('게시글 보관함'),link('새 글','/board/write')),caption('삭제한 글은 30일 동안 복구할 수 있어요.'),
             ...(list.length?list.map(card):[empty('보관된 글이 없어요.')])];
     }
 
@@ -262,9 +289,9 @@
         if(folder && !dirs.includes(folder)) folder='';
         const picker=select('폴더',[['','전체'],...dirs.map(v=>[v,v])],folder);
         picker.onchange=()=>{folder=picker.value;render();};
-        return [panel(row(title('내 메모와 공유받은 메모'),picker,link('메모 작성 · 관리','/memos'),link('휴지통','/organizer?tab=trash')),caption('메모를 열어 폴더 이름을 입력하면 새 폴더로 이동해요.'),
+        return [panel(row(title('내 메모와 공유받은 메모'),picker,link('메모 작성 · 관리','/memos'),link('휴지통','#trash')),caption('메모를 열어 폴더 이름을 입력하면 새 폴더로 이동해요.'),
             ...list.filter(n=>!folder||n.folder===folder).map(n=>item(label(n.title),video(n.id),caption(n.folder||'미분류'),
-                caption(n.role==='OWNER'?'내 메모':n.owner+(n.role==='EDIT'?' · 편집':' · 읽기')),button('열기',()=>openNote(n)))),
+                caption(n.role==='OWNER'?(n.grants?.length?'공유 중':'내 메모'):n.owner+(n.role==='EDIT'?' · 편집':' · 읽기')),button('열기',()=>openNote(n)))),
             !list.length&&caption('메모가 없어요.'))];
     }
 
@@ -278,11 +305,13 @@
             list.push(item(label(p.title),date,...p.options.map((name,index)=>p.counts[index]===max &&
                 button(name+' · '+max+'표 확정',async()=>{
                     if(!date.value) throw Error('약속 시각을 선택해 주세요.');
-                    if(confirm(name+' · '+date.value.replace('T',' ')+'에 확정할까요?'))
+                    if(confirm(name+' · '+date.value.replace('T',' ')+'에 확정할까요?')) {
                         await organizer(path+'/meeting',{pollId:p.id,option:index,at:date.value});
+                        await render();
+                    }
                 }))));
         }
-        return list.length ? panel(title('투표에서 약속 확정'),...list) : null;
+        return list.length ? el('details',{class:'studio-panel'},el('summary',{},'약속을 확정할 투표 '+list.length+'건'),...list) : null;
     }
 
     const states={OPEN:'대기',DOING:'진행 중',DONE:'완료'};
@@ -307,10 +336,11 @@
         return node;
     }
 
+    let activeMeeting = params.get('meeting');
     async function meetingPanel(path, code, data) {
         const rows = el('div');
         const names = {YES:'참석', NO:'불참', MAYBE:'미정'};
-        const selected=params.get('meeting');
+        const selected=activeMeeting;
         let page = 0;
         const seen=new Set();
         function meeting(m) {
@@ -351,13 +381,31 @@
                         d.close();render();
                     })));
             }
-            return target(el('article',{class:'studio-item'},el('strong',{},m.title),
-                caption(m.at.replace('T',' ')+' · 한국 시간'), row(...Object.entries(names).map(([value,name]) =>
-                    button(name,async()=>{await api(url+'/attendance?answer='+value,'PUT'); render();}, my===value?'primary':''))),
-                caption(responses || '아직 응답이 없어요.'),caption('남은 할 일 '+related.filter(t=>!t.done).length+'건'),
+            const match = String(m.id) === selected;
+            const summary = el('summary',{},el('span',{},el('strong',{},m.title),
+                caption((m.at.slice(0,4)===current.slice(0,4)?'':m.at.slice(0,4)+'년 ')+dayLabel(m.at.slice(0,10))+' · '+m.at.slice(11,16))),caption(names[my] || '응답 전'));
+            const attendance = Object.entries(names).map(([value,name]) => {
+                const choice = button(name,async()=>{
+                    await api(url+'/attendance?answer='+value,'PUT');
+                    activeMeeting = String(m.id);
+                    render();
+                }, my===value?'primary':'');
+                choice.setAttribute('aria-pressed',String(my===value));
+                return choice;
+            });
+            const card = el('details',{class:'studio-item meeting-item',open:match},summary,
+                row(...attendance),caption(responses || '아직 응답이 없어요.'),
                 row(button(m.manager?'회의록 · 일정 변경':'공동 회의록',edit),
+                    link('더치페이','/account/payments?room='+encodeURIComponent(code)+'&meeting='+m.id),
                     m.manager && m.repeatable && button('매주 반복',repeat),
-                    link('통화하러 가기','/chat/chatRoom?roomId='+encodeURIComponent(code)))), String(m.id)===selected);
+                    link('통화하러 가기','/chat/chatRoom?roomId='+encodeURIComponent(code))),
+                related.length>0 && caption('남은 할 일 '+related.filter(t=>!t.done).length+'건'));
+            card.addEventListener('toggle',()=>{
+                if (!card.isConnected) return;
+                if (card.open) activeMeeting = String(m.id);
+                else if (String(m.id)===activeMeeting) activeMeeting = null;
+            });
+            return target(card,match);
         }
         const more = button('더 보기', load);
         async function load() {
@@ -372,23 +420,62 @@
             page++;
         }
         await load();
-        return panel(title('모임 · 회의록'), rows, more);
+        return panel(row(title('모임 · 회의록'),caption('한국 시간 기준')), rows, more);
     }
 
     async function rooms() {
         const list=await api('/rooms');
-        if(!list.length) return [empty('참여 중인 채팅방이 없어요.')];
+        if(!list.length) return [roomTabs(null,'meetings'),empty('참여 중인 채팅방이 없어요.')];
         const missing=room!==null && !list.some(r=>r.id===room);
         if(room===null) room=list[0].id;
         const options=list.map(r=>[r.id,r.name]);
         if(missing) options.unshift(['','방을 선택해 주세요']);
         const pick=select('채팅방',options,room);
-        pick.onchange=()=>{if(pick.value) location.assign('/studio?room='+encodeURIComponent(pick.value)+'#rooms');};
+        const section = params.has('meeting') ? 'meetings' :
+            params.has('task') || params.get('section')==='tasks' ? 'tasks' :
+            params.get('section')==='manage' ? 'manage' : 'meetings';
+        pick.onchange=()=>{if(pick.value) location.assign(roomLink(pick.value,'section',section));};
         if(missing) return [panel(title('이 채팅방에 참여하고 있지 않아요.'),pick)];
         const path='/rooms/'+encodeURIComponent(room);
         const data=await api(path);
-        const notice=field('공지 입력 · 비우면 해제',{value:data.announcement||'',maxlength:500,class:'studio-grow'});
         const change=async(...args)=>{await api(...args);render();};
+        const header = el('div',{class:'room-heading'},pick,roomTabs(room,section));
+        if (section === 'meetings') {
+            const [meetings,polls] = await Promise.all([
+                meetingPanel(path,room,data).catch(e=>panel(caption(e.message),button('다시 시도',render))),
+                confirmPolls(path).catch(()=>caption('투표를 불러오지 못했어요.'))
+            ]);
+            return [header,polls,meetings].filter(Boolean);
+        }
+        if (section === 'manage') return [header,...roomSettings(path,data,change)];
+
+        const selected=params.get('task');
+        const tasks=data.tasks.map(t=>{
+            const late=!t.done && t.due && t.due<current;
+            const due=caption(t.assignee+' · '+(late?'기한 지남 · ':'')+(t.due||'기한 없음'));
+            if(late) due.classList.add('overdue');
+            const match = String(t.id) === selected;
+            const description = el('span',{},el('strong',{},t.body),due);
+            const status = caption(states[t.state]);
+            if (!t.meetingId && !t.editable && !t.removable) {
+                return target(el('div',{class:'studio-item task-info'},description,status),match);
+            }
+            return target(el('details',{class:'studio-item task-item',open:match},
+                el('summary',{},description,status),
+                row(t.editable && button(t.done?'다시 열기':'완료',()=>change('/tasks/'+t.id+'?done='+!t.done,'PUT')),
+                    t.meetingId && link('회의록',roomLink(room,'meeting',t.meetingId)),
+                    t.editable && button('수정',()=>taskEditor(path,data,t)),
+                    t.removable && button('삭제',()=>{if(confirm('할 일을 삭제할까요?'))return change('/tasks/'+t.id,'DELETE');},'danger'))),
+                match);
+        });
+        if(selected && !data.tasks.some(t=>String(t.id)===selected)) tasks.unshift(target(item(caption('해당 할 일이 없어요.')),true));
+        const listPanel = panel(row(title('그룹 할 일'),button('새 할 일',()=>taskEditor(path,data),'primary')),
+            ...tasks,!tasks.length && caption('배정된 할 일이 없어요.'));
+        return [header,target(listPanel,!selected && params.get('section')==='tasks')];
+    }
+
+    function roomSettings(path,data,change) {
+        const notice=field('공지 입력 · 비우면 해제',{value:data.announcement||'',maxlength:500,class:'studio-grow'});
         const name=id=>data.members.find(m=>m.id===id)?.name || '없음';
         const people=select('역할을 맡을 회원',data.members.map(m=>[m.id,m.name]));
         const roles=data.hostId || data.canDelegate ? panel(title('방장 '+name(data.hostId)+' · 부방장 '+name(data.deputyId)),
@@ -396,28 +483,11 @@
                 if(confirm('방장 권한을 넘길까요?'))return change(path+'/roles','PUT',{role:'HOST',member:Number(people.value)});
             }),button('부방장 지정',()=>change(path+'/roles','PUT',{role:'DEPUTY',member:Number(people.value)})),
             data.deputyId && button('부방장 해제',()=>change(path+'/roles','PUT',{role:'DEPUTY',member:null})))):null;
-        const selected=params.get('task');
-        const [meetings,polls]=await Promise.all([meetingPanel(path,room,data),confirmPolls(path).catch(()=>caption('투표를 불러오지 못했어요.'))]);
-        const tasks=data.tasks.map(t=>{
-            const late=!t.done && t.due && t.due<current;
-            const due=caption(t.assignee+' · '+(late?'기한 지남 · ':'')+(t.due||'기한 없음'));
-            if(late) due.classList.add('overdue');
-            return target(item(label(states[t.state]+' · '+t.body),due,
-                t.meetingId && link('회의록',roomLink(room,'meeting',t.meetingId)),
-                t.editable&&button('수정',()=>taskEditor(path,data,t)),
-                t.editable&&button(t.done?'다시 열기':'완료',()=>change('/tasks/'+t.id+'?done='+!t.done,'PUT')),
-                t.removable&&button('삭제',()=>{if(confirm('할 일을 삭제할까요?'))return change('/tasks/'+t.id,'DELETE');},'danger')),
-                String(t.id)===selected);
-        });
-        if(selected && !data.tasks.some(t=>String(t.id)===selected)) tasks.unshift(target(item(caption('해당 할 일이 없어요.')),true));
-        return [row(title('모임'),pick,link('채팅 설정 · 예약','/organizer?tab=rooms&room='+encodeURIComponent(room))),
-            polls,meetings,target(panel(row(title('그룹 할 일'),button('새 할 일',()=>taskEditor(path,data),'primary')),...tasks),
-                !selected && !params.has('meeting') && params.get('section')==='tasks'),roles,
-            panel(title('방장 공지'),data.host ? row(notice,button('저장',()=>change(path+'/notice','PUT',{body:notice.value}))) :
+        return [panel(title('방장 공지'),data.host ? row(notice,button('저장',()=>change(path+'/notice','PUT',{body:notice.value}))) :
                 el('p',{},data.announcement||'등록된 공지가 없어요.')),
             panel(title('고정한 메시지'),...data.pins.map(p=>item(label(p.text),
                 button('해제',()=>change('/pins/'+p.id+'?pinned=false','PUT')))),
-                !data.pins.length&&caption('메시지 메뉴에서 고정할 수 있어요.'))].filter(Boolean);
+                !data.pins.length&&caption('메시지 메뉴에서 고정할 수 있어요.')),roles].filter(Boolean);
     }
 
     async function muted() {
@@ -426,22 +496,35 @@
             ...list.map(u=>item(label(u.name),button('다시 보기',async()=>{await api('/mute/'+u.id+'?mute=false','PUT');render();}))))];
     }
 
+    const pages = {today, tasks, week, saved, month, focus, posts, notes, rooms, muted,
+        folders, trash, chat, quiet, reports, ops:window.studyOps};
+    const groups = [
+        {main:'month', name:'일정 보기', links:{month:'월간', week:'주간'}},
+        {main:'tasks', name:'할 일 보기', links:{tasks:'내 할 일', focus:'집중 타이머'}},
+        {main:'folders', name:'보관함', links:{folders:'저장한 글', saved:'메시지', posts:'내 게시글', notes:'메모'}}
+    ];
+
     async function render() {
         const revision=++generation;
         clearInterval(timer);
-        const pages={today,tasks,week,saved,month,focus,posts,notes,rooms,muted,ops:window.studyOps};
         const key=location.hash.slice(1);
         const tab=Object.hasOwn(pages,key)&&pages[key]?key:'today';
-        document.querySelectorAll('#studio-nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(tab==='week'?'month':tab)));
-        root.replaceChildren(caption('불러오는 중…'));
+        const active = tab === 'trash' ? 'notes' : tab === 'chat' ? 'rooms' : tab;
+        const group = groups.find(g => Object.hasOwn(g.links, active));
+        document.querySelectorAll('#studio-nav a, .planner-more a').forEach(a=>{
+            if (a.hash === '#' + (group?.main || active)) a.setAttribute('aria-current','page');
+            else a.removeAttribute('aria-current');
+        });
+        const navigation = group ? [tabs(group.name, active, group.links)] : [];
+        root.replaceChildren(...navigation,caption('불러오는 중…'));
         try {
             const nodes=await pages[tab](revision);
             if (generation===revision) {
-                root.replaceChildren(...nodes);
+                root.replaceChildren(...navigation,...nodes);
                 root.querySelector('.studio-target')?.focus();
             }
         } catch(e) {
-            if(generation===revision) root.replaceChildren(panel(e.message,button('다시 시도',render)));
+            if(generation===revision) root.replaceChildren(...navigation,panel(e.message,button('다시 시도',render)));
         }
     }
     window.addEventListener('hashchange',render);

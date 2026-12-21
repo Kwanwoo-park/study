@@ -16,7 +16,7 @@ import static spring.study.common.component.RateLimit.*;
 final class HttpRatePolicy {
     private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Set<String> SEARCH_PATHS = Set.of("/board/search", "/api/board/search",
-            "/api/member/search", "/api/chat/messages/search", "/api/diary/search", "/api/forbidden/word/search",
+            "/api/member/search", "/api/chat/messages/search", "/api/diary/search",
             "/api/mobile/transfer/recipients");
     private static final Set<String> MAIL_SEND_PATHS = Set.of("/member/register/verify/send", "/api/mail/confirm",
             "/api/appeal/verification/send", "/api/member/password-verification/send");
@@ -62,7 +62,8 @@ final class HttpRatePolicy {
             case "POST /api/chat/message/share-board", "POST /api/chat/message/outbox" -> buckets.add(WS_MESSAGE.forSubject(subject));
             case "POST /api/board/write" -> buckets.add(POST.forSubject(subject));
             case "POST /api/comment", "POST /api/reply" -> buckets.add(COMMENT.forSubject(subject));
-            case "PATCH /api/account/tran" -> buckets.add(TRANSFER.forSubject(subject));
+            case "PATCH /api/account/tran", "POST /api/board/purchase", "POST /api/payments/support",
+                 "POST /api/payments/pay", "POST /api/payments/splits" -> buckets.add(TRANSFER.forSubject(subject));
             case "POST /api/member/register" -> buckets.add(SIGNUP.forSubject(ip));
         }
         if ("POST".equals(request.getMethod()) && MAIL_SEND_PATHS.contains(path)) buckets.add(SEND_CODE.forSubject(ip));

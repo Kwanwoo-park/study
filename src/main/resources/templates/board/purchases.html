@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>구매한 글</title>
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <link rel="stylesheet" href="/css/board/content.css?v=20261221-paid">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<main class="container">
+    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <header class="d-flex align-items-center justify-content-between gap-2">
+        <h1 class="simple-page-title">구매한 글</h1>
+        <a href="/board/main" class="btn btn-outline-secondary btn-sm">게시글 메인</a>
+    </header>
+    <p class="text-muted">현재 읽을 수 있는 글을 최근 구매 순으로 보여드려요. 전체 결제 내역은 <a href="/account">계좌</a>에서 볼 수 있어요.</p>
+    <p th:if="${purchases.empty}">표시할 구매 기록이 없어요.</p>
+    <a class="post-paywall" th:each="post : ${purchases.content}" th:href="@{/board/view(id=${post.boardId})}">
+        <span class="small" th:text="|${post.author} · ${#temporals.format(post.purchasedAt, 'yyyy.MM.dd HH:mm')}|"></span>
+        <strong th:text="${post.preview}"></strong>
+        <span class="post-price" th:text="|${#numbers.formatInteger(post.amount, 1, 'COMMA')}원 · 다시 읽기 →|"></span>
+    </a>
+    <nav class="d-flex gap-2" aria-label="구매한 글 페이지">
+        <a th:if="${purchases.hasPrevious()}" class="btn btn-outline-secondary" th:href="@{/board/purchases(page=${purchases.number - 1})}">이전</a>
+        <a th:if="${purchases.hasNext()}" class="btn btn-outline-secondary" th:href="@{/board/purchases(page=${purchases.number + 1})}">다음</a>
+    </nav>
+</main>
+<script th:replace="~{fragments/common :: commonScript}"></script>
+<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
+</html>

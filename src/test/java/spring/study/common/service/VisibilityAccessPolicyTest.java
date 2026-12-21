@@ -1,6 +1,7 @@
 package spring.study.common.service;
 
 import org.junit.jupiter.api.Test;
+import spring.study.board.component.BoardPurchases;
 import spring.study.board.entity.Board;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.follow.repository.FollowRepository;
@@ -13,7 +14,7 @@ import static org.mockito.Mockito.when;
 
 class VisibilityAccessPolicyTest {
     private final FollowRepository followRepository = mock(FollowRepository.class);
-    private final VisibilityAccessPolicy visibilityPolicy = new VisibilityAccessPolicy(followRepository);
+    private final VisibilityAccessPolicy visibilityPolicy = new VisibilityAccessPolicy(followRepository, mock(BoardPurchases.class));
     private final Member owner = member(1L, CommonVisibility.PRIVATE);
     private final Member other = member(2L, CommonVisibility.PUBLIC);
 

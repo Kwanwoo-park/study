@@ -3,41 +3,64 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Administrator View</title>
+  <title>금칙어 목록</title>
   <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
-<div class="container">
+<div class="container admin-forbidden-apply-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
-  <h1>Forbidden word list</h1>
-  <button type="button" id="btn" class="btn btn-success">Forbidden word upload</button>
-  <div id="uploadDiv" class="is-hidden">
-    <input type="text" class="form-control" id="word" name="word" placeholder="Input forbidden word">
-    <label for="risk">위험도 선택</label>
-    <select id="risk">
-      <option value="HIGH">High</option>
-      <option value="MIDDLE">Middle</option>
-      <option value="LOW">Low</option>
+  <header class="admin-forbidden-apply-header">
+    <div>
+      <span class="admin-section-label">FORBIDDEN WORDS</span>
+      <h1>금칙어 목록</h1>
+      <p>새 금칙어 신청은 <a href="/admin/report">신고 접수 내역</a>에서 검토합니다.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="showWordForm" aria-expanded="false" aria-controls="wordForm">직접 등록</button>
+  </header>
+  <form id="wordForm" class="mb-3" hidden>
+    <label for="word">금칙어</label>
+    <input class="form-control mb-2" type="text" id="word" name="word" maxlength="100" required>
+    <label for="risk">위험도</label>
+    <select class="form-control mb-2" id="risk" name="risk" required>
+      <option value="">선택하세요</option>
+      <option value="HIGH">높음</option>
+      <option value="MIDDLE">보통</option>
+      <option value="LOW">낮음</option>
     </select>
+    <button type="submit" class="btn btn-success">등록</button>
+  </form>
+  <div class="admin-forbidden-action-bar" th:if="${hasPreviousRequests}">
+    <span id="forbidden-selection-count" class="admin-forbidden-selection-count">이전 신청 중 처리할 항목을 선택하세요.</span>
+    <div class="admin-forbidden-actions">
+      <button type="button" id="changeExamine" class="btn btn-outline-warning" disabled>검토 상태로 변경</button>
+      <button type="button" id="changeApproval" class="btn btn-success" disabled>선택 항목 승인</button>
+    </div>
   </div>
-  <hr>
-  <div th:each="list : ${list}">
-    <div class="text admin-forbidden-text">
-      <label class="form-label">Word: </label>
-      <label class="form-label" th:text="${list.word}"></label>
-    </div>
-    <div class="annotation admin-forbidden-annotation">
-      <label>Status: </label>
-      <label th:text="${list.Status}"></label>
-      <label>Risk: </label>
-      <label th:text="${list.risk}"></label>
-    </div>
-    <hr>
+  <div class="admin-forbidden-apply-list">
+    <div th:if="${#lists.isEmpty(list)}" class="admin-forbidden-empty">등록된 금칙어가 없습니다.</div>
+    <label th:each="entry : ${list}" class="admin-forbidden-apply-item">
+      <input type="checkbox" class="admin-forbidden-checkbox" th:unless="${entry.status.name() == 'APPROVAL'}" th:value="${entry.id}">
+      <span class="admin-forbidden-item-content">
+        <strong class="admin-forbidden-word" th:text="${entry.word}">금칙어</strong>
+        <span class="admin-forbidden-meta">
+          <span>상태 <b th:switch="${entry.status.name()}">
+            <span th:case="'APPROVAL'">승인</span>
+            <span th:case="'EXAMINE'">검토 중</span>
+            <span th:case="*">신청</span>
+          </b></span>
+          <span>위험도 <b th:switch="${entry.risk.name()}">
+            <span th:case="'HIGH'">높음</span>
+            <span th:case="'MIDDLE'">보통</span>
+            <span th:case="'LOW'">낮음</span>
+          </b></span>
+        </span>
+      </span>
+    </label>
   </div>
 </div>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/admin/forbiddenWordList.js?v=20261116"></script>
+<script src="/js/admin/forbiddenWordList.js?v=20261221-reports"></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

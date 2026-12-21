@@ -2,25 +2,33 @@
     align-items: center;
 }
 
-.profileDiv {
+.collection-header, .collection-editor {
+    width: min(100%, 750px);
     display: flex;
-    flex-direction: column;
+    gap: 14px;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    width: 100%;
-    padding-bottom: 30px;
-    text-align: center;
+    justify-content: space-between;
 }
-
-.collection-count-title {
-    margin: 0;
-    width: 100%;
-    text-align: center;
+.collection-header { margin: 24px 0 20px; }
+.collection-header h1 { margin: 0; }
+.collection-header span { color: var(--text-secondary); font-size: .92rem; }
+.collection-editor {
+    padding: clamp(14px, 3vw, 22px);
+    background: var(--surface-muted);
+    border-radius: var(--panel-radius);
+    align-items: flex-end;
 }
+.collection-editor label { flex: 1 1 180px; min-width: 0; margin: 0; font-size: .9rem; font-weight: 650; }
+.collection-editor input { margin-top: 6px; }
+.collection-editor .imgDiv:has(.save-img) { flex-basis: 100%; }
+.collection-editor .saveBtnWrap:not(:has(.btn:not(.is-hidden))) { display: none; }
 
 .save-img {
-    width: 300px;
-    height: 300px;
+    width: min(300px, 100%);
+    max-height: 300px;
+    border-radius: 12px;
+    object-fit: contain;
 }
 
 .imgGrid {

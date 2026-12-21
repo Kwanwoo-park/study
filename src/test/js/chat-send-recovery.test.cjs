@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['../common/read.js', 'message-view.js', 'chat.js'].map(file =>
+const scripts = ['../common/read.js', 'message-view.js', 'sender.js', 'chat.js'].map(file =>
     readFileSync(join(__dirname, '../../main/resources/static/js/chat', file), 'utf8'));
 
 function setup(fetch) {
@@ -54,6 +54,46 @@ test('a missing storage receipt enables retry with the original ID, without chec
         registerTime: '2026-11-20T10:00:00'});
     assert.equal(app.getElementById('chat-send-status').textContent, '');
     assert.equal(app.getElementById('chat-send-retry').hidden, true);
+});
+
+test('a late receipt failure cannot replace the current retry status', async () => {
+    let finishReceipt;
+    const app = setup(path => {
+        if (path.includes('/receipt?')) return new Promise(resolve => { finishReceipt = resolve; });
+        return {ok: true, json: async () => ({result: 1})};
+    });
+    app.getElementById('chat').value = '다시 보내기';
+    await app.context.sendMsg();
+    const firstCheck = [...app.timers.values()][0]();
+    vm.runInContext("sender.rateLimited('잠시 후 다시 시도')", app.context);
+    app.getElementById('chat-send-retry').listeners.click();
+    finishReceipt({ok: false});
+    await firstCheck;
+
+    assert.equal(app.messages.length, 2);
+    assert.equal(app.getElementById('chat-send-status').textContent, '전송 중…');
+    assert.equal(app.getElementById('chat-send-retry').hidden, true);
+    assert.equal(app.timers.size, 1);
+});
+
+test('a pending text check sends once and preserves edits made while waiting', async () => {
+    let complete;
+    let attempts = 0;
+    const app = setup(() => {
+        attempts++;
+        return new Promise(resolve => { complete = resolve; });
+    });
+    const input = app.getElementById('chat');
+    input.value = '첫 번째';
+    const sending = app.context.sendMsg();
+    input.value = '편집 중';
+    const repeated = app.context.sendMsg();
+
+    assert.equal(attempts, 1);
+    complete({ok: true, json: async () => ({result: 1})});
+    await Promise.all([sending, repeated]);
+    assert.deepEqual(app.messages.map(item => item.message), ['첫 번째']);
+    assert.equal(input.value, '편집 중');
 });
 
 test('history retries a short 429 once and ignores duplicate scroll requests during the wait', async () => {

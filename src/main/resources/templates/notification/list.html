@@ -6,18 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/notification/list.css?v=20261217-theme">
+    <link rel="stylesheet" href="/css/notification/list.css?v=20261221-grove">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
 <div class="container notification-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="page-header">
-        <div>
-            <h1 class="page-title">알림</h1>
-            <p class="page-description">읽은 알림도 직접 삭제하기 전까지 보관됩니다.</p>
-        </div>
-        <button class="btn btn-primary" onclick="fnAllRead()">모두 읽음</button>
+        <h1 class="page-title">알림</h1>
+        <button class="btn btn-primary btn-sm" onclick="fnAllRead()">모두 읽음</button>
+        <p class="page-description">읽은 알림도 직접 삭제하기 전까지 보관됩니다.</p>
     </header>
     <div class="noti-group">
         <button type="button" data-group="" aria-pressed="true" onclick="fnClick('')">전체</button>

@@ -19,6 +19,78 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("infrastructure")
 class MySqlSchemaIntegrationTest {
     @Test
+    void supportAndExpensesPreserveLedgerAndEnforceUniqueRequests() throws Exception {
+        withSchema(connection -> {
+            var migration = new ClassPathResource("db/mysql/V20261221_04__support_and_expenses.sql");
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
+                sql.execute("CREATE TABLE account_transaction (id BIGINT PRIMARY KEY)");
+                sql.execute("CREATE TABLE room (id BIGINT PRIMARY KEY)");
+                sql.execute("INSERT INTO member VALUES (1),(2),(3)");
+                sql.execute("INSERT INTO room VALUES (10)");
+                sql.execute("INSERT INTO account_transaction VALUES (4),(5),(6)");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("INSERT INTO support_payment (transaction_id,sender_id,recipient_id,request_key,message) VALUES (4,1,2,'a','고마워요')");
+                sql.execute("INSERT INTO split_bill (id,room_id,owner_id,request_key,title,total,headcount,payout_account,created_at) " +
+                        "VALUES (7,10,1,'b','모임',1001,2,'000',now())");
+                sql.execute("INSERT INTO split_share (bill_id,member_id,transaction_id) VALUES (7,3,5)");
+                ScriptUtils.executeSqlScript(connection, migration);
+                assertThatThrownBy(() -> sql.execute("INSERT INTO support_payment (transaction_id,sender_id,recipient_id,request_key,message) VALUES (6,1,2,'a','재시도')"))
+                        .isInstanceOf(SQLIntegrityConstraintViolationException.class);
+                assertThatThrownBy(() -> sql.execute("INSERT INTO split_share (bill_id,member_id) VALUES (7,3)"))
+                        .isInstanceOf(SQLIntegrityConstraintViolationException.class);
+                sql.execute("DELETE FROM member WHERE member_id=3");
+                try (var rows = sql.executeQuery("SELECT member_id,transaction_id FROM split_share")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getObject(1)).isNull();
+                    assertThat(rows.getLong(2)).isEqualTo(5L);
+                }
+                sql.execute("DELETE FROM room");
+                sql.execute("DELETE FROM member WHERE member_id=2");
+                try (var rows = sql.executeQuery("SELECT (SELECT count(*) FROM split_share), (SELECT count(*) FROM support_payment), count(*) FROM account_transaction")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isZero();
+                    assertThat(rows.getLong(2)).isZero();
+                    assertThat(rows.getLong(3)).isEqualTo(3L);
+                }
+            }
+        });
+    }
+
+    @Test
+    void paidPostsKeepOldPostsFreeAndRetainLedgerAfterRemoval() throws Exception {
+        withSchema(connection -> {
+            var migration = new ClassPathResource("db/mysql/V20261221_01__board_payments.sql");
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE board (board_id BIGINT PRIMARY KEY)");
+                sql.execute("CREATE TABLE board_img (id BIGINT PRIMARY KEY)");
+                sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
+                sql.execute("CREATE TABLE account_transaction (id BIGINT PRIMARY KEY)");
+                sql.execute("INSERT INTO board VALUES (1)");
+                sql.execute("INSERT INTO member VALUES (2)");
+                sql.execute("INSERT INTO account_transaction VALUES (3),(4)");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("INSERT INTO board_purchase(transaction_id, buyer_id, board_id) VALUES (3,2,1)");
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT price, preview, payout_account FROM board WHERE board_id=1")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isZero();
+                    assertThat(rows.getString(2)).isNull();
+                    assertThat(rows.getString(3)).isNull();
+                }
+                assertThatThrownBy(() -> sql.execute("INSERT INTO board_purchase(transaction_id, buyer_id, board_id) VALUES (4,2,1)"))
+                        .isInstanceOf(SQLIntegrityConstraintViolationException.class);
+                sql.execute("DELETE FROM board WHERE board_id=1");
+                try (var rows = sql.executeQuery("SELECT (SELECT count(*) FROM board_purchase), count(*) FROM account_transaction")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isZero();
+                    assertThat(rows.getInt(2)).isEqualTo(2);
+                }
+            }
+        });
+    }
+
+    @Test
     void decisionAuditKeepsOldAttemptsAndIncidentsAcrossReapplication() throws Exception {
         withSchema(connection -> {
             var migration = new ClassPathResource("db/mysql/V20261216_03__ip_decision_audit.sql");
@@ -64,6 +136,8 @@ class MySqlSchemaIntegrationTest {
                     var migration = new ClassPathResource("db/mysql/V20261216_02__reliability_and_features.sql");
                     ScriptUtils.executeSqlScript(connection, migration);
                     ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261216_03__ip_decision_audit.sql"));
+                    ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261221_01__board_payments.sql"));
+                    ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261221_04__support_and_expenses.sql"));
                     try (var statement = connection.createStatement();
                          var rows = statement.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE "
                                  + "table_schema = DATABASE() AND table_name IN ('image_deletion','memo_revision',"

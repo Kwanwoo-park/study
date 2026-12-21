@@ -6,6 +6,8 @@ import com.amazonaws.util.IOUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.encrypt.AesBytesEncryptor;
+import org.springframework.security.crypto.keygen.KeyGenerators;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -14,6 +16,8 @@ import spring.study.aws.repository.ImageDeletionRepository;
 import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
 
+import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -64,6 +68,38 @@ public class ImageS3Service {
 
     public String imageUrl(String objectKey) {
         return amazonS3.getUrl(bucketName, objectKey).toString();
+    }
+
+    // The ordinary image bucket can be public. Only the encrypted bytes go to S3.
+    public BoardImg uploadPaidPhoto(MultipartFile image, String objectKey) throws IOException {
+        byte[] key = KeyGenerators.secureRandom(32).generateKey();
+        byte[] encrypted = photoCipher(key).encrypt(image.getBytes());
+        var metadata = new ObjectMetadata();
+        metadata.setContentType("application/octet-stream");
+        metadata.setContentLength(encrypted.length);
+        metadata.setCacheControl("no-store");
+        try (var input = new ByteArrayInputStream(encrypted)) {
+            amazonS3.putObject(new PutObjectRequest(bucketName, objectKey, input, metadata));
+        }
+        BoardImg photo = BoardImg.builder().imgSrc(objectKey).build();
+        photo.setPhotoKey(key);
+        return photo;
+    }
+
+    public byte[] readPaidPhoto(BoardImg photo) throws IOException {
+        byte[] key = photo.getPhotoKey();
+        if (key == null || key.length != 32) throw new IOException("Missing photo key");
+        byte[] encrypted = readImage(photo.getImgSrc());
+        try {
+            return photoCipher(key).decrypt(encrypted);
+        } catch (IllegalStateException | IllegalArgumentException failure) {
+            throw new IOException("Unreadable photo", failure);
+        }
+    }
+
+    private AesBytesEncryptor photoCipher(byte[] key) {
+        return new AesBytesEncryptor(new SecretKeySpec(key, "AES"), KeyGenerators.secureRandom(12),
+                AesBytesEncryptor.CipherAlgorithm.GCM);
     }
 
     public byte[] readImage(String name) throws IOException {

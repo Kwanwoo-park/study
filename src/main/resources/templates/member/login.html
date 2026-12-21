@@ -5,31 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>로그인 · Kwanwoo Study</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/member/login.css?v=20261210-ui">
+    <link rel="stylesheet" href="/css/member/login.css?v=20261221-grove">
 </head>
 <body class="login-page">
 <script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="login-shell">
-    <a class="login-brand" href="/">Kwanwoo <span>Study</span></a>
-    <section class="login-card" aria-labelledby="login-title">
-        <h1 class="simple-page-title" id="login-title">로그인</h1>
-        <form id="login-form" method="post">
-            <label for="email">이메일</label>
-            <input class="form-control" id="email" name="email" type="email" autocomplete="username" required>
-            <label for="password">비밀번호</label>
-            <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
-            <p id="login-error" role="alert" th:text="${param.error != null ? exception : ''}"></p>
-            <button id="login" type="submit" class="btn btn-primary">로그인</button>
-        </form>
-        <div class="login-links">
-            <a href="/member/find">아이디·비밀번호 찾기</a>
-            <a href="/member/register">회원가입</a>
+    <div class="login-panel">
+        <div class="login-scene">
+            <a class="study-brand" href="/" aria-label="Kwanwoo Study 홈">Kwanwoo<span>Study</span></a>
+            <p>읽고, 대화하고,<br>함께 자라는 곳.</p>
         </div>
-        <div class="login-providers" th:with="target=${url == '/playground' ? '?next=playground' : ''}">
-            <a th:href="|/oauth2/authorization/google${target}|">Google로 로그인</a>
-            <a th:href="|/oauth2/authorization/naver${target}|">네이버로 로그인</a>
-        </div>
-    </section>
+        <section class="login-card" aria-labelledby="login-title">
+            <h1 class="simple-page-title" id="login-title">로그인</h1>
+            <form id="login-form" method="post">
+                <label for="email">이메일</label>
+                <input class="form-control" id="email" name="email" type="email" placeholder="name@example.com" autocomplete="username" required>
+                <label for="password">비밀번호</label>
+                <input class="form-control" id="password" name="password" type="password" placeholder="비밀번호를 입력하세요" autocomplete="current-password" required>
+                <p id="login-error" role="alert" th:text="${param.error != null ? exception : ''}"></p>
+                <button id="login" type="submit" class="btn btn-primary">로그인</button>
+            </form>
+            <div class="login-links">
+                <a href="/member/find">아이디·비밀번호 찾기</a>
+                <a href="/member/register">회원가입</a>
+            </div>
+            <div class="login-divider">또는</div>
+            <div class="login-providers" th:with="target=${url == '/playground' ? '?next=playground' : ''}">
+                <a th:href="|/oauth2/authorization/google${target}|"><span aria-hidden="true">G</span>Google로 로그인</a>
+                <a th:href="|/oauth2/authorization/naver${target}|"><span aria-hidden="true">N</span>네이버로 로그인</a>
+            </div>
+        </section>
+    </div>
     <div class="login-links login-footer">
         <a href="/portfolio/">개발 포트폴리오 · PDF</a>
         <a id="appealLink" href="/appeal">계정 차단 상소</a>

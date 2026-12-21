@@ -32,7 +32,7 @@ public class BoardBookmarkFacade {
 
     public ResponseEntity<?> save(Long boardId, Member member) {
         Board board = boards.findById(boardId);
-        if (!visibilityPolicy.canViewBoard(board, member)) {
+        if (!visibilityPolicy.canPreviewBoard(board, member)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "볼 수 없는 게시글입니다.");
         }
         try {

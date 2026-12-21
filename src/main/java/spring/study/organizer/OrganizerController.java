@@ -4,9 +4,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 import spring.study.chat.facade.ChatSendFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
@@ -38,9 +40,25 @@ public class OrganizerController {
     }
 
     @GetMapping("/organizer")
-    public String page(@RequestParam(required=false) String tab,@RequestParam(required=false) String embedded) {
-        if (embedded==null && (tab==null || tab.equals("calendar"))) return "redirect:/studio#month";
-        return "member/organizer";
+    public ResponseEntity<Void> page(@RequestParam(defaultValue = "calendar") String tab,
+                                     @RequestParam(required = false) String room,
+                                     @RequestParam(required = false) String date,
+                                     @RequestParam(required = false) String embedded) {
+        String section = switch (tab) {
+            case "rooms" -> "chat";
+            case "folders", "trash", "quiet", "reports" -> tab;
+            default -> "month";
+        };
+        var destination = UriComponentsBuilder.fromPath("/studio");
+        if (section.equals("chat") && room != null && !room.isBlank()) {
+            destination.queryParam("room", "{room}");
+        }
+        if (section.equals("month") && date != null && date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            destination.queryParam("date", date);
+        }
+        if (embedded != null) destination.queryParam("embedded", "1");
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(destination.fragment(section).encode().buildAndExpand(room).toUri()).build();
     }
 
     @GetMapping("/api/organizer/compatibility")

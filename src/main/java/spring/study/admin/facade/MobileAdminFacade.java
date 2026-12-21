@@ -11,7 +11,6 @@ import spring.study.admin.service.AccountFlowService;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.forbidden.dto.ForbiddenResponseDto;
-import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.service.MemberService;
@@ -33,10 +32,6 @@ public class MobileAdminFacade {
 
     public Map<String, ?> words() {
         return Map.of("list", words.findAll().stream().map(ForbiddenResponseDto::new).toList());
-    }
-
-    public Map<String, ?> proposals() {
-        return Map.of("list", words.findByStatusNot(Status.APPROVAL));
     }
 
     public Map<String, ?> history(Long id, int page, String status) {

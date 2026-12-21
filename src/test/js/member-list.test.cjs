@@ -57,7 +57,7 @@ test('following list keeps the cursor through a failure and numbers the retry on
     assert.match(row, /follow-list-index">2</);
     assert.match(row, /&lt;저자&gt;/);
     assert.match(row, /a%2Bb%40example.test/);
-    assert.match(row, /Unfollow/);
+    assert.match(row, /data-following="true"[^>]*>팔로우 취소</);
 });
 
 test('favorite rows read the favorite response fields and exclude the viewer follow button', async () => {
@@ -70,6 +70,26 @@ test('favorite rows read the favorite response fields and exclude the viewer fol
     });
     await settle();
     assert.deepEqual(alerts, []);
-    assert.match(list.children[0].innerHTML, /data-email="a\+b@example.test">Follow</);
+    assert.match(list.children[0].innerHTML, /data-following="false" data-email="a\+b@example.test">팔로우</);
     assert.doesNotMatch(list.children[1].innerHTML, /data-action="follow"/);
+});
+
+test('a follow button uses its state for requests even if its label changes', async () => {
+    const methods = [];
+    const scope = {
+        fetch: async (url, options) => {
+            methods.push(options.method);
+            return {ok: true, json: async () => ({result: 1})};
+        }
+    };
+    vm.runInNewContext(readFileSync('src/main/resources/static/js/follow/actions.js', 'utf8'), scope);
+    const button = {dataset: {email: author.email, following: 'true'}, textContent: '팔로우 취소'};
+
+    await scope.toggleMemberFollow(button);
+    assert.equal(button.dataset.following, 'false');
+    assert.equal(button.textContent, '팔로우');
+    await scope.toggleMemberFollow(button);
+    assert.equal(button.dataset.following, 'true');
+    assert.equal(button.textContent, '팔로우 취소');
+    assert.deepEqual(methods, ['DELETE', 'POST']);
 });

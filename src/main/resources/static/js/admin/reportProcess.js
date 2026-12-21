@@ -1,121 +1,74 @@
-window.addEventListener('load', loadReviewingReports);
+const loadReviewingReports = AdminReports.createList({
+    id: 'report-process-list',
+    subject: '처리할 신고 목록',
+    empty: '처리 대기 중인 접수 신고가 없습니다.',
+    render: reviewingReport
+});
 
-async function loadReviewingReports() {
-    const list = document.getElementById('report-process-list');
-    list.innerHTML = '<div class="admin-report-empty">처리할 신고 목록을 불러오는 중입니다.</div>';
+window.addEventListener('load', () => loadReviewingReports('reviewing'));
 
-    try {
-        const response = await fetch('/api/admin/report/reviewing', {
-            credentials: 'include',
-        });
-        const data = await response.json();
-
-        if (!response.ok || data.result < 0) {
-            list.innerHTML = '<div class="admin-report-empty">처리할 신고 목록을 불러오지 못했습니다.</div>';
-            return;
-        }
-
-        renderReports(data.list);
-    } catch (error) {
-        console.error(error);
-        list.innerHTML = '<div class="admin-report-empty">처리할 신고 목록을 불러오지 못했습니다.</div>';
-    }
+function reviewingReport(report) {
+    const state = document.createElement('span');
+    state.className = 'admin-report-state';
+    state.textContent = '검토 중';
+    const item = AdminReports.card(report, state);
+    const template = document.getElementById('report-process-template');
+    const form = template.content.firstElementChild.cloneNode(true);
+    form.dataset.reportId = report.id;
+    form.dataset.targetType = report.targetType;
+    form.dataset.targetId = report.targetId ?? '';
+    configureDecision(form);
+    form.addEventListener('submit', function(event) {
+        event.preventDefault();
+        processReport(form);
+    });
+    item.append(form);
+    return item;
 }
 
-function renderReports(reports) {
-    const list = document.getElementById('report-process-list');
-    list.innerHTML = '';
-
-    if (reports.length === 0) {
-        list.innerHTML = '<div class="admin-report-empty">처리 대기 중인 접수 신고가 없습니다.</div>';
-        return;
+function configureDecision(form) {
+    const {status, action, suspendedUntil, risk} = form.elements;
+    const word = form.dataset.targetType === 'FORBIDDEN_WORD';
+    const suspendField = form.querySelector('.temporary-suspend-field');
+    const actionField = form.querySelector('.report-action-field');
+    const riskField = form.querySelector('.word-risk-field');
+    if (word) {
+        status.querySelector('[value="RESOLVED"]').textContent = '승인 및 등록';
+        actionField.remove();
+        suspendField.remove();
+    } else {
+        riskField.remove();
+        if (form.dataset.targetType === 'MEMBER') action.querySelector('[value="CONTENT_DELETE"]').remove();
+        suspendedUntil.min = formatLocalDate(new Date());
     }
 
-    reports.forEach((report) => {
-        const contentDeleteOption = report.targetType === 'MEMBER'
-            ? ''
-            : '<option value="CONTENT_DELETE">콘텐츠 삭제</option>';
-        const item = document.createElement('article');
-        item.className = 'admin-report-item';
-        item.innerHTML = `
-            <div class="admin-report-item-header">
-                <div>
-                    <strong>#${escapeHtml(report.id)} ${escapeHtml(ReportFormat.target(report.targetType))}</strong>
-                    <span>${escapeHtml(ReportFormat.reason(report))}</span>
-                </div>
-                <span class="admin-report-state">검토 중</span>
-            </div>
-            <dl class="admin-report-meta">
-                <div>
-                    <dt>대상 ID</dt>
-                    <dd>${escapeHtml(report.targetId)}</dd>
-                </div>
-                <div>
-                    <dt>신고자</dt>
-                    <dd>${escapeHtml(report.reporterName)} (${escapeHtml(report.reporterEmail)})</dd>
-                </div>
-                <div>
-                    <dt>신고일</dt>
-                    <dd>${escapeHtml(localDateTime(report.registerTime))}</dd>
-                </div>
-            </dl>
-            <p class="admin-report-description">${escapeHtml(report.description)}</p>
-            ${report.snapshot ? `<pre class="admin-report-snapshot">${escapeHtml(report.snapshot)}</pre>` : ''}
-            <form class="admin-report-process-form"
-                  data-report-id="${escapeHtml(report.id)}"
-                  data-target-type="${escapeHtml(report.targetType)}"
-                  data-target-id="${escapeHtml(report.targetId)}">
-                <div class="admin-report-process-grid">
-                    <label>
-                        <span>처리 상태</span>
-                        <select class="form-control form-control-sm" name="status">
-                            <option value="RESOLVED">처리 완료</option>
-                            <option value="REJECTED">반려</option>
-                        </select>
-                    </label>
-                    <label>
-                        <span>조치</span>
-                        <select class="form-control form-control-sm" name="action">
-                            <option value="NONE">없음</option>
-                            ${contentDeleteOption}
-                            <option value="WARNING">경고</option>
-                            <option value="TEMPORARY_SUSPEND">임시 정지</option>
-                            <option value="PERMANENT_BAN">영구 정지</option>
-                        </select>
-                    </label>
-                    <label class="temporary-suspend-field" hidden>
-                        <span>정지 종료</span>
-                        <input class="form-control form-control-sm" type="date" name="suspendedUntil" max="9999-12-31">
-                    </label>
-                </div>
-                <label class="admin-report-process-memo">
-                    <span>처리 메모</span>
-                    <textarea class="form-control" name="reportMemo" rows="3" maxlength="2000" placeholder="처리 결과나 반려 사유를 입력하세요."></textarea>
-                </label>
-                <div class="admin-report-process-actions">
-                    <button type="submit" class="btn btn-primary btn-sm">처리 저장</button>
-                </div>
-            </form>
-        `;
+    function refresh() {
+        const resolving = status.value === 'RESOLVED';
+        if (word) {
+            riskField.hidden = !resolving;
+            risk.required = resolving;
+            return;
+        }
+        actionField.hidden = !resolving;
+        if (!resolving) action.value = 'NONE';
+        const temporary = action.value === 'TEMPORARY_SUSPEND';
+        suspendField.hidden = !temporary;
+        suspendedUntil.required = temporary;
+        if (!temporary) suspendedUntil.value = '';
+    }
+    status.addEventListener('change', refresh);
+    if (!word) action.addEventListener('change', refresh);
+    refresh();
+}
 
-        const form = item.querySelector('.admin-report-process-form');
-        const actionSelect = form.elements.action;
-        const suspendField = form.querySelector('.temporary-suspend-field');
-        const suspendedUntilInput = form.elements.suspendedUntil;
-        suspendedUntilInput.min = formatLocalDate(new Date());
-        actionSelect.addEventListener('change', function() {
-            const temporary = actionSelect.value === 'TEMPORARY_SUSPEND';
-            suspendField.hidden = !temporary;
-            suspendedUntilInput.required = temporary;
-            if (!temporary) suspendedUntilInput.value = '';
-        });
-        form.addEventListener('submit', function(event) {
-            event.preventDefault();
-            processReport(form);
-        });
-
-        list.append(item);
-    });
+function reportDecision(form) {
+    const {status, action, reportMemo, suspendedUntil, risk} = form.elements;
+    const payload = {status: status.value, action: 'NONE', reportMemo: reportMemo.value.trim()};
+    if (payload.status !== 'RESOLVED') return payload;
+    if (form.dataset.targetType === 'FORBIDDEN_WORD') {
+        return {...payload, action: 'REGISTER_WORD', risk: risk.value};
+    }
+    return {...payload, action: action.value, suspendedUntil: toEndOfDay(suspendedUntil.value)};
 }
 
 async function processReport(form) {
@@ -123,12 +76,7 @@ async function processReport(form) {
     const targetType = form.dataset.targetType;
     const targetId = form.dataset.targetId;
     const submitButton = form.querySelector('button[type="submit"]');
-    const payload = {
-        status: form.elements.status.value,
-        action: form.elements.action.value,
-        reportMemo: form.elements.reportMemo.value.trim(),
-        suspendedUntil: toEndOfDay(form.elements.suspendedUntil.value)
-    };
+    const payload = reportDecision(form);
 
     submitButton.disabled = true;
 
@@ -140,22 +88,9 @@ async function processReport(form) {
             }
         }
 
-        const response = await fetch(`/api/admin/report/${encodeURIComponent(reportId)}`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json; charset=utf-8',
-            },
-            credentials: 'include',
-            body: JSON.stringify(payload)
-        });
-        const data = await response.json();
-
-        if (!response.ok || data.result < 0) {
-            alert(data.message || '신고 처리에 실패했습니다.');
-            return;
+        if (await AdminReports.update(reportId, payload, '신고 처리에 실패했습니다.')) {
+            await loadReviewingReports('reviewing');
         }
-
-        await loadReviewingReports();
     } catch (error) {
         console.error(error);
         alert('신고 처리에 실패했습니다.');

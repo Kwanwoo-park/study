@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>가입 이메일 인증</title>
+    <title>가입 이메일 인증 · Kwanwoo Study</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
+<header th:replace="~{fragments/common :: accessHeader}"></header>
 <main class="container">
     <h1>가입 이메일 인증</h1>
     <p class="alert alert-danger" role="alert" th:if="${verificationError}" th:text="${verificationError}"></p>

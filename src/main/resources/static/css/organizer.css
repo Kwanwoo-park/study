@@ -1,5 +1,16 @@
-#organizer{--ink:#192337;--muted:#536378;--surface:#fff;--line:#d7dfe8;--accent:#13674d;--tint:#e6f6ee;max-width:900px;margin:0 auto;padding:14px clamp(12px,3vw,32px) 80px;color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
-body.dark-mode #organizer{--ink:#f2f5fa;--muted:#bac7d9;--surface:#1e2837;--line:#435167;--accent:#87e7bd;--tint:#143e37}
+#organizer {
+    --ink: var(--text-primary);
+    --muted: var(--text-secondary);
+    --surface: var(--surface-bg);
+    --line: var(--border-color);
+    --tint: var(--accent-soft);
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 14px clamp(12px, 3vw, 32px) 80px;
+    color: var(--ink);
+    font: 16px/1.55 var(--font-ui);
+    overflow-wrap: anywhere;
+}
 #organizer *{box-sizing:border-box}
 #organizer :is(header,nav,.line){display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #organizer header a{order:2;margin-left:auto}
@@ -13,13 +24,14 @@ body.dark-mode #organizer{--ink:#f2f5fa;--muted:#bac7d9;--surface:#1e2837;--line
 #organizer :is(button,a){cursor:pointer;color:var(--accent);font-weight:600}
 #organizer button:is([aria-pressed="true"],:hover,:focus-visible){background:var(--tint);border-color:var(--accent)}
 #organizer button:disabled{opacity:.5}
-#organizer .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:12px auto}
-#organizer .month button{padding:5px 1px;min-height:60px}
-#organizer .month small{font-size:.75rem;color:var(--accent);height:1.5em}
-#organizer .month [aria-current=date]{box-shadow:inset 0 -3px var(--accent)}
 #organizer .line{margin-top:8px}
 #organizer label{display:grid;gap:4px}
 #organizer nav{border-bottom:1px solid var(--line);padding-bottom:14px}
 #organizer nav button{border-color:transparent;padding:8px 10px}
 #organizer select{max-width:100%}
 @media(max-width:460px){#organizer nav{gap:3px}#organizer nav button{font-size:.9rem;padding:7px}#organizer article{padding:11px}}
+
+#organizer .room-options { border-top:1px solid var(--line); margin-top:12px; }
+#organizer .room-options summary { cursor:pointer; font-weight:600; padding:13px 0 3px; }
+#organizer .room-options[open] summary { padding-bottom:12px; color:var(--accent); }
+#organizer article .line a { font-size:.9rem; margin-right:5px; }

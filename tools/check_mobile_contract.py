@@ -17,10 +17,17 @@ def operations(document):
             result[method, path] = (set(operation.get("x-mobile-features", [])), params)
     return result
 
-def check(old, new):
+def check(old, new, retired=None):
     errors = []
+    active_features = {feature for features, _ in new.values() for feature in features}
     for key, (features, params) in old.items():
         if key not in new:
+            # Only explicitly retired, capability-gated routes may disappear.
+            # A feature still advertised by any operation remains supported.
+            name = f"{key[0].upper()} {key[1]}"
+            retirement = (retired or {}).get(name)
+            if retirement and features == {retirement} and retirement not in active_features:
+                continue
             errors.append(f"Removed mobile route {key}")
             continue
         current, updated = new[key]
@@ -76,7 +83,7 @@ if __name__ == "__main__":
     problems = []
     if base != "0" * 40:
         previous = subprocess.check_output(["git", "show", base + ":" + file], cwd=root)
-        problems = check(operations(json.loads(previous)), operations(spec))
+        problems = check(operations(json.loads(previous)), operations(spec), spec.get("x-retired-operations"))
     mobile = root.parent / "KwanwooApp/shared/src/androidHostTest/resources/mobile.openapi.json"
     if mobile.exists() and json.loads(mobile.read_text()) != spec:
         problems.append("Mobile and server contract fixtures differ")

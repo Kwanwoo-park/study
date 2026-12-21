@@ -2,6 +2,7 @@ package spring.study.chat.client;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,6 +11,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.event.TransactionalEventListenerFactory;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -105,6 +107,30 @@ class ChatClientTest {
         assertEquals(first,controller.draft("room"));
         when(members.exist(me,room)).thenReturn(false);
         assertThrows(ResponseStatusException.class,()->controller.draft("room"));
+    }
+
+    @Test void otherDevicesStopRingingOnlyAfterTheAnswerCommits() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.register(TransactionalEventListenerFactory.class);
+            context.registerBean(ChatChanges.class, () -> changes);
+            context.refresh();
+            var ledger = new CallLedger(db, context, mock(AudioCallStateStore.class));
+            var call = new AudioCall("call", "room", me.getEmail(), "One", "s",
+                    other.getEmail(), "Two", null, AudioCallState.RINGING);
+            ledger.start(call, me, List.of(other));
+
+            tx.executeWithoutResult(status -> {
+                ledger.answer(call, other, false);
+                status.setRollbackOnly();
+            });
+            verifyNoInteractions(socket);
+            tx.executeWithoutResult(status -> {
+                ledger.answer(call, other, false);
+                verifyNoInteractions(socket);
+            });
+            verify(socket).convertAndSendToUser(other.getEmail(), "/queue/chat-events",
+                    new ChatChanges.Event(0, "room", "CALL_TAKEN", "call", null, true));
+        }
     }
 
     @Test void historyKeepsMissedAndAnsweredCallsSeparate() {

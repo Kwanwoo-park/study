@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.board.component.BoardPurchases;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
 import spring.study.common.entity.CommonVisibility;
@@ -34,7 +35,7 @@ import static org.mockito.Mockito.*;
 
 @DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({MemberService.class, BoardService.class, FavoriteService.class, FollowService.class, FavoriteFacade.class, FollowFacade.class, VisibilityAccessPolicy.class})
+@Import({MemberService.class, BoardService.class, BoardPurchases.class, FavoriteService.class, FollowService.class, FavoriteFacade.class, FollowFacade.class, VisibilityAccessPolicy.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RelationshipConcurrencyTest {
     @Autowired MemberRepository members;

@@ -5,5 +5,6 @@ public enum ReportAction {
     CONTENT_DELETE,
     WARNING,
     TEMPORARY_SUSPEND,
-    PERMANENT_BAN
+    PERMANENT_BAN,
+    REGISTER_WORD
 }

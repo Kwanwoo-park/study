@@ -21,6 +21,12 @@ import java.util.Optional;
 
 @Repository
 public interface BoardRepository extends JpaRepository<Board, Long> {
+    @Query(value = "select * from board where board_id=:id and publication='LIVE' for update", nativeQuery = true)
+    Optional<Board> lockPublished(Long id);
+
+    @Query(value = "select * from board where board_id=:id and member_id=:owner and publication<>'LIVE'", nativeQuery = true)
+    Optional<Board> archivedForOwner(Long id, Long owner);
+
     @Query(value="select * from board where member_id=:owner", nativeQuery=true)
     List<Board> includingArchived(Long owner);
 
@@ -36,6 +42,15 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     String VISIBLE_POSTS = VISIBLE_TO_VIEWER + """
                and (:savedOnly = false or exists (select bm.id from BoardBookmark bm where bm.board = b and bm.member = :viewer))
                and
+            """;
+    String UNLOCKED = """
+            (b.price = 0 or b.member = :viewer or exists
+                (select p.transactionId from BoardPurchase p where p.board = b and p.buyer = :viewer))
+            """;
+    String PREVIEW_MATCH = """
+            (lower(b.preview) like :#{#patterns.original} escape '!'
+             or lower(b.preview) like :#{#patterns.english} escape '!'
+             or lower(b.preview) like :#{#patterns.korean} escape '!')
             """;
     String BODY_MATCH = """
             (lower(b.content) like :#{#patterns.original} escape '!'
@@ -58,35 +73,38 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
              or lower(r.reply) like :#{#patterns.korean} escape '!')
             """;
     String POST_ORDER = " order by b.registerTime desc, b.id desc";
-    String POST_HIT = "select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, b.content) from board b join b.member writer";
+    String POST_HIT = "select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, case when " + UNLOCKED
+            + " then b.content else concat('[유료] ', b.preview) end) from board b join b.member writer";
 
     @Query("select count(b) > 0 from board b" + VISIBLE_TO_VIEWER + " and b.id = :boardId")
     boolean isVisible(Long boardId, Member viewer);
 
     @Query("""
-            select new spring.study.board.dto.BoardBookmarkDto(b.id, b.member.name, substring(b.content, 1, 120), image.imgSrc)
-            from board b left join b.img image on image.id = (select min(i.id) from BoardImg i where i.board = b)
+            select new spring.study.board.dto.BoardBookmarkDto(b.id, b.member.name,
+                case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content, 1, 120) end, image.imgSrc)
+            from board b left join b.img image on b.price = 0 and image.id = (select min(i.id) from BoardImg i where i.board = b)
             """ + VISIBLE_TO_VIEWER + " and b.id in :ids")
     List<BoardBookmarkDto> sharedPreviews(List<Long> ids, Member viewer);
 
-    @Query("select b from board b join b.member writer" + VISIBLE_POSTS + "(" + BODY_MATCH + " or " + NAME_MATCH
+    @Query("select b from board b join b.member writer" + VISIBLE_POSTS + "(" + PREVIEW_MATCH + " or " + NAME_MATCH
+            + " or (" + UNLOCKED + " and (" + BODY_MATCH
             + " or exists (select c.id from comment c where c.board = b and " + COMMENT_MATCH + ")"
-            + " or exists (select r.id from reply r where r.comment.board = b and " + REPLY_MATCH + "))" + POST_ORDER)
+            + " or exists (select r.id from reply r where r.comment.board = b and " + REPLY_MATCH + "))))" + POST_ORDER)
     Slice<Board> search(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
-    @Query(POST_HIT + VISIBLE_POSTS + BODY_MATCH + POST_ORDER)
+    @Query(POST_HIT + VISIBLE_POSTS + "(" + PREVIEW_MATCH + " or (" + UNLOCKED + " and " + BODY_MATCH + "))" + POST_ORDER)
     Slice<BoardSearchHit> searchContent(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
     @Query(POST_HIT + VISIBLE_POSTS + NAME_MATCH + POST_ORDER)
     Slice<BoardSearchHit> searchAuthors(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
     @Query("select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, c.comments)"
-            + " from comment c join c.board b left join c.member writer" + VISIBLE_POSTS + COMMENT_MATCH
+            + " from comment c join c.board b left join c.member writer" + VISIBLE_POSTS + UNLOCKED + " and " + COMMENT_MATCH
             + " order by c.registerTime desc, c.id desc")
     Slice<BoardSearchHit> searchComments(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
     @Query("select new spring.study.board.dto.BoardSearchHit(b.id, writer.name, r.reply)"
-            + " from reply r join r.comment c join c.board b left join r.member writer" + VISIBLE_POSTS + REPLY_MATCH
+            + " from reply r join r.comment c join c.board b left join r.member writer" + VISIBLE_POSTS + UNLOCKED + " and " + REPLY_MATCH
             + " order by r.registerTime desc, r.id desc")
     Slice<BoardSearchHit> searchReplies(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
@@ -107,7 +125,9 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     @Query("select count(b) " + HOME_FEED)
     long countHomeFeed(Member viewer);
 
-    @Query("select b from board b where b.member = :author and (:includePrivate = true or b.visibility = PUBLIC) " + BEFORE)
+    String AUTHOR_POSTS = "from board b where b.member = :author and (:includePrivate = true or b.visibility = PUBLIC) ";
+
+    @Query("select b " + AUTHOR_POSTS + BEFORE)
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "member")
     Slice<Board> profileFeed(Member author, boolean includePrivate, LocalDateTime time, Long id, Pageable pageable);
 
@@ -130,15 +150,10 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     @Transactional
     void deleteByMember(Member member);
 
-    @Transactional(readOnly = true)
-    Optional<Board> findFirstByMemberAndIdGreaterThanOrderByIdAsc(Member member, Long id);
+    // The profile is ordered newest first. Only the IDs are needed for navigation.
+    @Query("select min(b.id) " + AUTHOR_POSTS + "and b.id > :id")
+    Optional<Long> previousId(Member author, boolean includePrivate, Long id);
 
-    @Transactional(readOnly = true)
-    Optional<Board> findFirstByMemberAndIdLessThanOrderByIdDesc(Member member, Long id);
-
-    @Transactional(readOnly = true)
-    Optional<Board> findFirstByMemberAndVisibilityAndIdGreaterThanOrderByIdAsc(Member member, CommonVisibility visibility, Long id);
-
-    @Transactional(readOnly = true)
-    Optional<Board> findFirstByMemberAndVisibilityAndIdLessThanOrderByIdDesc(Member member, CommonVisibility visibility, Long id);
+    @Query("select max(b.id) " + AUTHOR_POSTS + "and b.id < :id")
+    Optional<Long> nextId(Member author, boolean includePrivate, Long id);
 }

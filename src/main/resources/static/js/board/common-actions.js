@@ -1,3 +1,19 @@
+function paidBoardPreview(board) {
+    const card = document.createElement('a');
+    card.className = 'post-paywall';
+    card.href = '/board/view?id=' + encodeURIComponent(board.id);
+    const label = document.createElement('span');
+    label.className = 'post-lock';
+    label.textContent = '유료 게시글 · 사진 ' + board.photoCount + '장';
+    const intro = document.createElement('strong');
+    intro.textContent = board.preview;
+    const price = document.createElement('span');
+    price.className = 'post-price';
+    price.textContent = board.price.toLocaleString('ko-KR') + '원 · 구매하러 가기 →';
+    card.append(label, intro, price);
+    return card;
+}
+
 function fnLeft(listId, imageArr, skipAnimation) {
     moveBoardImage(listId, imageArr, -1, skipAnimation);
 }
@@ -65,6 +81,7 @@ async function changeBoardLike(listId, onlyLike) {
         if (result > 0) {
             count.innerText = String(total ?? Math.max(0, parseInt(count.innerText, 10) + (liked ? -1 : 1)));
             icon.src = (confirmed ?? !liked) ? '/img/ic_favorite.png' : '/img/ic_favorite_border.png';
+            icon.closest?.('.post-like')?.setAttribute('aria-pressed', String(confirmed ?? !liked));
         } else if (!onlyLike || result === -10) {
             alert('다시 시도하여주십시오');
         }

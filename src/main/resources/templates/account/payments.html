@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>후원 · 더치페이</title>
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <link rel="stylesheet" href="/css/account/payments.css?v=20261221">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<main class="container payment-page">
+    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <header>
+        <a class="payment-back" href="/account">← 계좌</a>
+        <h1>후원 · 더치페이</h1>
+        <p>사이트 안의 모의 입출금 계좌를 사용합니다. 수수료는 없어요.</p>
+    </header>
+    <nav class="payment-tabs" aria-label="결제 내역과 설정">
+        <a href="/account/payments?tab=received" data-tab="received">받은 후원</a>
+        <a href="/account/payments?tab=sent" data-tab="sent">보낸 후원</a>
+        <a href="/account/payments?tab=splits" data-tab="splits">더치페이</a>
+        <a href="/account/payments?tab=settings" data-tab="settings">후원 설정</a>
+    </nav>
+    <div id="paymentContent" th:attr="data-owner=${accountOwnerId}" aria-busy="true"></div>
+    <p id="paymentNotice" role="status">결제 정보를 불러오고 있어요.</p>
+    <noscript>계좌와 결제 내역을 확인하려면 자바스크립트를 켜 주세요.</noscript>
+</main>
+<script th:replace="~{fragments/common :: commonScript}"></script>
+<script src="/js/account/moves.js?v=20261221-payments"></script>
+<script src="/js/account/payments.js?v=20261221-retry"></script>
+<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
+</html>

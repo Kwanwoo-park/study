@@ -24,11 +24,55 @@
 
   <div id="report-process-list" class="admin-report-list"></div>
 </main>
+<template id="report-process-template">
+  <form class="admin-report-process-form">
+    <div class="admin-report-process-grid">
+        <label>
+            <span>처리 상태</span>
+            <select class="form-control form-control-sm" name="status">
+                <option value="RESOLVED">처리 완료</option>
+                <option value="REJECTED">반려</option>
+            </select>
+        </label>
+        <label class="word-risk-field" hidden>
+            <span>금칙어 위험도</span>
+            <select class="form-control form-control-sm" name="risk">
+                <option value="">위험도 선택</option>
+                <option value="LOW">낮음</option>
+                <option value="MIDDLE">보통</option>
+                <option value="HIGH">높음</option>
+            </select>
+        </label>
+        <label class="report-action-field">
+            <span>조치</span>
+            <select class="form-control form-control-sm" name="action">
+                <option value="NONE">없음</option>
+                <option value="CONTENT_DELETE">콘텐츠 삭제</option>
+                <option value="WARNING">경고</option>
+                <option value="TEMPORARY_SUSPEND">임시 정지</option>
+                <option value="PERMANENT_BAN">영구 정지</option>
+            </select>
+        </label>
+        <label class="temporary-suspend-field" hidden>
+            <span>정지 종료</span>
+            <input class="form-control form-control-sm" type="date" name="suspendedUntil" max="9999-12-31">
+        </label>
+    </div>
+    <label class="admin-report-process-memo">
+        <span>처리 메모</span>
+        <textarea class="form-control" name="reportMemo" rows="3" maxlength="2000" placeholder="처리 결과나 반려 사유를 입력하세요."></textarea>
+    </label>
+    <div class="admin-report-process-actions">
+        <button type="submit" class="btn btn-primary btn-sm">처리 저장</button>
+    </div>
+  </form>
+</template>
 
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/report/format.js?v=20261216"></script>
-<script src="/js/admin/reportProcess.js?v=20261216-format"></script>
+<script src="/js/report/format.js?v=20261221-words"></script>
+<script src="/js/admin/report-list.js?v=20261221-words"></script>
+<script src="/js/admin/reportProcess.js?v=20261221-words"></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

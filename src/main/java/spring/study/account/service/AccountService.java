@@ -102,6 +102,36 @@ public class AccountService {
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 계좌입니다"));
     }
 
+    /** Transfers, payments and settlements must acquire both row locks in the same order. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Account[] lockPair(String source, String target) {
+        if (source == null || source.isBlank() || target == null || target.isBlank())
+            throw new IllegalArgumentException("존재하지 않는 계좌입니다");
+        if (source.equals(target)) throw new IllegalArgumentException("같은 계좌로 이체할 수 없습니다");
+        if (source.compareTo(target) < 0)
+            return new Account[]{findByAccountForUpdate(source), findByAccountForUpdate(target)};
+        Account recipient = findByAccountForUpdate(target);
+        return new Account[]{findByAccountForUpdate(source), recipient};
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requirePayoutAccount(Member seller, String number) {
+        if (number == null || !number.matches("[0-9]{1,32}") ||
+                accountRepository.findByAccount(number).filter(account -> isOwnActiveChecking(account, seller)).isEmpty())
+            throw new BusinessStateException("정산받을 본인 입출금 계좌를 선택해 주세요.");
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void pay(Account source, Member buyer, Account target, Member seller, long price) {
+        if (price <= 0 || buyer.getId().equals(seller.getId())) throw new IllegalArgumentException("결제할 수 없는 거래입니다.");
+        if (!isOwnActiveChecking(source, buyer)) throw new IllegalArgumentException("본인의 활성 입출금 계좌로만 결제할 수 있습니다.");
+        if (!isOwnActiveChecking(target, seller)) throw new BusinessStateException("받는 분의 입출금 계좌를 사용할 수 없습니다.");
+        if (source.getAmount() < price) throw new BusinessStateException("결제 계좌의 잔액이 부족합니다.");
+        if (target.getAmount() > Long.MAX_VALUE - price) throw new BusinessStateException("정산 계좌의 잔액 한도를 초과합니다.");
+        source.subAmount(price);
+        target.addAmount(price);
+    }
+
     @Transactional(readOnly = true)
     public List<AccountResponseDto> findByMember(Member member) {
         return accountRepository.findByMember(member).stream()
@@ -224,6 +254,8 @@ public class AccountService {
     public void deleteByAccount(String accountNum) {
         Account account = findByAccountForUpdate(accountNum);
         validateClosable(account);
+        if (account.getMember() != null && accountNum.equals(account.getMember().getSupportAccount()))
+            account.getMember().receiveSupportIn(null);
         account.setAccountStatus(AccountStatus.DELETED);
     }
 

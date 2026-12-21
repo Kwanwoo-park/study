@@ -5,34 +5,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/collection/save.css?v=20261206-delete-dialog">
+    <link rel="stylesheet" href="/css/collection/save.css?v=20261221-grove">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
 <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
 <div class="container">
-    <div class="profileDiv">
+    <header class="collection-header">
         <h1 class="simple-page-title">소장본</h1>
-        <h4 class="collection-count-title" aria-live="polite">
-            <label class="form-label">총 개수: </label>
-            <label class="form-label" id="collection-count" th:text="${count}"></label>
-        </h4>
-    </div>
-    <div class="mb-3">
-        <input class="form-control" id="description" name="description" type="text" placeholder="example" required />
-    </div>
-    <div class="mb-3">
-        <input class="form-control" id="url" name="url" type="url" placeholder="www.example.com" required />
-    </div>
-    <form method="dialog" enctype="multipart/form-data">
+        <span aria-live="polite">총 <strong id="collection-count" th:text="${count}"></strong>개</span>
+    </header>
+    <form method="dialog" class="collection-editor" enctype="multipart/form-data">
+        <label for="description">설명
+            <input class="form-control" id="description" name="description" type="text" placeholder="기억해 둘 내용을 적어 주세요" required>
+        </label>
+        <label for="url">링크
+            <input class="form-control" id="url" name="url" type="url" placeholder="https://example.com" required>
+        </label>
         <div class="imgDiv" id="imgDiv">
-            <input type="file" id="upload" name="file" accept="image/*" onchange="fnLoad(this)" class="is-hidden" />
-            <button type="button" class="btn btn-primary" id="btn">이미지</button>
+            <input type="file" id="upload" name="file" accept="image/*" onchange="fnLoad(this)" class="is-hidden">
+            <button type="button" class="btn btn-outline-primary" id="btn">이미지 선택</button>
             <button type="button" class="btn btn-outline-primary is-hidden" id="reselectBtn">이미지 다시 선택</button>
         </div>
         <div class="saveBtnWrap">
-            <button type="button" class="btn btn-primary is-hidden" onclick="fnSave()" id="submit">Save</button>
-            <button type="button" class="btn btn-primary is-hidden" onclick="fnImgSave()" id="imgBtn">Image Save</button>
+            <button type="button" class="btn btn-primary is-hidden" onclick="fnSave()" id="submit">소장본 저장</button>
+            <button type="button" class="btn btn-outline-secondary is-hidden" onclick="fnImgSave()" id="imgBtn">이미지 저장</button>
         </div>
     </form>
     <form id="collection-search" class="collection-search" role="search">

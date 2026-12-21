@@ -1,10 +1,14 @@
-const callAlerts = createCallAlerts({
+// Standalone pages share the feed without enabling banners or a second call UI.
+const notificationTitleOnly = document.currentScript?.hasAttribute('data-title-only');
+const callAlerts = notificationTitleOnly ? null : createCallAlerts({
     markRead: fnMarkRead,
     matchesRead: fnMatchesRead,
     applyReadWatermarks: fnApplyReadWatermarks,
     renderSwitch: renderSettingSwitch,
 });
 let loadingVisibility = false;
+let unreadTitlePrefix = '';
+let unreadRequest = 0;
 const readWatermarks = new Map();
 const latestNotifications = new Map();
 
@@ -67,12 +71,12 @@ function fnHandleReadEvent(read) {
             console.error('알림 표시 상태 처리 오류:', error);
         }
     }
-    callAlerts.handleRead(read);
+    callAlerts?.handleRead(read);
     if (typeof fnApplyInboxReadEvent === 'function') fnApplyInboxReadEvent(read);
     fnUpdateUnreadDot();
 }
 
-document.addEventListener('DOMContentLoaded', function() {
+function initNotificationUi() {
     const nav = document.querySelector('.navi');
     if (nav) {
         nav.addEventListener('click', followNavLink);
@@ -90,11 +94,14 @@ document.addEventListener('DOMContentLoaded', function() {
         notificationBanner.classList.add('d-none');
         fnMarkRead(notificationBanner.dataset.notificationId);
     });
+}
 
+document.addEventListener('DOMContentLoaded', function() {
+    if (!notificationTitleOnly) initNotificationUi();
     let stopFeed = startNotificationFeed();
     window.addEventListener('pagehide', () => {
         stopFeed();
-        callAlerts.dispose();
+        callAlerts?.dispose();
     });
     window.addEventListener('pageshow', event => {
         if (event.persisted) stopFeed = startNotificationFeed();
@@ -106,7 +113,8 @@ function startNotificationFeed() {
     let stream = null;
     let retryTimer;
     let failures = 0;
-    const state = document.getElementById('notification-connection') || document.createElement?.('button');
+    const state = notificationTitleOnly ? null :
+        document.getElementById('notification-connection') || document.createElement?.('button');
     if (state) {
         state.id = 'notification-connection';
         state.type = 'button';
@@ -117,20 +125,20 @@ function startNotificationFeed() {
         state.hidden = true;
         document.body?.append?.(state);
     }
-    callAlerts.restore().catch(() => {});
+    callAlerts?.restore().catch(() => {});
 
     // EventSource cannot read Retry-After. Wait out a short burst limit on the count request first.
     const connect = () => fnUpdateUnreadDot().then(() => {
         if (closed) return;
         stream = new EventSource('/api/notification/stream');
-        stream.addEventListener('notification-read', event => {
+        stream.addEventListener('notification-read', notificationTitleOnly ? fnUpdateUnreadDot : event => {
             try {
                 fnHandleReadEvent(JSON.parse(event.data));
             } catch (error) {
                 console.error('알림 읽음 동기화 오류:', error);
             }
         });
-        stream.addEventListener('notification', event => {
+        stream.addEventListener('notification', notificationTitleOnly ? fnUpdateUnreadDot : event => {
             try {
                 fnReceiveNotification(JSON.parse(event.data));
             } catch (error) {
@@ -290,27 +298,36 @@ function fnCloseSettingsMenu() {
 }
 
 function fnSetUnreadDot(unreadCount) {
+    const count = Number(unreadCount);
+    if (!Number.isSafeInteger(count) || count < 0) return;
+    const hasUnread = count > 0;
+    const label = hasUnread ? (count > 99 ? '99+' : String(count)) : '';
+
+    // Only remove the prefix we added, keeping the page's own title intact.
+    const title = document.title || '';
+    const base = title.startsWith(unreadTitlePrefix) ? title.slice(unreadTitlePrefix.length) : title;
+    unreadTitlePrefix = label ? `(${label}) ` : '';
+    const nextTitle = unreadTitlePrefix + base;
+    if (title !== nextTitle) document.title = nextTitle;
+
     const notificationNavIcon = document.getElementById('notification-nav-icon');
     if (!notificationNavIcon) return;
-
-    const count = Number(unreadCount);
-    const hasUnread = count > 0;
-    const unreadCountBadge = document.getElementById('notification-unread-count');
 
     notificationNavIcon.classList.toggle('active', hasUnread);
     notificationNavIcon.setAttribute('aria-label', hasUnread ? `미확인 알림 ${count}개` : '미확인 알림 없음');
 
+    const unreadCountBadge = document.getElementById('notification-unread-count');
     if (!unreadCountBadge) return;
 
-    unreadCountBadge.textContent = hasUnread ? (count > 99 ? '99+' : String(count)) : '';
+    unreadCountBadge.textContent = label;
     unreadCountBadge.setAttribute('aria-hidden', hasUnread ? 'false' : 'true');
 }
 
 async function fnUpdateUnreadDot() {
+    const request = ++unreadRequest;
     try {
-        const response = await fetchRead('/api/notification/count/unread');
-        const data = await response.json();
-        if (data.result > 0) fnSetUnreadDot(data.count);
+        const data = await readJson('/api/notification/count/unread');
+        if (request === unreadRequest && data.result > 0) fnSetUnreadDot(data.count);
     } catch (error) {
         console.error('읽지 않은 알림 수 조회 오류:', error);
     }
@@ -440,6 +457,10 @@ function fnNotificationMove(group, url, targetId) {
         window.location.href = `/comment?id=` + url;
     else if (group == "FAVORITE")
         window.location.href = `/board/view?id=` + url;
+    else if (group === "TRAN" && (url === 'support-received' || url === 'support-sent'))
+        window.location.href = '/account/payments?tab=' + url.slice(8);
+    else if (group === "TRAN" && /^split-[1-9][0-9]*$/.test(url))
+        window.location.href = '/account/payments?bill=' + url.slice(6);
     else if (group == "TRAN")
         window.location.href = `/account/transactions?account=` + encodeURIComponent(url);
     else if (group === 'ADMIN' && url === '/todo' && /^[1-9][0-9]*$/.test(targetId))

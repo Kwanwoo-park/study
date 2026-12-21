@@ -14,26 +14,51 @@ const content = document.getElementById('content');
 const visibility = document.getElementById('visibility');
 const photoHint = document.getElementById('photoHint');
 const boardDraft = window.TextDraft?.bind(document.getElementById('boardWriteForm'));
+const paidPost = document.getElementById('paidPost');
+const saleFields = document.getElementById('saleFields');
+const postPrice = document.getElementById('postPrice');
+const postPreview = document.getElementById('postPreview');
+const payoutAccount = document.getElementById('payoutAccount');
 
 const maxSize = 10;
 
 btn.addEventListener('click', () => upload.click());
+paidPost.addEventListener('change', syncSale);
+syncSale();
 syncWriteControls();
+
+function syncSale() {
+    saleFields.hidden = saleFields.disabled = !paidPost.checked;
+    if (paidPost.checked && payoutAccount.disabled) {
+        window.BoardPayment.loadAccounts(payoutAccount, document.getElementById('payoutStatus'));
+    }
+}
 
 async function fnSave(mode = 'live') {
     const at = mode === 'schedule' ? document.getElementById('publishAt').value : '';
     if (mode === 'schedule' && !at) return alert('예약 시각을 선택해 주세요.');
     if (isPreparingImages || isPublishing || !file.length) return;
+    const sale = paidPost.checked ? {
+        price: postPrice.value, preview: postPreview.value.trim(), payoutAccount: payoutAccount.value,
+    } : {};
+    if (paidPost.checked) {
+        if (!postPreview.reportValidity() || !postPrice.reportValidity()) return;
+        if (!sale.preview) return alert('구매 전 소개를 입력해 주세요.');
+        if (!sale.payoutAccount || payoutAccount.disabled) return alert('정산받을 입출금 계좌를 선택해 주세요.');
+    }
+    const terms = JSON.stringify(sale);
     setPublishing(true);
     try {
         const selectedVisibility = visibility.checked ? 'PUBLIC' : 'PRIVATE';
         if (!pendingPublish || pendingPublish.files !== file || pendingPublish.content !== content.value
-            || pendingPublish.mode !== mode || pendingPublish.at !== at || pendingPublish.visibility !== selectedVisibility) {
-            pendingPublish = {mode, at, id: window.crypto?.randomUUID?.(), files: file, content: content.value, visibility: selectedVisibility};
+            || pendingPublish.mode !== mode || pendingPublish.at !== at || pendingPublish.visibility !== selectedVisibility
+            || pendingPublish.terms !== terms) {
+            pendingPublish = {mode, at, terms, id: window.crypto?.randomUUID?.(), files: file, content: content.value, visibility: selectedVisibility};
         }
         const data = ImageUpload.buildFormData(file);
         if (pendingPublish.id) data.append('publishId', pendingPublish.id);
         data.append('content', content.value);
+        for (const [key, value] of Object.entries(sale)) data.append(key, value);
         if (mode === 'draft') data.append('draft', 'true');
         if (at) data.append('publishAt', at);
         data.append('visibility', selectedVisibility);
@@ -76,6 +101,8 @@ function syncWriteControls() {
     submit.disabled = busy || !hasPhotos;
     document.querySelectorAll?.('[data-shelf]')?.forEach(b => b.disabled = submit.disabled);
     visibility.disabled = isPublishing;
+    paidPost.disabled = isPublishing;
+    saleFields.disabled = isPublishing || !paidPost.checked;
     content.disabled = isPreparingImages || !hasPhotos;
     content.readOnly = isPublishing;
     photoHint.hidden = hasPhotos && !isPreparingImages;

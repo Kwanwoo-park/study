@@ -1,45 +1,34 @@
 .container.notification-page {
     border: 1px solid var(--border-color);
-    border-radius: 8px;
-    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-shadow);
     margin: 32px auto 88px;
     padding: 28px;
 }
 
 .page-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    width: 100%;
-    margin-bottom: 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 22px;
 }
-
-.page-title {
-    margin: 0;
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: 0;
-}
-
-.page-description {
-    margin: 6px 0 0;
-    color: var(--text-secondary);
-    font-size: 14px;
-}
+.page-title { margin: 0; font-size: clamp(1.5rem, 2.3vw, 2rem); font-weight: 750; }
+.page-description { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); font-size: .88rem; }
 
 .noti-group {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
     margin-bottom: 20px;
 }
 
 .noti-group button {
-    min-height: 42px;
+    min-height: 38px;
+    padding: 6px 14px;
+    font-size: .9rem;
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--surface-bg);
     color: var(--text-primary);
     font-weight: 600;
@@ -49,9 +38,9 @@
 
 .noti-group button:hover,
 .noti-group button[aria-pressed="true"] {
-    background: #eef4ff;
-    border-color: #9dbcfb;
-    color: #1d4ed8;
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
 }
 
 .noti-div {
@@ -76,7 +65,7 @@
     width: 100%;
     padding: 16px;
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--panel-radius);
     background: var(--surface-bg);
 }
 
@@ -147,48 +136,8 @@
     display: none;
 }
 
-body.dark-mode .noti-group button:hover,
-body.dark-mode .noti-group button[aria-pressed="true"] {
-    background: #1e3a5f;
-    border-color: #60a5fa;
-    color: #bfdbfe;
-}
-
-body.dark-mode .notification-delete {
-    color: #fca5a5;
-    border-color: #f87171;
-}
-
-body.dark-mode .notification-more {
-    color: #93c5fd;
-    border-color: #60a5fa;
-}
-
-.mark-as-read-button {
-    min-width: 108px;
-}
-
-body.dark-mode .mark-as-read-button {
-    background: #2563eb;
-    border-color: #60a5fa;
-    color: #ffffff !important;
-    box-shadow: 0 0 0 1px rgba(96, 165, 250, .25);
-}
-
-body.dark-mode .mark-as-read-button:hover,
-body.dark-mode .mark-as-read-button:focus {
-    background: #1d4ed8;
-    border-color: #93c5fd;
-    color: #ffffff !important;
-}
-
-body.dark-mode .mark-as-read-button:disabled {
-    background: #374151;
-    border-color: var(--text-secondary);
-    color: #d1d5db !important;
-    box-shadow: none;
-    opacity: 1;
-}
+.mark-as-read-button { min-width: 108px; }
+.mark-as-read-button:disabled { background: var(--surface-muted); color: var(--text-secondary); border-color: var(--border-color); }
 
 @media (max-width: 768px) {
     .container.notification-page {
@@ -198,13 +147,8 @@ body.dark-mode .mark-as-read-button:disabled {
         padding: 20px;
     }
 
-    .page-header {
-        flex-direction: column;
-    }
-
-    .noti-group {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    .noti-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .noti-group button { font-size: .83rem; padding-inline: 2px; word-break: keep-all; }
 
     .notification-card {
         align-items: stretch;

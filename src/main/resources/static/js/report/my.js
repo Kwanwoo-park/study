@@ -73,7 +73,7 @@
                 </div>
                 <dl class="report-meta">
                     <div>
-                        <dt>대상 ID</dt>
+                        <dt>${ReportFormat.targetLabel(report.targetType)}</dt>
                         <dd>${escapeHtml(report.targetId)}</dd>
                     </div>
                     <div>

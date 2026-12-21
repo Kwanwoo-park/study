@@ -32,6 +32,24 @@ class OrganizerHttpTest {
     }
 
     @Test
+    void legacyBookmarksLandInTheMatchingWorkspaceSection() throws Exception {
+        mvc.perform(get("/organizer")).andExpect(status().isUnauthorized());
+        when(session.getLoginMember()).thenReturn(owner);
+        mvc.perform(get("/organizer")).andExpect(redirectedUrl("/studio#month"));
+        mvc.perform(get("/organizer").param("tab", "calendar").param("date", "2028-02-29"))
+                .andExpect(redirectedUrl("/studio?date=2028-02-29#month"));
+        for (String tab : java.util.List.of("folders", "trash", "quiet", "reports")) {
+            mvc.perform(get("/organizer").param("tab", tab)).andExpect(redirectedUrl("/studio#" + tab));
+        }
+        mvc.perform(get("/organizer").param("tab", "rooms")).andExpect(redirectedUrl("/studio#chat"));
+        mvc.perform(get("/organizer").param("tab", "rooms").param("room", "a&b#1").param("embedded", "1"))
+                .andExpect(redirectedUrl("/studio?room=a%26b%231&embedded=1#chat"));
+        mvc.perform(get("/organizer").param("tab", "ops").param("room", "ignored"))
+                .andExpect(redirectedUrl("/studio#month"));
+        verifyNoInteractions(personal, chat, reminders);
+    }
+
+    @Test
     void onlyTheAuthenticatedPrincipalCanReadPrivateData() throws Exception {
         mvc.perform(get("/api/organizer")).andExpect(status().isUnauthorized());
         verifyNoInteractions(personal, chat, reminders);

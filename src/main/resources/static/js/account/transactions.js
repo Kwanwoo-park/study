@@ -49,7 +49,7 @@
 
         isLoading = true;
         title.innerText = '거래 내역';
-        description.innerText = `${formatAccountNumber(account)} 계좌의 입금 및 이체 내역`;
+        description.innerText = `${formatAccountNumber(account)} 계좌의 거래 내역`;
         body.innerHTML = '<div class="account-page-message">거래 내역을 불러오는 중입니다</div>';
 
         try {
@@ -130,10 +130,25 @@
         return wrapper;
     }
 
+    function paymentInfo(purpose, incoming) {
+        if (purpose === 'SUPPORT') return {
+            label: incoming ? '후원 받음' : '후원 보냄',
+            link: incoming ? '<a href="/account/payments?tab=received">받은 후원</a>' : '<a href="/account/payments?tab=sent">보낸 후원</a>'
+        };
+        if (purpose === 'SPLIT') return {
+            label: incoming ? '더치페이 받음' : '더치페이 납부',
+            link: '<a href="/account/payments?tab=splits">정산 내역</a>'
+        };
+        return {label: incoming ? '게시글 판매 정산' : '게시글 구매',
+            link: incoming ? '입출금 계좌 정산' : '<a href="/board/purchases">구매한 글</a>'};
+    }
+
     function renderTransaction(transaction) {
-        const typeLabel = getTypeLabel(transaction.transactionType);
+        const payment = transaction.transactionType === 'PAYMENT';
         const statusLabel = getStatusLabel(transaction.transactionStatus);
         const isDeposit = transaction.depositAccount === account;
+        const info = payment && paymentInfo(transaction.paymentPurpose, isDeposit);
+        const typeLabel = payment ? info.label : getTypeLabel(transaction.transactionType);
         const cancelButton = transaction.cancelable
             ? `<button type="button" class="btn btn-outline-danger btn-sm" data-transaction-action="cancel" data-transaction-id="${escapeHtml(transaction.id)}">취소</button>`
             : '';
@@ -145,8 +160,9 @@
                     <div class="account-page-number">${escapeHtml(formatTransactionTime(transaction.transactionTime))}</div>
                 </div>
                 <div class="account-transaction-accounts">
-                    <div>출금: ${escapeHtml(formatOptionalAccount(transaction.withdrawalAccount))}</div>
-                    <div>입금: ${escapeHtml(formatOptionalAccount(transaction.depositAccount))}</div>
+                    ${payment ? info.link : `
+                        <div>출금: ${escapeHtml(formatOptionalAccount(transaction.withdrawalAccount))}</div>
+                        <div>입금: ${escapeHtml(formatOptionalAccount(transaction.depositAccount))}</div>`}
                 </div>
                 <div class="account-transaction-summary ${isDeposit ? 'deposit' : 'withdrawal'}">
                     <div class="account-page-amount">${isDeposit ? '+' : '-'}${formatAmount(transaction.amount)}원</div>

@@ -1,6 +1,6 @@
 async function toggleMemberFollow(button) {
     if (button.disabled) return;
-    const following = button.textContent.trim() === 'Unfollow';
+    const following = button.dataset.following === 'true';
     button.disabled = true;
     try {
         const response = await fetch('/api/follow', {
@@ -11,7 +11,8 @@ async function toggleMemberFollow(button) {
         });
         const data = await response.json();
         if (!response.ok || data.result <= 0) throw new Error('팔로우 변경 실패');
-        button.textContent = following ? 'Follow' : 'Unfollow';
+        button.dataset.following = String(!following);
+        button.textContent = following ? '팔로우' : '팔로우 취소';
         return true;
     } catch (error) {
         console.error(error);

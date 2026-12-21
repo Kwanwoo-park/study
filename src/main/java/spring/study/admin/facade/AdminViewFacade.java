@@ -88,15 +88,10 @@ public class AdminViewFacade {
 
     public String forbiddenWordList(Model model) {
         return asAdmin("/admin/forbidden/word/list", ignored -> {
-            model.addAttribute("list", forbiddenService.findAll());
+            var words = forbiddenService.findAll();
+            model.addAttribute("list", words);
+            model.addAttribute("hasPreviousRequests", words.stream().anyMatch(word -> word.getStatus() != Status.APPROVAL));
             return "admin/forbidden_word_list";
-        });
-    }
-
-    public String forbiddenWordRequests(Model model) {
-        return asAdmin("/admin/forbidden/word/apply", ignored -> {
-            model.addAttribute("list", forbiddenService.findByStatusNot(Status.APPROVAL));
-            return "admin/forbidden_word_apply";
         });
     }
 

@@ -1,27 +1,28 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>개인정보로 찾기</title>
+  <title>가입 정보로 찾기 · Kwanwoo Study</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <!--부트스트랩 css 추가-->
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
+<header th:replace="~{fragments/common :: accessHeader}"></header>
 <div class="container">
-  <h1>Find</h1>
+  <h1>가입 정보로 찾기</h1>
   <form method="dialog">
     <div class="mb-3">
-      <label for="phone" class="form-label">Phone</label>
-      <input type="text" class="form-control" id="phone" name="phone" placeholder="Phone Number without -" required>
+      <label for="phone" class="form-label">전화번호</label>
+      <input type="text" class="form-control" id="phone" name="phone" placeholder="숫자만 입력하세요" required>
     </div>
     <div class="mb-3">
-      <label for="birth" class="form-label">Birthday</label>
+      <label for="birth" class="form-label">생년월일</label>
       <input type="date" class="form-control" id="birth" name="birth" value="1900-01-01" max="9999-12-31" required>
     </div>
-    <button type="button" class="btn btn-success" onclick="history.back(-1)">Previous</button>
-    <button type="button" id="find" class="btn btn-primary" onclick="fnMemberFind()">Find</button>
+    <button type="button" class="btn btn-outline-secondary" onclick="history.back(-1)">이전</button>
+    <button type="button" id="find" class="btn btn-primary" onclick="fnMemberFind()">계정 찾기</button>
   </form>
 </div>
 <!--부트스트랩 js, jquery 추가-->

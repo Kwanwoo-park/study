@@ -55,8 +55,8 @@ body:has(.video-page) { padding-bottom: 0; }
     aspect-ratio: 16/9;
     border-radius: 12px;
     overflow: hidden;
-    --cover-start: #5141aa;
-    --cover-end: #211c48;
+    --cover-start: #24775e;
+    --cover-end: #113c38;
     background:
         radial-gradient(circle at 90% 115%, #fff2 25%, transparent 25.4%),
         radial-gradient(circle at 5% 0%, #fff1 32%, transparent 32.4%),

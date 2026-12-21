@@ -1,33 +1,34 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>전화번호 재설정</title>
+  <title>전화번호와 생년월일 확인 · Kwanwoo Study</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <!--부트스트랩 css 추가-->
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
+<header th:replace="~{fragments/common :: accessHeader}"></header>
 <div class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
-  <h1>Password Update</h1>
-    <label>생년월일이 1900-01-01 이거나 전화번호가 공백인 고객만 보이는 화면으로</label>
-    <label>아래의 칸을 공백 없이 입력해주세요!!</label>
+  <h1>전화번호와 생년월일 확인</h1>
+    <label>계정을 찾을 때 사용할 정보를 입력해 주세요.</label>
+
   <form id="frm" method="dialog">
     <div class="mb-3">
-      <label for="email" class="form-label">Email</label>
+      <label for="email" class="form-label">이메일</label>
       <input type="email" class="form-control" id="email" name="email" th:value="${email}" disabled>
     </div>
     <div class="mb-3">
-      <label for="phone" class="form-label">Phone Number</label>
-      <input type="text" class="form-control" id="phone" name="phone" th:value="${phone}" placeholder="Phone Number without -" required>
+      <label for="phone" class="form-label">전화번호</label>
+      <input type="text" class="form-control" id="phone" name="phone" th:value="${phone}" placeholder="숫자만 입력하세요" required>
     </div>
     <div class="mb-3">
-      <label for="birth" class="form-label">Birth</label>
+      <label for="birth" class="form-label">생년월일</label>
       <input type="date" class="form-control" id="birth" name="birth" th:value="${birth}" max="9999-12-31" required>
     </div>
-    <button type="button" id="update" class="btn btn-primary">Submit</button>
+    <button type="button" id="update" class="btn btn-primary">저장</button>
   </form>
 </div>
 <!--부트스트랩 js, jquery 추가-->

@@ -19,7 +19,6 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +32,7 @@ class DomainLayerArchitectureTest {
             "spring.study.jwt.service.JwtCookieService");
 
     private Resource[] mainClasses;
-    private Map<String, Layer> layers;
+    private Layer.Index layers;
 
     @BeforeAll
     void discoverApplicationTypes() throws IOException {
@@ -80,7 +79,7 @@ class DomainLayerArchitectureTest {
                     String dependency = field.getType().getName();
                     assertThat(dependency).as(type.getName() + "." + field.getName()).doesNotContain(".repository.");
                     if (layer == Layer.FACADE) {
-                        assertThat(layers.get(dependency)).as(type.getName() + "." + field.getName()).isNotEqualTo(Layer.FACADE);
+                        assertThat(dependencyLayer(field)).as(type.getName() + "." + field.getName()).isNotEqualTo(Layer.FACADE);
                     }
                     if (layer == Layer.CONTROLLER && !HTTP_ADAPTERS.contains(dependency)) {
                         assertThat(dependency).as(type.getName() + "." + field.getName()).doesNotContain(".service.");
@@ -94,7 +93,7 @@ class DomainLayerArchitectureTest {
     void servicesAvoidFacadesAndHttpResponses() throws Exception {
         for (Class<?> type : classes(Layer.SERVICE)) {
             for (Field field : type.getDeclaredFields()) {
-                assertThat(layers.get(field.getType().getName())).as(type.getName() + "." + field.getName())
+                assertThat(dependencyLayer(field)).as(type.getName() + "." + field.getName())
                         .isNotIn(Layer.FACADE, Layer.SERVICE);
             }
             long repositories = Arrays.stream(type.getDeclaredFields())
@@ -118,13 +117,18 @@ class DomainLayerArchitectureTest {
         assertThat(LayerCalls.violations(mainClasses, layers)).isEmpty();
     }
 
+    private Layer dependencyLayer(Field field) {
+        String target = field.getType().getName();
+        String owner = layers.owner(target);
+        // A bean can store its own nested data without injecting another bean.
+        if (!target.equals(owner) && owner.equals(field.getDeclaringClass().getName())) return Layer.OTHER;
+        return layers.get(target);
+    }
+
     private List<Class<?>> classes(Layer layer) throws ClassNotFoundException {
         List<Class<?>> classes = new ArrayList<>();
-        for (var entry : layers.entrySet()) {
-            String name = entry.getKey();
-            if (entry.getValue() == layer && (layer == Layer.CONTROLLER || !name.contains("$"))) {
-                classes.add(Class.forName(name));
-            }
+        for (var entry : layers.types().entrySet()) {
+            if (entry.getValue() == layer) classes.add(Class.forName(entry.getKey()));
         }
         return classes;
     }

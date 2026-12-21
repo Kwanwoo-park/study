@@ -32,17 +32,21 @@ import spring.study.admin.facade.AdminViewFacade;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.appeal.controller.AppealViewController;
+import spring.study.board.component.BoardDetailReader;
+import spring.study.board.component.BoardPurchases;
+import spring.study.board.controller.BoardPaymentController;
+import spring.study.board.facade.BoardPaymentFacade;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.dto.BoardSearchHit;
+import spring.study.board.dto.PurchasedBoard;
 import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkFacade;
 import spring.study.board.facade.BoardViewFacade;
-import spring.study.common.component.DailyQuotes;
 import spring.study.playground.component.RooftopJournal;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardBookmarkService;
@@ -59,9 +63,15 @@ import spring.study.common.component.MobileViewModelAdvice;
 import spring.study.common.dto.PageView;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.service.VisibilityAccessPolicy.BoardScope;
 import spring.study.favorite.controller.FavoriteViewController;
 import spring.study.favorite.service.FavoriteService;
+import spring.study.forbidden.controller.ForbiddenViewController;
+import spring.study.forbidden.entity.Forbidden;
+import spring.study.forbidden.entity.Risk;
+import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
+import spring.study.report.controller.ReportViewController;
 import spring.study.follow.controller.FollowViewController;
 import spring.study.follow.service.FollowService;
 import spring.study.diary.controller.DiaryViewController;
@@ -88,6 +98,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Optional;
 import java.util.List;
 import java.util.Set;
 
@@ -121,10 +132,10 @@ class StandalonePageViewTest {
         Member author = Member.builder().id(2L).email("author@example.test").profile("/img/author.png").name("작성자").build();
         Board board = Board.builder().id(42L).member(author).content("게시글 본문\n다크모드에서도 읽을 수 있는 내용").build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
-        when(boards.existBoard(42L)).thenReturn(true);
+        when(boards.findOptional(42L)).thenReturn(Optional.of(board));
         when(boards.findById(42L)).thenReturn(board);
-        when(boards.getBoardIdList(42L, author, false)).thenReturn(new long[]{0, 0});
-        when(visibility.canViewBoard(board, viewer, false)).thenReturn(true);
+        when(boards.neighbors(42L, author, false)).thenReturn(new BoardService.Neighbors(0, 0));
+        when(visibility.boardScope(author, viewer, board.getVisibility())).thenReturn(BoardScope.PUBLIC_ONLY);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         Path output = Path.of("build", "standalone-pages");
         Files.createDirectories(output);
@@ -159,6 +170,70 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void wordRequestsKeepTheirDestinationWhenLoginIsRequired() throws Exception {
+        when(jwtManager.getLoginMember()).thenReturn(null);
+        MockMvcBuilders.webAppContextSetup(context).build()
+                .perform(get("/report").param("targetType", "FORBIDDEN_WORD"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/member/login?*url=/report?targetType=FORBIDDEN_WORD"));
+    }
+
+    @Test
+    void wordRequestsUseTheReportFormAndOnlyLegacyRowsRemainSelectable() throws Exception {
+        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(9L).role(Role.ADMIN)
+                .email("admin@example.test").profile("/img/p.png").build());
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        mvc.perform(get("/forbidden/list")).andExpect(redirectedUrl("/report?targetType=FORBIDDEN_WORD"));
+        String mine = mvc.perform(get("/report/my")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(mine).contains("href=\"/report?targetType=FORBIDDEN_WORD\"");
+        String form = mvc.perform(get("/report").param("targetType", "FORBIDDEN_WORD"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(form).contains("id=\"word\"", "maxlength=\"100\"", "id=\"reason\"")
+                .containsSubsequence("/js/report/format.js", "/js/report/form.js")
+                .doesNotContain("id=\"targetIdDisplay\"", "id=\"risk\"");
+        String ordinary = mvc.perform(get("/report").param("targetType", "BOARD").param("targetId", "42"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(ordinary).contains("id=\"targetIdDisplay\"", "data-value=\"42\"").doesNotContain("id=\"word\"");
+
+        when(context.getBean(ForbiddenService.class).findAll()).thenReturn(List.of(
+                Forbidden.builder().id(1L).word("이전신청").risk(Risk.HIGH).status(Status.PROPOSAL).build(),
+                Forbidden.builder().id(2L).word("승인단어").risk(Risk.LOW).status(Status.APPROVAL).build()));
+        String words = mvc.perform(get("/admin/forbidden/word/list")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(words).contains("이전신청", "승인단어", "href=\"/admin/report\"")
+                .containsOnlyOnce("admin-forbidden-checkbox");
+    }
+
+    @Test
+    void standaloneMemberPagesLoadOnlyTheTitleFeed() {
+        var engine = context.getBean(SpringTemplateEngine.class);
+        var model = new Context();
+        for (var view : List.of("memo/memos", "member/devices", "playground/rooftop")) {
+            assertThat(engine.process(view, model)).as(view)
+                    .containsSubsequence("/js/common/read.js", "/js/common/common.js", "data-title-only")
+                    .containsOnlyOnce("/js/common/common.js")
+                    .doesNotContain("/js/common/call-alerts.js");
+        }
+    }
+
+    @Test
+    void workspaceHasOneCalendarAndOneNotificationFeedInBothLayouts() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        var viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
+        var html = mvc.perform(get("/studio").flashAttr("member", viewer))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).containsSubsequence("href=\"#today\"", "href=\"#month\"", "href=\"#tasks\"", "href=\"#rooms\"", "href=\"#folders\"")
+                .containsOnlyOnce("/js/common/calendar.js").containsOnlyOnce("/js/common/common.js")
+                .containsSubsequence("/js/studio/kit.js", "/js/studio/organizer.js", "/js/studio/work.js")
+                .doesNotContain("/organizer?", "/js/organizer.js", "data-title-only", "href=\"#ops\"");
+        var embedded = mvc.perform(get("/studio").flashAttr("member", viewer).param("embedded", "1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(embedded).contains("data-title-only", "id=\"studio-nav\"")
+                .containsOnlyOnce("/js/common/common.js").doesNotContain("id=\"notification-nav-icon\"");
+    }
+
+    @Test
     void profileGallerySharesTheListScriptsAndKeepsSeparateModalControls() {
         var engine = context.getBean(SpringTemplateEngine.class);
         String gallery = engine.process("fragments/board-modal", Set.of("profileGallery"), new Context());
@@ -186,10 +261,10 @@ class StandalonePageViewTest {
         board.setFavorites(new PersistentBag<>());
         board.setComment(new PersistentBag<>());
         when(jwtManager.getLoginMember()).thenReturn(owner);
-        when(boards.existBoard(43L)).thenReturn(true);
+        when(boards.findOptional(43L)).thenReturn(Optional.of(board));
         when(boards.findById(43L)).thenReturn(board);
-        when(boards.getBoardIdList(43L, owner, true)).thenReturn(new long[]{0, 0});
-        when(visibility.canViewBoard(board, owner, true)).thenReturn(true);
+        when(boards.neighbors(43L, owner, true)).thenReturn(new BoardService.Neighbors(0, 0));
+        when(visibility.boardScope(owner, owner, board.getVisibility())).thenReturn(BoardScope.INCLUDING_PRIVATE);
         when(favorites.countFavorites(board)).thenReturn(3L);
         when(comments.countComments(board)).thenReturn(7L);
         when(bookmarks.contains(owner, 43L)).thenReturn(true);
@@ -215,18 +290,56 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void paidPostHtmlOnlyIncludesTheIntroBeforePurchase() throws Exception {
+        var viewer = Member.builder().id(11L).email("buyer@example.test").profile("/img/viewer.png").role(Role.USER).build();
+        var author = Member.builder().id(12L).email("seller@example.test").profile("/img/author.png").name("작성자").build();
+        author.receiveSupportIn("91988888");
+        var post = Board.builder().id(91L).member(author).content("구매자에게만 보이는 본문").build();
+        post.setPrice(1250);
+        post.setPreview("오늘의 여행 기록");
+        post.setPayoutAccount("91999999");
+        post.setImg(List.of(BoardImg.builder().id(33L).imgSrc("private/paid-board/image.jpg").build()));
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
+        when(boards.findOptional(91L)).thenReturn(Optional.of(post));
+        when(boards.neighbors(91L, author, false)).thenReturn(new BoardService.Neighbors(0, 0));
+        when(visibility.boardScope(author, viewer, post.getVisibility())).thenReturn(BoardScope.PUBLIC_ONLY);
+        when(visibility.isLocked(post, viewer)).thenReturn(true, false);
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        String locked = mvc.perform(get("/board/view?id=91")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(locked).contains("오늘의 여행 기록", "1,250원 결제하고 읽기", "id=\"boardCheckout\"", "/js/board/payment.js")
+                .doesNotContain(post.getContent(), "private/paid-board/", "91999999", "main_img91", "id=\"editContent\"", "후원하기");
+        String unlocked = mvc.perform(get("/board/view?id=91")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(unlocked).contains(post.getContent(), "구매 완료", "/api/boardImg/paid/91/33", "작성자 후원하기", "/account/payments?support=12")
+                .doesNotContain("private/paid-board/", "91999999", "91988888", "id=\"boardCheckout\"");
+        var output = Path.of("build", "standalone-pages");
+        Files.createDirectories(output);
+        Files.writeString(output.resolve("checkout.html"), locked);
+        String payments = mvc.perform(get("/account/payments")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(payments).contains("받은 후원", "보낸 후원", "더치페이", "후원 설정", "/js/account/payments.js");
+        Files.writeString(output.resolve("payments.html"), payments);
+        Files.writeString(output.resolve("paid-write.html"), mvc.perform(get("/board/write")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        when(context.getBean(BoardPurchases.class).list(viewer, 0)).thenReturn(new PageImpl<>(List.of(new PurchasedBoard(91L, "작성자", "오늘의 여행 기록",
+                1250, LocalDateTime.of(2026, 12, 21, 10, 10)))));
+        assertThat(mvc.perform(get("/board/purchases")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString())
+                .contains("오늘의 여행 기록", "1,250원", "2026.12.21", "/board/view?id=91");
+    }
+
+    @Test
     void standaloneSearchAcceptsLegacyFeedLinks() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
         MvcResult result = mvc.perform(get("/board/main")).andExpect(status().isOk()).andReturn();
-        var quote = (DailyQuotes.DailyQuote) result.getModelAndView().getModel().get("quote");
         String feed = result.getResponse().getContentAsString();
-        assertThat(feed).contains("href=\"/board/search\"", "href=\"/board/bookmarks\"",
-                        "오늘의 명언", quote.author(), quote.url(), quote.date(), "daily-quote.js")
+        assertThat(feed).containsOnlyOnce("/css/common/navigation.css")
+                .containsOnlyOnce("id=\"feed-posts\"")
+                .containsOnlyOnce("id=\"personal-hub\"")
+                .contains("action=\"/board/search\"", "name=\"query\"", "href=\"/board/search\"", "href=\"/studio#folders\"")
                 .containsPattern("<details\\b(?![^>]*\\sopen\\b)[^>]*id=\"personal-hub\"")
-                .doesNotContain("id=\"board-query\"");
+                .doesNotContain("id=\"board-query\"", "오늘의 명언", "daily-quote");
 
         mvc.perform(get("/board/main").param("query", "C++ & Java").param("savedOnly", "true"))
                 .andExpect(redirectedUrl("/board/search?query=C%2B%2B+%26+Java&savedOnly=true"));
@@ -288,8 +401,10 @@ class StandalonePageViewTest {
                 .andExpect(content().string(containsString("매주 반복")));
         mvc.perform(get("/board/write")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-draft-key=\"board:7\"")));
-        mvc.perform(get("/diary/write")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("data-draft-key=\"diary:7:new\"")));
+        String editor = mvc.perform(get("/diary/write")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(editor).contains("data-draft-key=\"diary:7:new\"", "일기는 나만 볼 수 있습니다.")
+                .doesNotContain("id=\"visibility\"", "diary-visibility-field");
     }
 
     @Test
@@ -326,8 +441,9 @@ class StandalonePageViewTest {
         assertThat(html).contains("1,000원", "이체 · 완료", "•••• 1234", "•••• 5678",
                         "days=30&amp;type=TRANSFER&amp;page=2", "aria-current=\"page\">계좌 거래")
                 .doesNotContain("9191234", "9195678");
-        mvc.perform(get("/admin/menu")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("/admin/ip-blocks")));
+        String menu = mvc.perform(get("/admin/menu")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(menu).contains("/admin/ip-blocks").doesNotContain("/admin/github");
     }
 
     @Test
@@ -405,24 +521,35 @@ class StandalonePageViewTest {
         when(context.getBean(ChatRoomMemberService.class).directory(viewer)).thenReturn(rows);
         String html = MockMvcBuilders.webAppContextSetup(context).build()
                 .perform(get("/chat/chatList")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("친구1 친구2 친구3 친구4", "sample-1", "sample-5", ">99+</span>",
+        assertThat(html).contains("친구1 친구2 친구3 친구4", "id=\"room-filter\"", ">99+</span>",
+                        "href=\"/chat/chatRoom?roomId=sample-1\"", "href=\"/chat/chatRoom?roomId=sample-5\"",
                         "class=\"profile1\"", "class=\"profile2\"", "class=\"profile3\"")
                 .doesNotContain("sample-0", "친구5", "peer-5.png", ">0</span>");
     }
 
     @Configuration
     @EnableWebMvc
-    @Import({ChatViewController.class, ChatPageFacade.class, BoardViewController.class, BoardViewFacade.class, DailyQuotes.class, BoardBookmarkFacade.class, CommentViewController.class,
+    @Import({BoardPaymentController.class, ChatViewController.class, ChatPageFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
             TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
+            ReportViewController.class, ForbiddenViewController.class,
             AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {
+        @Bean spring.study.studio.StudioPage studioPage() {
+            return new spring.study.studio.StudioPage(mock(spring.study.studio.ops.Maintenance.class));
+        }
         @Bean ChatRoomMemberService roomMembers() { return mock(ChatRoomMemberService.class); }
         @Bean ChatRoomService rooms() { return mock(ChatRoomService.class); }
         @Bean RooftopRoom rooftop() { return new RooftopRoom(mock(RooftopJournal.class)); }
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }
         @Bean BoardService boards() { return mock(BoardService.class); }
+        @Bean BoardPurchases purchases() { return mock(BoardPurchases.class); }
+        @Bean spring.study.payment.PaymentController paymentPage(JwtManager jwt) {
+            return new spring.study.payment.PaymentController(jwt, mock(spring.study.payment.SupportFacade.class),
+                    mock(spring.study.payment.SplitBillFacade.class), mock(spring.study.common.facade.ModerationFacade.class));
+        }
+        @Bean BoardPaymentFacade paymentFacade() { return new BoardPaymentFacade(boards(), visibility(), purchases(), null, null, null); }
         @Bean BoardBookmarkService bookmarks() { return mock(BoardBookmarkService.class); }
         @Bean TodoService todos() { return mock(TodoService.class); }
         @Bean DiaryService diaries() { return mock(DiaryService.class); }

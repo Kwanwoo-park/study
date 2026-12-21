@@ -58,7 +58,7 @@ class ModerationControllerTest {
         when(moderationFacade.validate(dto.getContent(), member, response)).thenReturn(3);
 
         var photo = new MockMultipartFile("file", "photo.png", "image/png", new byte[]{1});
-        ResponseEntity<?> result = boardController.boardWriteAction(dto.getContent(), null, List.of(photo), null, false, null, response);
+        ResponseEntity<?> result = boardController.boardWriteAction(dto.getContent(), null, List.of(photo), null, false, null, 0, null, null, response);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(result.getBody()).isEqualTo(Map.of("result", -3, "message", "금칙어를 사용하였습니다"));

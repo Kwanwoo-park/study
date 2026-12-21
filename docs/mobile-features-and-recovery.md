@@ -27,12 +27,13 @@
 | `chatReceipt` | `GET /api/chat/message/{id}/receipt?roomId=...` |
 | `recurringTodos` | `POST /api/todo/series`, `DELETE /api/todo/series/{id}` |
 | `bugReports` | 로그인 회원의 `POST /api/bug-reports` |
-| `dailyQuote` | 로그인 회원의 `GET /api/mobile/daily-quote` |
 | `recommendedVideo` | 회원용 `GET /recommendation?embedded=true`, 관리자 설정 `/admin/recommendation` |
 | `organizer` | 로그인 회원용 `/organizer`, `/api/organizer/**` |
 | `memberStudio` | `/studio`, `/api/studio/**`, 옥상 시즌과 실시간 대전 관전 |
 
-[오늘의 명언](daily-quotes.md)은 웹과 앱에서 한국 시간 자정에 바뀝니다. 앱은 `dailyQuote`가 없는 서버에서 이 요청을 생략합니다.
+앱은 서버가 알리지 않은 선택 기능을 요청하지 않습니다. 종료한 API는 명세의 `x-retired-operations`에 메서드·경로와 기존 기능 키를 함께 기록합니다. 같은 키를 사용하는 API가 남아 있으면 호환성 검사가 삭제를 거부합니다.
+
+일기는 작성자만 조회·편집할 수 있습니다. 서버는 구버전 앱에서 보낸 공개 범위를 무시하고 기존 응답의 `visibility` 필드에는 항상 `PRIVATE`를 반환합니다.
 
 Android·iOS 하단의 **관리자의 추천**은 서버가 `recommendedVideo`를 제공할 때 표시됩니다. 영상이 한 편이면 바로 재생하고, 여러 편이면 12편씩 목록을 엽니다. 영상 선택(`id`)과 페이지 이동(`page`) 시에도 `embedded=true`를 유지해 앱 안에서 웹 하단 메뉴가 중복되지 않습니다. 설정은 **서비스 관리 → 관리 메뉴 → 관리자의 추천 영상 설정**에서 변경합니다.
 

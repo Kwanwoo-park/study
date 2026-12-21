@@ -107,6 +107,13 @@
 
         function drawBoardModal(data) {
             const board = data.board;
+            if (board.locked) {
+                const author = document.createElement('strong');
+                author.className = 'modal-profile';
+                author.textContent = board.member.name;
+                modalBody.replaceChildren(author, global.paidBoardPreview(board));
+                return;
+            }
             const registeredAt = new Date(board.registerTime);
             const createdDate = `${registeredAt.getFullYear()}년 ${registeredAt.getMonth() + 1}월 ${registeredAt.getDate()}일`;
             const imageList = board.img;
@@ -176,10 +183,10 @@
             const isPrivate = board.visibility === 'PRIVATE';
             return `
                 <div class="editDiv">
-                    <span id="modalEdit" onclick="fnEditModal()">Edit</span>
-                    <span onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">Complete</span>
+                    <span id="modalEdit" onclick="fnEditModal()">수정</span>
+                    <span onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">저장</span>
                     <br>
-                    <span onclick="fnDeleteModal(${board.id})" id="modalDelete">Delete</span>
+                    <span onclick="fnDeleteModal(${board.id})" id="modalDelete">삭제</span>
                     <div class="visibility-editor">
                         <label class="visibility-switch"><span>공개 설정</span>
                             <input type="checkbox" role="switch" class="form-switch-control" aria-label="전체 공개"

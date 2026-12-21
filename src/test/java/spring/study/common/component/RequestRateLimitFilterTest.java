@@ -135,6 +135,12 @@ class RequestRateLimitFilterTest {
                 .containsExactly(GUEST.forSubject(ip), WRITE.forSubject(ip), POST.forSubject(ip), UPLOAD.forSubject(ip));
         assertThat(HttpRatePolicy.buckets(request("PATCH", "/api/account/tran", "192.0.2.10"), null, "192.0.2.10"))
                 .contains(TRANSFER.forSubject(ip));
+        assertThat(HttpRatePolicy.buckets(request("POST", "/api/board/purchase", "192.0.2.10"), null, "192.0.2.10"))
+                .contains(TRANSFER.forSubject(ip));
+        for (String path : java.util.List.of("/api/payments/support", "/api/payments/splits", "/api/payments/pay")) {
+            assertThat(HttpRatePolicy.buckets(request("POST", path, "192.0.2.10"), null, "192.0.2.10"))
+                    .contains(TRANSFER.forSubject(ip));
+        }
         assertThat(HttpRatePolicy.buckets(request("GET", "/api/notification/stream", "192.0.2.10"), null, "192.0.2.10"))
                 .containsExactly(GUEST.forSubject(ip), READ.forSubject(ip), SSE_CONNECT.forSubject(ip));
         assertThat(HttpRatePolicy.buckets(request("POST", "/ws/chat/000/session/xhr_send", "192.0.2.10"), null, "192.0.2.10"))

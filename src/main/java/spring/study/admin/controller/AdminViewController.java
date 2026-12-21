@@ -77,8 +77,8 @@ public class AdminViewController {
     }
 
     @GetMapping("/forbidden/word/apply")
-    public String forbiddenWordRequests(Model model) {
-        return facade.forbiddenWordRequests(model);
+    public String redirectToWordList() {
+        return "redirect:/admin/forbidden/word/list";
     }
 
     @GetMapping("/report")
@@ -104,12 +104,6 @@ public class AdminViewController {
     @GetMapping("/files")
     public String page() {
         return facade.page();
-    }
-
-    @GetMapping("/github")
-    public String pageGithub(HttpServletResponse response) {
-        response.setHeader("Cache-Control", "no-store");
-        return "admin/github";
     }
 
     @GetMapping("/event-logs")

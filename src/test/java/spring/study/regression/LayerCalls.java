@@ -19,24 +19,23 @@ import java.util.stream.Collectors;
 
 final class LayerCalls {
     private record MethodRef(String owner, String name, String descriptor) {
-        String enclosingType() {
-            int nested = owner.indexOf('$');
-            return nested < 0 ? owner : owner.substring(0, nested);
+        String type() {
+            return owner.replace('/', '.');
         }
 
         String label() {
-            return owner.replace('/', '.') + "." + name;
+            return type() + "." + name;
         }
     }
 
     private final Map<MethodRef, Set<MethodRef>> calls = new HashMap<>();
-    private final Map<String, Layer> layers;
+    private final Layer.Index layers;
 
-    private LayerCalls(Map<String, Layer> layers) {
+    private LayerCalls(Layer.Index layers) {
         this.layers = layers;
     }
 
-    static List<String> violations(Resource[] classes, Map<String, Layer> layers) throws IOException {
+    static List<String> violations(Resource[] classes, Layer.Index layers) throws IOException {
         LayerCalls graph = new LayerCalls(layers);
         for (Resource resource : classes) {
             try (var input = resource.getInputStream()) {
@@ -45,7 +44,7 @@ final class LayerCalls {
         }
         List<String> violations = new ArrayList<>();
         for (MethodRef source : graph.calls.keySet()) {
-            Layer layer = graph.layer(source);
+            Layer layer = layers.get(source.type());
             if (layer == Layer.FACADE || layer == Layer.SERVICE) {
                 graph.check(source, new ArrayList<>(List.of(source)), new HashSet<>(), violations);
             }
@@ -53,17 +52,12 @@ final class LayerCalls {
         return violations;
     }
 
-    private Layer layer(MethodRef method) {
-        return layers.getOrDefault(method.owner().replace('/', '.'), Layer.OTHER);
-    }
-
     private void check(MethodRef source, List<MethodRef> path, Set<MethodRef> visited, List<String> violations) {
         MethodRef caller = path.get(path.size() - 1);
-        Layer from = layer(source);
+        Layer from = layers.get(source.type());
         for (MethodRef target : calls.getOrDefault(caller, Set.of())) {
-            Layer to = layer(target);
-            // Same-layer methods on this type are checked as sources. Still follow nested helpers.
-            if (from == to && source.enclosingType().equals(target.enclosingType())) continue;
+            Layer to = layers.get(target.type());
+            if (from == to && layers.owner(source.type()).equals(layers.owner(target.type()))) continue;
             boolean bypass = (from == Layer.SERVICE && to == Layer.FACADE)
                     || (from == Layer.FACADE && to == Layer.REPOSITORY && caller.equals(source));
             if (from == to || bypass) {

@@ -4,7 +4,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import spring.study.forbidden.entity.Forbidden;
 import spring.study.forbidden.entity.Risk;
 import spring.study.forbidden.entity.Status;
 
@@ -23,13 +22,5 @@ public class ForbiddenRequestDto {
         this.word = word;
         this.risk = risk;
         this.status = status;
-    }
-
-    public Forbidden toEntity() {
-        return Forbidden.builder()
-                .word(word)
-                .risk(risk)
-                .status(status)
-                .build();
     }
 }

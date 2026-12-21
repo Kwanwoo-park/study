@@ -33,11 +33,6 @@ public class DiaryService {
     }
 
     @Transactional(readOnly = true)
-    public Diary findById(Long id) {
-        return diaryRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일기입니다"));
-    }
-
-    @Transactional(readOnly = true)
     public Diary findByIdAndMember(Long id, Member member) {
         return diaryRepository.findByIdAndMember(id, member).orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일기입니다"));
     }

@@ -37,15 +37,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const titleGroup = document.createElement('div');
         titleGroup.className = 'diary-title-group';
 
-        if (diary.visibility === 'PRIVATE') {
-            const lock = document.createElement('img');
-            lock.className = 'diary-private-lock';
-            lock.src = '/img/diary/private-lock.png';
-            lock.alt = '비공개';
-            lock.title = '비공개 일기';
-            titleGroup.append(lock);
-        }
-
         const title = document.createElement('strong');
         title.textContent = diary.title;
         titleGroup.append(title);

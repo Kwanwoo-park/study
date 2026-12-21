@@ -2,7 +2,6 @@ package spring.study.board.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
-import spring.study.studio.social.Mention;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -10,11 +9,12 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.board.component.BoardPurchases;
 import spring.study.board.dto.BoardBookmarkDto;
-import spring.study.board.dto.BoardRequestDto;
-import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.dto.BoardCursor;
 import spring.study.board.dto.BoardFeedPage;
+import spring.study.board.dto.BoardRequestDto;
+import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.dto.BoardSearchHit;
@@ -25,15 +25,19 @@ import spring.study.common.entity.CommonVisibility;
 import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.common.search.KeyboardSearch;
 import spring.study.member.entity.Member;
+import spring.study.studio.social.Mention;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
 
 @RequiredArgsConstructor
 @Service
 public class BoardService {
     private final BoardRepository boardRepository;
+    private final BoardPurchases purchases;
     private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
@@ -71,6 +75,12 @@ public class BoardService {
     }
 
     @Transactional(readOnly = true)
+    public BoardFeedPage searchFeed(Member viewer, String keyword, boolean savedOnly, int page, int limit) {
+        var slice = search(viewer, keyword, savedOnly, page, limit);
+        return BoardFeedPage.search(slice, projection(slice, viewer));
+    }
+
+    @Transactional(readOnly = true)
     public List<BoardSearchCard> searchCards(Member viewer, String keyword, boolean savedOnly, BoardSearchGroup selected, int page) {
         var patterns = KeyboardSearch.containsPatterns(keyword);
         var pageable = PageRequest.of(page, 10);
@@ -97,13 +107,19 @@ public class BoardService {
     @Transactional(readOnly = true)
     public BoardFeedPage homeFeed(Member viewer, BoardCursor cursor) {
         var slice = boardRepository.homeFeed(viewer, cursor.time(), cursor.id(), cursor.pageable());
-        return BoardFeedPage.from(slice, cursor, () -> boardRepository.countHomeFeed(viewer));
+        return BoardFeedPage.from(slice, cursor, () -> boardRepository.countHomeFeed(viewer), projection(slice, viewer));
     }
 
     @Transactional(readOnly = true)
-    public BoardFeedPage profileFeed(Member author, boolean includePrivate, BoardCursor cursor) {
+    public BoardFeedPage profileFeed(Member author, Member viewer, boolean includePrivate, BoardCursor cursor) {
         var slice = boardRepository.profileFeed(author, includePrivate, cursor.time(), cursor.id(), cursor.pageable());
-        return BoardFeedPage.from(slice, cursor, () -> countByMember(author, includePrivate));
+        return BoardFeedPage.from(slice, cursor, () -> countByMember(author, includePrivate), projection(slice, viewer));
+    }
+
+    private Function<Board, BoardResponseDto> projection(Slice<Board> slice, Member viewer) {
+        var owned = purchases.purchasedIds(viewer, slice.getContent());
+        return board -> new BoardResponseDto(board, board.isPaid()
+                && !board.getMember().getId().equals(viewer.getId()) && !owned.contains(board.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -124,12 +140,23 @@ public class BoardService {
 
     @Transactional(readOnly = true)
     public Board findById(Long id) {
-        return boardRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("존재하지 않는 게시글입니다"));
+        return findOptional(id).orElseThrow(() -> new ResourceNotFoundException("존재하지 않는 게시글입니다"));
     }
 
     @Transactional(readOnly = true)
-    public Boolean existBoard(Long id) {
-        return boardRepository.existsById(id);
+    public Optional<Board> findOptional(Long id) {
+        return boardRepository.findById(id);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Board lockPublished(Long id) {
+        return boardRepository.lockPublished(id).orElseThrow(() -> new ResourceNotFoundException("판매 중인 게시글이 없습니다."));
+    }
+
+    @Transactional(readOnly = true)
+    public Board forPhoto(Long id, Member viewer) {
+        return boardRepository.findById(id).or(() -> boardRepository.archivedForOwner(id, viewer.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("게시글 사진이 없습니다."));
     }
 
     @Transactional(readOnly = true)
@@ -146,22 +173,14 @@ public class BoardService {
         return boardRepository.countByMemberAndVisibility(member, CommonVisibility.PUBLIC);
     }
 
-    @Transactional(readOnly = true)
-    public long[] getBoardIdList(Long id, Member member) {
-        return getBoardIdList(id, member, true);
-    }
+    public record Neighbors(long previous, long next) {}
 
     @Transactional(readOnly = true)
-    public long[] getBoardIdList(Long id, Member member, boolean includePrivate) {
-        Board previous = includePrivate
-                ? boardRepository.findFirstByMemberAndIdGreaterThanOrderByIdAsc(member, id).orElse(null)
-                : boardRepository.findFirstByMemberAndVisibilityAndIdGreaterThanOrderByIdAsc(
-                        member, CommonVisibility.PUBLIC, id).orElse(null);
-        Board next = includePrivate
-                ? boardRepository.findFirstByMemberAndIdLessThanOrderByIdDesc(member, id).orElse(null)
-                : boardRepository.findFirstByMemberAndVisibilityAndIdLessThanOrderByIdDesc(
-                        member, CommonVisibility.PUBLIC, id).orElse(null);
-        return new long[]{previous == null ? 0L : previous.getId(), next == null ? 0L : next.getId()};
+    public Neighbors neighbors(Long id, Member member, boolean includePrivate) {
+        return new Neighbors(
+                boardRepository.previousId(member, includePrivate, id).orElse(0L),
+                boardRepository.nextId(member, includePrivate, id).orElse(0L)
+        );
     }
 
     @Transactional

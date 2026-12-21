@@ -42,11 +42,6 @@ public class MobileAdminController {
         return view(mobile.words());
     }
 
-    @GetMapping("/forbidden/word/apply")
-    public ResponseEntity<?> proposals() {
-        return view(mobile.proposals());
-    }
-
     @GetMapping("/system/incidents")
     public ResponseEntity<?> history(@RequestParam(required = false) Long id,
                                      @RequestParam(defaultValue = "0") int page,

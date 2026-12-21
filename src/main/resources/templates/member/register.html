@@ -1,14 +1,15 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>회원가입</title>
+    <title>회원가입 · Kwanwoo Study</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
+<header th:replace="~{fragments/common :: accessHeader}"></header>
 <div class="container">
     <h1>회원가입</h1>
     <form id="registerForm" method="post">
@@ -18,19 +19,19 @@
             <small>이메일 인증을 마친 뒤 5분 안에 가입해 주세요.</small>
         </div>
         <div class="mb-3">
-            <label for="password" class="form-label">Password</label>
-            <input type="password" class="form-control" id="password" name="password" placeholder="Password" autocomplete="new-password" required>
+            <label for="password" class="form-label">비밀번호</label>
+            <input type="password" class="form-control" id="password" name="password" placeholder="비밀번호" autocomplete="new-password" required>
         </div>
         <div class="mb-3">
-            <label for="name" class="form-label">Name</label>
-            <input type="text" class="form-control" id="name" name="name" placeholder="Name" required>
+            <label for="name" class="form-label">이름</label>
+            <input type="text" class="form-control" id="name" name="name" placeholder="이름" required>
         </div>
         <div class="mb-3">
-            <label for="phone" class="form-label">Phone Number</label>
-            <input type="text" class="form-control" id="phone" name="phone" placeholder="Phone Number without -" required>
+            <label for="phone" class="form-label">전화번호</label>
+            <input type="text" class="form-control" id="phone" name="phone" placeholder="숫자만 입력하세요" required>
         </div>
         <div class="mb-3">
-            <label for="birth" class="form-label">Birth</label>
+            <label for="birth" class="form-label">생년월일</label>
             <input type="date" class="form-control" id="birth" name="birth" value="1900-01-01" max="9999-12-31" required>
                 <small>전화번호와 생년월일은 계정을 찾을 때 사용합니다.</small>
         </div>
