@@ -110,27 +110,37 @@ test('the records shortcut and studio never highlight the same monthly screen to
     assert.deepEqual(links.map(link => link['aria-current']), ['page', undefined]);
 });
 
+test('shared styles hide closed dialogs even on pages with the Bootstrap display reset', () => {
+    const css = readFileSync(join(resources, 'static/css/common/common.css'), 'utf8');
+    assert.ok(/^dialog:not\(\[open\]\)\s*\{[^}]*display:\s*none\b/m.test(css));
+});
+
 test('the records menu stays on the current page and marks the active section', () => {
     const {context, replaced, navigated} = environment();
     loadCommon(context);
-    let opened = false;
-    let active;
+    let opened, active;
     const items = ['/memos', '/diary/list', '/todo/week', '/studio?review=1#month'].map(href => ({
         getAttribute: () => href, setAttribute: () => active = href, removeAttribute() {}
     }));
     context.document.getElementById = id => id === 'records-menu' && {
         showModal() { opened = true; }, querySelectorAll: () => items
     };
-    for (const [path, expected] of [['/diary/write?id=7', '/diary/list'], ['/todo/week?weeksAgo=2', '/todo/week'],
-        ['/studio?review=1#month', '/studio?review=1#month']]) {
+    for (const [path, expected] of [
+        ['/board/main', undefined],
+        ['/diary/write?id=7', '/diary/list'],
+        ['/todo/week?weeksAgo=2', '/todo/week'],
+        ['/studio?review=1#month', '/studio?review=1#month'],
+    ]) {
+        opened = false;
+        active = undefined;
         const {pathname, search, hash} = new URL(path, context.location.origin);
         Object.assign(context.location, {pathname, search, hash});
         context.followNavLink({
             target: {closest: () => ({dataset: {recordsOpen: ''}, href: '/memos'})}, button: 0, preventDefault() {}
         });
+        assert.equal(opened, true);
         assert.equal(active, expected);
     }
-    assert.equal(opened, true);
     assert.deepEqual(replaced, []);
     context.fnNotificationMove('ADMIN', '/admin/operations');
     assert.deepEqual(navigated, ['/admin/operations']);
@@ -208,6 +218,7 @@ function control(on, off) {
         dataset: {on, off}, state, attributes: {}, listeners: {}, disabled: true,
         classList: {
             add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name),
+            toggle(name) { if (!classes.delete(name)) classes.add(name); return classes.has(name); },
         },
         getAttribute(name) { return this.attributes[name]; },
         setAttribute(name, value) { this.attributes[name] = value; },
@@ -217,6 +228,68 @@ function control(on, off) {
         focus() { this.focused = true; },
     };
 }
+
+test('record links dismiss the dialog even when only the monthly review hash changes', () => {
+    const {context} = environment();
+    loadCommon(context);
+    const records = control();
+    records.open = false;
+    records.showModal = () => { records.open = true; };
+    records.close = () => { records.open = false; };
+    records.querySelectorAll = () => [];
+    const controls = {navSettingsToggle: control(), navSettingsMenu: control(), 'records-menu': records};
+    context.document.getElementById = id => controls[id];
+    context.document.querySelector = () => control();
+    const events = {};
+    context.window.addEventListener = (name, handler) => { events[name] = handler; };
+    Object.assign(context.location, {pathname: '/studio', search: '?review=1', hash: '#tasks'});
+    context.fnInitSettingsMenu();
+    assert.equal(records.open, false);
+    const open = () => context.followNavLink({
+        target: {closest: () => ({dataset: {recordsOpen: ''}})}, button: 0, preventDefault() {},
+    });
+    open();
+    assert.equal(records.open, true);
+    records.listeners.click({target: {closest: () => ({href: '/studio?review=1#month'})}});
+    assert.equal(records.open, false);
+    open();
+    events.pagehide({persisted: true});
+    assert.equal(records.open, false);
+});
+
+test('leaving a profile closes its menu and clears the expanded state', () => {
+    const {context} = environment();
+    const events = {};
+    context.window.addEventListener = (name, handler) => { events[name] = handler; };
+    const actions = control(), toggle = control();
+    context.document.querySelector = name => ({'.profileActions': actions, '.profileMenuToggle': toggle})[name] || control();
+    for (const type of ['MemberBoard', 'Comment', 'Favorite', 'Follower', 'Following']) {
+        context['init' + type + 'Modal'] = () => {};
+    }
+    vm.runInContext(source('member/profile.js'), context);
+    toggle.listeners.click({stopPropagation() {}});
+    assert.equal(actions.classList.contains('open'), true);
+    events.pagehide({persisted: true});
+    assert.equal(actions.classList.contains('open'), false);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+});
+
+test('leaving a board dismisses the share dialog unless a send is in progress', () => {
+    const {context} = environment();
+    const events = {};
+    context.window.addEventListener = (name, handler) => { events[name] = handler; };
+    const share = control(), close = control();
+    share.close = () => { share.open = false; };
+    context.document.getElementById = id => ({'board-share': share, 'board-share-close': close})[id] || control();
+    vm.runInContext(source('board/share.js'), context);
+    share.open = true;
+    close.disabled = true;
+    events.pagehide({persisted: true});
+    assert.equal(share.open, true);
+    close.disabled = false;
+    events.pagehide({persisted: true});
+    assert.equal(share.open, false);
+});
 
 test('mobile keeps five actions, opens preferences from More and restores the sidebar on resize', () => {
     const {context} = environment();
@@ -249,6 +322,7 @@ test('mobile keeps five actions, opens preferences from More and restores the si
         navPreferencesOpen: preferences, navPreferencesBack: back};
     const media = {matches: true, addEventListener(type, listener) { this[type] = listener; }};
     context.window.matchMedia = () => media;
+    context.window.addEventListener = (type, listener) => { context.window[type] = listener; };
     context.document.querySelector = () => settings;
     context.document.getElementById = id => controls[id];
     context.document.addEventListener = (type, listener) => { context.document[type] = listener; };
@@ -272,6 +346,10 @@ test('mobile keeps five actions, opens preferences from More and restores the si
     context.document.keydown({key: 'Escape'});
     assert.equal(menu.classList.contains('show-preferences'), false);
     assert.equal(preferences.focused, true);
+    context.window.pagehide({persisted: true});
+    assert.equal(menu.getAttribute('aria-hidden'), 'true');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    toggle.click();
     context.document.keydown({key: 'Escape'});
     assert.equal(toggle.getAttribute('aria-expanded'), 'false');
     toggle.click();

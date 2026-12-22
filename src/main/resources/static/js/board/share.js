@@ -40,6 +40,9 @@
         if (trigger && !dialog.open) openPicker(trigger.dataset.boardShare);
     });
     close.addEventListener('click', () => dialog.close());
+    window.addEventListener('pagehide', () => {
+        if (dialog.open && !close.disabled) dialog.close();
+    });
     dialog.addEventListener('cancel', event => {
         if (close.disabled) event.preventDefault();
     });

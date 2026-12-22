@@ -34,6 +34,8 @@ body {
     -webkit-font-smoothing: antialiased;
     transition: background-color .2s ease, color .2s ease;
 }
+/* Bootstrap's reset sets display: block even on closed dialogs. */
+dialog:not([open]) { display: none; }
 h1, h2, h3, h4 { letter-spacing: -.035em; word-break: keep-all; overflow-wrap: anywhere; }
 body .study-brand, body .study-brand:hover {
     display: inline-flex;

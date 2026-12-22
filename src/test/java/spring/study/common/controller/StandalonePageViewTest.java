@@ -356,6 +356,8 @@ class StandalonePageViewTest {
         MvcResult result = mvc.perform(get("/board/main")).andExpect(status().isOk()).andReturn();
         String feed = result.getResponse().getContentAsString();
         assertThat(feed).containsOnlyOnce("/css/common/navigation.css")
+                .containsSubsequence("/css/lib/bootstrap.min.css", "/css/common/common.css")
+                .containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
                 .containsOnlyOnce("id=\"feed-posts\"")
                 .containsOnlyOnce("id=\"personal-hub\"")
                 .contains("action=\"/search\"", "name=\"query\"", "href=\"/search\"", "href=\"/studio#folders\"")

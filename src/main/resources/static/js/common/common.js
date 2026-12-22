@@ -261,6 +261,7 @@ function fnInitSettingsMenu() {
     if (!settings || !toggle || !menu) return;
 
     const shortcuts = document.getElementById('navMoreLinks');
+    const recordsMenu = document.getElementById('records-menu');
     const preferences = document.getElementById('navPreferencesOpen');
     const back = document.getElementById('navPreferencesBack');
     const mobile = window.matchMedia?.('(max-width: 840px)');
@@ -271,6 +272,15 @@ function fnInitSettingsMenu() {
         menu.setAttribute('aria-hidden', 'true');
         menu.classList.remove('show-preferences');
     }
+
+    // A record link can change only the hash, leaving the current dialog mounted.
+    recordsMenu?.addEventListener('click', event => {
+        if (event.target.closest('a[href]')) recordsMenu.close();
+    });
+    window.addEventListener('pagehide', () => {
+        if (recordsMenu?.open) recordsMenu.close();
+        if (settings.classList.contains('open')) close();
+    });
 
     // Move the actual links so the active page, avatar and navigation behavior stay in sync.
     if (mobile && shortcuts) {
