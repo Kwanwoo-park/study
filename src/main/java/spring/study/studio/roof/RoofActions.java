@@ -25,7 +25,8 @@ public class RoofActions {
     private final Raid raid;
     private static final List<String> FISH=List.of("송사리","붕어","피라미","비단잉어","은어","황금잉어");
     private static final List<String> SHOP=List.of("🌱","🌙","🌈","💎","🏮","🌳","⛲","🏕️");
-    private static final List<Integer> PRICES=List.of(10,20,30,50,10,15,30,40);
+    // Existing clients refer to decorations by index. Badges precede the free garden props.
+    private static final List<Integer> BADGE_PRICES = List.of(10, 20, 30, 50);
 
     public record Quest(String name,int coins,boolean ready,boolean claimed) {}
     public record Item(String icon,int cost,boolean owned) {}
@@ -98,7 +99,10 @@ public class RoofActions {
         equip(me,box);
         var shop=new ArrayList<Item>();
         var fish=new ArrayList<String>();
-        for(int i=0;i<SHOP.size();i++) shop.add(new Item(SHOP.get(i),PRICES.get(i),box.has(i)));
+        for (int i = 0; i < SHOP.size(); i++) {
+            boolean furniture = i >= BADGE_PRICES.size();
+            shop.add(new Item(SHOP.get(i), furniture ? 0 : BADGE_PRICES.get(i), furniture || box.has(i)));
+        }
         for(int i=0;i<FISH.size();i++) fish.add((box.fish&(1<<i))!=0?FISH.get(i):"???");
         var visits=marks.forTarget(ROOF_INVITE,me.getId().toString()).stream()
                 .map(m->new Invite(m.getOwner().getId(),m.getOwner().getName())).toList();
@@ -119,12 +123,12 @@ public class RoofActions {
                 box.coins+=quests.get(i).coins;
             }
             case "buy" -> {
-                require(!box.has(i) && box.coins>=PRICES.get(i),"보유 여부와 코인을 확인해 주세요.");
-                box.coins-=PRICES.get(i);
+                require(i < BADGE_PRICES.size() && !box.has(i) && box.coins >= BADGE_PRICES.get(i),"보유 여부와 코인을 확인해 주세요.");
+                box.coins -= BADGE_PRICES.get(i);
                 box.owned|=1<<i;
             }
             case "wear" -> {
-                require(i<4 && box.has(i),"구매한 장식만 착용할 수 있어요.");
+                require(i < BADGE_PRICES.size() && box.has(i),"구매한 장식만 착용할 수 있어요.");
                 box.badge=box.badge.equals(SHOP.get(i))?"":SHOP.get(i);
                 equip(me,box);
             }
@@ -136,7 +140,7 @@ public class RoofActions {
             case "place","clear" -> {
                 require(c.slot>=0 && c.slot<box.tiles.length(),"위치를 확인해 주세요.");
                 boolean clear=c.action.equals("clear");
-                require(clear || (i>=4 && box.has(i)),"소품을 먼저 구매해 주세요.");
+                require(clear || i >= BADGE_PRICES.size(),"정원 소품을 선택해 주세요.");
                 box.tiles=new StringBuilder(box.tiles).replace(c.slot,c.slot+1,clear?"0":String.valueOf(i)).toString();
             }
             case "invite","revoke" -> {
@@ -236,9 +240,8 @@ public class RoofActions {
 
     public void place(Member me,Place edit) {
         require(edit.slot>=0 && edit.slot<20,"배치할 위치를 선택해 주세요.");
-        var box=locker(me);
         int index=edit.decoration;
-        require(index==0 || (index>=4 && index<SHOP.size() && box.has(index)),"소품을 구매해 주세요.");
+        require(index == 0 || (index >= BADGE_PRICES.size() && index < SHOP.size()),"정원 소품을 선택해 주세요.");
         var tile=em.find(RoofTile.class,edit.slot,LockModeType.PESSIMISTIC_WRITE);
         if (tile!=null) {
             allowed(tile.owner.getId().equals(me.getId()) || me.getRole()==spring.study.member.entity.Role.ADMIN);

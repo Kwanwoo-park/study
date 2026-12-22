@@ -1,15 +1,7 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>서비스 운영 점검</title>
-  <link th:replace="~{fragments/common :: commonStyles}">
-  <link rel="stylesheet" href="/css/organizer.css?v=20261221-grove">
-</head>
 <body>
-<script th:replace="~{fragments/common :: themeScript}"></script>
-<main id="organizer">
-  <header><h1>서비스 운영 점검</h1><a href="/admin/administrator">관리자 홈</a></header>
+<section th:fragment="review" class="admin-service-review" aria-label="서비스 점검">
   <h2>배포와 모바일 지원 기능</h2>
   <article>
     <p th:text="${release.commit().isBlank() ? '개발 빌드' : release.commit()}"></p>
@@ -38,6 +30,6 @@
     <small>계좌 끝 네 자리만 표시하며 최대 100건까지 조회합니다.</small>
     <p th:each="row : ${audit.differences()}" th:text="|····${row.lastDigits()} · 잔액 ${row.balance()}원 · 거래 합계 ${row.ledger()}원|"></p>
   </article>
-</main>
+</section>
 </body>
 </html>

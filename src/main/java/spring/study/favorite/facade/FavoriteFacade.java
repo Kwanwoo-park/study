@@ -7,15 +7,14 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
 import spring.study.common.dto.PageView;
+import spring.study.common.dto.Reactions;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.favorite.component.BoardReactions;
 import spring.study.favorite.dto.FavoriteResponseDto;
 import spring.study.favorite.entity.Favorite;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
 import spring.study.member.entity.Member;
-import spring.study.member.service.MemberService;
-import spring.study.notification.entity.Group;
-import spring.study.notification.service.NotificationService;
 
 import java.util.HashMap;
 import java.util.List;
@@ -26,11 +25,10 @@ import static spring.study.common.web.BoardInteractionResponses.forbiddenBoard;
 @Service
 @RequiredArgsConstructor
 public class FavoriteFacade {
-    private final MemberService members;
+    private final BoardReactions reactions;
     private final FavoriteService favoriteService;
     private final FollowService followService;
     private final BoardService boardService;
-    private final NotificationService notificationService;
     private final VisibilityAccessPolicy visibilityPolicy;
 
     public ResponseEntity<?> getList(Long id, Member member, int cursor, int limit) {
@@ -67,22 +65,8 @@ public class FavoriteFacade {
     }
 
     private ResponseEntity<?> setLiked(Long id, Member member, boolean liked) {
-        // Serialize this member's mutations before reading the relation, including when no row exists yet.
-        Member actor = members.findByIdForUpdate(member.getId()).orElseThrow();
-        Board board = boardService.findById(id);
-        if (!visibilityPolicy.canViewBoard(board, actor)) return forbiddenBoard();
-
-        Favorite favorite = favoriteService.findByMemberAndBoard(actor, board);
-        if (liked && favorite == null) {
-            favorite = favoriteService.save(actor, board);
-            Member author = board.getMember();
-            if (!actor.getId().equals(author.getId())) {
-                notificationService.createNotification(author, actor.getName() + "님이 게시글에 좋아요를 눌렀습니다", Group.FAVORITE, id.toString()).addMember(author);
-            }
-        } else if (!liked && favorite != null) {
-            favoriteService.deleteById(favorite);
-        }
-        return ResponseEntity.ok(Map.of("result", favorite == null ? 1L : favorite.getId(),
-                "liked", liked, "count", favoriteService.countFavorites(board)));
+        var change = reactions.set(member, id, liked ? Reactions.LIKE : "");
+        return ResponseEntity.ok(Map.of("result", change.id(), "liked", change.reactions().mine() != null,
+                "count", change.reactions().total()));
     }
 }

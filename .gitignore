@@ -50,8 +50,8 @@ application-real.properties
 .DS_Store
 /src/test/resources/application.properties
 
-# Portfolio PDF renderer dependencies and local QA outputs.
-/tools/portfolio-pdf/node_modules/
+# Local tool dependencies and QA outputs.
+/tools/*/node_modules/
 /tmp/pdfs/
 /tmp/event-logs/
 /output/pdf/

@@ -162,7 +162,7 @@
     }
     body.standalone-page:has(> .navi) { padding-block: 24px 0; }
     body.standalone-page:has(> .navi) > .container { width: min(900px, 100% - 48px); }
-    body:has(> .navi) > :is(.studio-main,.book-review-page) { width: min(1060px, 100% - 2 * var(--page-gutter)); }
+    body:has(> .navi) > .studio-main { width: min(1060px, 100% - 2 * var(--page-gutter)); }
     body:has(> .navi) > .studio-main { margin-top: 32px; }
     body:has(> .navi) .container { scroll-padding-bottom: 18px; }
 }
@@ -272,4 +272,53 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .navi .nav-item-link { transition: none; }
+}
+
+/* The same four destinations are available from More and within a record. */
+.record-links {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    width: min(100%, 34rem);
+    flex: none;
+    margin: 12px 0 16px;
+    padding: 5px;
+    background: var(--surface-muted);
+    border-radius: 14px;
+}
+.record-links a, .records-menu button {
+    display: grid;
+    place-items: center;
+    min-height: 40px;
+    font-size: clamp(.8rem, 3.6vw, .94rem);
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-radius: 10px;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+.record-links a:hover, .records-menu button:hover { color: var(--accent); background: var(--surface-bg); }
+.record-links a[aria-current] { color: var(--accent); background: var(--surface-bg); box-shadow: var(--panel-shadow); }
+.records-menu {
+    width: min(25rem, calc(100% - 28px));
+    padding: 18px;
+    margin: auto;
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    background: var(--surface-bg);
+    border-radius: 20px;
+    box-shadow: var(--nav-shadow);
+}
+.records-menu::backdrop { background: rgb(10 22 40 / .44); }
+.records-menu form { display: flex; justify-content: space-between; align-items: center; }
+.records-menu h2 { margin: 0; font-weight: 700; font-size: 1.2rem; }
+.records-menu button { width: 40px; font-size: 1.4rem; }
+.records-menu .record-links { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; gap: 8px; padding: 0; background: none; }
+.records-menu .record-links a { min-height: 64px; background: var(--surface-muted); font-size: 1rem; }
+.records-menu .record-links a:hover, .records-menu .record-links a[aria-current] { background: var(--accent-soft); }
+.memo-shell > .record-links { margin-bottom: 0; }
+@media (max-height: 570px) {
+    .memo-shell:has(.is-editing) > .record-links { display: none; }
 }

@@ -73,3 +73,15 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml up -d app
 2. `member.support_account`의 초기값은 NULL입니다. `account_transaction.payment_purpose`로 후원과 정산을 구분하며 기존 결제의 NULL 값은 게시글 구매로 표시합니다. 이전 클라이언트는 후원과 정산도 게시글 구매로 표시할 수 있으므로 정적 파일을 함께 배포합니다.
 3. `support_payment`와 `split_bill`은 회원별 요청 번호, `split_share`는 정산별 참여자와 거래 번호의 중복을 차단합니다. 회원 탈퇴 시 관련 후원 메시지가 지워지며, 납부자가 탈퇴하면 정산 내역에서 납부자의 연결만 해제합니다. 채팅방 삭제 시 정산 요청과 참여 내역은 지워집니다. 계좌 거래는 유지합니다.
 4. 테스트 회원 두 명의 모의 계좌로 후원 수신 설정, 소액 후원, 채팅방 정산 요청과 납부, 양쪽 거래 내역 및 알림 이동을 확인합니다. 일반 이체의 최소 금액은 그대로 유지됩니다.
+
+## 20261222_01 게시글 반응 통합
+
+1. 기존 서버의 쓰기를 중지하고 백업합니다. 이력이 관리되는 DB에서 `./gradlew migrateDatabase validateMigrations`로 [반응 통합 SQL](../src/main/resources/db/mysql/V20261222_01__board_reactions.sql)을 적용한 뒤 새 서버를 시작합니다. 앱은 서버 이후에 배포합니다.
+2. `favorite.emoji`는 기존 좋아요에 ❤️를 채웁니다. 같은 회원이 같은 글에 직접 고른 이모지가 있으면 그 값을 우선합니다. 이모지만 있던 경우에도 글과 회원이 존재하면 반응 한 건을 생성합니다. 기존 `member_mark`의 `BOARD_EMOJI`는 복구용으로 남겨 두며 채팅 반응은 그대로 유지합니다.
+3. 게시글 반응의 저장과 집계는 `favorite`만 사용합니다. 피드와 상세 응답의 `reaction`은 본인이 고른 이모지입니다. 이전 클라이언트의 `like`는 반응 여부, `like_count`는 전체 반응 수를 나타냅니다. 이모지를 변경한 뒤 총인원과 알림 수가 그대로인지 확인합니다.
+
+## 20261222_02 독후감 기능 종료
+
+기존 서버의 쓰기를 중지하고 백업 후 [독후감 종료 SQL](../src/main/resources/db/mysql/V20261222_02__retire_book_reviews.sql)을 적용합니다. 기존 `book_review` 테이블이 있으면 Hibernate 자동 DDL을 사용하는 환경에서도 새 서버 시작 전에 이 변경이 필요합니다.
+
+이전 데이터는 그대로 두고 작성자 외래 키에 `ON DELETE CASCADE`를 설정합니다. 회원 탈퇴 시 이전 서버가 처리하던 해당 회원의 독후감 삭제를 MySQL이 수행합니다. 테이블이 없는 환경에서는 새로 만들지 않습니다. 이전 앱의 메뉴가 남지 않도록 앱도 함께 업데이트합니다.

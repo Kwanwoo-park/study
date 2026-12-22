@@ -30,7 +30,6 @@
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || '게시글 저장을 변경하지 못했습니다.');
             update(button, data.saved);
-            if (button.hasAttribute('data-bookmark-list') && !data.saved) window.location.reload();
         } catch (error) {
             alert(error.message);
         } finally {

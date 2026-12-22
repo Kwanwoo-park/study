@@ -11,7 +11,7 @@
     <script th:if="${selected != null}" defer src="/js/recommendation-views.js?v=20261217-duration"></script>
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <script defer src="/js/studio/kit.js?v=20261219-collab"></script>
-    <script defer src="/js/studio/videos.js?v=20261219-collab"></script>
+    <script defer src="/js/studio/videos.js?v=20261222-simple"></script>
     <script defer src="/js/video-durations.js?v=20261217b"></script>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -43,7 +43,7 @@
                           th:attr="data-save-video=${selected.id},aria-pressed=${savedIds.contains(selected.id)}"
                           th:text="${savedIds.contains(selected.id) ? '저장 취소' : '나중에 보기'}"></button>
                 <figure th:replace="~{fragments/recommended-player :: player(${selected}, true)}"></figure>
-                <section id="video-social" class="studio studio-panel" aria-label="영상 댓글"></section>
+                <section id="video-social" class="studio studio-panel" aria-label="영상 기록과 공유"></section>
             </section>
             <section class="video-catalog" th:if="${videos.totalElements > 1 or (selected == null and !videos.empty)}"
                      aria-labelledby="video-list-title">

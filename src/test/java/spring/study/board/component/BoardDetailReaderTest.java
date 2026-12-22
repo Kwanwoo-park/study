@@ -50,8 +50,8 @@ class BoardDetailReaderTest {
     void publicPostDoesNotExposePrivateNeighborsToNonFollowers() {
         Board post = post(CommonVisibility.PUBLIC);
         when(boards.neighbors(10L, author, false)).thenReturn(new BoardService.Neighbors(12L, 8L));
-        when(favorites.existFavorite(viewer, post)).thenReturn(true);
-        when(favorites.countFavorites(post)).thenReturn(2L);
+        var reactions = new spring.study.common.dto.Reactions(java.util.Map.of("👍", 2L), "👍");
+        when(favorites.reactions(viewer, 10L)).thenReturn(reactions);
         when(comments.countComments(post)).thenReturn(3L);
         when(bookmarks.contains(viewer, 10L)).thenReturn(true);
 
@@ -60,7 +60,7 @@ class BoardDetailReaderTest {
         assertThat(detail.board().getId()).isEqualTo(post.getId());
         assertThat(detail.board().isLocked()).isFalse();
         assertThat(detail).isEqualTo(new BoardDetailReader.Detail(detail.board(),
-                new BoardService.Neighbors(12L, 8L), true, 2L, 3L, true));
+                new BoardService.Neighbors(12L, 8L), reactions, 3L, true));
     }
 
     @Test

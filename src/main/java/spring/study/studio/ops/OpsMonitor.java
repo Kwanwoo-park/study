@@ -85,7 +85,7 @@ public class OpsMonitor {
         if(!changed.isEmpty()) {
             String message="운영 경보 · "+String.join(", ",changed);
             for(var admin:store.admins()) {
-                try { notifications.createUngrouped(admin,message,Group.ADMIN,"/studio#ops"); }
+                try { notifications.createUngrouped(admin,message,Group.ADMIN,"/admin/operations"); }
                 catch(RuntimeException failure) { log.warn("운영 경보 전송 실패",failure); }
             }
             changed.forEach(a->lastSent.put(a,now));

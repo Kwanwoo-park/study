@@ -12,14 +12,11 @@
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <header class="feed-header">
             <h1 class="simple-page-title">게시글</h1>
-            <form class="feed-search" action="/board/search" method="get" role="search">
+            <form class="feed-search" action="/search" method="get" role="search">
                 <button type="submit" aria-label="검색">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
                 </button>
-                <input type="search" name="query" maxlength="255" aria-label="게시글 검색" placeholder="게시글 검색">
-                <a href="/board/search" aria-label="상세 검색" title="상세 검색">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
-                </a>
+                <input type="search" name="query" maxlength="120" aria-label="통합 검색" placeholder="게시글, 회원, 기록 검색">
             </form>
         </header>
         <div class="feed-layout">
@@ -27,9 +24,6 @@
                 <h2>바로가기</h2>
                 <a href="/studio#folders">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5z"/></svg>저장한 글
-                </a>
-                <a href="/book-reviews">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6q-4-3-10-2v14q6-1 10 2 4-3 10-2V4q-6-1-10 2v14"/></svg>독후감
                 </a>
                 <a href="/playground">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 21v-9h12v9M4 12h16M12 12V2l7 3-7 3M10 21v-5h4v5"/></svg>
@@ -43,31 +37,16 @@
                 <details id="personal-hub" class="feed-hub">
                     <summary>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l3 2"/></svg>
-                        오늘 이어서 하기 <span>통합 검색</span>
+                        오늘 이어서 하기
                     </summary>
-                    <nav class="d-flex flex-wrap gap-2 my-2" aria-label="오늘의 바로가기">
-                        <a class="btn btn-sm btn-outline-primary" href="/studio#focus">집중 시작</a>
-                        <a class="btn btn-sm btn-outline-primary" href="/studio#rooms">모임</a>
-                        <a class="btn btn-sm btn-outline-primary" href="/studio#month">일정</a>
-                        <button id="hub-settings" type="button" class="btn btn-sm btn-outline-secondary">홈 구성</button>
-                    </nav>
-                    <form class="hub-search" role="search">
-                        <select class="form-select" id="hub-scope" aria-label="통합 검색 범위">
-                            <option value="ALL">전체</option><option value="BOARD">게시글</option><option value="SAVED">저장한 글</option>
-                            <option value="CHAT">대화</option><option value="TODO">할 일</option><option value="MEMO">메모</option>
-                            <option value="DIARY">일기</option><option value="MEMBER">회원</option><option value="VIDEO">영상</option>
-                        </select>
-                        <input type="search" class="form-control" maxlength="120" aria-label="통합 검색" placeholder="글, 대화, 할 일, 메모, 일기, 회원, 영상">
-                        <button class="btn btn-primary">검색</button>
-                        <button type="reset" class="btn btn-outline-secondary">오늘</button>
-                    </form>
                     <div aria-live="polite" class="row g-3 mt-1"></div>
                 </details>
                 <section id="feed-posts" aria-label="최신 게시글"></section>
             </div>
         </div>
         <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
-        <script src="/js/board/personal-hub.js?v=20261219-collab" defer></script>
+        <script src="/js/search/sections.js?v=20261222" defer></script>
+        <script src="/js/board/personal-hub.js?v=20261222-compact" defer></script>
     </main>
     <th:block th:replace="~{fragments/board-feed :: interactions}"></th:block>
 </body>

@@ -7,7 +7,7 @@
 	<!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
 	<link rel="stylesheet" href="/css/board/view.css?v=20261221-paid">
-	<link rel="stylesheet" href="/css/board/content.css?v=20261221-paid">
+	<link rel="stylesheet" href="/css/board/content.css?v=20261222-reactions">
 	<link rel="stylesheet" href="/css/comment/modal.css?v=20261217-theme">
     <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -91,12 +91,8 @@
 		</div>
 		<div class="info">
 			<div class="icon-box">
-                <button type="button" class="post-like" aria-label="좋아요" th:attr="aria-pressed=${like}"
-                        th:onclick="fnLike([[${board.id}]])">
-                    <img th:id="'like' + ${board.id}" class="icon" alt=""
-                         th:src="${like} ? @{/img/ic_favorite.png} : @{/img/ic_favorite_border.png}">
-                </button>
-                <button type="button" class="discussion-link" id="favorite-list" th:onclick="fnHref([[${board.id}]])">좋아요</button>
+                <span id="detailReaction" th:attr="data-id=${board.id},data-mine=${reaction},data-author=${board.member.email != member ? board.member.id : null}"></span>
+                <button type="button" class="discussion-link" id="favorite-list" th:onclick="fnHref([[${board.id}]])">반응</button>
                 <label for="favorite-list" th:id="'like_cnt' + ${board.id}" th:text="${favoriteCount}"></label>
                 <button type="button" class="discussion-link" id="comment-list" th:onclick="fnComment([[${board.id}]])">
                     <img th:id="'comment' + ${board.id}" src="/img/ic_chat_black.png" class="icon" alt="">댓글
@@ -127,7 +123,14 @@
             <th:block th:replace="~{fragments/member-list :: scripts}"></th:block>
             <script src="/js/favorite/modal.js?v=20261218-list"></script>
 			<script src="/js/common/image-swipe.js"></script>
-			<script src="/js/board/common-actions.js?v=20261221-paid"></script>
+			<th:block th:replace="~{fragments/board-feed :: reactionScripts}"></th:block>
+            <script>
+                const detailReaction = document.getElementById('detailReaction');
+                if (detailReaction) {
+                    const {id, mine, author} = detailReaction.dataset;
+                    detailReaction.replaceWith(boardReactionControl(id, mine, author));
+                }
+            </script>
 			<script src="/js/comment/panel.js?v=20261216-format"></script>
 			<script src="/js/comment/modal.js?v=20261206-modal-history"></script>
 			<script src="/js/board/content.js?v=20261011"></script>

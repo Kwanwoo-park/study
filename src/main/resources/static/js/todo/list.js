@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', function() {
-    const root = document.getElementById('todoPage');
+    const root = document.getElementById('personal-tasks');
     const form = document.getElementById('todoCreateForm');
     const content = document.getElementById('todoContent');
     const dueDate = document.getElementById('todoDueDate');
@@ -164,7 +164,8 @@ document.addEventListener('DOMContentLoaded', function() {
             actions.append(button('25분 집중','btn btn-outline-primary btn-sm',async()=>{
                 try {
                     await Study.api('/focus/target?kind=TODO&id='+todo.id+'&minutes=25','POST');
-                    location.assign('/studio#focus');
+                    document.getElementById('selectedTask')?.close();
+                    location.hash = 'focus';
                 } catch(error) {window.alert(error.message);}
             }));
         }
@@ -336,23 +337,31 @@ document.addEventListener('DOMContentLoaded', function() {
             await load(section);
         });
     });
+    let initialized = false;
+    function loadPersonal() {
+        if (initialized || root.hidden || mutating) return;
+        initialized = true;
+        return Promise.all(sections.map(section => load(section)));
+    }
+    window.addEventListener('hashchange', loadPersonal);
     window.addEventListener('pagehide', () => {
+        initialized = false;
         sections.forEach(section => {
             section.generation++;
-            if (section.controller) section.controller.abort();
+            section.controller?.abort();
         });
     });
     window.addEventListener('pageshow', event => {
-        if (event.persisted && !mutating) sections.forEach(section => load(section));
+        if (event.persisted) loadPersonal();
     });
-    const task = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('task');
-    const initial = Promise.all(sections.map(section => load(section, 0)));
-    if (/^[1-9][0-9]{0,17}$/.test(task)) {
+    const initial = loadPersonal();
+    const task = new URLSearchParams(location.search).get('task');
+    if (initial && /^[1-9][0-9]{0,17}$/.test(task)) {
         initial.then(async () => {
             try {
                 const {todo} = await requestJson('/api/todo/' + task);
                 document.getElementById('selectedTaskRow').replaceChildren(createRow(todo, 'selected-'));
-                document.getElementById('selectedTask').showModal();
+                if (!root.hidden) document.getElementById('selectedTask').showModal();
             } catch (error) {
                 showMessage(error.message || '선택한 할 일을 불러오지 못했어요.', true);
             }

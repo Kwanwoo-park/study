@@ -19,6 +19,66 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("infrastructure")
 class MySqlSchemaIntegrationTest {
     @Test
+    void retiredReviewsKeepExistingRowsUntilTheirAuthorLeaves() throws Exception {
+        withSchema(connection -> {
+            var migration = new ClassPathResource("db/mysql/V20261222_02__retire_book_reviews.sql");
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("CREATE TABLE book_review (author_member_id BIGINT NOT NULL, " +
+                        "CONSTRAINT fk_old_author FOREIGN KEY (author_member_id) REFERENCES member(member_id))");
+                sql.execute("INSERT INTO member VALUES (1), (2)");
+                sql.execute("INSERT INTO book_review VALUES (1), (2)");
+
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT COUNT(*) FROM book_review")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isEqualTo(2);
+                }
+                sql.execute("DELETE FROM member WHERE member_id = 1");
+                try (var rows = sql.executeQuery("SELECT author_member_id FROM book_review")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isEqualTo(2);
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+        });
+    }
+
+    @Test
+    void boardReactionsKeepOneChoicePerMemberAndLeaveChatAlone() throws Exception {
+        withSchema(connection -> {
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
+                sql.execute("CREATE TABLE board (board_id BIGINT PRIMARY KEY)");
+                sql.execute("CREATE TABLE favorite (id BIGINT AUTO_INCREMENT PRIMARY KEY, `member` BIGINT, board BIGINT, UNIQUE (`member`, board))");
+                sql.execute("CREATE TABLE member_mark (owner_id BIGINT, kind VARCHAR(30), target_key VARCHAR(160), label VARCHAR(500)) CHARSET=utf8mb4");
+                sql.execute("INSERT INTO member VALUES (1), (2), (3), (4)");
+                sql.execute("INSERT INTO board VALUES (42)");
+                sql.execute("INSERT INTO favorite (`member`, board) VALUES (1,42), (2,42)");
+                sql.execute("""
+                        INSERT INTO member_mark VALUES
+                            (1,'CHAT_EMOJI','42','👍'), (2,'BOARD_EMOJI','42','👏'), (3,'BOARD_EMOJI','42','😂'),
+                            (4,'BOARD_EMOJI','42','invalid'), (4,'BOARD_EMOJI','99','❤️')
+                        """);
+
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261222_01__board_reactions.sql"));
+
+                try (var rows = sql.executeQuery("SELECT GROUP_CONCAT(CONCAT(`member`, emoji) ORDER BY `member`) FROM favorite")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("1❤️,2👏,3😂");
+                }
+                try (var rows = sql.executeQuery("SELECT label FROM member_mark WHERE kind = 'CHAT_EMOJI'")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("👍");
+                }
+                assertThatThrownBy(() -> sql.execute("INSERT INTO favorite (`member`, board) VALUES (3,42)"))
+                        .isInstanceOf(SQLIntegrityConstraintViolationException.class);
+            }
+        });
+    }
+
+    @Test
     void supportAndExpensesPreserveLedgerAndEnforceUniqueRequests() throws Exception {
         withSchema(connection -> {
             var migration = new ClassPathResource("db/mysql/V20261221_04__support_and_expenses.sql");

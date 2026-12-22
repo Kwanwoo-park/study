@@ -15,9 +15,10 @@ import static spring.study.common.component.RateLimit.*;
 
 final class HttpRatePolicy {
     private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
-    private static final Set<String> SEARCH_PATHS = Set.of("/board/search", "/api/board/search",
+    private static final Set<String> SEARCH_PATHS = Set.of("/search", "/board/search", "/member/search", "/api/board/search",
             "/api/member/search", "/api/chat/messages/search", "/api/diary/search",
             "/api/mobile/transfer/recipients");
+    private static final Set<String> QUERY_SEARCH_PATHS = Set.of("/api/collection/load", "/api/memos", "/api/member/hub");
     private static final Set<String> MAIL_SEND_PATHS = Set.of("/member/register/verify/send", "/api/mail/confirm",
             "/api/appeal/verification/send", "/api/member/password-verification/send");
 
@@ -83,11 +84,8 @@ final class HttpRatePolicy {
 
     private static boolean isSearch(HttpServletRequest request, String path) {
         if (SEARCH_PATHS.contains(path)) return true;
-        String term = switch (path) {
-            case "/api/collection/load", "/api/memos", "/api/member/hub" -> request.getParameter("query");
-            case "/book-reviews", "/api/book-reviews" -> request.getParameter("keyword");
-            default -> null;
-        };
+        if (!QUERY_SEARCH_PATHS.contains(path)) return false;
+        String term = request.getParameter("query");
         return term != null && !term.isBlank();
     }
 }

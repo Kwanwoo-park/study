@@ -56,7 +56,6 @@
 .studio .studio-item:last-child {border-bottom:0}
 .studio .studio-item a {overflow-wrap:anywhere}
 .studio .studio-row .studio-grow {flex:1 1 9rem}
-#roof-extra {--text-primary:var(--ink);--text-secondary:var(--muted);--surface:var(--paper);--border-color:var(--line)}
 #roof-extra .studio-btn[hidden] {display:none}
 .roof-screen {aspect-ratio:16/9;width:min(100%,780px);margin:.7rem auto;background:#050606}
 .roof-screen :is(iframe,video) {width:100%;height:100%;border:0}

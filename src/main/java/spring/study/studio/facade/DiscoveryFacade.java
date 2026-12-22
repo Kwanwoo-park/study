@@ -40,9 +40,8 @@ public class DiscoveryFacade {
         String q = query.strip();
         if (!q.isEmpty()) search(groups, viewer, q, scope);
         else if (flags.getOrDefault("groups", true)) groups.addAll(discovery.today(viewer));
-        if (flags.getOrDefault("videos", true)) {
-            if (q.isEmpty()) addVideos(groups, viewer, q);
-            else scope.collect(SearchScope.VIDEO, () -> addVideos(groups, viewer, q));
+        if (!q.isEmpty() && flags.getOrDefault("videos", true)) {
+            scope.collect(SearchScope.VIDEO, () -> addVideos(groups, viewer, q));
         }
         return groups;
     }
@@ -57,9 +56,8 @@ public class DiscoveryFacade {
     }
 
     private void addVideos(List<HubSection> groups, Member viewer, String query) {
-        boolean resume = query.isEmpty();
-        var matches = videos.list(viewer, resume ? "resume" : "latest", query, "", 0, List.of());
-        add(groups, resume ? "보던 영상" : "추천 영상", matches.stream().limit(resume ? 4 : 8)
+        var matches = videos.list(viewer, "latest", query, "", 0, List.of());
+        add(groups, "추천 영상", matches.stream().limit(8)
                 .map(v -> new Item("VIDEO", v.id(), v.title(), v.elapsed() / 60 + "분 " + v.elapsed() % 60 + "초부터 보기")).toList());
     }
 }

@@ -121,7 +121,7 @@ class BugReportControllerTest {
         String html = mvc.perform(get("/admin/report/bugs").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("/studio?trace=1e702f9e-3687-448b-8307-0938e61bc924#ops");
+        assertThat(html).contains("/admin/operations?trace=1e702f9e-3687-448b-8307-0938e61bc924");
         assertThat(html).contains("수정 완료", "release-5", "&lt;처리 메모&gt;", "/admin/system/incidents?id=42");
         assertThat(html).contains("총 41건", "#22", "2026-12-14 10:30", "작성자 (회원 #7)", "채팅방",
                 "&lt;제목&gt;", "&lt;script&gt;bad()&lt;/script&gt;", "/admin/report/bugs?page=0", "/admin/report/bugs?page=2")

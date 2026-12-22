@@ -142,6 +142,26 @@ class ClientErrorIpBlockPersistenceTest {
     }
 
     @Test
+    void retiredLinksDoNotBlockOldClientsButUnrelatedPathsStillCount() {
+        String address = "203.0.113.72";
+        for (String path : new String[]{"/portfolio", "/portfolio/", "/api/portfolio/pdf", "/book-reviews",
+                "/book-reviews/42", "/book-reviews/42/edit", "/api/book-reviews", "/api/book-reviews/42"}) {
+            var request = new MockHttpServletRequest("GET", "/study" + path);
+            request.setContextPath("/study");
+            request.setRemoteAddr(address);
+            incidents.record(request, 404, null);
+        }
+        assertThat(incidentService.recentPending()).anyMatch(item -> "/study/api/book-reviews/42".equals(item.getRequestPath())
+                && item.getBlockDecision().contains("종료된 기능"));
+        var other = new MockHttpServletRequest("GET", "/api/book-reviews/unknown");
+        other.setRemoteAddr(address);
+        incidents.record(other, 404, null);
+        assertThat(blocked.existsById(address)).isFalse();
+        incidents.record(other, 404, null);
+        assertThat(blocked.existsById(address)).isTrue();
+    }
+
+    @Test
     void missingAssetsAndDeletedPostsAreLoggedWithoutCountingTowardBlocking() {
         String address = "203.0.113.35";
         for (String path : new String[]{"/img/missing-photo.jpeg", "/api/board/detail"}) {

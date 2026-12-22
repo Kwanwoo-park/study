@@ -18,7 +18,7 @@ public class ServiceReviewFacade {
     private final ActivitySummary activity;
     private final DeploymentMetadata deployment;
 
-    public String overview(Model model) {
+    public void overview(Model model) {
         if (ledger.latest() == null) ledger.check();
         model.addAttribute("audit", ledger.latest());
         model.addAttribute("pushRows", java.util.List.of(push.summary(PushDevice.Platform.ANDROID),
@@ -26,6 +26,5 @@ public class ServiceReviewFacade {
         model.addAttribute("days", activity.snapshot());
         model.addAttribute("release", deployment.snapshot());
         model.addAttribute("features", MobileCapabilities.CURRENT.features());
-        return "admin/service-review";
     }
 }

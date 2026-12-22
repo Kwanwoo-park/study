@@ -20,7 +20,7 @@
 						<button type="button" class="btn btn-primary" onclick="window.location.href = '/board/write'">글쓰기</button>
 					</div>
 					<div class="float-right">
-						<button type="button" class="btn btn-primary" onclick="window.location.href = '/member/search'">회원 검색</button>
+						<button type="button" class="btn btn-primary" onclick="window.location.href = '/search?scope=MEMBER'">회원 검색</button>
 						<button type="button" class="btn btn-primary" onclick="window.location.href = '/chat/chatList'">채팅</button>
 						<a type="button" class="btn btn-primary" th:href="@{/member/detail(email=${member.email})}">내 정보</a>
 					</div>

@@ -18,8 +18,8 @@ import java.util.List;
 public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
     @Query("""
             select new spring.study.favorite.dto.BoardFavoriteCount(
-                f.board.id, count(f.id), sum(case when f.member = :viewer then 1 else 0 end))
-            from favorite f where f.board.id in :boardIds group by f.board.id
+                f.board.id, f.emoji, count(f.id), sum(case when f.member = :viewer then 1 else 0 end))
+            from favorite f where f.board.id in :boardIds group by f.board.id, f.emoji
             """)
     List<BoardFavoriteCount> summarize(@Param("viewer") Member viewer, @Param("boardIds") List<Long> boardIds);
 

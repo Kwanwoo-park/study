@@ -23,7 +23,6 @@
 | ChatRoomMemberRepository | 방 조건·회원 이름/ID 순 정렬을 파생 조회로 전환하고 회원 `@EntityGraph` 유지 |
 | KafkaDeadLetterRepository | 재처리 상태·재시도 시각·ID 순 정렬·배치 크기·잠금을 파생 조회로 처리 |
 | KafkaOutboxEventRepository | 발행 대상 배치 조회를 파생 조회로 전환, 최소 생성 시각 집계는 생성 시각만 읽는 정렬된 첫 행 조회로 전환 |
-| BookReviewRepository | 제목·책 이름·저자 검색은 `LikeIgnoreCase` 파생 조회, 빈 검색어는 `findAll(Pageable)` 사용 |
 | IntegrationEventLogRepository | 보관 기한이 지난 로그의 ID를 시간/ID 순으로 제한 조회 |
 | RefreshTokenRepository | 회원 ID만 조회하는 `findDistinctBy` 프로젝션 사용 |
 | MemberRepository | 후보 회원 중 미접속 또는 기준 시각 이전 접속 회원의 ID를 파생 조회로 확인 |
@@ -37,9 +36,6 @@ Spring Data 파생 쿼리에서는 `AND`가 `OR`보다 먼저 묶이므로 다�
 
 - Outbox: `(미폐기 AND 재시도 시각 없음) OR (미폐기 AND 재시도 시각 도달)`
 - 휴면 회원: `(후보 ID AND 접속 기록 없음) OR (후보 ID AND 마지막 접속 <= 기준 시각)`
-
-독후감 검색의 `%`, `_`는 기존 JPQL과 같은 LIKE 패턴으로 유지한다.
-`Containing`으로 바꿔 사용자가 입력한 와일드카드의 의미가 달라지지 않도록 한다.
 
 ## 유지한 JPQL
 

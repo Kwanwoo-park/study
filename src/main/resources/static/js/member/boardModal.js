@@ -134,7 +134,7 @@
 
                 <div class="modal-info">
                     <div class="icon-box">
-                        <img id="like${board.id}" src="/img/${liked ? 'ic_favorite.png' : 'ic_favorite_border.png'}" class="icon" onclick="fnLike(${board.id})">
+                        <span id="modalReaction"></span>
                         <img id="comment${board.id}" src="/img/ic_chat_black.png" class="icon" onclick="fnComment(${board.id})">
                         <button type="button" class="board-bookmark-icon" data-board-bookmark="${board.id}"
                                 data-saved="${saved}" aria-label="나만 저장" aria-pressed="${saved}"
@@ -147,7 +147,7 @@
                     </div>
 
                     <div class="like" onclick="fnHref(${board.id})">
-                        <label class="form-label">좋아요</label>
+                        <label class="form-label">반응</label>
                         <label class="form-label" id="like_cnt${board.id}">${data.like_count}</label>
                         <label class="form-label">개</label>
                     </div>
@@ -165,6 +165,8 @@
                 </div>
             `;
 
+            document.getElementById('modalReaction').replaceWith(
+                boardReactionControl(board.id, data.reaction || (liked ? '❤️' : ''), !canEdit && board.member.id));
             global.initBoardContent(document.getElementById('modalContent'));
             const modalMainImage = document.getElementById('modalMainImage');
             if (hasMultipleImages) {

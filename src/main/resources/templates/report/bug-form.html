@@ -12,7 +12,11 @@
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <main class="container report-page bug-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
+    <nav th:replace="~{fragments/common :: support('bugs')}"></nav>
+    <details class="report-panel" id="history">
+        <summary>내 버그 신고 내역</summary>
+        <div id="bugHistory" role="status" aria-live="polite"></div>
+    </details>
     <header class="report-header">
         <div>
             <h1 class="report-title">버그 신고</h1>
@@ -56,6 +60,6 @@
 </main>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-<script src="/js/report/bug-form.js?v=20261219-collab"></script>
+<script src="/js/report/bug-form.js?v=20261222-support"></script>
 </body>
 </html>

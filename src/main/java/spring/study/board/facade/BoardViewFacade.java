@@ -42,23 +42,17 @@ public class BoardViewFacade {
         return "board/list";
     }
 
-    public String searchPage(Model model, Member viewer, String query, boolean savedOnly, BoardSearchGroup group, int page) {
+    public void searchResults(Model model, Member viewer, String query, boolean savedOnly, BoardSearchGroup group, int page) {
         int index = group != null && page >= 0 && page <= Integer.MAX_VALUE / 10 ? page : 0;
-        MemberNavigation.addTo(model, viewer);
-        model.addAttribute("query", query);
-        model.addAttribute("savedOnly", savedOnly);
         model.addAttribute("group", group);
         model.addAttribute("page", index);
-        if (query.length() > 255) {
-            model.addAttribute("searchMessage", "검색어는 255자 이내로 입력해 주세요.");
-        } else if (query.isEmpty() && !savedOnly) {
-            model.addAttribute("searchMessage", "검색어를 입력하거나 저장한 글만 선택해 주세요.");
-        } else {
-            var cards = boardService.searchCards(viewer, query, savedOnly, group, index);
-            model.addAttribute("cards", cards);
-            if (cards.isEmpty()) model.addAttribute("searchMessage", "검색 결과가 없습니다.");
+        if (query.isEmpty() && !savedOnly) {
+            model.addAttribute("searchMessage", "본문, 작성자, 댓글 또는 답글의 검색어를 입력해 주세요.");
+            return;
         }
-        return "board/search";
+        var cards = boardService.searchCards(viewer, query, savedOnly, group, index);
+        model.addAttribute("cards", cards);
+        if (cards.isEmpty()) model.addAttribute("searchMessage", "검색 결과가 없습니다.");
     }
 
     public String mainPage(Model model) {
@@ -101,6 +95,7 @@ public class BoardViewFacade {
         model.addAttribute("board", detail.board());
         model.addAttribute("boardImages", detail.board().getImg());
         model.addAttribute("like", detail.liked());
+        model.addAttribute("reaction", detail.reaction());
         model.addAttribute("favoriteCount", detail.favoriteCount());
         model.addAttribute("commentCount", detail.commentCount());
         model.addAttribute("bookmarked", detail.bookmarked());

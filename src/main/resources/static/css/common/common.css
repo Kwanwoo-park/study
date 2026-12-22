@@ -763,3 +763,18 @@ body.access-page > .container {
 .access-option + .access-option { margin-top: 12px; }
 .access-option::after { content: "→"; }
 .access-option:hover { background: var(--accent-soft); }
+
+.support-links {
+    display: flex; align-items: center; flex-wrap: wrap; flex-shrink: 0; gap: 4px;
+    margin: 16px 0; padding: 5px; border-radius: 14px; background: var(--surface-muted);
+}
+.support-links strong { margin: 0 auto 0 12px; color: var(--text-primary); }
+.support-links a { padding: .55rem .85rem; color: var(--text-secondary); font-weight: 650; font-size: .9rem; text-decoration: none; }
+.support-links a:hover { color: var(--accent); }
+.support-links a[aria-current] { border-radius: 10px; background: var(--surface-bg); color: var(--accent); box-shadow: var(--panel-shadow); }
+#bugHistory article { padding: .75rem 0; border-top: 1px solid var(--border-color); overflow-wrap: anywhere; }
+#bugHistory small { display: block; color: var(--text-secondary); }
+@media (max-width: 560px) {
+    .support-links strong { width: 100%; margin-block: .5rem; }
+    .support-links a { text-align: center; flex: 1; padding-inline: .25rem; }
+}

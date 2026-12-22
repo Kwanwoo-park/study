@@ -17,6 +17,8 @@ public class ServiceReviewController {
     @PreAuthorize("hasRole('ADMIN')")
     public String overview(HttpServletResponse response, Model model) {
         response.setHeader("Cache-Control", "no-store");
-        return review.overview(model);
+        review.overview(model);
+        model.addAttribute("adminTab", "review");
+        return "admin/administrator";
     }
 }

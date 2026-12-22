@@ -14,7 +14,8 @@ function element(...classes) {
     classList.contains = classList.has;
     classList.toggle = (name, enabled) => enabled ? classList.add(name) : classList.delete(name);
     return {
-        classList, innerHTML: '', children: [], addEventListener() {},
+        classList, innerHTML: '', children: [], dataset: {}, addEventListener() {}, setAttribute() {},
+        replaceWith(...rows) { this.children = rows; },
         append(...rows) { this.children.push(...rows); },
         replaceChildren(...rows) { this.children = rows; }
     };

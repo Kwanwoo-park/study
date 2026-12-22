@@ -118,17 +118,12 @@ function postButton(className, label, action) {
 function createPostActions(board, data) {
     const id = board.id;
     const actions = postElement('div', 'post-actions');
-    const like = postButton('post-like', '', () => fnLike(id));
-    const heart = postElement('img', 'icon');
-    heart.id = 'like' + id;
-    heart.src = data.like[id] ? '/img/ic_favorite.png' : '/img/ic_favorite_border.png';
-    heart.alt = '';
-    like.setAttribute('aria-label', '좋아요');
-    like.setAttribute('aria-pressed', String(Boolean(data.like[id])));
-    like.append(heart);
+    const other = board.member.email !== data.email && board.member.id;
+    const like = boardReactionControl(id, data.reaction?.[id] || (data.like[id] ? '❤️' : ''), other);
     const likes = postButton('post-count', '', () => fnHref(id));
-    likes.title = '좋아요를 누른 사람';
-    likes.append(postElement('span', 'post-label', '좋아요 '), postCount('like_cnt' + id, data.like_count[id]));
+    likes.title = '반응한 사람';
+    likes.setAttribute('aria-label', '반응한 사람 보기');
+    likes.append(postElement('span', 'post-label', '반응 '), postCount('like_cnt' + id, data.like_count[id]));
 
     const comments = postButton('post-comments', '', () => fnComment(id));
     const bubble = postElement('img', 'icon');
@@ -137,10 +132,6 @@ function createPostActions(board, data) {
     bubble.alt = '';
     comments.append(bubble, postElement('span', 'post-label', '댓글 '), postCount('comment_cnt' + id, data.comment_count[id]));
     actions.append(like, likes, comments);
-    if (window.studyReactions && data.email) {
-        const other = board.member.email !== data.email && board.member.id;
-        actions.append(postButton('post-reaction', '반응', () => window.studyReactions('board', id, other)));
-    }
 
     const tools = postElement('div', 'post-tools');
     const task = postElement('a', 'board-task-icon');

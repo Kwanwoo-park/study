@@ -9,8 +9,6 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.aws.service.ImageS3Service;
-import spring.study.bookreview.entity.BookReview;
-import spring.study.bookreview.service.BookReviewService;
 import spring.study.collection.controller.CollectionApiController;
 import spring.study.collection.entity.Collection;
 import spring.study.collection.facade.CollectionFacade;
@@ -41,13 +39,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({MemberService.class, DiaryService.class, MemoService.class, BookReviewService.class, ForbiddenService.class, CollectionService.class})
+@Import({MemberService.class, DiaryService.class, MemoService.class, ForbiddenService.class, CollectionService.class})
 class KeyboardSearchPersistenceTest {
     @Autowired private TestEntityManager em;
     @Autowired private MemberService members;
     @Autowired private DiaryService diaries;
     @Autowired private MemoService memos;
-    @Autowired private BookReviewService reviews;
     @Autowired private ForbiddenService forbidden;
     @Autowired private CollectionService collections;
 
@@ -83,13 +80,9 @@ class KeyboardSearchPersistenceTest {
     }
 
     @Test
-    void reviewSearchesBookFieldsAndForbiddenSearchKeepsModerationExact() {
-        Member author = member("first", "Author");
-        em.persist(BookReview.builder().author(author).reviewTitle("독후감").bookTitle("테스트")
-                .bookAuthor("안녕").rating(5).content("본문").build());
+    void forbiddenSearchKeepsModerationExact() {
         em.persist(Forbidden.builder().word("Test").status(Status.APPROVAL).risk(Risk.HIGH).build());
 
-        assertThat(reviews.findAll("dkssud", 0, 1).getTotalElements()).isEqualTo(1);
         assertThat(forbidden.findByWord("ㅅㄷㄴㅅ")).extracting(ForbiddenResponseDto::getWord).containsExactly("Test");
         assertThat(forbidden.findWordList(Status.APPROVAL, "ㅅㄷㄴㅅ")).isZero();
     }

@@ -13,7 +13,7 @@
     let selectedDay = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && !Number.isNaN(Date.parse(requestedDay)) &&
         new Date(requestedDay).toISOString().slice(0,10) === requestedDay ? requestedDay : current;
     let selectedMonth = selectedDay.slice(0,7);
-    let openReview = params.get('review') === '1';
+    const openReview = params.get('review') === '1';
     function workspaceLink(tab, code, extra = {}) {
         const query = new URLSearchParams();
         if (code) query.set('room', code);
@@ -23,28 +23,16 @@
     }
     const roomLink = (code, type, id) => workspaceLink('rooms', code, {[type]:id});
     const chatLink = code => workspaceLink('chat', code);
-    const {organizer, folders, trash, chat, quiet, reports} = createStudioOrganizer({render, roomTabs, chatLink});
+    const {organizer, folders, trash, chat, quiet} = createStudioOrganizer({render, roomTabs, chatLink});
 
     async function today() {
         const [m,f]=await Promise.all([api('/month/'+current.slice(0,7)),api('/focus')]);
         const plans = m.entries.filter(e => e.day === current);
         return [panel(el('div',{class:'cal-heading'},title('오늘 · ' + dayLabel(current)),addTask(current)),
             agenda(plans)),row(link('메모 쓰기','/memos'),link('모임 열기','#rooms'),
-            link(f.remaining?'타이머 보기':'집중 시작','#focus'),caption('오늘 집중 '+f.today+'분'))];
+            link(f.remaining?'타이머 보기':'집중 시작','/todo#focus'),caption('오늘 집중 '+f.today+'분'))];
     }
 
-    async function tasks() {
-        const list=await api('/focus/targets');
-        const section=(kind,heading,href)=>panel(row(title(heading),link('관리',href)),
-            ...list.filter(t=>t.kind===kind).map(t=>item(el('a',{class:'studio-grow',href:t.room?
-                roomLink(t.room,'task',t.id):'/todo?task='+t.id},t.title),caption('이번 주 '+t.minutes+'분'),
-                button('25분 집중',async()=>{
-                    await api('/focus/target?minutes=25&kind='+t.kind+'&id='+t.id,'POST');
-                    location.hash='focus';
-                }))));
-        return [caption('진행할 일과 이번 주에 기록한 집중 시간을 함께 표시합니다.'),
-            section('TODO','개인 할 일','/todo'),section('TASK','담당 그룹 할 일',roomLink(room,'section','tasks'))];
-    }
     async function saved() {
         const query=field('폴더 또는 메시지 검색',{type:'search',maxlength:120});
         const result=el('div');
@@ -67,7 +55,6 @@
     }
     let folder = '';
     let room = params.get('room');
-    let timer;
     let generation = 0;
 
     function tabs(name, active, links, href = key => '#' + key) {
@@ -116,47 +103,10 @@
         const review = el('details',{class:'cal-review'},el('summary',{},Number(m.month.slice(5))+'월 회고'),
             row('할 일 완료 '+m.completed+'건', '글 '+m.posts+'개', '일기 '+m.diaries+'편', '집중 '+m.minutes+'분'));
         if (openReview) {
-            openReview = false;
             review.open = true;
-            target(review,true);
+            return [review,view];
         }
         return [view,review];
-    }
-
-    async function focus(revision) {
-        const f=await api('/focus');
-        const tasks=await api('/focus/targets');
-        const choices=select('집중할 할 일',[['','자유 집중'],...tasks.map(t=>[t.kind+'-'+t.id,(t.room?'그룹 · ':'개인 · ')+t.title])]);
-        async function start() {
-            const [kind,id]=choices.value.split('-');
-            const url=kind?'/focus/target?kind='+kind+'&id='+id+'&':'/focus?';
-            await api(url+'minutes='+Number(duration.value),'POST');
-            render();
-        }
-        const duration=field('집중 시간(분)',{type:'number',min:5,max:90,value:f.minutes||25});
-        const remaining=el('div',{class:'focus-display'});
-        const end=Date.now()+f.remaining;
-        function tick() {
-            const seconds=Math.ceil((end-Date.now())/1000);
-            if (seconds<=0) {
-                clearInterval(timer);
-                notify('집중을 마쳤어요. 잠시 쉬어 가세요.');
-                render();
-            }
-            remaining.textContent=clock(seconds);
-        }
-        if(f.remaining && generation===revision) {
-            timer=setInterval(tick,500);
-            tick();
-        } else {
-            duration.oninput=()=>remaining.textContent=clock(duration.value*60);
-            duration.oninput();
-        }
-        return [panel(title('집중 타이머'),remaining,f.remaining ?
-            button('중단하기',async()=>{await api('/focus','DELETE');render();},'danger') :
-            row(choices,duration,'분',button('시작',start,'primary')),
-            caption('시간을 채우면 자동으로 기록돼요. 중단한 시간은 제외해요.')),
-            panel(title('집중 기록'),row('오늘 '+f.today+'분','최근 7일 '+f.week+'분',link('할 일별 집중 시간','#tasks'),link('주간 회고','/todo/week')))];
     }
 
     async function posts() {
@@ -289,7 +239,7 @@
         if(folder && !dirs.includes(folder)) folder='';
         const picker=select('폴더',[['','전체'],...dirs.map(v=>[v,v])],folder);
         picker.onchange=()=>{folder=picker.value;render();};
-        return [panel(row(title('내 메모와 공유받은 메모'),picker,link('메모 작성 · 관리','/memos'),link('휴지통','#trash')),caption('메모를 열어 폴더 이름을 입력하면 새 폴더로 이동해요.'),
+        return [panel(row(title('내 메모와 공유받은 메모'),picker,link('메모 쓰기','/memos'),link('휴지통','#trash')),caption('메모를 열어 폴더 이름을 입력하면 새 폴더로 이동해요.'),
             ...list.filter(n=>!folder||n.folder===folder).map(n=>item(label(n.title),video(n.id),caption(n.folder||'미분류'),
                 caption(n.role==='OWNER'?(n.grants?.length?'공유 중':'내 메모'):n.owner+(n.role==='EDIT'?' · 편집':' · 읽기')),button('열기',()=>openNote(n)))),
             !list.length&&caption('메모가 없어요.'))];
@@ -496,26 +446,37 @@
             ...list.map(u=>item(label(u.name),button('다시 보기',async()=>{await api('/mute/'+u.id+'?mute=false','PUT');render();}))))];
     }
 
-    const pages = {today, tasks, week, saved, month, focus, posts, notes, rooms, muted,
-        folders, trash, chat, quiet, reports, ops:window.studyOps};
+    const pages = {today, week, saved, month, posts, notes, rooms, muted,
+        folders, trash, chat, quiet};
     const groups = [
         {main:'month', name:'일정 보기', links:{month:'월간', week:'주간'}},
-        {main:'tasks', name:'할 일 보기', links:{tasks:'내 할 일', focus:'집중 타이머'}},
-        {main:'folders', name:'보관함', links:{folders:'저장한 글', saved:'메시지', posts:'내 게시글', notes:'메모'}}
+        {main:'folders', name:'보관함', links:{folders:'저장한 글', collection:'소장본', saved:'메시지', posts:'내 게시글', notes:'메모 관리'}}
     ];
 
     async function render() {
         const revision=++generation;
-        clearInterval(timer);
         const key=location.hash.slice(1);
+        const moved = {tasks:'/todo', focus:'/todo#focus', collection:'/collection', reports:'/bug-report#history'};
+        if (Object.hasOwn(moved, key)) {
+            location.replace(moved[key]);
+            return;
+        }
+        if (key === 'ops' && document.querySelector('[data-admin-console]')) {
+            const trace = params.get('trace');
+            const query = trace ? '?' + new URLSearchParams({trace}) : '';
+            location.replace('/admin/operations' + query);
+            return;
+        }
         const tab=Object.hasOwn(pages,key)&&pages[key]?key:'today';
+        const records = document.querySelector('#month-records');
+        if (records) records.hidden = tab !== 'month' || params.get('review') !== '1';
         const active = tab === 'trash' ? 'notes' : tab === 'chat' ? 'rooms' : tab;
         const group = groups.find(g => Object.hasOwn(g.links, active));
         document.querySelectorAll('#studio-nav a, .planner-more a').forEach(a=>{
             if (a.hash === '#' + (group?.main || active)) a.setAttribute('aria-current','page');
             else a.removeAttribute('aria-current');
         });
-        const navigation = group ? [tabs(group.name, active, group.links)] : [];
+        const navigation = group ? [tabs(group.name, active, group.links, key => key === 'collection' ? '/collection' : '#' + key)] : [];
         root.replaceChildren(...navigation,caption('불러오는 중…'));
         try {
             const nodes=await pages[tab](revision);

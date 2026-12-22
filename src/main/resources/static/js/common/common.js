@@ -80,11 +80,18 @@ function initNotificationUi() {
     const nav = document.querySelector('.navi');
     if (nav) {
         nav.addEventListener('click', followNavLink);
-        for (const link of nav.querySelectorAll('a[data-nav-replace]')) {
-            if (link.pathname === location.pathname && (!link.search || link.search === location.search)) {
-                link.setAttribute('aria-current', 'page');
+        const links = nav.querySelectorAll('a[data-nav-replace]');
+        function markPage() {
+            const record = currentRecord();
+            for (const link of links) {
+                const active = record ? link.hasAttribute('data-records-open')
+                    : link.pathname === location.pathname && (!link.search || link.search === location.search);
+                if (active) link.setAttribute('aria-current', 'page');
+                else link.removeAttribute('aria-current');
             }
         }
+        markPage();
+        if (location.pathname === '/studio') window.addEventListener('hashchange', markPage);
     }
     fnInitSettingsMenu();
 
@@ -269,12 +276,12 @@ function fnInitSettingsMenu() {
     if (mobile && shortcuts) {
         const nav = settings.parentElement;
         const rail = Array.from(nav.children);
-        const memo = nav.querySelector('.nav-memo');
-        const extras = rail.filter(item => item !== memo && item.hasAttribute('data-nav-more'));
+        const records = nav.querySelector('.nav-records');
+        const extras = rail.filter(item => item !== records && item.hasAttribute('data-nav-more'));
         function layout() {
             close();
             if (mobile.matches) {
-                shortcuts.prepend(memo, ...extras);
+                shortcuts.prepend(records, ...extras);
                 nav.querySelector('.notification-dot').before(nav.querySelector('.nav-write'));
             } else {
                 nav.append(...rail);
@@ -392,10 +399,32 @@ function fnOpenAfterRead(id, group, url, targetId) {
     });
 }
 
+function currentRecord() {
+    if (location.pathname === '/studio') {
+        return location.hash === '#month' && new URLSearchParams(location.search).get('review') === '1'
+            ? '/studio?review=1#month' : null;
+    }
+    if (location.pathname === '/diary' || location.pathname === '/diary/write') return '/diary/list';
+    return ['/memos', '/diary/list', '/todo/week'].includes(location.pathname) ? location.pathname : null;
+}
+
 function followNavLink(event) {
     const link = event.target.closest('.navi a[data-nav-replace]');
     if (!link || event.defaultPrevented || event.button !== 0 ||
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.dataset?.recordsOpen != null) {
+        const menu = document.getElementById('records-menu');
+        if (menu?.showModal) {
+            event.preventDefault();
+            const active = currentRecord();
+            for (const item of menu.querySelectorAll('a')) {
+                if (item.getAttribute('href') === active) item.setAttribute('aria-current', 'page');
+                else item.removeAttribute('aria-current');
+            }
+            menu.showModal();
+            return;
+        }
+    }
     event.preventDefault();
     location.replace(link.href);
 }
@@ -493,6 +522,6 @@ function fnNotificationMove(group, url, targetId) {
     else if (group === 'ADMIN' && url === '/todo' && /^[1-9][0-9]*$/.test(targetId))
         window.location.href = '/todo?task=' + targetId;
     else if (group == "ADMIN" && typeof url === 'string'
-            && (url === '/todo' || url === '/studio#ops' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
+            && (url === '/todo' || url === '/studio#ops' || url === '/admin/operations' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
         window.location.href = url;
 }

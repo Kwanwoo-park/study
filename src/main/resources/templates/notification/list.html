@@ -21,7 +21,7 @@
         <button type="button" data-group="" aria-pressed="true" onclick="fnClick('')">전체</button>
         <button type="button" id="admin" data-group="ADMIN" aria-pressed="false" onclick="fnClick('ADMIN')">시스템</button>
         <button type="button" id="follow" data-group="FOLLOW" aria-pressed="false" onclick="fnClick('FOLLOW')">팔로우</button>
-        <button type="button" id="favorite" data-group="FAVORITE" aria-pressed="false" onclick="fnClick('FAVORITE')">좋아요</button>
+        <button type="button" id="favorite" data-group="FAVORITE" aria-pressed="false" onclick="fnClick('FAVORITE')">반응</button>
         <button type="button" id="tran" data-group="TRAN" aria-pressed="false" onclick="fnClick('TRAN')">거래</button>
         <button type="button" id="chat" data-group="CHAT" aria-pressed="false" onclick="fnClick('CHAT')">채팅</button>
         <button type="button" id="meeting" data-group="MEETING" aria-pressed="false" onclick="fnClick('MEETING')">모임</button>
@@ -40,7 +40,7 @@
 </div>
 <!--부트스트랩 js, jquery 추가-->
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/notification/list.js?v=20261219-collab"></script>
+<script src="/js/notification/list.js?v=20261222-reactions"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

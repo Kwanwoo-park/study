@@ -17,8 +17,7 @@
             // A signed-out visitor must not bounce between login and a protected page.
             if (current.pathname === '/member/login') {
                 return ['/member/find', '/member/findByEmail', '/member/findByInfo', '/member/register', '/appeal']
-                    .includes(previous.pathname) || previous.pathname === '/portfolio'
-                    || previous.pathname.startsWith('/portfolio/');
+                    .includes(previous.pathname);
             }
             return true;
         } catch (error) {

@@ -14,6 +14,12 @@ body.dark-mode {
     --muted: #cbd5e1; --soft: #282b39; --accent: #c8bcff; --on-accent: #111827;
     --action-bg: #6652b9; --action-hover: #5845a5;
 }
+/* The photo dialog is mounted under body, outside the club panel. */
+.studio {
+    --text-primary: var(--ink); --text-secondary: var(--muted); --border-color: var(--line);
+    --surface-bg: var(--paper); --surface-muted: var(--paper);
+}
+.studio-btn { --surface-muted: var(--soft); }
 button, input, select { font: inherit; }
 button, .back, #sign-in {
     border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); color: var(--ink);

@@ -4,6 +4,11 @@
     const container=document.getElementById('roof-extra');
     const path='/roof';
     const heading=text=>el('h3',{},text);
+    // The legacy shop and quest API uses fixed item positions.
+    const firstFurniture = 4;
+    const bossQuest = 2;
+    const furniture = () => [[0, '비우기'], ...data.shop.flatMap((item, index) =>
+        item.owned && index >= firstFurniture ? [[index, item.icon]] : [])];
     let session;
     let tab='quests';
     let furnishing=0;
@@ -14,21 +19,16 @@
         await render();
     }
     function quests() {
-        return panel(heading('오늘의 퀘스트'), ...data.quests.map((q,i)=>{
-            const claim=button(q.claimed?'수령 완료':q.ready?'보상 받기':'진행 중',()=>change('claim',i),q.ready?'primary':'');
-            claim.disabled=q.claimed||!q.ready;
-            return row(el('strong',{},q.name),caption(q.coins+' 코인'),claim);
-        }),heading('내 칭호'),caption('첫 승 · 10연승 · 누적 출석 7일과 30일 · 여섯 속성 경험 · 보스 격파 · 물고기 수집을 달성해 보세요.'),
-        row(data.titles.map(t=>button(t,()=>change('title',0,0,data.title===t?'':t),data.title===t?'primary':''))));
-    }
-    function shop() {
-        return panel(heading('코인 상점'),caption('이름 옆 장식과 개인 공간 소품이에요. 게임에서 얻는 코인만 사용해요.'),
-            row(data.shop.map((s,i)=>button(s.icon+' '+(s.owned?(i<4?data.badge===s.icon?'벗기':'착용':'배치하기'):s.cost+' 코인'),()=>{
-                if(!s.owned) return change('buy',i);
-                if(i<4) return change('wear',i);
-                furnishing=i;
-                return render('space');
-            },data.badge===s.icon?'primary':''))));
+        const badges = data.shop.slice(0, firstFurniture).flatMap((item, index) => item.owned
+            ? [button(item.icon + (data.badge === item.icon ? ' 벗기' : ' 착용'), () => change('wear', index),
+                data.badge === item.icon ? 'primary' : '')] : []);
+        return panel(heading('오늘의 활동'),
+            ...data.quests.filter((_, i) => i !== bossQuest).map(q => row(el('strong', {}, q.name),
+                caption(q.ready || q.claimed ? '완료' : '진행 중'))),
+            badges.length > 0 && heading('내 장식'), badges.length > 0 && row(badges),
+            heading('내 칭호'), caption('첫 승, 10연승, 누적 출석, 여섯 속성 경험으로 칭호를 얻어요.'),
+            row(data.titles.map(t => button(t, () => change('title', 0, 0, data.title === t ? '' : t),
+                data.title === t ? 'primary' : ''))));
     }
     function layout(tiles,editable) {
         return el('div',{class:'roof-tiles'},[...tiles].map((n,i)=>{
@@ -40,7 +40,7 @@
         }));
     }
     function gathering(target,signal) {
-        const tools=select('공동 정원 소품',[[0,'비우기'],...data.shop.flatMap((s,i)=>s.owned&&i>=4?[[i,s.icon]]:[])]);
+        const tools=select('공동 정원 소품',furniture());
         const minutes=field('집중 시간(분)',{type:'number',min:5,max:90,value:25});
         const board=el('div'),info=el('div');
         let lastTiles,loading=false;
@@ -80,7 +80,7 @@
     }
 
     function space() {
-        const tools=select('배치할 소품',[[0,'비우기'],...data.shop.flatMap((s,i)=>s.owned&&i>=4?[[i,s.icon]]:[])],furnishing);
+        const tools=select('배치할 소품',furniture(),furnishing);
         tools.onchange=()=>furnishing=Number(tools.value);
         const email=field('초대할 회원 이메일',{type:'email'});
         const visit=el('div'),entries=el('div');
@@ -91,7 +91,7 @@
             if(!visitors.length) entries.append(caption('아직 방문 기록이 없어요.'));
         }
         load().catch(notify);
-        return panel(row(heading('내 정원'),tools),caption('상점에서 소품을 구매하고 놓을 칸을 선택해 주세요.'),layout(data.tiles,true),
+        return panel(row(heading('내 정원'),tools),caption('소품과 놓을 칸을 차례로 선택해 주세요.'),layout(data.tiles,true),
             row(email,button('초대',()=>change('invite',0,0,email.value)),button('초대 취소',()=>change('revoke',0,0,email.value))),
             heading('초대받은 정원'),row(data.visits.map(v=>button(v.name,async()=>{
                 const url=path+'/visit/'+v.id;
@@ -104,51 +104,6 @@
             }))),caption('방문하면 주인에게 내 이름이 남아요. 하루 한 번 기록되며 방명록은 마지막 글로 갱신됩니다.'),visit,
             heading('최근 방문과 방명록'),entries);
     }
-    function fishing(signal) {
-        const prompt=heading('연못 낚시');
-        const cast=button('낚싯대 던지기',()=>change('cast'),'primary');
-        const pull=button('낚아채기',()=>change('catch'));
-        pull.hidden=true;
-        if(data.biteIn) {
-            cast.hidden=true;
-            pull.hidden=false;
-            prompt.textContent='🌊 찌를 지켜보세요…';
-            const timer=setTimeout(()=>{
-                prompt.textContent='🐟 지금! 낚아채세요!';
-                pull.classList.add('primary');
-                setTimeout(()=>{prompt.textContent='물고기가 달아났어요.';cast.hidden=false;pull.hidden=true;},3100);
-            },Math.max(0,data.biteIn));
-            signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
-        }
-        return panel(prompt,row(cast,pull),heading('도감 · '+data.catches+'마리 잡음'),row(data.fish.map(f=>caption('🐟 '+f))));
-    }
-    function boss(target,signal) {
-        let busy=false;
-        const bar=(name,value,max)=>el('div',{},name+' '+value+' / '+max,el('progress',{value,max}));
-        async function update(turn) {
-            if(signal.aborted||busy) return;
-            busy=true;
-            try {
-                const game=await api(path+'/raid',turn?'POST':'GET',turn);
-                const move=(name,action,level=1)=>{
-                    const b=button(name+(game.level<level?' · Lv.'+level:''),()=>update({action,id:game.id,turn:game.turn}));
-                    b.disabled=game.acted||game.level<level;
-                    return b;
-                };
-                const playing=game.team>0&&!game.won&&game.turn<=25;
-                target.replaceChildren(panel(heading('바람지기 · '+game.turn+'턴 · '+game.players+'명'),
-                    bar('보스',game.health,240),bar('우리 팀',game.team,120),el('p',{},game.log),
-                    caption((game.remaining?Math.ceil(game.remaining/1000)+'초 · ':'')+'한 턴에 각자 한 번 행동할 수 있어요. 세 번째 턴마다 강한 반격이 와요.'),
-                    playing&&row(move('공격 24','strike'),move('방어 + 공격 10','shield'),move('번개 38','bolt',2),move('회복 32','heal',4)),
-                    game.eligible&&button('승리 보상 받기',()=>update({action:'reward',id:game.id,turn:game.turn}),'primary')));
-                if(turn?.action==='reward') render('quests');
-            } catch(e) {notify(e); if(!turn) clearInterval(timer);}
-            finally {busy=false;}
-        }
-        const timer=setInterval(()=>update(),2000);
-        signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
-        update();
-    }
     async function render(next=tab) {
         session?.abort();
         session=new AbortController();
@@ -156,23 +111,23 @@
         tab=next;
         const target=el('div');
         const name=heading('옥상 클럽');
-        const tabs={quests:'퀘스트',together:'공동 정원 · 집중',season:'시즌',watch:'관전',raid:'협동 보스',fish:'낚시',shop:'상점',space:'내 정원',cinema:'상영회'};
+        const tabs={quests:'내 활동',together:'공동 정원 · 집중',watch:'관전',space:'내 정원',cinema:'상영회'};
         container.replaceChildren(row(name,...Object.entries(tabs).map(([key,text])=>
             button(text,()=>{if(key!==tab) return render(key);},tab===key?'primary':''))),
             row(...[['wave','인사'],['clap','박수'],['sit','앉기'],['dance','춤']].map(([detail,name])=>button(name,()=>
                 window.dispatchEvent(new CustomEvent('roof-gesture',{detail})))),button('단체 사진',()=>window.dispatchEvent(new Event('roof-photo')))),target);
-        if (tab === 'season' || tab === 'watch') {
-            const view = await import('../playground/season.mjs?v=20261219-collab');
-            if (!signal.aborted) return view[next](target, signal);
+        if (tab === 'watch') {
+            const view = await import('../playground/watch.mjs?v=20261222');
+            if (!signal.aborted) return view.watch(target, signal);
             return;
         }
         if(tab==='cinema') return window.openCinema(target,signal);
-        if(tab==='raid') return boss(target,signal);
-        data=await api(path);
-        if(signal.aborted) return;
-        name.textContent='Lv.'+data.level+' · '+data.coins+' 코인';
+        const profile = await api(path);
+        if (signal.aborted) return;
+        data = profile;
+        name.textContent='옥상 클럽 · Lv.' + data.level;
         if(tab==='together') return gathering(target,signal);
-        target.append(({quests,shop,space,fish:fishing})[tab](signal));
+        target.append(tab === 'space' ? space() : quests());
     }
     open.onclick=()=>{
         container.hidden=!container.hidden;

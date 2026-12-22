@@ -57,6 +57,8 @@ import static org.mockito.Mockito.*;
 @Import({TraceFlow.class, Marks.class, VideoLibrary.class, VideoCatalog.class, VideoNotes.class, VideoNoteFacade.class,
         PostShelf.class, Workspace.class, WorkspaceService.class, Discovery.class, CalendarService.class,
         DiscoveryFacade.class, WorkspaceFacade.class, CommunityActions.class, ReactionFacade.class,
+        spring.study.favorite.component.BoardReactions.class, spring.study.favorite.service.FavoriteService.class,
+        spring.study.member.service.MemberService.class,
         CollaborationFacade.class, Meetings.class, RoomAccess.class, RoomCollaboration.class, MemberInteractions.class,
         SharedNotes.class, MemoFacade.class, RoofActions.class, Raid.class, Cinema.class,
         spring.study.studio.ops.WorkReview.class, OpsStore.class, ApiMetrics.class, DeploymentMetadata.class})
@@ -341,6 +343,7 @@ class StudioPersistenceTest {
         var board = Board.builder().member(me).content("글").build();
         em.persist(board);
         String key = board.getId().toString();
+        when(boardSearch.findById(board.getId())).thenReturn(board);
         when(visibility.canViewBoard(board, me)).thenReturn(true);
         var chat = ChatRoom.builder().roomId("shared").name("모임").count(2L).build();
         em.persist(chat);
@@ -482,8 +485,9 @@ class StudioPersistenceTest {
         var match = new RoofRecord("first", me, ServiceTime.now(), "win", 60);
         match.match(5, true, null, "연습", BattleElement.WATER, BattleElement.FIRE);
         em.persist(match);
-        roof.change(me, new RoofActions.Change("claim", 0, 0, null));
-        roof.change(me, new RoofActions.Change("buy", 4, 0, null));
+        assertThat(roof.profile(me).shop().get(4).owned()).isTrue();
+        assertThatThrownBy(() -> roof.change(me, new RoofActions.Change("buy", 4, 0, null)))
+                .isInstanceOf(ResponseStatusException.class);
         roof.place(me, new RoofActions.Place(0, 4));
         em.flush();
         em.clear();

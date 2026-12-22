@@ -7,7 +7,7 @@
     <script th:replace="~{fragments/common :: themeScript}"></script>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-    <link rel="stylesheet" href="/css/common/calendar.css?v=20261221-workspace">
+    <link rel="stylesheet" href="/css/common/calendar.css?v=20261222-workspace">
 </head>
 <body>
 <th:block th:if="${param.embedded == null}">
@@ -19,16 +19,16 @@
         <details class="planner-more">
             <summary>더보기</summary>
             <div>
-                <a href="#quiet">방해 금지</a><a href="#reports">내 버그 신고</a>
-                <a href="#muted">숨긴 작성자</a><a th:if="${admin}" href="#ops">운영 현황</a>
+                <a href="#quiet">방해 금지</a><a href="/report/my">고객센터</a>
+                <a href="#muted">숨긴 작성자</a><a th:if="${admin}" href="/admin/administrator" data-admin-console>관리자</a>
             </div>
         </details>
         <a th:if="${param.embedded == null}" class="studio-btn" href="/board/main">홈</a>
     </header>
-    <nav aria-label="내 작업실" class="planner-nav" id="studio-nav">
-        <a href="#today">오늘</a><a href="#month">일정</a><a href="#tasks">할 일</a>
-        <a href="#rooms">모임</a><a href="#folders">보관함</a>
-    </nav>
+    <nav th:replace="~{fragments/workspace :: planner(null)}"></nav>
+    <div id="month-records" hidden>
+        <nav th:replace="~{fragments/common :: recordLinks('month')}"></nav>
+    </div>
     <div id="workspace" aria-live="polite"></div>
 </main>
 <th:block th:if="${param.embedded == null}">
@@ -38,10 +38,8 @@
     <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
 </th:block>
 <script src="/js/studio/kit.js?v=20261219-collab"></script>
-<script th:if="${admin}" src="/js/studio/diagnostics.js?v=20261219-collab"></script>
-<script th:if="${admin}" src="/js/studio/ops.js?v=20261219-collab"></script>
 <script src="/js/common/calendar.js?v=20261221-layout"></script>
-<script src="/js/studio/organizer.js?v=20261221-workspace"></script>
-<script src="/js/studio/work.js?v=20261221-payments"></script>
+<script src="/js/studio/organizer.js?v=20261222-workspace"></script>
+<script src="/js/studio/work.js?v=20261222-workspace"></script>
 </body>
 </html>

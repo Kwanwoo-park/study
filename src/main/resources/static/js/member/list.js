@@ -3,7 +3,7 @@ function bindMemberList(container, {type, modal = false, rowClass, rowHtml}) {
     const favorites = type === 'favorite';
     const endpoint = favorites ? '/api/favorite/list?id=' : '/api/follow/' + type + '?email=';
     const emptyMessage = {
-        favorite: '아직 좋아요를 누른 회원이 없습니다',
+        favorite: '아직 반응한 회원이 없습니다',
         follower: '팔로워가 없습니다',
         following: '팔로잉 중인 회원이 없습니다'
     }[type];
@@ -71,7 +71,7 @@ function bindMemberList(container, {type, modal = false, rowClass, rowHtml}) {
             row.className = rowClass;
             row.innerHTML = rowHtml({
                 number: offset + index + 1, button, email,
-                name: escapeHtml(profile.name), image: escapeHtml(profile.profile),
+                name: (favorites && item.emoji ? escapeHtml(item.emoji) + ' ' : '') + escapeHtml(profile.name), image: escapeHtml(profile.profile),
                 href: '/member/search/detail?email=' + encodeURIComponent(profile.email)
             });
             return row;

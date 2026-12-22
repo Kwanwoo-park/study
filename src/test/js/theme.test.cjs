@@ -100,6 +100,17 @@ test('the rooftop and main site share the dark page and panel colors', () => {
     assert.equal(loadTheme({saved: 'dark'}).browserColor.content, roof.ground);
 });
 
+test('the rooftop palette reaches the photo dialog outside the club and its buttons', () => {
+    const css = resource('static/css/playground/rooftop.css');
+    const studio = css.match(/^\.studio\s*\{([^}]+)\}/m)[1];
+    const button = css.match(/^\.studio-btn\s*\{([^}]+)\}/m)[1];
+    assert.match(studio, /--text-primary:\s*var\(--ink\)/);
+    assert.match(studio, /--text-secondary:\s*var\(--muted\)/);
+    assert.match(studio, /--border-color:\s*var\(--line\)/);
+    assert.match(studio, /--surface-muted:\s*var\(--paper\)/);
+    assert.match(button, /--surface-muted:\s*var\(--soft\)/);
+});
+
 test('the default theme follows live system changes without persisting a fixed mode', () => {
     const ui = loadTheme({dark: true});
     assert.equal(ui.isDark(), true);

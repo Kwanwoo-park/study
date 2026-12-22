@@ -1,14 +1,15 @@
 package spring.study.favorite.service;
 
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
+import spring.study.common.dto.Reactions;
 import spring.study.favorite.entity.Favorite;
-import spring.study.member.entity.Member;
 import spring.study.favorite.repository.FavoriteRepository;
+import spring.study.member.entity.Member;
 
 import java.util.HashMap;
 import java.util.List;
@@ -21,7 +22,13 @@ public class FavoriteService {
 
     @Transactional
     public Favorite save(Member member, Board board) {
+        return save(member, board, Reactions.LIKE);
+    }
+
+    @Transactional
+    public Favorite save(Member member, Board board, String emoji) {
         Favorite favorite = Favorite.builder()
+                .emoji(emoji)
                 .board(board)
                 .member(member)
                 .build();
@@ -62,22 +69,38 @@ public class FavoriteService {
         return favoriteRepository.countByBoard(board);
     }
 
-    public record Summary(Map<Long, Boolean> liked, Map<Long, Long> counts) {}
+    public record Summary(Map<Long, Boolean> liked, Map<Long, Long> counts, Map<Long, String> mine) {}
 
     @Transactional(readOnly = true)
     public Summary summarize(Member viewer, List<Long> boardIds) {
-        if (boardIds.isEmpty()) return new Summary(Map.of(), Map.of());
         Map<Long, Boolean> liked = new HashMap<>();
-        Map<Long, Long> counts = new HashMap<>();
+        Map<Long, Long> totals = new HashMap<>();
+        Map<Long, String> mine = new HashMap<>();
         for (long id : boardIds) {
             liked.put(id, false);
-            counts.put(id, 0L);
+            totals.put(id, 0L);
         }
-        for (var row : favoriteRepository.summarize(viewer, boardIds)) {
-            liked.put(row.boardId(), row.viewerMatches() > 0);
-            counts.put(row.boardId(), row.total());
+        if (!boardIds.isEmpty()) {
+            for (var row : favoriteRepository.summarize(viewer, boardIds)) {
+                totals.merge(row.boardId(), row.total(), Long::sum);
+                if (row.viewerMatches() > 0) {
+                    liked.put(row.boardId(), true);
+                    mine.put(row.boardId(), row.emoji());
+                }
+            }
         }
-        return new Summary(liked, counts);
+        return new Summary(liked, totals, mine);
+    }
+
+    @Transactional(readOnly = true)
+    public Reactions reactions(Member viewer, long boardId) {
+        Map<String, Long> counts = new HashMap<>();
+        String mine = null;
+        for (var row : favoriteRepository.summarize(viewer, List.of(boardId))) {
+            counts.put(row.emoji(), row.total());
+            if (row.viewerMatches() > 0) mine = row.emoji();
+        }
+        return new Reactions(counts, mine);
     }
 
     @Transactional

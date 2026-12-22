@@ -8,7 +8,7 @@
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/follow/modal.css?v=20261218">
   <link rel="stylesheet" href="/css/member/member-detail.css?v=20261221-grove">
-  <link rel="stylesheet" href="/css/board/content.css?v=20261221-paid">
+  <link rel="stylesheet" href="/css/board/content.css?v=20261222-reactions">
   <link rel="stylesheet" href="/css/comment/modal.css?v=20261217-theme">
   <link rel="stylesheet" href="/css/favorite/modal.css">
 </head>
@@ -28,10 +28,9 @@
             <div class="profileActionMenu">
               <a class="btn btn-primary" href="/account">계좌 조회</a>
               <a class="btn btn-primary" href="/account/payments?tab=settings">후원받기 설정</a>
-              <a class="btn btn-primary" href="/collection">Secret</a>
-              <a th:unless="${#strings.equals(member.role, 'ADMIN')}" class="btn btn-primary" href="/report/my">내 신고 내역 · 금칙어 신청</a>
+              <a class="btn btn-primary" href="/studio#folders">보관함</a>
+              <a class="btn btn-primary" href="/report/my">고객센터</a>
               <a th:if="${#strings.equals(member.role, 'ADMIN')}" class="btn btn-primary" href="/admin/report">신고 접수 내역</a>
-              <a class="btn btn-outline-secondary" href="/appeal">내 상소 내역</a>
             </div>
           </div>
         </div>

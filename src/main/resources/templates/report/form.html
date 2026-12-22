@@ -11,6 +11,7 @@
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <main class="container report-page" th:with="wordRequest=${targetType == 'FORBIDDEN_WORD'}">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <nav th:replace="~{fragments/common :: support('reports')}"></nav>
     <header class="report-header">
         <div>
             <h1 class="report-title" th:text="${wordRequest ? '금칙어 신청' : '신고하기'}">신고하기</h1>

@@ -62,11 +62,6 @@ public class MemberViewController {
         return facade.withdrawal(model);
     }
 
-    @GetMapping("/search")
-    public String memberFind(Model model) {
-        return facade.memberFind(model);
-    }
-
     @GetMapping("/search/detail")
     public String memberDetail(Model model,
                                MemberRequestDto memberRequestDto,

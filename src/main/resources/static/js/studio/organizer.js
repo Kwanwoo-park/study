@@ -48,6 +48,7 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
         function card(post) {
             return el('article', {class:'studio-item'},
                 el('a', {class:'shelf-post', href:'/board/view?id=' + post.id},
+                    post.thumbnailUrl && el('img', {src:post.thumbnailUrl, loading:'lazy', alt:'', width:80, height:80}),
                     el('strong', {}, post.author), el('span', {}, post.text || '원문 보기')),
                 row(caption(post.folder || '미분류'), el('span', {class:'studio-spacer'}),
                     button('폴더 이동', () => move(post)),
@@ -66,7 +67,7 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
         }
         picker.onchange = () => { folder = names[picker.value] ?? null; show(); };
         show();
-        return [panel(row(title('저장한 글'), count, picker, link('사진과 함께 보기', '/board/bookmarks')), list)];
+        return [panel(row(title('저장한 글'), count, picker), list)];
     }
 
     async function trash() {
@@ -93,14 +94,6 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
             row(button('시간 적용', () => save('/quiet', {start:start.value, end:end.value}), 'primary'),
                 quiet.start && button('끄기', () => save('/quiet', {start:null, end:null})),
                 link('채팅방 예외 설정', chatLink())))];
-    }
-
-    async function reports() {
-        const {reports} = await organizer('');
-        return [panel(row(title('내 버그 신고'), link('버그 신고', '/bug-report')),
-            !reports.length && caption('접수한 버그 신고가 없어요.'),
-            ...reports.map(r => el('div', {class:'studio-item'}, el('strong', {}, r.title),
-                row(r.state, caption(stamp(r.updated)), r.build && '수정 버전 ' + r.build))))];
     }
 
     const placements = {NORMAL:'일반', PINNED:'상단 고정', ARCHIVED:'보관'};
@@ -150,5 +143,5 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
                 button(t.failed ? '삭제' : '예약 취소', () => save('/cancel/' + encodeURIComponent(t.id), {}, '목록에서 지웠어요.')))))));
         return nodes;
     }
-    return {organizer, folders, trash, chat, reports, quiet};
+    return {organizer, folders, trash, chat, quiet};
 };

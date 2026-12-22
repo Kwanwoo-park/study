@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>내 신고 내역</title>
+    <title>고객센터 · 내 신고 내역</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/report/form.css?v=20260830">
 </head>
@@ -11,10 +11,11 @@
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <main class="container report-page report-history-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <nav th:replace="~{fragments/common :: support('reports')}"></nav>
     <header class="report-header">
         <div>
             <h1 class="report-title">내 신고 내역</h1>
-            <p class="report-description">신고와 금칙어 신청의 접수 상태 및 처리 결과를 확인할 수 있습니다.</p>
+            <p class="report-description">일반 신고는 해당 게시글이나 댓글 등의 신고 메뉴에서 접수하세요. 여기서 신고와 금칙어 신청의 처리 결과를 확인할 수 있습니다.</p>
         </div>
         <div class="report-actions">
             <a class="btn btn-outline-secondary btn-sm text-nowrap" href="/board/main">돌아가기</a>

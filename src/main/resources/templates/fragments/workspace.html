@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<nav th:fragment="planner(active)" aria-label="내 작업실" class="planner-nav" id="studio-nav">
+    <a th:href="${active == null ? '#today' : '/studio#today'}">오늘</a>
+    <a th:href="${active == null ? '#month' : '/studio#month'}">일정</a>
+    <a href="/todo" th:attr="aria-current=${active == 'tasks' ? 'page' : null}">할 일</a>
+    <a th:href="${active == null ? '#rooms' : '/studio#rooms'}">모임</a>
+    <a th:href="${active == null ? '#folders' : '/studio#folders'}"
+       th:attr="aria-current=${active == 'folders' ? 'page' : null}">보관함</a>
+</nav>
+</body>
+</html>

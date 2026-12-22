@@ -209,6 +209,21 @@ class BoardPaymentPersistenceTest {
     }
 
     @Test
+    void archiveShowsOnlyTheFirstFreePhotoAndHonorsVisibilityChanges() {
+        var free = boards.save(Board.builder().member(seller).content("free").build());
+        images.save(BoardImg.builder().board(free).imgSrc("/images/first.jpg").build());
+        images.save(BoardImg.builder().board(free).imgSrc("/images/second.jpg").build());
+        bookmarks.save(buyer, free);
+
+        assertThat(organizer.bookmarks(buyer)).singleElement().satisfies(saved -> {
+            assertThat(saved.id()).isEqualTo(free.getId());
+            assertThat(saved.thumbnailUrl()).isEqualTo("/images/first.jpg");
+        });
+        boards.updateBoard(free.getId(), free.getContent(), CommonVisibility.PRIVATE);
+        assertThat(organizer.bookmarks(buyer)).isEmpty();
+    }
+
+    @Test
     void previewsSearchDiscussionAndPhotosRespectPurchaseAndVisibility() throws Exception {
         var image = images.save(BoardImg.builder().board(post).imgSrc(BoardImg.paidObjectKey("test.jpg")).build());
         var comment = comments.save(Comment.builder().member(seller).board(post).comments("comment" + seller.getId()).build());
@@ -230,7 +245,10 @@ class BoardPaymentPersistenceTest {
         var preview = new BoardBookmarkDto(post.getId(), seller.getName(), "[유료] " + post.getPreview(), null);
         assertThat(boards.sharedPreviews(List.of(post.getId()), buyer)).containsExactly(preview);
         assertThat(bookmarks.list(buyer, 0)).containsExactly(preview);
-        assertThat(organizer.bookmarks(buyer)).extracting(PersonalOrganizer.Bookmark::text).containsExactly(preview.content());
+        assertThat(organizer.bookmarks(buyer)).singleElement().satisfies(saved -> {
+            assertThat(saved.text()).isEqualTo(preview.content());
+            assertThat(saved.thumbnailUrl()).isNull();
+        });
         assertThat(photos.paidPhoto(post.getId(), image.getId(), buyer).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verifyNoInteractions(storage);
         follows.save(Follow.builder().follower(buyer).following(seller).build());

@@ -24,8 +24,19 @@ public class AdminViewController {
     }
 
     @GetMapping("/administrator")
-    public String admin() {
+    @PreAuthorize("hasRole('ADMIN')")
+    public String admin(Model model, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        model.addAttribute("adminTab", "dashboard");
         return facade.admin();
+    }
+
+    @GetMapping("/operations")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String operations(Model model, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        model.addAttribute("adminTab", "operations");
+        return "admin/administrator";
     }
 
     @GetMapping("/account/transactions")
@@ -40,8 +51,9 @@ public class AdminViewController {
 
     @GetMapping("/menu")
     @PreAuthorize("hasRole('ADMIN')")
-    public String menu() {
-        return "admin/menu";
+    public String menu(Model model, HttpServletResponse response) {
+        model.addAttribute("toolsOpen", true);
+        return admin(model, response);
     }
 
     @GetMapping("/login-sessions")

@@ -29,7 +29,7 @@ public class PersonalOrganizer {
     public record Report(String title, String state, String build, LocalDateTime updated) {}
     public record Trash(long id, String title, String excerpt, LocalDateTime expires) {}
     public record Pending(String id, String roomId, String body, LocalDateTime at, boolean failed) {}
-    public record Bookmark(long id, String author, String text, String folder) {}
+    public record Bookmark(long id, String author, String text, String folder, String thumbnailUrl) {}
     public record Summary(Quiet quiet, List<Report> reports, List<Trash> trash, List<Pending> pending, LocalDate today) {}
     public record Action(String action, String text, String key) {}
 
@@ -62,8 +62,10 @@ public class PersonalOrganizer {
     public List<Bookmark> bookmarks(Member me) {
         return em.createQuery("""
                 select b.id,b.member.name,
-                    case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content,1,150) end,bm.folder
-                from BoardBookmark bm join bm.board b where bm.member=:me and
+                    case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content,1,150) end, bm.folder, photo.imgSrc
+                from BoardBookmark bm join bm.board b
+                left join b.img photo on b.price = 0 and photo.id = (select min(i.id) from BoardImg i where i.board = b)
+                where bm.member=:me and
                 (b.visibility=:visible or b.member=:me or exists
                  (select f.id from follow f where f.follower=:me and f.following=b.member))
                 order by bm.id desc

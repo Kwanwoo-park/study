@@ -58,21 +58,22 @@ const todo = (id = 1, content = '할 일', completed = false) => ({id, content, 
     registerTime: '2026-11-17T09:00:00', completedAt: completed ? '2026-11-18T10:00:00' : null});
 const page = (list = [], totalPages = list.length ? 1 : 0, totalElements = list.length) => ({list, totalPages, totalElements});
 
-async function setup(reply = async () => ({body: page()}), search = '') {
+async function setup(reply = async () => ({body: page()}), search = '', hidden = false) {
     const document = new Element();
     const window = new Element();
     window.confirm = () => true;
     const nodes = new Map();
     const tags = {todoCreateForm: 'form', todoContent: 'input', todoDueDate: 'input', todoFrequency: 'select', todoDueFilter: 'select'};
-    const ids = ['todoPage', 'todoSchedule', 'todoScheduleLabel', 'todoPendingPagination', 'todoCompletedPagination', 'todoCreateForm', 'todoContent', 'todoDueDate', 'todoFrequency', 'todoDateLabel', 'todoDueFilter', 'todoMessage'];
+    const ids = ['personal-tasks', 'todoSchedule', 'todoScheduleLabel', 'todoPendingPagination', 'todoCompletedPagination', 'todoCreateForm', 'todoContent', 'todoDueDate', 'todoFrequency', 'todoDateLabel', 'todoDueFilter', 'todoMessage'];
     for (const prefix of ['todoPending', 'todoCompleted']) {
         for (const part of ['List', 'Empty', 'Count', 'Previous', 'Next', 'PageNumber', 'Retry']) ids.push(prefix + part);
         tags[prefix + 'List'] = 'ul';
         for (const part of ['Previous', 'Next', 'Retry']) tags[prefix + part] = 'button';
     }
     ids.forEach(id => nodes.set(id, new Element(tags[id])));
-    const root = nodes.get('todoPage');
-    root.append(...ids.filter(id => id !== 'todoPage').map(id => nodes.get(id)));
+    const root = nodes.get('personal-tasks');
+    root.hidden = hidden;
+    root.append(...ids.filter(id => id !== 'personal-tasks').map(id => nodes.get(id)));
     document.getElementById = id => nodes.get(id);
     document.createElement = tag => new Element(tag);
     const requests = [];
@@ -200,4 +201,15 @@ test('calendar links prefill the first task only and skip invalid dates', async 
     assert.equal(ui.nodes.get('todoSchedule').open, false);
     const invalid = await setup(undefined, '?date=2027-02-29');
     assert.equal(invalid.nodes.get('todoDueDate').value, '');
+});
+
+test('the group and focus tabs defer personal requests until the first visit', async () => {
+    const ui = await setup(undefined, '', true);
+    assert.equal(ui.requests.length, 0);
+    ui.root.hidden = false;
+    ui.window.emit('hashchange');
+    await flush();
+    assert.equal(ui.requests.length, 2);
+    ui.window.emit('hashchange');
+    assert.equal(ui.requests.length, 2);
 });

@@ -11,6 +11,7 @@
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <main class="container diary-list-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <nav th:replace="~{fragments/common :: recordLinks('diary')}"></nav>
     <header class="d-flex align-items-center justify-content-between mb-4">
         <div>
             <h1 class="simple-page-title mb-1">내 일기</h1>
@@ -21,7 +22,6 @@
         </div>
         <div class="diary-list-actions">
             <a class="btn btn-primary" href="/diary/write">일기 쓰기</a>
-            <a class="btn btn-outline-primary" href="/todo/week">주간 회고</a>
         </div>
     </header>
 

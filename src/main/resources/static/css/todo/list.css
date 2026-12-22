@@ -1,3 +1,6 @@
+#task-tools { padding-bottom: 24px; }
+#task-tools .studio-panel { margin-top: 0; }
+#task-tools[hidden], #personal-tasks[hidden] { display: none; }
 .todo-page {
     padding: 0 clamp(16px, 3vw, 36px) 28px;
 }

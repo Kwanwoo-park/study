@@ -71,6 +71,7 @@ public class BoardFacade {
         var ids = page.boards().stream().filter(b -> !b.isLocked()).map(BoardResponseDto::getId).toList();
         var favorites = favoriteService.summarize(member, ids);
         var data = page.response();
+        data.put("reaction", favorites.mine());
         data.put("like", favorites.liked());
         data.put("like_count", favorites.counts());
         data.put("bookmarkedIds", bookmarkService.findSavedIds(member, page.ids()));
@@ -104,6 +105,7 @@ public class BoardFacade {
                     "result", 10,
                     "board", detail.board(),
                     "like", detail.liked(),
+                    "reaction", detail.reaction(),
                     "bookmarked", detail.bookmarked(),
                     "like_count", detail.favoriteCount(),
                     "comment_count", detail.commentCount(),

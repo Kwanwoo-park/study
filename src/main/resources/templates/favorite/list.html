@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>좋아요 누른 사람들</title>
+  <title>반응한 사람들</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
@@ -13,7 +13,7 @@
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <header class="standalone-page-header">
     <th:block th:replace="~{fragments/common :: pageBack(@{/board/view(id=${boardId})})}"></th:block>
-    <h1 class="simple-page-title">좋아요 누른 사람들</h1>
+    <h1 class="simple-page-title">반응한 사람들</h1>
   </header>
   <ul class="list-group-flush standalone-list" id="favoriteList"></ul>
 </main>

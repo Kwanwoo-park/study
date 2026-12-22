@@ -5,12 +5,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <link rel="stylesheet" href="/css/common/calendar.css?v=20261222-workspace">
     <link rel="stylesheet" href="/css/collection/save.css?v=20261221-grove">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
 <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
 <div class="container">
+    <div class="studio-main workspace-links">
+        <nav th:replace="~{fragments/workspace :: planner('folders')}"></nav>
+        <nav class="cal-tabs" aria-label="보관함">
+            <a href="/studio#folders">저장한 글</a><a href="/collection" aria-current="page">소장본</a>
+            <a href="/studio#saved">메시지</a><a href="/studio#posts">내 게시글</a><a href="/studio#notes">메모 관리</a>
+        </nav>
+    </div>
     <header class="collection-header">
         <h1 class="simple-page-title">소장본</h1>
         <span aria-live="polite">총 <strong id="collection-count" th:text="${count}"></strong>개</span>

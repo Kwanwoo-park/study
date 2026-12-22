@@ -117,15 +117,6 @@ public class MemberViewFacade {
         return "member/withdrawal";
     }
 
-    public String memberFind(Model model) {
-        Member member = jwtManager.getLoginMember();
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/member/search";
-
-        MemberNavigation.addTo(model, member);
-
-        return "member/member_find";
-    }
-
     public String memberDetail(Model model,
                                MemberRequestDto memberRequestDto,
                                String source) {

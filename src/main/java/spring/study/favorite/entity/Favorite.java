@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import spring.study.board.entity.Board;
+import spring.study.common.dto.Reactions;
 import spring.study.member.entity.Member;
 
 import java.io.Serializable;
@@ -30,8 +31,12 @@ public class Favorite implements Serializable {
     @ManyToOne
     private Board board;
 
+    @Column(nullable = false, length = 8)
+    private String emoji;
+
     @Builder
-    public Favorite(Long id, Member member, Board board) {
+    public Favorite(Long id, Member member, Board board, String emoji) {
+        this.emoji = emoji == null ? Reactions.LIKE : emoji;
         this.id = id;
         this.member = member;
         this.board = board;

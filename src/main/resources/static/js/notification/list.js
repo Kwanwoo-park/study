@@ -12,7 +12,7 @@ const notificationPeriods = [
 const inboxGroupButtons = {
     ADMIN: {id: 'admin', label: '시스템'},
     FOLLOW: {id: 'follow', label: '팔로우'},
-    FAVORITE: {id: 'favorite', label: '좋아요'},
+    FAVORITE: {id: 'favorite', label: '반응'},
     TRAN: {id: 'tran', label: '거래'},
     MEETING: {id: 'meeting', label: '모임'},
     TASK: {id: 'task', label: '그룹 할 일'},

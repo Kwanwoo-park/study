@@ -8,21 +8,21 @@ function load(scope, script) {
 }
 
 test('two rapid likes share a request and render the authoritative count', async () => {
-    const icon = {src: '/img/ic_favorite_border.png'};
-    const count = {innerText: '2'};
+    const icon = {dataset: {reaction: ''}, setAttribute() {}};
+    const count = {textContent: '2'};
     const calls = [];
     const scope = {
         document: {getElementById: id => id === 'like18' ? icon : count},
-        fetch: async url => {
-            calls.push(url);
-            return {ok: true, json: async () => ({result: 1, liked: true, count: 14})};
-        }
+        Study: {notify: assert.fail, api: async (url, method) => {
+            calls.push([url, method]);
+            return {mine: '❤️', counts: {'❤️': 11, '👏': 3}};
+        }}
     };
     load(scope, 'board/common-actions');
     await Promise.all([scope.fnLike(18), scope.fnLike('18')]);
-    assert.deepEqual(calls, ['/api/favorite/like?id=18']);
-    assert.equal(count.innerText, '14');
-    assert.equal(icon.src, '/img/ic_favorite.png');
+    assert.deepEqual(calls, [['/reactions/board/18?emoji=' + encodeURIComponent('❤️'), 'PUT']]);
+    assert.equal(count.textContent, '14');
+    assert.equal(icon.dataset.reaction, '❤️');
 });
 
 test('an unavailable activity card does not prevent other cards or reports loading', async () => {

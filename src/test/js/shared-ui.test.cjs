@@ -60,22 +60,56 @@ for (const prefix of ['', 'modal']) {
 }
 
 test('double tapping a liked photo leaves it liked and the heart toggles it once', async () => {
-    const fields = {like7: {src: '/img/ic_favorite.png'}, like_cnt7: {innerText: '5'}};
+    const fields = {like7: {dataset: {reaction: '👏'}, setAttribute() {}}, like_cnt7: {textContent: '5'}};
     const calls = [];
     const ctx = page(['board/common-actions.js'], {
         document: {getElementById: id => fields[id]},
-        fetch: async (url, {method}) => {
+        Study: {notify: assert.fail, api: async (url, method) => {
             calls.push([url, method]);
-            return {json: async () => ({result: 1})};
-        }
+            return calls.length === 1 ? {mine: null, counts: {'👏': 4}} : {mine: '❤️', counts: {'👏': 4, '❤️': 1}};
+        }}
     });
     await ctx.fnOnlyLike(7);
     assert.deepEqual(calls, []);
     await ctx.fnLike(7);
-    assert.equal(fields.like_cnt7.innerText, '4');
+    assert.equal(fields.like_cnt7.textContent, '4');
     await ctx.fnOnlyLike(7);
-    assert.equal(fields.like_cnt7.innerText, '5');
-    assert.deepEqual(calls, [['/api/favorite/delete?id=7', 'DELETE'], ['/api/favorite/like?id=7', 'POST']]);
+    assert.equal(fields.like_cnt7.textContent, '5');
+    assert.deepEqual(calls, [['/reactions/board/7?emoji=', 'PUT'], ['/reactions/board/7?emoji=' + encodeURIComponent('❤️'), 'PUT']]);
+});
+
+test('switching a board reaction replaces the selected emoji without adding a second vote', async () => {
+    const fields = {like7: {dataset: {}, setAttribute() {}}, like_cnt7: {}};
+    const dialog = {open: true, close() { this.open = false; }};
+    const row = {
+        classList: {add() {}},
+        replaceChildren(...items) { this.options = items; },
+        querySelectorAll() { return this.options; }
+    };
+    const calls = [];
+    const ctx = page(['board/common-actions.js', 'studio/social.js'], {
+        window: {}, document: {getElementById: id => fields[id], querySelector: () => null},
+        Study: {
+            dialog: () => dialog, row: () => row, notify: assert.fail,
+            button: (label, click) => ({label, click, setAttribute(name, value) { this[name] = value; }}),
+            api: async (path, method = 'GET') => {
+                calls.push([path, method]);
+                return method === 'GET' ? {mine: '❤️', counts: {'❤️': 1, '👏': 2}} : {mine: '👏', counts: {'👏': 3}};
+            }
+        }
+    });
+    await ctx.window.studyReactions('board', 7, null, data => ctx.renderBoardReactions(7, data));
+    assert.equal(row.options.length, 6);
+    assert.equal(row.options.find(option => option['aria-pressed'] === 'true').label, '❤️ 1');
+    assert.equal(fields.like_cnt7.textContent, '3');
+    const saving = row.options.find(option => option.label === '👏 2').click();
+    assert.equal(dialog.guard(), false);
+    assert.ok(row.options.every(option => option.disabled));
+    await saving;
+    assert.equal(fields.like7.dataset.reaction, '👏');
+    assert.equal(fields.like_cnt7.textContent, '3');
+    assert.equal(dialog.open, false);
+    assert.deepEqual(calls, [['/reactions/board/7', 'GET'], ['/reactions/board/7?emoji=' + encodeURIComponent('👏'), 'PUT']]);
 });
 
 test('a stopped ringtone cannot play when an earlier audio context resumes late', async () => {

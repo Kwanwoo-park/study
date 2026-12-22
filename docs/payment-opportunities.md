@@ -20,12 +20,11 @@
 |---|---|---|---|---|---|
 | 1 | 무료 글이나 프로필에서 작성자 후원 | 작성자 | [게시글 상세](../src/main/resources/templates/board/view.html), [프로필](../src/main/resources/templates/member/detail.html) | 후원 수신 동의, 정산 계좌, 반복 후원과 재시도 구분 | 소 |
 | 2 | 모임이 끝난 뒤 식비·대관료 나누기 | 먼저 비용을 낸 회원 | [모임과 참석 응답](../src/main/java/spring/study/studio/social/Meetings.java#L97), [채팅방 참여자](../src/main/java/spring/study/studio/social/RoomAccess.java#L60) | 실제 참석자 확정, 개인별 금액, 납부 상태, 요청 마감 | 중 |
-| 3 | 독후감에서 심화 해설 구매 | 독후감 작성 관리자 | [독후감 목록·상세](../src/main/java/spring/study/bookreview/service/BookReviewService.java#L25) | 기존 본문은 유지하고 별도 해설을 판매. 현재 [목록 응답](../src/main/java/spring/study/bookreview/dto/BookReviewResponseDto.java)에 본문까지 포함되므로 미구매 응답에 해설을 넣지 않도록 분리 | 중 |
-| 4 | 채팅에서 친구에게 유료 글 선물 | 글 작성자 | [게시글 공유](../src/main/java/spring/study/chat/facade/ChatSendFacade.java), [열람 정책](../src/main/java/spring/study/common/service/VisibilityAccessPolicy.java#L25) | 결제자와 열람자 분리. 수신자가 접근할 수 없거나 이미 읽을 권리가 있으면 결제 전 차단 | 중 |
-| 5 | 시험 요약 노트나 공부 계획표를 사서 내 메모에 복사 | 자료 작성자 | [공유 메모](../src/main/java/spring/study/studio/work/SharedNotes.java#L105) | 판매자가 공개한 버전만 복사. 원본, 편집 이력, 공유 대상은 제외하고 원본 공유 취소와 구매 결과를 분리 | 중 |
-| 6 | 같은 작성자의 유료 글을 시리즈로 구매 | 글 작성자 | [구매 내역](../src/main/java/spring/study/board/component/BoardPurchases.java), [글별 구매 기록](../src/main/java/spring/study/board/entity/BoardPurchase.java) | 한 결제로 여러 글을 여는 구조, 구성 고정, 보유 글 차감과 개별 구매 중복 방지 | 중~대 |
-| 7 | 유료 스터디 채팅방에 가입 | 개설 시 지정한 운영자 | [채팅방 입장·퇴장](../src/main/java/spring/study/chat/facade/ChatSendFacade.java#L132) | 입장 경로별 결제 확인, 재입장, 방장 변경, 방 폐쇄 시 환불 | 대 |
-| 8 | 작가의 지정 글을 30일 동안 열람 | 작가 | [공개 범위와 열람 권한](../src/main/java/spring/study/common/service/VisibilityAccessPolicy.java#L25) | 적용 글과 만료 시각, 검색·피드·사진 권한 일치, 개별 구매 유지. 첫 버전은 직접 연장하는 방식 권장 | 대 |
+| 3 | 채팅에서 친구에게 유료 글 선물 | 글 작성자 | [게시글 공유](../src/main/java/spring/study/chat/facade/ChatSendFacade.java), [열람 정책](../src/main/java/spring/study/common/service/VisibilityAccessPolicy.java#L25) | 결제자와 열람자 분리. 수신자가 접근할 수 없거나 이미 읽을 권리가 있으면 결제 전 차단 | 중 |
+| 4 | 시험 요약 노트나 공부 계획표를 사서 내 메모에 복사 | 자료 작성자 | [공유 메모](../src/main/java/spring/study/studio/work/SharedNotes.java#L105) | 판매자가 공개한 버전만 복사. 원본, 편집 이력, 공유 대상은 제외하고 원본 공유 취소와 구매 결과를 분리 | 중 |
+| 5 | 같은 작성자의 유료 글을 시리즈로 구매 | 글 작성자 | [구매 내역](../src/main/java/spring/study/board/component/BoardPurchases.java), [글별 구매 기록](../src/main/java/spring/study/board/entity/BoardPurchase.java) | 한 결제로 여러 글을 여는 구조, 구성 고정, 보유 글 차감과 개별 구매 중복 방지 | 중~대 |
+| 6 | 유료 스터디 채팅방에 가입 | 개설 시 지정한 운영자 | [채팅방 입장·퇴장](../src/main/java/spring/study/chat/facade/ChatSendFacade.java#L132) | 입장 경로별 결제 확인, 재입장, 방장 변경, 방 폐쇄 시 환불 | 대 |
+| 7 | 작가의 지정 글을 30일 동안 열람 | 작가 | [공개 범위와 열람 권한](../src/main/java/spring/study/common/service/VisibilityAccessPolicy.java#L25) | 적용 글과 만료 시각, 검색·피드·사진 권한 일치, 개별 구매 유지. 첫 버전은 직접 연장하는 방식 권장 | 대 |
 
 ## 첫 두 기능의 동작 예시
 

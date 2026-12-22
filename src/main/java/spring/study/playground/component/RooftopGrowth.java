@@ -67,7 +67,7 @@ public class RooftopGrowth {
 
     public void checkReward(long id, AvatarLook look) {
         if ((look.accessory() == 5 || look.accessories().contains(5)) && !records.existsByMember_IdAndResult(id, "season")) {
-            throw new IllegalArgumentException("시즌 왕관은 월간 순위 3위 이내에 들어야 착용할 수 있어요.");
+            throw new IllegalArgumentException("기념 왕관은 보유한 회원만 착용할 수 있어요.");
         }
         if ((look.accessory() == 4 || look.accessories().contains(4)) && records.experience(id) < LEVEL_XP) {
             throw new IllegalArgumentException("빛 고리는 레벨 2부터 착용할 수 있어요.");

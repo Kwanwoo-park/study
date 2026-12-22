@@ -1,18 +1,42 @@
 (() => {
     const {api,dialog,row,button,notify,el}=Study;
-    async function reactions(type,key,author) {
-        const path='/reactions/'+type+'/'+encodeURIComponent(key);
-        const values=await api(path);
-        const choices=row();
-        const d=dialog('반응',choices);
-        const draw=data=>{
-            choices.replaceChildren(...['👍','❤️','😂','😮','😢','👏'].map(emoji=>
-                button(emoji+' '+(data.counts[emoji]||0),async()=>{
-                    const next=data.mine===emoji?'':emoji;
-                    draw(await api(path+'?emoji='+encodeURIComponent(next),'PUT'));
-                },data.mine===emoji?'primary':'')));
+    async function reactions(type, key, author, update) {
+        const path = '/reactions/' + type + '/' + encodeURIComponent(key);
+        const choices = row();
+        choices.classList.add('reaction-options');
+        const d = dialog('반응', choices);
+        const draw = data => {
+            update?.(data);
+            choices.replaceChildren(...['❤️','👍','😂','😮','😢','👏'].map(emoji => {
+                const selected = data.mine === emoji;
+                const option = button(emoji + ' ' + (data.counts[emoji] || 0), async () => {
+                    const next = selected ? '' : emoji;
+                    d.guard = () => false;
+                    choices.querySelectorAll('button').forEach(b => b.disabled = true);
+                    try {
+                        const saved = await api(path + '?emoji=' + encodeURIComponent(next), 'PUT');
+                        if (type === 'board') {
+                            update?.(saved);
+                            d.close();
+                        } else draw(saved);
+                    } finally {
+                        d.guard = null;
+                        choices.querySelectorAll('button').forEach(b => b.disabled = false);
+                    }
+                }, selected ? 'primary' : '');
+                option.setAttribute('aria-pressed', String(selected));
+                return option;
+            }));
         };
-        draw(values);
+        choices.textContent = '불러오는 중…';
+        try {
+            const data = await api(path);
+            if (!d.open) return;
+            draw(data);
+        } catch (error) {
+            d.close();
+            throw error;
+        }
         if(author) d.append(button('이 작성자의 글 숨기기',async()=>{
             if(!confirm('팔로우는 유지하고 피드에서 글을 숨길까요?')) return;
             await api('/mute/'+author+'?mute=true','PUT');

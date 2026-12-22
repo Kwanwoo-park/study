@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import spring.study.board.component.BoardCleanup;
 import spring.study.board.service.BoardService;
-import spring.study.bookreview.service.BookReviewService;
 import spring.study.comment.service.CommentService;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
@@ -21,7 +20,6 @@ public class CommunityCleanup {
     private final ReplyService replyService;
     private final FollowService followService;
     private final FavoriteService favoriteService;
-    private final BookReviewService bookReviewService;
     private final NotificationService notificationService;
 
     public void removePostDependencies(Member member) {
@@ -29,7 +27,6 @@ public class CommunityCleanup {
     }
 
     public void removeCommunityActivity(Member member) {
-        bookReviewService.deleteByAuthor(member);
         notificationService.deleteByMember(member);
         favoriteService.deleteByMember(member);
         replyService.deleteByComments(member.getComment());

@@ -7,6 +7,7 @@ import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
 import spring.study.comment.service.CommentService;
+import spring.study.common.dto.Reactions;
 import spring.study.common.service.VisibilityAccessPolicy.BoardScope;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.service.FavoriteService;
@@ -24,8 +25,12 @@ public class BoardDetailReader {
     private final CommentService comments;
     private final BoardBookmarkService bookmarks;
 
-    public record Detail(BoardResponseDto board, BoardService.Neighbors neighbors, boolean liked,
-                         long favoriteCount, long commentCount, boolean bookmarked) {}
+    public record Detail(BoardResponseDto board, BoardService.Neighbors neighbors, Reactions reactions,
+                         long commentCount, boolean bookmarked) {
+        public boolean liked() { return reactions.mine() != null; }
+        public long favoriteCount() { return reactions.total(); }
+        public String reaction() { return liked() ? reactions.mine() : ""; }
+    }
 
     public Optional<Detail> find(Long id, Member viewer) {
         return boards.findOptional(id).map(board -> {
@@ -36,7 +41,7 @@ public class BoardDetailReader {
             boolean locked = visibility.isLocked(board, viewer);
             return new Detail(new BoardResponseDto(board, locked),
                     boards.neighbors(id, board.getMember(), scope == BoardScope.INCLUDING_PRIVATE),
-                    !locked && favorites.existFavorite(viewer, board), locked ? 0 : favorites.countFavorites(board),
+                    locked ? Reactions.EMPTY : favorites.reactions(viewer, id),
                     locked ? 0 : comments.countComments(board), bookmarks.contains(viewer, id));
         });
     }

@@ -208,50 +208,32 @@ body.dark-mode .board-gallery {
     opacity: .55;
 }
 
-.board-bookmark-card {
-    gap: 12px;
-}
-
-.board-bookmark-thumbnail-link {
-    flex-shrink: 0;
-}
-
-.board-bookmark-thumbnail {
-    display: block;
-    width: clamp(64px, 20vw, 80px);
-    height: auto;
-    aspect-ratio: 1;
-    border-radius: 8px;
-    object-fit: cover;
-}
-
-.board-bookmark-summary {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-
-.board-bookmark-heading,
-.board-bookmark-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.board-bookmark-heading {
-    justify-content: space-between;
+.board-reaction {
+    display: inline-flex;
     align-items: center;
-}
-
-.board-bookmark-actions .btn {
-    white-space: nowrap;
-}
-
-.board-bookmark-preview {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
     overflow: hidden;
+    vertical-align: middle;
+    flex: none;
 }
+.board-reaction button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    min-width: 34px;
+    padding: 0 5px;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 19px;
+    line-height: 1;
+}
+.board-reaction button:first-child { min-width: 40px; }
+.board-reaction button:last-child { border-left: 1px solid var(--border-color); padding-bottom: 7px; }
+.board-reaction button:hover, .board-reaction button:focus-visible { background: var(--surface-bg); color: var(--accent); }
+.board-reaction button:focus-visible { outline-offset: -3px; }
+.studio-dialog .reaction-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.studio-dialog .reaction-options button { font-size: 1.1rem; min-height: 48px; }

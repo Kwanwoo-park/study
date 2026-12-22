@@ -3,6 +3,7 @@ package spring.study.studio.social;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import spring.study.common.dto.Reactions;
 import spring.study.member.entity.Member;
 import spring.study.studio.facade.CollaborationFacade;
 import spring.study.studio.facade.ReactionFacade;
@@ -97,12 +98,12 @@ public class CommunityActions {
 
     // The mobile contract accepts emoji on GET as well, but only PUT changes a reaction.
     @GetMapping("/reactions/{type}/{key}")
-    public MemberInteractions.Reactions reactions(@AuthenticationPrincipal Member me, @PathVariable String type, @PathVariable String key, @RequestParam(required = false) String emoji) {
+    public Reactions reactions(@AuthenticationPrincipal Member me, @PathVariable String type, @PathVariable String key, @RequestParam(required = false) String emoji) {
         return reactions.reactions(me, type, key);
     }
 
     @PutMapping("/reactions/{type}/{key}")
-    public MemberInteractions.Reactions react(@AuthenticationPrincipal Member me, @PathVariable String type, @PathVariable String key, @RequestParam(required = false) String emoji) {
+    public Reactions react(@AuthenticationPrincipal Member me, @PathVariable String type, @PathVariable String key, @RequestParam(required = false) String emoji) {
         return reactions.react(me, type, key, emoji);
     }
 }

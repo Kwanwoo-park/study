@@ -47,9 +47,10 @@ class StudioSecurityTest {
         mvc.perform(get("/studio")).andExpect(status().isUnauthorized());
         mvc.perform(get("/studio").with(user(me))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("내 작업실")))
-                .andExpect(content().string(not(containsString("/js/studio/ops.js"))));
+                .andExpect(content().string(not(containsString("data-admin-console"))));
         mvc.perform(get("/studio").with(user(admin))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("/js/studio/ops.js")));
+                .andExpect(content().string(containsString("data-admin-console")))
+                .andExpect(content().string(not(containsString("/js/admin/operations.js"))));
         mvc.perform(get("/api/studio/admin/ops").with(user(me))).andExpect(status().isForbidden());
     }
 

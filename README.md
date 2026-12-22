@@ -4,7 +4,7 @@ Spring Boot 4.0.10과 Java 17로 구현한 웹·모바일 커뮤니티 서비스
 
 소셜 피드, 개인 기록과 할 일, 실시간 채팅·알림, WebRTC 1:1·그룹 음성 통화, 계좌 상품, 신고·제재·상소와 관리자 운영 기능을 제공합니다. MySQL outbox, Kafka, Redis, WebSocket, SSE, Coturn, AWS S3를 사용합니다.
 
-[운영 서비스](https://www.kwanwoo.site) · [웹 포트폴리오](https://www.kwanwoo.site/portfolio)
+[운영 서비스](https://www.kwanwoo.site)
 
 ## 여러 기기의 채팅과 통화
 
@@ -76,7 +76,7 @@ Spring Boot Application
 | 회원 메뉴 | `MemberNavigation.addTo(model, viewer)` | 현재 로그인한 회원의 이메일과 프로필을 메뉴에 전달합니다. 조회 대상은 별도 모델 속성으로 전달합니다. |
 | 게시글·댓글·답글·채팅 입력 | `ModerationFacade.validate`, `ModeratedContent` | 수정 권한을 먼저 확인하고, 금칙어 검사 결과를 각 API의 응답 코드와 문구로 변환합니다. |
 | 화면 리소스 | `fragments/common` | Bootstrap을 사용하는 화면은 `bootstrapStyles`, jQuery와 Bootstrap 스크립트가 모두 필요한 화면은 `bootstrapScripts`를 포함합니다. 공통 CSS만 필요하면 `commonStyles`를 씁니다. |
-| 팔로워·팔로잉·좋아요 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
+| 팔로워·팔로잉·게시글 반응 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
 
 ## 채팅 및 알림 처리 흐름
 
@@ -145,7 +145,7 @@ kafka.outbox.safety-poll-max-ms=300000
                  └─ 각 애플리케이션 인스턴스 → 사용자 SSE 연결
 ```
 
-알림 저장과 outbox 저장을 같은 트랜잭션에 포함하며, 읽지 않은 개수·그룹별 조회·전체 읽음·개별 읽음 기능을 제공합니다. 채팅, 좋아요, 신고/관리자, 음성 통화 등의 알림 그룹을 지원합니다.
+알림 저장과 outbox 저장을 같은 트랜잭션에 포함하며, 읽지 않은 개수·그룹별 조회·전체 읽음·개별 읽음 기능을 제공합니다. 채팅, 게시글 반응, 신고/관리자, 음성 통화 등의 알림 그룹을 지원합니다.
 
 ## 음성 통화 흐름
 
@@ -177,7 +177,10 @@ Caller / Invitees
 
 ### 웹 개인 홈과 협업
 
-- 피드 상단에서 마감 할 일, 읽지 않은 답장, 최근 메모, 다가오는 모임, 그룹 할 일, 보던 영상을 확인합니다. 검색하면 게시글·댓글, 참여 중인 대화, 내 일기, 공개 프로필도 함께 찾습니다.
+- 피드 상단에서 **이어서 하기**를 펼치면 주요 일정과 최근 활동을 확인할 수 있습니다.
+- **할 일**에서 개인 할 일과 담당 그룹 할 일을 확인하고 집중 타이머를 시작합니다.
+- **고객센터**에서 신고와 금칙어 신청 내역, 버그 신고와 처리 내역, 제재·상소 내역을 확인합니다.
+- 웹과 앱에서 **통합 검색**을 열면 같은 검색어로 전체, 게시글, 회원, 저장한 글, 대화, 할 일, 메모, 일기, 영상을 검색할 수 있습니다. 게시글과 저장한 글은 본문·작성자·댓글·답글별로 더 볼 수 있습니다.
 - 채팅방 상세의 자료함은 기존 사진과 대화 속 파일 링크·웹 링크를 모읍니다. 파일 링크는 외부 주소이며 관리자 전용 업로드와 별개입니다.
 - 영상 통화의 화면 공유는 지원하는 브라우저에서 공유할 창을 직접 선택합니다. 마이크는 그대로 두며 공유를 끝내면 카메라로 돌아갑니다.
 - 내 작업실 → 채팅방에서 확정된 모임의 참석 여부와 회의록을 관리합니다. [사용법·운영 지표·필수 스키마](docs/member-studio.md#웹-개인-홈과-모임)
@@ -197,18 +200,18 @@ Caller / Invitees
 
 - 가입 전 첫 화면에서 피드·채팅·할 일의 예시를 볼 수 있는 체험
 - 게시글 작성·조회·수정·삭제와 조회수
-- 개인 게시글 북마크와 저장함
+- 보관함에서 저장한 글의 미리보기 확인과 폴더 관리
 - AWS S3 이미지 업로드 및 정리 작업
-- 좋아요 API와 좋아요 사용자 모달
+- 게시글마다 회원당 한 개의 반응과 반응한 회원 목록을 제공합니다. 하트는 좋아요를 남기며 화살표로 이모지를 고릅니다. 기존 서버는 [반응 통합 절차](docs/schema-migrations.md#20261222_01-게시글-반응-통합)를 확인하세요.
 - 댓글·대댓글 작성·수정·삭제와 전체 댓글 모달
-- 개인 컬렉션 저장
+- 보관함에서 개인 소장본 등록과 검색
 - 작성자만 볼 수 있는 사진 일기 작성·검색·수정·삭제. 기존 일기는 [비공개 전환 절차](docs/schema-migrations.md#20261221_02-일기-비공개-전환)에 따라 이전합니다.
 
 메인·프로필 피드는 첫 요청에 `cursor=0`을 사용합니다. 다음 요청에는 직전 응답의 `nextBefore`를 `before`로 전달하고, 기존 클라이언트와 호환되도록 `cursor=nextCursor-1`도 보냅니다. `nextCursor=0`이면 마지막 페이지입니다. `before`가 있으면 전체 건수를 다시 세지 않으므로 `totalCount`는 첫 응답의 값을 사용합니다.
 
 ### 관리자의 추천
 
-관리자는 **관리 메뉴 → 회원·콘텐츠 → 관리자의 추천 영상 설정**(`/admin/recommendation`)에서 영상을 추가하고 항목별로 수정하거나 추천을 해제할 수 있습니다. 미리 보기는 회원 목록에 공개되지 않습니다. 같은 YouTube 영상의 일반 링크와 단축 링크는 같은 영상으로 처리합니다.
+관리자는 **관리 메뉴 → 회원·콘텐츠 → 추천 영상 설정**(`/admin/recommendation`)에서 영상을 추가하고 항목별로 수정하거나 추천을 해제할 수 있습니다. 미리 보기는 회원 목록에 공개되지 않습니다. 같은 YouTube 영상의 일반 링크와 단축 링크는 같은 영상으로 처리합니다.
 
 로그인 후 PC에서는 왼쪽의 **관리자의 추천**을, 모바일 웹과 Android·iOS 앱에서는 하단의 **더보기 → 추천 영상**을 선택합니다. 영상은 최신 등록순으로 12편씩 표시합니다. 썸네일이나 제목을 선택하면 한 편만 음소거로 재생하고 다른 영상 목록은 화면에 남습니다. 한 편만 등록한 경우에는 메뉴를 열 때 바로 재생합니다.
 
@@ -227,7 +230,9 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 - 고정·색상 즉시 반영, 수동 DB 저장, 버전 충돌·응답 유실·장애 재시도 처리
 - 배포 전 Redis 영속화/삭제 정책과 DB 변경 사항은 [개인 메모 운영 안내](docs/memo-service.md) 참고
 
-### 할 일과 주간 회고
+### 내 기록과 할 일
+
+- PC의 **내 기록** 또는 모바일의 **더보기 → 내 기록**에서 메모, 일기, 주간 회고, 월간 회고를 엽니다. 일기는 본인만 볼 수 있습니다. 공유 메모·폴더·휴지통은 **내 작업실 → 보관함 → 메모 관리**에 있습니다.
 
 - 개인 할 일 작성·수정, 완료 처리, 마감일 설정과 기한 필터
 - 주간 회고에서 그 주에 완료한 할 일과 작성한 다이어리 조회. [할 일 화면과 API](docs/todo-service.md)
@@ -509,39 +514,7 @@ Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`를 사용할 수 
 
 스키마를 별도로 관리하는 기존 MySQL 환경에서는 버전별 SQL을 배포 전에 적용합니다. 채팅 마이그레이션은 기존 방을 유지하면서 1:1 방 구분과 임시 첨부 테이블을 추가하고 `study_schema_migration`에 적용 버전을 기록합니다. 새 개발 DB는 Hibernate의 `ddl-auto=update`로 초기화할 수 있습니다. [채팅 마이그레이션](src/main/resources/db/mysql/V20261123_01__chat_access_and_image_upload.sql)
 
-### 포트폴리오 PDF 저장
-
-`/portfolio`의 `[저장]`은 인쇄 창 없이 `GET /api/portfolio/pdf`에서 PDF를 내려받습니다.
-
-- 첫 저장 요청에서만 현재 **서버 classpath에 배포된** HTML·CSS·JS로 PDF를 생성합니다. 생성 중에는 버튼에 준비 상태가 표시됩니다.
-- HTML·CSS·JS와 PDF 생성 스크립트·의존성 잠금 파일의 SHA-256으로 변경을 감지합니다. 같은 내용은 서버의 임시 PDF 파일을 재사용하며, 바뀌면 다음 요청에서 새로 만듭니다.
-- 서버 인스턴스당 생성은 한 번에 하나만 실행합니다. 동시 요청은 생성 결과를 재사용하며, Chromium은 생성 완료 시 종료됩니다. 캐시 파일만 유지하고 브라우저를 상주시켜 두지 않습니다.
-- 생성 제한 시간은 45초, 동시 요청의 대기 제한은 50초입니다. 실패 시 503을 반환하고 30초간 재생성을 쉬며, 실패한 결과나 변경 전 PDF를 대신 내려주지 않습니다.
-- 캐시는 서버 재시작 시 초기화됩니다. 여러 서버를 운영하면 각 인스턴스가 별도 캐시를 가집니다. DB·S3·영구 볼륨은 사용하지 않습니다.
-- **Gradle 빌드·일반 테스트에서는 PDF를 생성하지 않습니다.** Docker 이미지 빌드에서는 실행 도구만 설치하며 PDF는 첫 저장 요청 시 생성합니다.
-
-Docker 런타임 이미지에는 Node와 Chromium이 포함됩니다. PDF의 한글은 저장소에 포함된 Noto Sans KR 폰트를 사용합니다.
-
-Docker를 사용하지 않는다면 Node.js 22.13 이상(권장 24 LTS)을 설치한 뒤, 프로젝트 루트에서 최초 한 번 실행합니다. 도구 버전 변경 시에도 다시 실행하세요.
-
-```bash
-npm ci --prefix tools/portfolio-pdf --ignore-scripts --no-audit --no-fund
-node tools/portfolio-pdf/node_modules/playwright/cli.js install chromium
-```
-
-Linux에서는 두 번째 명령에 `--with-deps`를 추가해 필요한 OS 라이브러리도 설치합니다. 브라우저는 **앱 실행 계정**이 읽을 수 있는 경로에 설치해야 하며, 설치·실행 계정이 다르면 동일한 `PLAYWRIGHT_BROWSERS_PATH`를 지정하세요. 요청 처리 도중에는 도구를 자동 다운로드하지 않습니다.
-
-JAR 외에 `tools/portfolio-pdf` 디렉터리와 설치된 `node_modules`도 서버에 필요합니다. 프로젝트 루트가 아닌 위치에서 JAR를 실행한다면 `PORTFOLIO_PDF_RENDERER_DIRECTORY`를 해당 도구 디렉터리의 절대 경로로 지정합니다. 필요하면 `PORTFOLIO_PDF_NODE`로 Node 실행 파일의 경로를 지정할 수 있습니다. 기존 `application.properties` 수정은 필요하지 않습니다.
-
-PDF에는 로컬 Noto Sans KR 폰트를 포함합니다. 렌더러는 외부 사이트나 사용자가 지정한 URL에 접근하지 않고 배포된 포트폴리오 파일만 처리하며, 페이지 수와 본문 누락을 검증한 PDF만 캐시에 반영합니다.
-
-수동 PDF 확인(도구 설치 후, 기본 테스트와 별도):
-
-```bash
-node tools/portfolio-pdf/generate.mjs
-```
-
-수동 생성 결과는 `output/pdf/portfolio.pdf`입니다. 프록시를 사용한다면 첫 생성 요청을 위해 읽기 제한 시간을 60초 이상으로 두세요.
+기존 독후감 테이블이 있는 MySQL은 새 버전 배포 전에 [회원 탈퇴 시 데이터 정리 절차](docs/schema-migrations.md#20261222_02-독후감-기능-종료)를 적용합니다.
 
 ## TURN 배포 설정
 
@@ -607,29 +580,30 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 | --- | --- |
 | 소개와 읽기 전용 체험 | `/` |
 | 로그인·회원가입 | `/member/login`, `/member/register` |
-| 내 정보·회원 검색 | `/member/detail`, `/member/search` |
-| 게시글·저장함 | `/board/main`, `/board/all`, `/board/write`, `/board/bookmarks` |
+| 내 정보 | `/member/detail` |
+| 통합 검색 | `/search` · 기존 `/board/search`, `/member/search`도 해당 범위로 열립니다. |
+| 게시글 | `/board/main`, `/board/all`, `/board/write` |
+| 보관함 | `/studio#folders`, `/collection` |
 | 채팅과 음성 통화 | `/chat/chatList`, `/chat/chatRoom` |
-| 알림·좋아요·컬렉션 | `/notification/list`, `/favorites`, `/collection` |
-| 다이어리·독후감 | `/diary`, `/diary/write`, `/book-reviews` |
-| 개인 메모·할 일·주간 회고 | `/memos`, `/todo`, `/todo/week` |
+| 알림·게시글 반응 | `/notification/list`, `/favorites` |
+| 내 기록 | `/memos`, `/diary/list`, `/diary/write`, `/todo/week`, `/studio?review=1#month` |
+| 할 일 | `/todo`, `/todo#group`, `/todo#focus` |
 | 계좌 | `/account`, `/account/transfer`, `/account/transactions` |
-| 신고·내 신고·금칙어 신청·상소 | `/report`, `/report/my`, `/report?targetType=FORBIDDEN_WORD`, `/appeal` |
-| 관리자 대시보드·신고 검토·금칙어 목록·상소 목록 | `/admin/administrator`, `/admin/report`, `/admin/forbidden/word/list`, `/admin/appeal` |
+| 고객센터 | `/report/my`, `/report?targetType=FORBIDDEN_WORD`, `/bug-report`, `/appeal` |
+| 관리자 대시보드·운영 도구·서비스 점검 | `/admin/administrator`, `/admin/operations`, `/admin/service-review` |
+| 신고 검토·금칙어 목록·상소 목록 | `/admin/report`, `/admin/forbidden/word/list`, `/admin/appeal` |
 | 관리자 활성 로그인 세션 | `/admin/login-sessions` |
-| 관리자 운영 도구 | `/admin/kafka`, `/admin/event-logs`, `/admin/files` |
-| 웹 포트폴리오 | `/portfolio` |
+| 인프라·파일 관리 | `/admin/kafka`, `/admin/event-logs`, `/admin/files` |
 
 ### REST API
 
 | 기능 | 경로 |
 | --- | --- |
-| 포트폴리오 PDF 생성·캐시·다운로드 | `/api/portfolio/pdf` |
 | 모바일 로그인·토큰 갱신·OAuth 교환 | `/api/mobile/auth/**` |
 | 회원·비밀번호·메일 인증 | `/api/member/**`, `/api/mail/**` |
 | 게시글·이미지·댓글·대댓글 | `/api/board/**`, `/api/boardImg/**`, `/api/comment/**`, `/api/reply/**` |
-| 좋아요·팔로우·컬렉션 | `/api/favorite/**`, `/api/follow/**`, `/api/collection/**` |
-| 다이어리·독후감 | `/api/diary/**`, `/api/book-reviews/**` |
+| 게시글 반응·팔로우·컬렉션 | `/api/studio/reactions/board/{id}`, `/api/favorite/**`, `/api/follow/**`, `/api/collection/**` |
+| 다이어리 | `/api/diary/**` |
 | 채팅방·메시지 조회, 이미지, 투표, 접속 상태, 음성 통화 설정 | `/api/chat/**` |
 | 재접속 복구·텍스트 저장 확인 | `/api/chat/missed`, `/api/chat/message/{id}/receipt` |
 | 개인 메모·할 일 | `/api/memos/**`, `/api/todo/**` |
@@ -689,7 +663,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 - 상태 코드를 포함한 정보가 일치하는 미확인 장애의 반복 발생 횟수
 - 관리자 확인 여부와 확인 시각
 
-서버가 업무 입력값 오류나 업로드 한도 초과로 분류한 응답은 장애 기록을 남기되 반복 4xx IP 차단 횟수에는 포함하지 않습니다. 좋아요와 팔로우는 같은 상태를 재요청해도 관계와 알림을 중복 생성하지 않습니다.
+서버는 업무 입력값 오류, 업로드 한도 초과, 종료된 독후감·포트폴리오 주소의 404 응답을 장애 기록에 남기고 반복 4xx IP 차단 횟수에서 제외합니다. 좋아요와 팔로우는 같은 상태를 재요청해도 관계와 알림을 중복 생성하지 않습니다.
 
 관리자 하단의 **장애 로그** 탭(`/admin/system/incidents`)에서 상태 코드별 이력과 서버 기동 전후의 발생 시점을 조회하고 개별·전체 확인 처리를 할 수 있습니다. 최근 미확인 기록 최대 30건은 `GET /api/admin/system/incidents`, 개별 확인은 `PATCH /api/admin/system/incidents/{id}/acknowledge`에서 제공합니다.
 

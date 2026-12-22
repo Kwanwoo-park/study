@@ -11,9 +11,10 @@
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <main class="container todo-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <nav th:replace="~{fragments/common :: recordLinks('week')}"></nav>
     <header class="todo-page-header">
         <div>
-            <h1 class="simple-page-title">나의 주간 회고</h1>
+            <h1 class="simple-page-title">주간 회고</h1>
             <p th:text="|${weekStart} ~ ${weekEnd}|"></p>
         </div>
         <a class="btn btn-outline-secondary btn-sm" href="/todo">내 할 일</a>
@@ -24,7 +25,7 @@
         <a th:if="${weeksAgo > 0}" class="btn btn-outline-secondary btn-sm" href="/todo/week">이번 주</a>
     </nav>
     <section id="weekly-focus" class="todo-section mb-3" th:attr="data-weeks=${weeksAgo}">
-        <header class="todo-section-header"><h2>할 일별 집중 시간</h2><a href="/studio#focus">집중 시작</a></header>
+        <header class="todo-section-header"><h2>할 일별 집중 시간</h2><a href="/todo#focus">집중 시작</a></header>
         <div aria-live="polite"></div>
     </section>
     <script src="/js/todo/weekly-focus.js" defer></script>

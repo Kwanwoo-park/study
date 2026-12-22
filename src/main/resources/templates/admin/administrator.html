@@ -1,21 +1,38 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <title>Administrator View</title>
+  <title th:text="${adminTab == 'operations' ? '운영 도구' : (adminTab == 'review' ? '서비스 점검' : '대시보드')} + ' · 관리자'">관리자</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <!--부트스트랩 css 추가-->
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link rel="stylesheet" href="/css/admin/admin.css?v=20261217-redis">
-  <link th:replace="~{fragments/admin-navigation :: styles}">
+  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
+  <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
   <script th:replace="~{fragments/common :: themeScript}"></script>
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-  <div class="container">
+  <main class="container admin-console">
     <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
-    <h1 class="simple-page-title">관리자 대시보드</h1>
-    <a class="btn btn-outline-primary my-2" href="/admin/service-review">모바일 · 푸시 · 이용 통계 · 거래 대사</a>
+    <h1 class="simple-page-title">관리자</h1>
+    <nav class="admin-tabs" aria-label="관리자 화면">
+      <a href="/admin/administrator" th:attr="aria-current=${adminTab == 'dashboard' ? 'page' : null}">대시보드</a>
+      <a href="/admin/operations" th:attr="aria-current=${adminTab == 'operations' ? 'page' : null}">운영 도구</a>
+      <a href="/admin/service-review" th:attr="aria-current=${adminTab == 'review' ? 'page' : null}">서비스 점검</a>
+    </nav>
+    <th:block th:replace="~{admin/menu :: directory}"></th:block>
+    <th:block th:if="${adminTab == 'review'}">
+      <th:block th:replace="~{admin/service-review :: review}"></th:block>
+    </th:block>
+    <section th:if="${adminTab == 'operations'}" class="studio admin-operations" aria-label="운영 도구">
+      <nav class="admin-ops-links" aria-label="운영 도구 선택">
+        <a href="#overview">기능·점검</a>
+        <a href="#performance">성능·배포</a>
+        <a href="#resources">자원 추이</a>
+        <a href="#jobs">예약 작업</a>
+        <a href="#traces">요청 추적</a>
+      </nav>
+      <div id="admin-operations" aria-live="polite">운영 정보를 불러오는 중…</div>
+    </section>
+    <th:block th:if="${adminTab == 'dashboard'}">
       <section class="admin-system-panel" aria-labelledby="system-status-title">
         <header class="admin-system-header">
           <div>
@@ -151,11 +168,7 @@
             <span>접수되지 않은 최근 신고 10건</span>
           </div>
           <div class="admin-report-dashboard-actions">
-            <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.location.href = '/admin/report'">전체 보기</button>
-            <button type="button" class="btn btn-outline-danger btn-sm" onclick="window.location.href = '/admin/appeal'">상소문 확인</button>
-            <a class="btn btn-outline-secondary btn-sm" href="/admin/appeal?view=history">상소문 전체 내역</a>
-            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.location.href = '/admin/report/process'">처리 화면</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.location.href = '/admin/report/history'">처리 내역</button>
+            <a class="btn btn-outline-primary btn-sm" href="/admin/report">전체 보기</a>
           </div>
         </div>
         <div id="recent-report-list" class="admin-report-card-grid"></div>
@@ -175,16 +188,24 @@
           <article class="admin-activity-card admin-activity-card-chat" id="active-chat-room"></article>
         </div>
       </section>
-  </div>
+    </th:block>
+  </main>
 
-<!--부트스트랩 js, jquery 추가-->
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script th:replace="~{fragments/common :: commonScript}"></script>
+<th:block th:if="${adminTab == 'operations'}">
+  <script src="/js/studio/kit.js?v=20261219-collab"></script>
+  <script src="/js/admin/diagnostics.js?v=20261222-console"></script>
+  <script src="/js/admin/operations.js?v=20261222-console"></script>
+</th:block>
+<th:block th:if="${adminTab == 'dashboard'}">
 <script src="/js/common/format.js?v=20261216"></script>
 <script src="/js/admin/system-details.js?v=20261208-refactor"></script>
 <script src="/js/admin/system-status.js?v=20261217-runtime"></script>
 <script src="/js/report/format.js?v=20261221-words"></script>
 <script src="/js/admin/main.js?v=20261221-words"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('dashboard')}"></nav>
+</th:block>
+<nav th:replace="~{fragments/admin-navigation :: bottom(${adminTab})}"></nav>
+<script src="/js/admin/console.js?v=20261222"></script>
 </body>
 </html>

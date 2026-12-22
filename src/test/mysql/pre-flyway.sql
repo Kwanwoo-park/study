@@ -5,7 +5,7 @@ INSERT INTO diary (id, visibility) VALUES (1, 'PUBLIC'), (2, 'PRIVATE');
 CREATE TABLE board (board_id BIGINT PRIMARY KEY, member_id BIGINT, register_time DATETIME(6));
 CREATE TABLE board_img (id BIGINT PRIMARY KEY, board_id BIGINT, img_src VARCHAR(255));
 CREATE TABLE message (id VARCHAR(255) PRIMARY KEY, room_id BIGINT, register_time DATETIME(6));
-CREATE TABLE favorite (id BIGINT PRIMARY KEY, `member` BIGINT, board BIGINT);
+CREATE TABLE favorite (id BIGINT AUTO_INCREMENT PRIMARY KEY, `member` BIGINT, board BIGINT);
 CREATE TABLE follow (id BIGINT PRIMARY KEY, follower BIGINT, `following` BIGINT);
 CREATE TABLE kafka_outbox_event (id BIGINT PRIMARY KEY, topic VARCHAR(100), event_key VARCHAR(255), dead_lettered BIT);
 CREATE TABLE room (id BIGINT PRIMARY KEY);

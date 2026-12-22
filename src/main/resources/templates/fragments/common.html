@@ -14,9 +14,9 @@
     <a class="nav-item-link nav-home" data-nav-replace href="/board/main" title="홈">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></svg><span>홈</span>
     </a>
-    <a class="nav-item-link nav-search" data-nav-more data-nav-replace href="/member/search" aria-label="회원 검색" title="회원 검색">
+    <a class="nav-item-link nav-search" data-nav-more data-nav-replace href="/search" aria-label="통합 검색" title="통합 검색">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
-      <span><span class="nav-search-prefix">회원 </span>검색</span>
+      <span><span class="nav-search-prefix">통합 </span>검색</span>
     </a>
     <a class="nav-item-link nav-chat" data-nav-replace href="/chat/chatList" title="채팅">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a9 8.5 0 0 1-12.5 7.8L3 21l1.6-5A9 8.5 0 1 1 21 11.5Z"/><path d="M8 11.5h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.6"/></svg><span>채팅</span>
@@ -36,11 +36,9 @@
     <a class="nav-item-link nav-work" data-nav-more data-nav-replace href="/todo" title="할 일">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/></svg><span>할 일</span>
     </a>
-    <a class="nav-item-link nav-work nav-memo" data-nav-more data-nav-replace href="/memos" title="내 메모">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6q0-3 3-3h10q3 0 3 3v9l-6 6H7q-3 0-3-3zM14 21v-4q0-2 2-2h4M8 8h8m-8 4h4"/></svg><span><span class="nav-desktop-label">내 </span>메모</span>
-    </a>
-    <a class="nav-item-link nav-work" data-nav-more data-nav-replace href="/diary/list" title="내 일기">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 8h4m-4 4h4m-4 4h4M11 8h5m-5 4h3"/></svg><span>내 일기</span>
+    <a class="nav-item-link nav-work nav-records" data-nav-more data-nav-replace data-records-open href="/memos"
+       title="내 기록" aria-haspopup="dialog" aria-controls="records-menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M3 8h4m-4 4h4m-4 4h4M11 8h5m-5 4h3"/></svg><span>내 기록</span>
     </a>
     <div class="nav-settings">
       <button type="button" id="navSettingsToggle" class="nav-settings-toggle nav-item-link"
@@ -64,12 +62,12 @@
           <button type="button"
                   class="nav-settings-item"
                   sec:authorize="hasAuthority('ROLE_ADMIN')"
-                  onclick="location.replace('/admin/administrator')">관리자 페이지</button>
+                  onclick="location.replace('/admin/administrator')">관리자</button>
           <button type="button"
                   class="nav-settings-item"
                   onclick="location.replace('/member/updatePassword')">비밀번호 변경</button>
           <a class="nav-settings-item" href="/member/devices">내 로그인 기기</a>
-          <a class="nav-settings-item" href="/bug-report">버그 신고</a>
+          <a class="nav-settings-item" href="/report/my">고객센터</a>
           <button th:replace="~{fragments/common :: settingSwitch('call-alert-switch', '통화 알림', '허용', '미허용')}"></button>
           <button th:replace="~{fragments/common :: settingSwitch('profile-public-switch', '프로필 공개', '공개', '비공개')}"></button>
           <div class="nav-settings-section">
@@ -91,7 +89,28 @@
       <img th:src="${profile}" class="profile-icon" alt=""><span>내 정보</span>
     </a>
   </nav>
+  <dialog class="records-menu" id="records-menu" aria-labelledby="records-title">
+    <form method="dialog">
+      <h2 id="records-title">내 기록</h2>
+      <button type="submit" aria-label="닫기">×</button>
+    </form>
+    <nav th:replace="~{fragments/common :: recordLinks('menu')}"></nav>
+  </dialog>
 </th:block>
+
+<nav th:fragment="support(active)" class="support-links" aria-label="고객센터">
+  <strong>고객센터</strong>
+  <a href="/report/my" th:attr="aria-current=${active == 'reports' ? 'page' : null}">신고 내역</a>
+  <a href="/bug-report" th:attr="aria-current=${active == 'bugs' ? 'page' : null}">버그 신고</a>
+  <a href="/appeal" th:attr="aria-current=${active == 'appeal' ? 'page' : null}">상소 내역</a>
+</nav>
+
+<nav class="record-links" aria-label="내 기록" th:fragment="recordLinks(active)">
+  <a href="/memos" data-memo-navigation th:attr="aria-current=${active == 'memo' ? 'page' : null}">메모</a>
+  <a href="/diary/list" data-memo-navigation th:attr="aria-current=${active == 'diary' ? 'page' : null}">일기</a>
+  <a href="/todo/week" data-memo-navigation th:attr="aria-current=${active == 'week' ? 'page' : null}">주간 회고</a>
+  <a href="/studio?review=1#month" data-memo-navigation th:attr="aria-current=${active == 'month' ? 'page' : null}">월간 회고</a>
+</nav>
 
 <label th:fragment="visibilitySwitch(id, isPublic, draft)" class="visibility-switch">
   <span>공개 설정</span>
@@ -114,8 +133,8 @@
 </header>
 
 <th:block th:fragment="commonStyles">
-  <link rel="stylesheet" href="/css/common/common.css?v=20261222-navy">
-  <link rel="stylesheet" href="/css/common/navigation.css?v=20261222-mobile">
+  <link rel="stylesheet" href="/css/common/common.css?v=20261222-support">
+  <link rel="stylesheet" href="/css/common/navigation.css?v=20261222-menu">
   <link rel="icon" type="image/svg+xml" href="/img/study/mark.svg">
 </th:block>
 <th:block th:fragment="bootstrapStyles">
@@ -129,13 +148,13 @@
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261217-theme"></script>
 <th:block th:fragment="notificationTitle">
   <script src="/js/common/read.js?v=20261217"></script>
-  <script src="/js/common/common.js?v=20261222-write" data-title-only></script>
+  <script src="/js/common/common.js?v=20261222-records" data-title-only></script>
 </th:block>
 <th:block th:fragment="commonScript">
   <script src="/js/common/read.js?v=20261217"></script>
   <script src="/js/common/ringtone.js?v=20261216"></script>
   <script src="/js/common/call-alerts.js?v=20261216"></script>
-  <script src="/js/common/common.js?v=20261222-write"></script>
+  <script src="/js/common/common.js?v=20261222-records"></script>
 </th:block>
 
 <th:block th:fragment="pageBack(fallback)">
@@ -145,7 +164,7 @@
       <span aria-hidden="true">←</span> 뒤로 가기
     </a>
   </nav>
-  <script src="/js/common/page-back.js?v=20261116-navigation" defer></script>
+  <script src="/js/common/page-back.js?v=20261222-menu" defer></script>
 </th:block>
 
 <th:block th:fragment="notificationBanner">

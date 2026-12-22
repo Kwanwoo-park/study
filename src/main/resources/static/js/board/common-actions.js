@@ -52,43 +52,65 @@ function enableBoardImageSwipe(listId, imageArr) {
     });
 }
 
-function fnLike(listId) {
-    return changeBoardLike(listId, false);
-}
+const pendingBoardReactions = new Set();
 
-function fnOnlyLike(listId) {
-    return changeBoardLike(listId, true);
-}
+function boardReactionControl(id, mine, author) {
+    const group = document.createElement('span');
+    group.className = 'board-reaction';
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.id = 'like' + id;
+    main.onclick = () => fnLike(id);
+    showBoardReaction(main, mine);
 
-const pendingBoardLikes = new Set();
-
-async function changeBoardLike(listId, onlyLike) {
-    const icon = document.getElementById('like' + listId);
-    const count = document.getElementById('like_cnt' + listId);
-    const liked = icon.src.endsWith('ic_favorite.png');
-    const key = String(listId);
-    if ((onlyLike && liked) || pendingBoardLikes.has(key)) return;
-    pendingBoardLikes.add(key);
-
-    const action = liked ? 'delete' : 'like';
-    try {
-        const response = await fetch('/api/favorite/' + action + '?id=' + encodeURIComponent(listId), {
-            method: liked ? 'DELETE' : 'POST',
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
-            credentials: 'include',
+    const choose = document.createElement('button');
+    choose.type = 'button';
+    choose.textContent = '⌄';
+    choose.setAttribute('aria-haspopup', 'dialog');
+    choose.setAttribute('aria-label', '이모지 반응 선택');
+    choose.title = '이모지 반응 선택';
+    choose.onclick = () => {
+        if (pendingBoardReactions.has(String(id))) return;
+        window.studyReactions('board', id, author, data => {
+            if (document.getElementById(main.id) === main) renderBoardReactions(id, data);
         });
-        const {result, count: total, liked: confirmed} = await response.json();
-        if (result > 0) {
-            count.innerText = String(total ?? Math.max(0, parseInt(count.innerText, 10) + (liked ? -1 : 1)));
-            icon.src = (confirmed ?? !liked) ? '/img/ic_favorite.png' : '/img/ic_favorite_border.png';
-            icon.closest?.('.post-like')?.setAttribute('aria-pressed', String(confirmed ?? !liked));
-        } else if (!onlyLike || result === -10) {
-            alert('다시 시도하여주십시오');
-        }
-    } catch {
-        alert('다시 시도하여주십시오.');
+    };
+    group.append(main, choose);
+    return group;
+}
+
+function showBoardReaction(button, emoji) {
+    button.dataset.reaction = emoji || '';
+    button.textContent = emoji || '♡';
+    button.title = emoji ? emoji + ' 반응 취소' : '좋아요';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', String(Boolean(emoji)));
+}
+
+function renderBoardReactions(id, data) {
+    showBoardReaction(document.getElementById('like' + id), data.mine);
+    document.getElementById('like_cnt' + id).textContent =
+        String(Object.values(data.counts).reduce((sum, count) => sum + count, 0));
+}
+
+function fnOnlyLike(id) {
+    return fnLike(id, true);
+}
+
+async function fnLike(id, onlyLike = false) {
+    const button = document.getElementById('like' + id);
+    const selected = button?.dataset.reaction;
+    const key = String(id);
+    if (!button || (onlyLike && selected) || pendingBoardReactions.has(key)) return;
+    pendingBoardReactions.add(key);
+    try {
+        const data = await Study.api('/reactions/board/' + encodeURIComponent(key)
+            + '?emoji=' + encodeURIComponent(selected ? '' : '❤️'), 'PUT');
+        if (document.getElementById('like' + id) === button) renderBoardReactions(id, data);
+    } catch (error) {
+        Study.notify(error);
     } finally {
-        pendingBoardLikes.delete(key);
+        pendingBoardReactions.delete(key);
     }
 }
 

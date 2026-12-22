@@ -15,6 +15,7 @@ import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.favorite.component.BoardReactions;
 import spring.study.favorite.facade.FavoriteFacade;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.facade.FollowFacade;
@@ -35,12 +36,13 @@ import static org.mockito.Mockito.*;
 
 @DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({MemberService.class, BoardService.class, BoardPurchases.class, FavoriteService.class, FollowService.class, FavoriteFacade.class, FollowFacade.class, VisibilityAccessPolicy.class})
+@Import({MemberService.class, BoardService.class, BoardPurchases.class, FavoriteService.class, FollowService.class, BoardReactions.class, FavoriteFacade.class, FollowFacade.class, VisibilityAccessPolicy.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RelationshipConcurrencyTest {
     @Autowired MemberRepository members;
     @Autowired BoardService boards;
     @Autowired FavoriteFacade likes;
+    @Autowired BoardReactions reactions;
     @Autowired FavoriteService favorites;
     @Autowired FollowFacade follows;
     @Autowired FollowService links;
@@ -102,6 +104,33 @@ class RelationshipConcurrencyTest {
         twice(() -> follows.unfollow(request, reader));
         assertThat(favorites.countFavorites(post)).isZero();
         assertThat(links.existFollow(reader, author)).isFalse();
+    }
+
+    @Test
+    void emojiAndHeartUseTheSameRowAndDoNotRepeatNotifications() throws Exception {
+        Member reader = member("emoji", "01012340201");
+        Member author = member("artist", "01012340202");
+        Board post = boards.save(Board.builder().member(author).content("post").build());
+        long id = post.getId();
+        when(notifications.createNotification(any(), anyString(), eq(Group.FAVORITE), anyString()))
+                .thenReturn(mock(Notification.class));
+
+        likes.like(id, reader);
+        assertThat(reactions.read(reader, id).mine()).isEqualTo("❤️");
+        var original = favorites.findByMemberAndBoard(reader, post).getId();
+        twice(() -> ResponseEntity.ok(reactions.set(reader, id, "👏")));
+        assertThat(reactions.read(reader, id).counts()).isEqualTo(Map.of("👏", 1L));
+        assertThat(favorites.findByMemberAndBoard(reader, post).getId()).isEqualTo(original);
+        assertThat(favorites.summarize(reader, List.of(id)).mine()).containsEntry(id, "👏");
+        var own = reactions.set(author, id, "😂").reactions();
+        assertThat(own.counts()).isEqualTo(Map.of("👏", 1L, "😂", 1L));
+        assertThat(favorites.summarize(reader, List.of(id)).counts()).containsEntry(id, 2L);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> reactions.set(reader, id, "invalid"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        likes.unlike(id, reader);
+        assertThat(reactions.read(reader, id).mine()).isNull();
+        assertThat(reactions.set(author, id, "").reactions().total()).isZero();
+        verify(notifications, times(1)).createNotification(any(), anyString(), eq(Group.FAVORITE), anyString());
     }
 
     private Member member(String name, String phone) {

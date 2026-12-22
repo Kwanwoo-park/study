@@ -168,7 +168,7 @@ class RooftopGrowthTest {
     }
 
     @Test
-    void attendanceCanOnlyBeClaimedOnceAndFurnitureMustBeOwned() {
+    void attendanceCanOnlyBeClaimedOnceAndGardenFurnitureIsFree() {
         long id = join("regular", "01090000012");
         var member = em.find(Member.class, id);
         growth.progress(id);
@@ -180,7 +180,17 @@ class RooftopGrowthTest {
         club.change(member, claim);
         assertThat(club.profile(member).coins()).isEqualTo(5);
         assertThatThrownBy(() -> club.change(member, claim)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-        assertThatThrownBy(() -> club.change(member, place)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(club.profile(member).shop().subList(4, 8))
+                .allSatisfy(item -> {
+                    assertThat(item.owned()).isTrue();
+                    assertThat(item.cost()).isZero();
+                });
+        assertThatThrownBy(() -> club.change(member, new RoofActions.Change("buy", 4, 0, "")))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        club.change(member, place);
+        assertThat(club.profile(member).tiles()).startsWith("4");
+        assertThatThrownBy(() -> club.change(member, new RoofActions.Change("place", 3, 0, "")))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThat(club.profile(member).coins()).isEqualTo(5);
         room.leave("regular");
     }

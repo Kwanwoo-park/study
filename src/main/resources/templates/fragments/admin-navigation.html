@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <link th:fragment="styles" rel="stylesheet" href="/css/admin/navigation.css?v=20261221-grove">
+  <link th:fragment="styles" rel="stylesheet" href="/css/admin/navigation.css?v=20261222-console">
   <th:block th:fragment="pageStyles">
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/admin/admin.css?v=20261221-words">
@@ -14,7 +14,7 @@
   <a href="/admin/account/transactions" th:attr="aria-current=${section == 'accounts' ? 'page' : null}">계좌 거래</a>
   <a href="/admin/system/incidents" th:attr="aria-current=${section == 'incidents' ? 'page' : null}">장애 로그</a>
   <a href="/admin/login-sessions" th:attr="aria-current=${section == 'sessions' ? 'page' : null}">활성 로그인</a>
-  <a href="/admin/menu" th:attr="aria-current=${section == 'menu' ? 'page' : (section == 'tools' ? 'location' : null)}">관리 메뉴</a>
+  <a href="/admin/menu" data-admin-directory th:attr="aria-current=${section == 'tools' ? 'location' : null}">관리 메뉴</a>
 </nav>
 <ul class="pagination" th:fragment="pagination(data, path)" th:if="${data.totalPage > 0}">
   <li class="page-item" th:each="index : ${#numbers.sequence(1, data.totalPage)}"
