@@ -85,6 +85,34 @@ public class ActivityController {
         return profiles.posts(me,q,page);
     }
 
+    @GetMapping("/profile/preview")
+    public ProfileFacade.Profile preview(@AuthenticationPrincipal Member me) {
+        return profiles.preview(me);
+    }
+
+    @GetMapping("/profile")
+    public ProfileFacade.Profile own(@AuthenticationPrincipal Member me) {
+        return profiles.view(me, null);
+    }
+
+    @GetMapping("/profile/{id}")
+    public ProfileFacade.Profile profile(@AuthenticationPrincipal Member me, @PathVariable long id) {
+        return profiles.view(me, id);
+    }
+
+    @GetMapping("/profile/options")
+    public ProfileFacade.Options options(@AuthenticationPrincipal Member me) {
+        return profiles.options(me);
+    }
+
+    @PutMapping("/profile")
+    public void save(@AuthenticationPrincipal Member me, @RequestBody ProfileFacade.Edit input) {
+        require(input.intro() != null && input.goal() != null && input.intro().length() <= 200 && input.goal().length() <= 100,
+                "자기소개와 목표를 확인해 주세요.");
+        validate(me, input.intro() + "\n" + input.goal());
+        profiles.save(me, input);
+    }
+
     private void validate(Member me, String body) {
         if (!body.isBlank()) require(moderation.validate(body, me) == 0, "공유할 내용을 확인해 주세요.");
     }

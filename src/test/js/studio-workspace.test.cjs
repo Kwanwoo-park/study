@@ -475,6 +475,18 @@ test('challenge invite needs an explicit join and today check uses a single day-
     assert.deepEqual(actions,[['/participation',{join:true}],['/today',{done:true,note:'',boardId:null}],['/today',{done:false}]]);
 });
 
+test('profile settings only preselect pins returned by the access-controlled profile', async()=>{
+    const page=workspace('#profile','',url=>url.endsWith('/options')?
+        {boards:[],projects:[{key:'5',title:'여행'}],templates:[],challenges:[]}:
+        {own:true,showActivity:false,intro:'안녕하세요',goal:'도전',project:{key:'5',title:'여행',completed:3,total:4},revision:1});
+    await settle();
+    assert.equal(page.selected(),'#profile');
+    assert.equal(page.root.all().filter(n=>n.tag==='select').length,4);
+    assert.match(page.root.textContent,/3 \/ 4 완료/);
+    assert.ok(page.root.all().some(n=>n.href==='/studio#projects/5'));
+    assert.ok(!page.root.all().some(n=>n.className==='activity-grid'));
+});
+
 test('block duplication and drag support undo and redo with an expandable table of contents',async()=>{
     const page=workspace('#projects','',()=>[]);
     await settle();

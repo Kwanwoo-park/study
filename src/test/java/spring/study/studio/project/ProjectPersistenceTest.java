@@ -222,6 +222,23 @@ class ProjectPersistenceTest {
 
     @Autowired spring.study.studio.activity.ChallengeReminders reminders;
 
+    @Test void privateChecksRequireAdditionalConsentAndDayDetailsStayPersonal() {
+        var code = challenge(null,false);
+        challenges.check(me,code,new ChallengeFacade.Check(true,"메모",null));
+        profiles.save(me,new ProfileFacade.Edit("","",true,null,null,null,null,-1));
+        em.flush();
+        assertThat(profiles.preview(me).activity().total()).isZero();
+        assertThat(profiles.day(me,ServiceTime.today(),"all")).hasSize(1);
+        var tasksOnly = profiles.activity(me,"tasks");
+        assertThat(tasksOnly.total()).isZero();
+        assertThat(tasksOnly.streak().current()).isZero();
+        assertThat(tasksOnly.streak().longest()).isZero();
+        assertThat(profiles.activity(me,"checks").streak().current()).isOne();
+        assertThat(profiles.day(other,ServiceTime.today(),"all")).isEmpty();
+        profiles.save(me,new ProfileFacade.Edit("","",true,null,null,null,null,0,true,false,null,List.of()));
+        assertThat(profiles.preview(me).activity().total()).isOne();
+    }
+
     @Test void restrictedDaysRotatedInvitesAndPagedParticipants() {
         var date=ServiceTime.today();
         var code=UUID.fromString(challenges.create(me,new ChallengeFacade.Create("매주","오늘",date,14,null,true,
@@ -351,4 +368,45 @@ class ProjectPersistenceTest {
                 .isInstanceOf(ResponseStatusException.class);
     }
 
+    @Test void profileOnlyShowsSelectedSummariesAndAuthorizedPosts() {
+        when(visibility.canViewMember(any(), any())).thenReturn(true);
+        when(visibility.canPreviewBoard(any(), any())).thenReturn(true);
+        when(visibility.canViewBoard(any(), any())).thenReturn(true);
+        var code = challenge(null, true);
+        challenges.check(me, code, new ChallengeFacade.Check(true,"내 인증",null));
+        var todo = Todo.builder().member(me).completed(true).content("할 일").build();
+        em.persist(todo);
+        var board = Board.builder().member(me).content("대표 글").build();
+        em.persist(board);
+        var project = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "새해", "비밀", null, null, null, null));
+        projects.attach(me, project, new ProjectFacade.Attach("TASK", todo.getId()));
+        var template = templates.save(me, null, new TemplateLibrary.Document("노트","개인 원문",0));
+        templates.share(me, template, new TemplateLibrary.Share(true,0));
+        var summary = templates.list(me).get(0);
+        var opts = profiles.options(me);
+        assertThat(opts.challenges()).hasSize(1);
+        assertThat(opts.templates()).hasSize(1);
+        assertThat(opts.projects()).hasSize(1);
+        assertThat(profiles.view(other, me.getId()).activity()).isNull();
+        profiles.save(me, new ProfileFacade.Edit("소개","목표",true,board.getId(),project,summary.shareKey(),code.toString(),-1));
+        var profile = profiles.view(other, me.getId());
+        assertThat(profile.project().completed()).isOne();
+        assertThat(profile.project().key()).isEmpty();
+        assertThat(profiles.view(me, null).project().key()).isEqualTo(Long.toString(project));
+        assertThat(profile.template().title()).isEqualTo("노트");
+        assertThat(profile.board().title()).isEqualTo("대표 글");
+        assertThat(profile.activity().total()).isOne();
+        assertThat(profiles.activity(me).total()).isGreaterThanOrEqualTo(2);
+        assertThat(profile.activity().days().get(0).tasks()).isNull();
+        when(visibility.canPreviewBoard(any(), any())).thenReturn(false);
+        templates.share(me, template, new TemplateLibrary.Share(false,summary.revision()));
+        assertThat(profiles.view(other,me.getId()).template()).isNull();
+        assertThat(profiles.view(other,me.getId()).board()).isNull();
+    }
+
+    @Test void projectSummaryCannotBePinnedByAnotherMember() {
+        var project = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(),"개인","",null,null,null,null));
+        assertThatThrownBy(() -> profiles.save(other,new ProfileFacade.Edit("","",false,null,project,null,null,-1)))
+                .isInstanceOf(ResponseStatusException.class);
+    }
 }

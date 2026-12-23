@@ -447,12 +447,12 @@
     }
 
     const pages = {today, week, saved, month, posts, notes, rooms, muted,
-        activity:()=>window.StudyActivity.activity(),
+        activity:()=>window.StudyActivity.activity(), profile:()=>window.StudyActivity.profile(render),
         challenges:()=>window.StudyActivity.challenges(render),
         projects:()=>window.StudyProjects.projects(render,organizer),
         templates:()=>window.StudyProjects.templates(render), folders, trash, chat, quiet};
     const groups = [
-        {main:'today', name:'오늘과 활동', links:{today:'오늘', challenges:'챌린지', activity:'활동'}},
+        {main:'today', name:'오늘과 활동', links:{today:'오늘', challenges:'챌린지', activity:'활동', profile:'프로필'}},
         {main:'projects', name:'프로젝트 도구', links:{projects:'내 프로젝트', templates:'템플릿'}},
         {main:'month', name:'일정 보기', links:{month:'월간', week:'주간'}},
         {main:'folders', name:'보관함', links:{folders:'저장한 글', collection:'소장본', saved:'메시지', posts:'내 게시글', notes:'메모 관리'}}

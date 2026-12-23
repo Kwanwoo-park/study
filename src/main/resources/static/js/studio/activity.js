@@ -74,7 +74,28 @@
         };
         return [panel(row(filter,caption('날짜를 누르면 활동 내역을 확인할 수 있어요.')),chart,
             caption('한국 시간 기준 · 챌린지 인증, 완료한 할 일, 게시글, 집중 세션을 집계해요.'),
-            row(link('챌린지 열기','#challenges')))];
+            row(link('챌린지 열기','#challenges'),link('프로필 설정','#profile')))];
+    }
+
+    const sections={board:'대표 게시글',project:'프로젝트',template:'템플릿',challenge:'챌린지',achievement:'챌린지 기록',activity:'활동'};
+    function featured(p) {
+        const parts=[];
+        for(const kind of p.order||Object.keys(sections)) {
+            if(kind==='activity' && p.activity) parts.push(heatmap(p.activity,false));
+            const values=[p[kind],...(p.extras||[]).filter(x=>x.kind===kind).map(x=>x.item)].filter(Boolean);
+            if(!values.length || kind==='activity') continue;
+            parts.push(el('div',{class:'studio-picks'},values.map(x=>{
+                const url={board:'/board/view?id=',project:p.own?'/studio#projects/':null,
+                    template:'/studio#templates/',challenge:'/studio#challenges/'}[kind];
+                const extra=kind==='project'?x.completed+' / '+x.total+' 완료':kind==='achievement'?x.completed+'일 인증':
+                    x.price?money(x.price):kind==='template'?'무료':kind==='challenge'?'참여하기 →':'';
+                return el(url?'a':'div',{class:'studio-pick',href:url?url+x.key:null},caption(sections[kind]),
+                    el('strong',{},x.title),extra && caption(extra));
+            })));
+        }
+        if (!p.own && !p.intro && !p.goal && !parts.length) return [];
+        return [panel(row(h('프로필'),p.own && link('프로필 편집','/studio#profile')),
+            p.intro && el('p',{class:'profile-intro'},p.intro),p.goal && row(caption('지금 목표'),el('strong',{},p.goal)),...parts)];
     }
 
     function choosePost(onPick) {
@@ -91,6 +112,80 @@
                     posts.length===50&&button('다음',()=>load(page+1))));
         }
         load(0).catch(notify);
+    }
+
+    const money=n=>Number(n).toLocaleString('ko-KR')+'원';
+
+    async function profile(refresh) {
+        const [p,options]=await Promise.all([api('/profile'),api('/profile/options')]);
+        const intro=el('textarea',{'aria-label':'소개',rows:3,maxlength:200,placeholder:'나를 소개하는 글'},p.intro);
+        const goal=field('지금 목표',{value:p.goal,maxlength:100});
+        const reveal=el('input',{type:'checkbox',checked:p.showActivity});
+        const privateChecks=el('input',{type:'checkbox',checked:p.includePrivate});
+        const roomChecks=el('input',{type:'checkbox',checked:p.includeRoom});
+        const more=row(el('label',{},privateChecks,' 개인 인증 포함'),el('label',{},roomChecks,' 채팅방 인증 포함'));
+        reveal.onchange=()=>{more.hidden=!reveal.checked;};
+        reveal.onchange();
+        const order=[...(p.order||Object.keys(sections))], orderBox=el('div');
+        function arrange() {
+            function move(i,to) {
+                order.splice(to,0,order.splice(i,1)[0]);
+                arrange();
+            }
+            orderBox.replaceChildren(...order.map((kind,i)=>row(el('strong',{},sections[kind]),
+                i>0&&button('위',()=>move(i,i-1)),i<order.length-1&&button('아래',()=>move(i,i+1)))));
+        }
+        arrange();
+        const extras=[...(p.extras||[])], extraBox=el('div');
+        function drawExtras() {
+            extraBox.replaceChildren(...extras.map(({kind,item},i)=>row(caption(sections[kind]),item.title,
+                button('해제',()=>{extras.splice(i,1);drawExtras();}))));
+        }
+        function add(kind,item) {
+            if(extras.filter(x=>x.kind===kind).length>=(kind==='achievement'?3:2))throw Error('종류별로 3개까지 고정할 수 있어요.');
+            if(extras.some(x=>x.kind===kind&&x.item.key===item.key))throw Error('이미 추가한 항목이에요.');
+            extras.push({kind,item});
+            drawExtras();
+        }
+        drawExtras();
+        function choose(kind) {
+            if(kind==='board')return choosePost(x=>add(kind,x));
+            const choices=options[kind+'s']||[];
+            const d=dialog(sections[kind]+' 추가',...choices.map(x=>row(button(x.title,()=>{add(kind,x);d.close();}))),
+                !choices.length && caption('선택할 항목이 없어요.'));
+        }
+        const picks={};
+        const controls=Object.entries({board:'대표 게시글',project:'개인 프로젝트',template:'공유 중인 템플릿',challenge:'링크 초대 챌린지'})
+            .map(([key,label])=>{
+                const choices=options[key+'s'].map(x=>[x.key,x.title]);
+                if (p[key] && !choices.some(([id])=>id===p[key].key)) choices.unshift([p[key].key,p[key].title]);
+                picks[key]=select(label,[['','표시 안 함'],...choices],p[key]?.key||'');
+                return el('label',{},label,picks[key]);
+            });
+        return [panel(h('프로필 편집'),caption('프로필을 볼 수 있는 회원에게 선택한 항목을 보여줘요. 게시글의 기존 공개 범위는 유지됩니다.'),
+            el('div',{class:'studio-profile-form'},el('label',{},'소개',intro),el('label',{},'목표',goal),...controls),
+            caption('프로젝트는 이름과 진행률만 표시돼요. 템플릿과 챌린지를 선택하면 링크도 공개됩니다.'),
+            row(button('대표 게시글 검색',()=>choosePost(x=>{
+                if(![...picks.board.options].some(o=>o.value===x.key)) picks.board.append(el('option',{value:x.key},x.title));
+                picks.board.value=x.key;
+            }))),
+            el('details',{},el('summary',{},'추가 고정 · 종류별 최대 3개'),extraBox,
+                row(...Object.keys(sections).filter(k=>k!=='activity').map(k=>button('＋ '+sections[k],()=>choose(k)))),
+                caption('종료된 링크 초대 챌린지의 이름과 인증 일수를 전시할 수 있어요.')),
+            el('details',{},el('summary',{},'프로필 표시 순서'),orderBox),
+            row(el('label',{},reveal,' 링크 초대 챌린지 인증 횟수 공개')),more,
+            button('저장된 프로필 방문자 미리보기',async()=>{
+                const parts=featured(await api('/profile/preview'));
+                dialog('프로필 방문자 · 비구매자 기준',...parts,!parts.length && caption('표시할 항목이 없어요.'));
+            }),
+            button('저장',async()=>{
+                await api('/profile','PUT',{intro:intro.value,goal:goal.value,showActivity:reveal.checked,
+                    includePrivate:privateChecks.checked,includeRoom:roomChecks.checked,order,
+                    extras:extras.map(x=>({kind:x.kind,key:x.item.key})),
+                    boardId:Number(picks.board.value)||null,projectId:Number(picks.project.value)||null,
+                    templateKey:picks.template.value||null,challengeKey:picks.challenge.value||null,revision:p.revision});
+                notify('프로필을 저장했어요.'); await refresh();
+            },'primary')), ...featured(p)];
     }
 
     async function createChallenge() {
@@ -188,5 +283,18 @@
         return nodes;
     }
 
-    window.StudyActivity={challenges,activity,heatmap};
+    window.StudyActivity={challenges,activity,profile,heatmap};
+    const root=document.getElementById('studio-profile-card');
+    if (root) {
+        const id=root.dataset.owner;
+        const load=async()=>{
+            try {
+                const data=await api(id?'/profile/'+id:'/profile');
+                root.replaceChildren(...featured(data));
+            } catch (err) {
+                if (err.status!==403 && err.status!==404) root.replaceChildren(button('프로필 다시 불러오기',load));
+            }
+        };
+        load();
+    }
 })();
