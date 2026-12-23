@@ -316,6 +316,30 @@ test('project detail groups existing tasks and only submits the intended transit
     assert.doesNotMatch(lane('OPEN').textContent,/초안 작성/);
 });
 
+test('shared template preview and clone use the link key, never the author or raw content', async () => {
+    const key='12345678-abcd-4123-8456-aabbccddeeff';
+    let request;
+    const page=workspace('#templates/'+key,'',(url,options)=>{
+        if (url==='/api/studio/templates/shared/'+key) return {title:'면접',body:'- [x] 소개 @+1'};
+        if (url==='/api/studio/token') return {token:'csrf'};
+        assert.equal(url,'/api/studio/projects');
+        request=JSON.parse(options.body);
+        return 28;
+    });
+    await settle();
+    assert.equal(page.selected(),'#templates');
+    assert.match(page.root.textContent,/면접/);
+    await page.root.all().find(n=>n.textContent==='내 프로젝트로 복제').onclick({preventDefault() {}});
+    assert.equal(request.shareKey,key);
+    assert.match(request.key,/^[\da-f-]{36}$/);
+    assert.match(request.start,/^\d{4}-\d\d-\d\d$/);
+    assert.deepEqual(Object.keys(request).sort(),['key','shareKey','start']);
+    assert.equal(page.location.hash,'projects/28');
+    await page.go('#templates/../admin');
+    assert.match(page.root.textContent,/잘못된 링크/);
+    assert.equal(page.requests.length,3);
+});
+
 test('block parsing preserves code, tables and plain HTML and only builds safe links', async () => {
     const page=workspace('#projects','',()=>[]);
     await settle();

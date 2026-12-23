@@ -9,7 +9,7 @@
         텍스트:'텍스트', 제목:'# 제목', 체크리스트:'- [ ] 확인할 내용', 이미지:'![사진 설명](https://)',
         코드:'```\n코드\n```', 인용문:'> 인용문', 구분선:'---', 표:'| 항목 | 내용 |\n| --- | --- |\n| 이름 | 값 |',
         링크:'[링크 이름](https://)', '할 일':'- [ ] 할 일 @+0', 일정:'- [ ] 일정 @'+new Date(Date.now()+32400000).toISOString().slice(0,10),
-        '게시글 첨부':''
+        '게시글 첨부':'', 템플릿:''
     };
 
     function parse(value) {
@@ -225,7 +225,11 @@
             }
         }
         async function choose(key) {
-            if (key==='게시글 첨부') {
+            if (key==='템플릿') {
+                const list=(await api('/templates')).filter(t=>t.shareKey);
+                choices.replaceChildren(...list.map(t=>button((t.price?'유료 · ':'')+t.title,()=>insert('[템플릿] /studio#templates/'+t.shareKey))),
+                    !list.length ? caption('내 작업실에서 먼저 템플릿 링크를 공유해 주세요.') : caption('유료 템플릿은 구매 후 복제할 수 있어요.'));
+            } else if (key==='게시글 첨부') {
                 const url=field('게시글 주소 또는 번호');
                 choices.replaceChildren(url,button('첨부',()=>{
                     const id=url.value.trim().match(/^(?:https?:\/\/[^/]+)?(?:\/board\/view\?id=)?([1-9]\d*)$/)?.[1];
@@ -242,6 +246,18 @@
         }
         for (const name of Object.keys(commands)) choices.append(button(name,()=>choose(name)));
         if (direct) choose(direct).catch(window.Study.notify);
+    }
+
+    function asTemplate(input) {
+        const {api,button,dialog,field,el,caption,notify}=window.Study;
+        const title=field('템플릿 이름',{maxlength:120,value:document.getElementById('memo-title')?.value||''});
+        const picked=input.value.slice(input.selectionStart,input.selectionEnd);
+        const body=el('textarea',{class:'note-body',maxlength:20000,'aria-label':'템플릿 내용'},picked||input.value);
+        const d=dialog('비공개 템플릿 만들기',caption(picked?'선택한 부분만 복사해요.':'메모 전체를 복사해요. 저장 전에 내용을 확인하세요.'),title,body,
+            button('내 템플릿에 저장',async()=>{
+                await api('/templates','POST',{title:title.value,body:body.value,revision:0});
+                d.close(); notify('내 작업실의 프로젝트 메뉴에 저장했어요.');
+            },'primary'));
     }
 
     function sendExcerpt(input) {
@@ -288,6 +304,8 @@
             action();
         };
         const bar=row(button('＋ 블록',open(()=>insertMenu(input))),button('미리보기 · 체크',open(()=>preview(input))),
+            mode==='post' && button('템플릿 첨부',open(()=>insertMenu(input,'템플릿'))),
+            mode==='memo' && button('템플릿 저장',open(()=>asTemplate(input))),
             mode==='memo' && button('선택 → 게시글',open(()=>sendExcerpt(input))));
         bar.classList.add('block-tools');
         return bar;

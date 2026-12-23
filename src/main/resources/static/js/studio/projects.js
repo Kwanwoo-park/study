@@ -22,6 +22,86 @@
         d.guard=()=>name.value===(original.title||'') && body.value===(original.body||'') || confirm('작성을 취소할까요?');
     }
 
+    function clone(doc,source) {
+        const start=field('시작일',{type:'date',value:today()});
+        const key=crypto.randomUUID();
+        const preview=button('복제 결과 미리보기',async()=>{
+            if (!start.value)throw Error('시작일을 선택해 주세요.');
+            const params=new URLSearchParams({start:start.value,...(source.templateId?{templateId:source.templateId}:{key:source.shareKey})});
+            const steps=await api('/templates/preview?'+params);
+            dialog('개인 할 일 '+steps.length+'개',...steps.map(s=>row(s.body,caption(s.due||'마감일 없음'))),
+                caption('체크 항목을 제외한 본문은 프로젝트 메모에 들어가요.'));
+        });
+        return panel(doc.purchased && caption('구매한 버전'),title(doc.title),blocks(doc.body),caption('체크 표시를 초기화해 개인 할 일로 복사하고, 마감일이 있으면 일정에 표시해요.'),
+            row(el('label',{},'시작일 ',start),preview,button('내 프로젝트로 복제',async()=>{
+                const id=await api('/projects','POST',{key,...source,start:start.value||null});
+                location.hash='projects/'+id;
+            },'primary')));
+    }
+
+    async function templates(refresh) {
+        const key=location.hash.split('/')[1];
+        if (key) {
+            const back=link('내 템플릿','#templates');
+            if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(key)) return [panel('잘못된 링크예요.',back)];
+            try {
+                const doc=await api('/templates/shared/'+key);
+                return [back,clone(doc,{shareKey:key})].filter(Boolean);
+            } catch(e) {
+                if (e.status===404) return [panel('공유가 종료되었거나 삭제된 템플릿이에요.',back)];
+                throw e;
+            }
+        }
+        const list=await api('/templates');
+        const example={title:'일주일 프로젝트',body:'# 이번 주 목표\n목표를 한 문장으로 정리해 보세요.\n- [ ] 범위 정하기 @+0\n- [ ] 중간 점검 @+3\n- [ ] 결과 정리 @+6\n# 회고\n다음에는 무엇을 바꿀까요?'};
+        const search=field('이름·태그로 내 템플릿 찾기',{type:'search',...grow});
+        const entries=[];
+        search.oninput=()=>entries.forEach(({t,card})=>{
+            card.hidden=!(t.title+' '+(t.tags||'')).toLowerCase().includes(search.value.trim().toLowerCase());
+        });
+        return [row(title('내 템플릿'),row(search),button('예시로 시작',()=>editTemplate(refresh,example)),
+            button('＋ 만들기',()=>editTemplate(refresh),'primary')),
+            caption('새 템플릿은 나만 볼 수 있어요. 링크 공유를 켜면 게시글에서도 첨부할 수 있어요.'),
+            ...list.map(t=>{
+                const path='/templates/'+t.id;
+                const url=location.origin+'/studio#templates/'+t.shareKey;
+                const preview=el('div');
+                const copy=button('링크 복사',async()=>{
+                    try { await navigator.clipboard.writeText(url); notify('링크를 복사했어요.'); }
+                    catch { const input=field('공유 링크',{value:url,readonly:true}); preview.replaceChildren(input); input.select(); }
+                });
+                const saveOptions=(starred,tags)=>api(path+'/settings','PUT',{starred,tags,revision:t.revision}).then(refresh);
+                const settings=el('details',{},el('summary',{},'관리 · 복제 '+(t.copies||0)+'회'),row(
+                    button(t.starred?'즐겨찾기 해제':'즐겨찾기',()=>saveOptions(!t.starred,t.tags)),
+                    button('태그 수정',()=>{
+                        const input=field('카테고리와 태그',{value:t.tags||'',maxlength:120,...grow});
+                        const modal=dialog('태그 편집',row(input),button('저장',async()=>{
+                            await saveOptions(t.starred,input.value);modal.close();
+                        }));
+                    }),
+                    button('이전 버전',async()=>{
+                        const list=await api(path+'/versions');
+                        const modal=dialog('이전 버전 · 최근 30개',...list.map(x=>row(button(x.savedAt.slice(0,16).replace('T',' ')+' · '+x.title,async()=>{
+                            const old=await api(path+'/versions/'+x.id);
+                            modal.close();
+                            editTemplate(refresh,old,t.id);
+                        }))),!list.length&&caption('이전 버전이 없어요.'),caption('이전 내용을 확인하고 비공개로 저장하면 복원됩니다.'));
+                    })));
+                const card=panel(row(title((t.starred?'★ ':'')+t.title),caption(t.paused?'판매 일시정지':t.price?'판매 중 · '+t.price.toLocaleString('ko-KR')+'원':t.shareKey?'링크 공유 중':'비공개')),row(
+                    button('열기 · 복제',async()=>preview.replaceChildren(clone(await api(path),{templateId:t.id}))),
+                    button('수정',async()=>editTemplate(refresh,await api(path),t.id)), t.shareKey && copy,
+                    button(t.price?'판매 종료':t.shareKey?'공유 중지':'링크 공유',async()=>{
+                        if (!confirm(t.price?'판매를 종료할까요? 구매자는 구매한 버전을 계속 사용해요.':t.shareKey?'기존 링크를 만료할까요? 이미 복제된 프로젝트는 유지돼요.':
+                            '링크가 있는 모든 회원이 내용을 보고 복제할 수 있어요. 공유할까요?')) return;
+                        await api(path+'/share','PUT',{revision:t.revision,shared:!t.shareKey}); refresh();
+                    }),button('삭제',async()=>{
+                        if (confirm('템플릿과 공유 링크를 삭제할까요?')) { await api(path,'DELETE'); refresh(); }
+                    },'danger')),t.tags&&caption(t.tags),settings,preview);
+                entries.push({t,card});
+                return card;
+            }),...(!list.length?[panel('자주 쓰는 계획을 한 번 만들어 두고 필요할 때마다 복제해 보세요.')]:[])];
+    }
+
     async function newProject() {
         const rooms=await api('/rooms');
         const name=field('프로젝트 이름',{...grow,maxlength:120});
@@ -234,7 +314,7 @@
                     ...(list.length&&!items.length?[caption('프로젝트가 없어요.')]:[]));
             }
             show(false);
-            return [row(title('내 프로젝트'),button('＋ 프로젝트',newProject,'primary')),
+            return [row(title('내 프로젝트'),link('템플릿으로 시작','#templates'),button('＋ 프로젝트',newProject,'primary')),
                 row(button('진행 중',()=>show(false)),button('보관한 프로젝트',()=>show(true))),grid,
                 ...(!list.length?[panel('개인 프로젝트를 만들거나 채팅방 사람들과 계획을 세워 보세요.')]:[])];
         }
@@ -284,5 +364,5 @@
                 await api(path,'DELETE'); location.hash='projects';
             },'danger')]:[])];
     }
-    window.StudyProjects={projects};
+    window.StudyProjects={projects,templates};
 })();
