@@ -19,7 +19,7 @@ import static spring.study.studio.Checks.require;
 
 @Component
 @RequiredArgsConstructor
-class PaymentTransfer {
+public class PaymentTransfer {
     static final long MAX_AMOUNT = 1_000_000;
     private final AccountService accounts;
     private final AccountTransactionService ledger;
@@ -29,12 +29,12 @@ class PaymentTransfer {
         require(key != null && key.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"), "요청 번호를 확인해 주세요.");
     }
 
-    static void checkAmount(long amount) {
+    public static void checkAmount(long amount) {
         require(amount >= 1 && amount <= MAX_AMOUNT, "결제 금액은 1원부터 100만 원까지 가능합니다.");
     }
 
     // Binding JSON directly to a long can silently truncate a fractional amount.
-    static long wholeWon(BigDecimal amount) {
+    public static long wholeWon(BigDecimal amount) {
         require(amount != null, "금액을 입력해 주세요.");
         try {
             return amount.longValueExact();

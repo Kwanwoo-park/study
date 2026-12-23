@@ -17,6 +17,7 @@ import static spring.study.studio.Checks.require;
 public class TemplateController {
     private final TemplateLibrary templates;
     private final ModerationPolicy moderation;
+    private final TemplateStoreFacade store;
 
     @GetMapping
     public List<TemplateLibrary.Summary> list(@AuthenticationPrincipal Member me) {
@@ -36,6 +37,18 @@ public class TemplateController {
     @GetMapping("/shared/{key}")
     public TemplateLibrary.Offer shared(@AuthenticationPrincipal Member me, @PathVariable UUID key) {
         return templates.offer(me, key);
+    }
+
+    @GetMapping("/store")
+    public List<TemplateStoreFacade.Listing> store(@AuthenticationPrincipal Member me,
+            @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page) {
+        return store.store(me, q, page);
+    }
+
+    @GetMapping("/orders")
+    public List<TemplateStoreFacade.Order> history(@AuthenticationPrincipal Member me,
+            @RequestParam(defaultValue = "false") boolean sales, @RequestParam(defaultValue = "0") int page) {
+        return store.history(me, sales, page);
     }
 
     @GetMapping("/preview")
@@ -58,6 +71,50 @@ public class TemplateController {
     @GetMapping("/{id}/versions/{snapshot}")
     public TemplateLibrary.Document snapshot(@AuthenticationPrincipal Member me, @PathVariable long id, @PathVariable long snapshot) {
         return templates.snapshot(me, id, snapshot);
+    }
+
+    @PutMapping("/{id}/settlement")
+    public void settlement(@AuthenticationPrincipal Member me, @PathVariable long id,
+                           @RequestBody TemplateStoreFacade.Settlement input) {
+        store.settlement(me, id, input);
+    }
+
+    @GetMapping("/sales")
+    public TemplateStoreFacade.Dashboard sales(@AuthenticationPrincipal Member me,
+            @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
+        return store.sales(me, from, to);
+    }
+
+    @GetMapping("/shared/{key}/reviews")
+    public List<TemplateStoreFacade.Review> reviews(@PathVariable UUID key, @RequestParam(defaultValue = "0") int page) {
+        return store.reviews(key, page);
+    }
+
+    @PutMapping("/orders/{id}/review")
+    public void review(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateStoreFacade.Feedback input) {
+        if (input.rating() != 0)
+            require(moderation.validate(spring.study.studio.Checks.text(input.text(), 400), me) == 0, "리뷰를 확인해 주세요.");
+        store.review(me, id, input);
+    }
+
+    @PostMapping("/orders/{id}/refund")
+    public void refund(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateStoreFacade.Refund input) {
+        store.refund(me, id, input);
+    }
+
+    @PutMapping("/{id}/sale")
+    public void publish(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateStoreFacade.Sale input) {
+        var doc = templates.own(me, id);
+        TemplateLibrary.checkRevision(doc.revision(), input.revision());
+        var preview = spring.study.studio.Checks.text(input.preview(), 120);
+        require(moderation.validate(doc.title() + "\n" + preview + "\n" + doc.body(), me) == 0, "판매할 내용을 확인해 주세요.");
+        store.publish(me, id, input);
+    }
+
+    @PostMapping("/shared/{key}/purchase")
+    public TemplateStoreFacade.Receipt buy(@AuthenticationPrincipal Member me, @PathVariable UUID key,
+                                           @RequestBody TemplateStoreFacade.Buy input) {
+        return store.buy(me, key, input);
     }
 
     @PutMapping("/{id}")

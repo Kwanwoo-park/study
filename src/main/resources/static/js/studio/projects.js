@@ -46,7 +46,8 @@
             if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(key)) return [panel('잘못된 링크예요.',back)];
             try {
                 const doc=await api('/templates/shared/'+key);
-                return [back,clone(doc,{shareKey:key})].filter(Boolean);
+                if (doc.locked) return [back,window.TemplateStore.locked(doc,key,refresh)];
+                return [back,clone(doc,{shareKey:key}),doc.purchased && window.TemplateStore.information(doc,key)].filter(Boolean);
             } catch(e) {
                 if (e.status===404) return [panel('공유가 종료되었거나 삭제된 템플릿이에요.',back)];
                 throw e;
@@ -86,10 +87,11 @@
                             modal.close();
                             editTemplate(refresh,old,t.id);
                         }))),!list.length&&caption('이전 버전이 없어요.'),caption('이전 내용을 확인하고 비공개로 저장하면 복원됩니다.'));
-                    })));
+                    }),t.price>0 && window.TemplateStore.settlement(t,refresh)));
                 const card=panel(row(title((t.starred?'★ ':'')+t.title),caption(t.paused?'판매 일시정지':t.price?'판매 중 · '+t.price.toLocaleString('ko-KR')+'원':t.shareKey?'링크 공유 중':'비공개')),row(
                     button('열기 · 복제',async()=>preview.replaceChildren(clone(await api(path),{templateId:t.id}))),
                     button('수정',async()=>editTemplate(refresh,await api(path),t.id)), t.shareKey && copy,
+                    !t.price && button('판매 등록',()=>window.TemplateStore.sell(t,refresh)),
                     button(t.price?'판매 종료':t.shareKey?'공유 중지':'링크 공유',async()=>{
                         if (!confirm(t.price?'판매를 종료할까요? 구매자는 구매한 버전을 계속 사용해요.':t.shareKey?'기존 링크를 만료할까요? 이미 복제된 프로젝트는 유지돼요.':
                             '링크가 있는 모든 회원이 내용을 보고 복제할 수 있어요. 공유할까요?')) return;

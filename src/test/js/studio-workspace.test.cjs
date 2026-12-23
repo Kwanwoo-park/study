@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/activity', 'studio/projects', 'studio/work'].map(name =>
+const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/activity', 'board/payment', 'studio/template-store', 'studio/projects', 'studio/work'].map(name =>
     readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8'));
 const settle = () => new Promise(setImmediate);
 
@@ -432,6 +432,74 @@ test('posts can attach only live invitation links owned by the author', async()=
     assert.deepEqual(view.all().filter(n=>n.tag==='a').map(n=>n.href),[link]);
 });
 
+test('a locked template cannot render the body or reach clone and account data is loaded only on demand', async()=>{
+    const path='/api/studio/templates/shared/'+exampleCode;
+    const page=workspace('#templates/'+exampleCode,'',url=>{
+        assert.equal(url,path);
+        return {title:'운동 기록',preview:'한 줄 소개',price:2500,seller:'회원',locked:true,body:'비밀 원문'};
+    });
+    await settle();
+    assert.deepEqual(page.requests,[path]);
+    assert.match(page.root.textContent,/2,500원 구매하기/);
+    assert.match(page.root.textContent,/한 줄 소개/);
+    assert.doesNotMatch(page.root.textContent,/비밀 원문|내 프로젝트로 복제/);
+});
+
+test('a template checkout uses the chosen account only after confirmation and unlocks the purchase', async()=>{
+    const path='/api/studio/templates/shared/'+exampleCode;
+    const charges=[];
+    const page=workspace('#templates/'+exampleCode,'',(url,options)=>{
+        if (url==='/api/board/purchase') return {accounts:[
+            {account:'00001111',amount:300,name:'첫 번째'}, {account:'00002222',amount:4000,name:'두 번째'}
+        ]};
+        if (url==='/api/studio/token') return {token:'checkout'};
+        if (url===path+'/purchase') {
+            charges.push([options.method,options.headers['X-XSRF-TOKEN'],JSON.parse(options.body)]);
+            return {transactionId:1};
+        }
+        assert.equal(url,path);
+        return charges.length?{title:'계획',body:'본문',purchased:true}:
+            {title:'계획',price:2500,preview:'한 줄 소개',locked:true,seller:'작가'};
+    });
+    await settle();
+    const click=button=>button.onclick({preventDefault(){}});
+    await click(page.root.all().find(n=>n.tag==='button' && n.textContent==='2,500원 구매하기'));
+    await settle();
+    const popup=page.body.children.at(-1);
+    const pay=popup.all().find(n=>n.tag==='button' && n.textContent==='2,500원 결제');
+    assert.equal(pay.disabled,true);
+    assert.match(popup.textContent,/2,200원 부족/);
+    const select=popup.all().find(n=>n.tag==='select');
+    select.selectedIndex=1;
+    select.onchange();
+    assert.equal(pay.disabled,false);
+    assert.match(popup.textContent,/결제 후 잔액 1,500원/);
+    assert.doesNotMatch(popup.textContent,/00002222/);
+    let question;
+    page.setConfirm(message=>{ question=message; return false; });
+    await click(pay);
+    assert.match(question,/끝자리 2222.*2,500원/);
+    assert.deepEqual(charges,[]);
+    page.setConfirm(()=>true);
+    await click(pay);
+    assert.deepEqual(charges,[['POST','checkout',{account:'00002222',expectedPrice:2500}]]);
+    assert.equal(popup.open,false);
+    assert.match(page.root.textContent,/구매한 버전.*본문.*내 프로젝트로 복제/);
+});
+
+test('store history links a purchased edition after a seller stops listing it', async()=>{
+    const page=workspace('#store','',url=>{
+        if (url==='/api/studio/templates/store?page=0&q=') return [];
+        assert.equal(url,'/api/studio/templates/orders?page=0&sales=false');
+        return [{title:'구매본',key:exampleCode,transactionId:12,boughtAt:'2026-12-24T09:42:00',price:2500}];
+    });
+    await settle();
+    assert.deepEqual(page.current(),['#projects']);
+    await page.root.all().find(n=>n.textContent==='구매 내역').onclick({preventDefault(){}});
+    assert.ok(page.root.all().some(n=>n.href==='#templates/'+exampleCode));
+    assert.match(page.root.textContent,/거래번호 12/);
+});
+
 test('activity map includes every day, aligns the leap day and never loads individual dates', async()=>{
     const page=workspace('#activity','',()=>({start:'2024-01-01',today:'2024-12-30',activeDays:1,total:5,
         streak:{current:0,longest:1},days:[{date:'2024-02-29',count:5,checks:2,posts:1,focus:1,tasks:1}]}));
@@ -511,6 +579,20 @@ test('block duplication and drag support undo and redo with an expandable table 
     const view=page.blocks.render(input.value);
     assert.equal(view.all().filter(n=>n.className==='block-section').length,2);
     assert.match(view.children[0].textContent,/목차.*첫째.*둘째/);
+});
+
+test('paused and refunded offers show the preview without allowing payment or cloning', async()=>{
+    for(const [flag,message] of [['paused',/일시정지/],['refunded',/환불한 버전/]]) {
+        const page=workspace('#templates/'+exampleCode,'',()=>({
+            title:'여행',preview:'일주일 준비',price:1500,locked:true,body:'숨긴 원문',
+            [flag]:true,tasks:4,days:7,noteLines:2
+        }));
+        await settle();
+        assert.match(page.root.textContent,message);
+        assert.match(page.root.textContent,/할 일 4개 · 메모 2줄.*7일/);
+        assert.doesNotMatch(page.root.textContent,/숨긴 원문|구매하기|내 프로젝트로 복제/);
+        assert.deepEqual(page.requests,['/api/studio/templates/shared/'+exampleCode]);
+    }
 });
 
 test('a room moderator can end a challenge before joining without seeing check details',async()=>{

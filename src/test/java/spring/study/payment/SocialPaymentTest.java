@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.account.dto.AccountTransactionResponseDto;
+import spring.study.account.component.TransactionAlerts;
+import spring.study.studio.project.TemplateLibrary;
+import spring.study.studio.project.TemplateStoreFacade;
 import spring.study.account.entity.*;
 import spring.study.account.repository.AccountRepository;
 import spring.study.account.service.AccountService;
@@ -47,10 +50,13 @@ import static org.mockito.Mockito.*;
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @Import({PaymentTransfer.class, SplitBillFacade.class, SupportFacade.class, RoomAccess.class,
         BoardPurchases.class, BoardService.class, AccountService.class, AccountTransactionService.class,
-        TransactionRunner.class, VisibilityAccessPolicy.class})
+        TransactionRunner.class, VisibilityAccessPolicy.class, TemplateLibrary.class,
+        TemplateStoreFacade.class, TransactionAlerts.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SocialPaymentTest {
     @Autowired MemberRepository members;
+    @Autowired TemplateLibrary templates;
+    @Autowired TemplateStoreFacade store;
     @Autowired AccountRepository accounts;
     @Autowired AccountService accountService;
     @Autowired AccountTransactionService ledger;
@@ -246,6 +252,117 @@ class SocialPaymentTest {
         assertThat(ledger.findByAccount(source, 0)).isEmpty();
         assertThat(balance(source)).isEqualTo(5000);
         assertThat(balance(payout)).isZero();
+    }
+
+    @Test
+    void paidEditionIsLockedAndConcurrentPurchasesSettleOnlyOnce() throws Exception {
+        long id = templates.save(owner, null, new TemplateLibrary.Document("필사 노트", "- [x] 첫날", 0));
+        var sale = new TemplateStoreFacade.Sale(valueOf(900), "매일 한 문장", payout.getAccount(), 0);
+        store.publish(owner, id, sale);
+        var summary = templates.list(owner).get(0);
+        var link = UUID.fromString(summary.shareKey());
+        var offer = templates.offer(payer, link);
+        assertThat(offer.body()).isNull();
+        assertThat(offer.locked()).isTrue();
+        assertThat(offer.preview()).isEqualTo("매일 한 문장");
+        assertThatThrownBy(() -> templates.shared(payer, link)).isInstanceOf(ResponseStatusException.class);
+        assertThat(store.store(payer, "필사", 0)).extracting(TemplateStoreFacade.Listing::key).contains(link.toString());
+        var request = new TemplateStoreFacade.Buy(source.getAccount(), valueOf(900));
+        var pair = together(() -> store.buy(payer, link, request), () -> store.buy(payer, link, request));
+        assertThat(pair.get(0).transactionId()).isEqualTo(pair.get(1).transactionId());
+        assertThat(pair).extracting(TemplateStoreFacade.Receipt::alreadyPurchased).containsExactlyInAnyOrder(true, false);
+        assertThat(balance(source)).isEqualTo(4100);
+        assertThat(balance(payout)).isEqualTo(900);
+        assertThat(ledger.findByAccount(source, 0).getContent().get(0).getPaymentPurpose())
+                .isEqualTo(AccountTransaction.PaymentPurpose.TEMPLATE);
+        assertThat(store.history(payer, false, 0)).hasSize(1);
+        assertThat(store.history(owner, true, 0)).hasSize(1);
+        assertThat(store.history(second, false, 0)).isEmpty();
+        templates.save(owner, id, new TemplateLibrary.Document("새 버전", "수정", summary.revision()));
+        templates.delete(owner, id);
+        assertThat(templates.shared(payer, link).body()).isEqualTo("- [x] 첫날");
+        assertThatThrownBy(() -> templates.offer(second, link)).isInstanceOf(ResponseStatusException.class);
+        assertThat(store.buy(payer, link, request).alreadyPurchased()).isTrue();
+        assertThat(balance(source)).isEqualTo(4100);
+    }
+
+    @Test
+    void saleChecksAmountsAccountsAndRollsBackIfNotificationFails() {
+        long id = templates.save(owner, null, new TemplateLibrary.Document("재무표", "본문", 0));
+        assertThatThrownBy(() -> store.publish(owner, id, new TemplateStoreFacade.Sale(valueOf(2.9), "안내",
+                payout.getAccount(), 0))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.publish(owner, id, new TemplateStoreFacade.Sale(valueOf(500), "안내",
+                source.getAccount(), 0))).isInstanceOf(BusinessStateException.class);
+        store.publish(owner, id, new TemplateStoreFacade.Sale(valueOf(500), "안내", payout.getAccount(), 0));
+        var key = UUID.fromString(templates.list(owner).get(0).shareKey());
+        var request = new TemplateStoreFacade.Buy(source.getAccount(), valueOf(500));
+        assertThatThrownBy(() -> store.buy(owner, key, request)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> store.buy(second, key, request)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.buy(payer, key, new TemplateStoreFacade.Buy(source.getAccount(),valueOf(1))))
+                .isInstanceOf(ResponseStatusException.class);
+        doThrow(new IllegalStateException("test")).when(alerts).createNotification(any(), anyString(), eq(Group.TRAN), anyString());
+        assertThatThrownBy(() -> store.buy(payer, key, request)).isInstanceOf(IllegalStateException.class);
+        assertThat(store.history(payer, false, 0)).isEmpty();
+        assertThat(balance(source)).isEqualTo(5000);
+        assertThat(balance(payout)).isZero();
+        assertThat(ledger.findByAccount(source, 0)).isEmpty();
+    }
+
+    @Test void payoutClosurePausesStoreAndReplacementPreservesTheLink() {
+        long id = templates.save(owner,null,new TemplateLibrary.Document("휴업 테스트","본문",0));
+        store.publish(owner,id,new TemplateStoreFacade.Sale(valueOf(300),"소개",payout.getAccount(),0));
+        var t=templates.list(owner).get(0);
+        var key=UUID.fromString(t.shareKey());
+        accountService.deleteByAccount(payout.getAccount());
+        assertThat(templates.list(owner).get(0).paused()).isTrue();
+        assertThat(store.store(payer,"휴업 테스트",0)).isEmpty();
+        assertThat(templates.offer(payer,key).paused()).isTrue();
+        var replacement=account(owner,0);
+        store.settlement(owner,id,new TemplateStoreFacade.Settlement(false,replacement.getAccount(),t.revision()));
+        assertThat(templates.offer(payer,key).paused()).isFalse();
+        assertThat(store.store(payer,"휴업 테스트",0)).hasSize(1);
+    }
+
+    @Test void priceOnlyRelistingKeepsEntitlementAndRefundsSettleExactlyOnce() {
+        long id=templates.save(owner,null,new TemplateLibrary.Document("재판매","- [ ] 하루 @+0",0));
+        store.publish(owner,id,new TemplateStoreFacade.Sale(valueOf(300),"소개",payout.getAccount(),0));
+        var original=templates.list(owner).get(0);
+        var key=UUID.fromString(original.shareKey());
+        var payment=store.buy(payer,key,new TemplateStoreFacade.Buy(source.getAccount(),valueOf(300)));
+        long order=payment.transactionId();
+        templates.share(owner,id,new TemplateLibrary.Share(false,original.revision()));
+        store.publish(owner,id,new TemplateStoreFacade.Sale(valueOf(500),"수정 소개",payout.getAccount(),
+                templates.list(owner).get(0).revision()));
+        var next=UUID.fromString(templates.list(owner).get(0).shareKey());
+        assertThat(next).isNotEqualTo(key);
+        assertThat(templates.offer(payer,next).purchased()).isTrue();
+        assertThat(templates.preview(payer,null,next,spring.study.common.time.ServiceTime.today())).hasSize(1);
+        assertThat(store.buy(payer,next,new TemplateStoreFacade.Buy(source.getAccount(),valueOf(500))).alreadyPurchased()).isTrue();
+        assertThat(balance(source)).isEqualTo(4700);
+        var review=new TemplateStoreFacade.Feedback(5,"추천");
+        store.review(payer,order,review);
+        assertThat(store.reviews(next,0)).containsExactly(new TemplateStoreFacade.Review(5,"추천"));
+        assertThatThrownBy(() -> store.review(second,order,review)).isInstanceOf(ResponseStatusException.class);
+        var day=spring.study.common.time.ServiceTime.today();
+        assertThat(store.sales(owner,day,day).total().revenue()).isEqualTo(300);
+        store.refund(payer,order,new TemplateStoreFacade.Refund("REQUEST","오류",source.getAccount()));
+        var approve=new TemplateStoreFacade.Refund("APPROVE",null,payout.getAccount());
+        assertThatThrownBy(() -> store.refund(second,order,approve)).isInstanceOf(ResponseStatusException.class);
+        store.refund(owner,order,approve);
+        assertThatThrownBy(() -> store.refund(owner,order,approve)).isInstanceOf(ResponseStatusException.class);
+        assertThat(balance(source)).isEqualTo(5000);
+        assertThat(balance(payout)).isZero();
+        assertThat(store.sales(owner,day,day).total().refunds()).isEqualTo(300);
+        assertThat(store.reviews(next,0)).isEmpty();
+        assertThat(templates.offer(payer,next).locked()).isTrue();
+        assertThat(templates.offer(payer,next).refunded()).isTrue();
+        assertThat(templates.offer(payer,next).body()).isNull();
+        assertThat(store.store(payer,"재판매",0)).isEmpty();
+        assertThat(store.store(second,"재판매",0)).hasSize(1);
+        assertThatThrownBy(() -> store.buy(payer,next,new TemplateStoreFacade.Buy(source.getAccount(),valueOf(500))))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(balance(source)).isEqualTo(5000);
+        assertThatThrownBy(() -> templates.shared(payer,key)).isInstanceOf(ResponseStatusException.class);
     }
 
     private SupportFacade.Request tip(String key) {

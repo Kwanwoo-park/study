@@ -131,6 +131,14 @@
     }
 
     function paymentInfo(purpose, incoming) {
+        if (purpose === 'TEMPLATE_REFUND') return {
+            label: incoming ? '템플릿 환불 입금' : '템플릿 환불 지급',
+            link: '<a href="/studio#store">템플릿 거래 내역</a>'
+        };
+        if (purpose === 'TEMPLATE') return {
+            label: incoming ? '템플릿 판매 정산' : '템플릿 구매',
+            link: '<a href="/studio#store">템플릿 거래 내역</a>'
+        };
         if (purpose === 'SUPPORT') return {
             label: incoming ? '후원 받음' : '후원 보냄',
             link: incoming ? '<a href="/account/payments?tab=received">받은 후원</a>' : '<a href="/account/payments?tab=sent">보낸 후원</a>'
