@@ -22,3 +22,9 @@
     .project-grid, .kanban { grid-template-columns:1fr; }
     .kanban-card .studio-row { justify-content:space-between; }
 }
+
+.project-diff { white-space:pre-wrap; overflow-wrap:anywhere; max-height:45vh; overflow:auto; margin-block:.75rem; }
+.project-diff > div { padding:.35rem .7rem; }
+.project-diff strong { display:block; font-size:.8rem; }
+.project-diff .diff-before { border-inline-start:3px solid var(--text-secondary); background:var(--surface-muted); }
+.project-diff .diff-after { border-inline-start:3px solid var(--accent); background:var(--accent-soft); }
