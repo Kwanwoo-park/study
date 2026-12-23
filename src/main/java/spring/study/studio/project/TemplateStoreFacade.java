@@ -59,6 +59,7 @@ public class TemplateStoreFacade {
         allowed(t.owner.getId().equals(me.getId()) && !me.isAccessBlocked());
         TemplateLibrary.checkRevision(t.revision, input.revision);
         require(t.price == 0, "가격을 바꾸려면 먼저 판매를 종료해 주세요.");
+        TemplateLibrary.checkPublication(em,t);
         long price = PaymentTransfer.wholeWon(input.price);
         PaymentTransfer.checkAmount(price);
         accounts.requirePayoutAccount(me, input.payoutAccount);
@@ -130,10 +131,13 @@ public class TemplateStoreFacade {
         require(page >= 0 && page < 10_000, "페이지를 확인해 주세요.");
         return em.createQuery("""
                 select p.transactionId,p.edition,p.title,p.price,p.boughtAt,p.rating,p.review,p.refundReason,p.refundId,
-                       case when t.versionKey<>p.versionKey and t.price>0 and t.paused=false then t.shareKey else null end
+                       case when t.versionKey<>p.versionKey and t.price>0 and %s
+                            and not exists (select n.transactionId from TemplatePurchase n
+                                            where n.buyer=p.buyer and n.versionKey=t.versionKey)
+                            then t.shareKey else null end
                 from TemplatePurchase p left join PlanTemplate t on t.id=p.sourceId
                 where
-                """ + (sales ? "p.sellerId=:id" : "p.buyer.id=:id") + " order by p.transactionId desc", Order.class)
+                """.formatted(TemplateLibrary.READY) + (sales ? "p.sellerId=:id" : "p.buyer.id=:id") + " order by p.transactionId desc", Order.class)
                 .setParameter("id", me.getId()).setFirstResult(page * 20).setMaxResults(20).getResultList();
     }
     private TemplatePurchase order(long id) {
@@ -149,13 +153,17 @@ public class TemplateStoreFacade {
     }
 
     @Transactional(readOnly = true)
-    public List<Review> reviews(UUID key, int page) {
+    public List<Review> reviews(Member me, UUID key, int page) {
         require(page >= 0 && page < 10000, "페이지를 확인해 주세요.");
         return em.createQuery("""
-                select p.rating,p.review from TemplatePurchase p join PlanTemplate t on t.versionKey=p.versionKey
-                where t.shareKey=:key and t.price>0 and p.rating is not null and p.refundId is null
+                select p.rating,p.review from TemplatePurchase p
+                where p.rating is not null and p.refundId is null and (
+                    exists (select t.id from PlanTemplate t where t.versionKey=p.versionKey and t.shareKey=:key and t.price>0)
+                    or exists (select b.transactionId from TemplatePurchase b where b.buyer=:me and b.edition=:key
+                               and b.refundId is null and b.versionKey=p.versionKey))
                 order by p.transactionId desc
-                """, Review.class).setParameter("key",key.toString()).setFirstResult(page*20).setMaxResults(20).getResultList();
+                """, Review.class).setParameter("key",key.toString()).setParameter("me",me)
+                .setFirstResult(page*20).setMaxResults(20).getResultList();
     }
 
     public void refund(Member me, long id, Refund request) {

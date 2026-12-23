@@ -26,8 +26,22 @@ public class TemplateLibrary {
              and a.member=t.owner and a.accountStatus=spring.study.account.entity.AccountStatus.ACTIVE
              and a.accountType=spring.study.account.entity.AccountType.DEPOSIT_WITHDRAWAL))
             """;
+    private static final String RESTRICTED = """
+            exists (select r.id from report r where r.targetType=spring.study.report.entity.ReportTargetType.TEMPLATE
+                and r.status=spring.study.report.entity.ReportStatus.RESOLVED
+                and r.action=spring.study.report.entity.ReportAction.CONTENT_DELETE
+                and r.targetId=concat(cast(t.id as String),':',t.versionKey))
+            """;
+
+    static void checkPublication(EntityManager em, PlanTemplate t) {
+        if (t.versionKey == null) return;
+        var blocked = em.createQuery("select t.id from PlanTemplate t where t.id=:id and "+RESTRICTED,Long.class)
+                .setParameter("id",t.id).getSingleResultOrNull();
+        require(blocked == null, "관리자가 공유를 종료한 버전이에요. 본문을 수정해 주세요.");
+    }
+
     public record Summary(long id, String title, String shareKey, long revision, long price,
-                          boolean paused, boolean starred, String tags, long copies) {}
+                          boolean paused, boolean starred, String tags, long copies, boolean restricted) {}
     public record Settings(boolean starred, String tags, long revision) {}
     public record Snapshot(long id, String title, java.time.LocalDateTime savedAt) {}
     public record Document(String title, String body, long revision) {}
@@ -36,7 +50,8 @@ public class TemplateLibrary {
     @Transactional(readOnly = true)
     public List<Summary> list(Member me) {
         return em.createQuery("select t.id, t.title, t.shareKey, t.revision, t.price, case when t.price=0 or "
-                + READY + " then false else true end, t.starred, t.tags, t.copies from PlanTemplate t "
+                + READY + " then false else true end, t.starred, t.tags, t.copies, "
+                + RESTRICTED + " from PlanTemplate t "
                 + "where t.owner=:me order by t.starred desc, t.id desc", Summary.class).setParameter("me", me).getResultList();
     }
 
@@ -128,6 +143,22 @@ public class TemplateLibrary {
         if (actual != expected) throw new ResponseStatusException(HttpStatus.CONFLICT, "내용이 변경됐어요. 다시 열어 주세요.");
     }
 
+    private String earlierEdition(PlanTemplate t, String body) {
+        // SQL collations can ignore case or accents. Reuse a key only for identical saved text.
+        var versions = em.createQuery("""
+                select distinct r.versionKey,r.body from TemplateRevision r
+                where r.template=:template and r.versionKey is not null and r.body=:body
+                """,Object[].class).setParameter("template",t).setParameter("body",body).getResultList();
+        for (var row : versions) if (body.equals(row[1])) return (String)row[0];
+        // Older snapshots did not retain the key. The original receipt still has the body.
+        var orders = em.createQuery("""
+                select distinct p.versionKey,p.body from TemplatePurchase p
+                where p.sourceId=:id and p.versionKey is not null and p.body=:body
+                """,Object[].class).setParameter("id",t.id).setParameter("body",body).getResultList();
+        for (var row : orders) if (body.equals(row[1])) return (String)row[0];
+        return null;
+    }
+
     public long save(Member me, Long id, Document input) {
         var template = id == null ? new PlanTemplate() : own(me, id, LockModeType.PESSIMISTIC_WRITE);
         checkRevision(template.revision, input.revision);
@@ -139,9 +170,10 @@ public class TemplateLibrary {
             old.template = template;
             old.title = template.title;
             old.body = template.body;
+            old.versionKey = template.versionKey;
             old.savedAt = ServiceTime.now();
             em.persist(old);
-            if (!body.equals(template.body)) template.versionKey = null;
+            if (!body.equals(template.body)) template.versionKey = earlierEdition(template,body);
         }
         template.title = title;
         template.body = body;
@@ -158,7 +190,10 @@ public class TemplateLibrary {
         var template = own(me, id, LockModeType.PESSIMISTIC_WRITE);
         checkRevision(template.revision, input.revision);
         if (!input.shared) template.unpublish();
-        else if (template.shareKey == null) template.shareKey = UUID.randomUUID().toString();
+        else if (template.shareKey == null) {
+            checkPublication(em,template);
+            template.shareKey = UUID.randomUUID().toString();
+        }
     }
 
     public void delete(Member me, long id) {

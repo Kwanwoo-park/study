@@ -86,8 +86,8 @@ public class TemplateController {
     }
 
     @GetMapping("/shared/{key}/reviews")
-    public List<TemplateStoreFacade.Review> reviews(@PathVariable UUID key, @RequestParam(defaultValue = "0") int page) {
-        return store.reviews(key, page);
+    public List<TemplateStoreFacade.Review> reviews(@AuthenticationPrincipal Member me, @PathVariable UUID key, @RequestParam(defaultValue = "0") int page) {
+        return store.reviews(me, key, page);
     }
 
     @PutMapping("/orders/{id}/review")

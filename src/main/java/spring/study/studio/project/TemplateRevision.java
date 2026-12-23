@@ -14,5 +14,6 @@ public class TemplateRevision {
     PlanTemplate template;
     @Column(nullable = false,length = 120) String title;
     @Column(nullable = false,columnDefinition = "LONGTEXT") String body;
+    @Column(length = 36) String versionKey;
     LocalDateTime savedAt;
 }
