@@ -1,5 +1,5 @@
 const ReportFormat = (() => {
-    const targets = {MEMBER: '회원', BOARD: '게시글', COMMENT: '댓글', CHAT_MESSAGE: '채팅 메시지', FORBIDDEN_WORD: '금칙어 신청'};
+    const targets = {MEMBER: '회원', BOARD: '게시글', TEMPLATE: '템플릿', COMMENT: '댓글', CHAT_MESSAGE: '채팅 메시지', FORBIDDEN_WORD: '금칙어 신청'};
     const statuses = {
         PENDING: '접수 대기', REVIEWING: '검토 중', RESOLVED: '처리 완료', REJECTED: '반려', CANCELED: '취소됨'
     };

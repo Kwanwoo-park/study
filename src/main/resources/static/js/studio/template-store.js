@@ -93,7 +93,8 @@
             }
             return load(0);
         });
-        return row(reviews);
+        return row(reviews,doc.sourceId>0 && el('a',{class:'studio-btn',
+            href:'/report?targetType=TEMPLATE&targetId='+encodeURIComponent(key)},'템플릿 신고'));
     }
 
     function review(item,refresh) {

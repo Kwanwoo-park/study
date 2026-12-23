@@ -38,6 +38,7 @@ function configureDecision(form) {
         suspendField.remove();
     } else {
         riskField.remove();
+        if (form.dataset.targetType === 'TEMPLATE') action.querySelector('[value="CONTENT_DELETE"]').textContent = '해당 버전의 판매 및 공유 종료';
         if (form.dataset.targetType === 'MEMBER') action.querySelector('[value="CONTENT_DELETE"]').remove();
         suspendedUntil.min = formatLocalDate(new Date());
     }
@@ -81,7 +82,7 @@ async function processReport(form) {
     submitButton.disabled = true;
 
     try {
-        if (payload.status === 'RESOLVED' && payload.action === 'CONTENT_DELETE') {
+        if (targetType !== 'TEMPLATE' && payload.status === 'RESOLVED' && payload.action === 'CONTENT_DELETE') {
             const deleted = await deleteReportedContent(targetType, targetId);
             if (!deleted) {
                 return;

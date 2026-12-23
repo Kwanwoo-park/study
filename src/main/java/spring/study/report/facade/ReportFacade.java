@@ -42,11 +42,27 @@ public class ReportFacade {
     private final MemberSanctionService sanctions;
     private final NotificationService notificationService;
     private final ForbiddenService forbiddenService;
+    private final jakarta.persistence.EntityManager em;
 
     @Transactional
     public ResponseEntity<?> create(ReportRequestDto requestDto, Member reporter) {
         if (requestDto.getTargetType() == ReportTargetType.FORBIDDEN_WORD) {
             requestDto.setTargetId(forbiddenService.checkRequestedWord(requestDto.getTargetId()));
+        }
+        if (requestDto.getTargetType() == ReportTargetType.TEMPLATE) {
+            // Bind a report to the edition the reporter actually saw, even if the seller edits it later.
+            String link = requestDto.getTargetId();
+            var edition = em.createQuery("""
+                    select t.id,t.versionKey,t.title from PlanTemplate t
+                    where t.shareKey=:link and t.price>0 and t.owner<>:me
+                    """,Object[].class).setParameter("link",link).setParameter("me",reporter).getSingleResultOrNull();
+            if (edition == null) edition = em.createQuery("""
+                    select p.sourceId,p.versionKey,p.title from TemplatePurchase p
+                    where p.edition=:link and p.buyer=:me and p.sourceId is not null
+                    """,Object[].class).setParameter("link",link).setParameter("me",reporter).getSingleResultOrNull();
+            if (edition == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"신고할 템플릿이 없어요.");
+            requestDto.setTargetId(edition[0]+":"+edition[1]);
+            requestDto.setSnapshot("템플릿 · "+edition[2]+"\n"+java.util.Objects.toString(requestDto.getSnapshot(),""));
         }
         Report report = reportService.create(requestDto, reporter);
         notifyAdministrators(report);
@@ -77,7 +93,15 @@ public class ReportFacade {
     @Transactional
     public ResponseEntity<?> process(Long id, ReportProcessRequestDto requestDto, Member admin) {
         Report report = reportService.process(id, requestDto);
-        if (report.getAction() == ReportAction.REGISTER_WORD) {
+        if (report.getTargetType() == ReportTargetType.TEMPLATE && report.getAction() == ReportAction.CONTENT_DELETE
+                && report.getStatus() == ReportStatus.RESOLVED) {
+            var target = report.getTargetId().split(":",2);
+            em.createQuery("""
+                    update PlanTemplate t set t.shareKey=null,t.price=0,t.paused=false,t.preview=null,
+                        t.payoutAccount=null,t.revision=t.revision+1
+                    where t.id=:id and t.versionKey=:version
+                    """).setParameter("id",Long.valueOf(target[0])).setParameter("version",target[1]).executeUpdate();
+        } else if (report.getAction() == ReportAction.REGISTER_WORD) {
             forbiddenService.register(report.getTargetId(), requestDto.getRisk());
         } else if (requestDto.getStatus() == ReportStatus.RESOLVED && isMemberSanction(requestDto.getAction())) {
             Member target = resolveTargetMember(report);
@@ -122,6 +146,7 @@ public class ReportFacade {
         String subject = switch (report.getTargetType()) {
             case MEMBER -> "회원 신고가";
             case BOARD -> "게시글 신고가";
+            case TEMPLATE -> "템플릿 신고가";
             case COMMENT -> "댓글 신고가";
             case CHAT_MESSAGE -> "채팅 메시지 신고가";
             case FORBIDDEN_WORD -> "금칙어 신청이";
@@ -157,6 +182,9 @@ public class ReportFacade {
             return switch (report.getTargetType()) {
                 case FORBIDDEN_WORD -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "금칙어 신청에는 회원 제재를 적용할 수 없습니다");
                 case MEMBER -> reportedMember(report.getTargetId());
+                case TEMPLATE -> spring.study.studio.Checks.found(em.createQuery(
+                        "select t.owner from PlanTemplate t where t.id=:id", Member.class)
+                        .setParameter("id",Long.valueOf(report.getTargetId().split(":",2)[0])).getSingleResultOrNull());
                 case BOARD -> boardService.findById(Long.valueOf(report.getTargetId())).getMember();
                 case COMMENT -> commentService.findById(Long.valueOf(report.getTargetId())).getMember();
                 case CHAT_MESSAGE -> chatMessageService.findById(report.getTargetId()).getMember();
