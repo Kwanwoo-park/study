@@ -94,12 +94,17 @@ class MobilePushDeliveryTest {
         delivery.deliver(notification);
         verify(devices).discard(device);
 
+        notification.setUrl("/studio#challenges/439ea1b3-9d72-487e-abfa-ec57af6ea4d9");
+        when(transport.send(device, 10L, "챌린지 인증", "앱에서 내용을 확인하세요."))
+                .thenReturn(MobilePushTransport.Outcome.SENT);
+        delivery.deliver(notification);
+        verify(transport).send(device, 10L, "챌린지 인증", "앱에서 내용을 확인하세요.");
         notification.setUrl("/admin/report");
         delivery.deliver(notification);
         notification.setUrl("/todo");
         when(sessions.isSessionValid("session-id", 5L)).thenReturn(false);
         delivery.deliver(notification);
-        verify(transport, times(1)).send(any(), anyLong(), anyString(), anyString());
+        verify(transport, times(2)).send(any(), anyLong(), anyString(), anyString());
     }
 
     @Test

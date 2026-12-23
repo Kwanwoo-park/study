@@ -60,7 +60,9 @@ public class PushDelivery {
         boolean assignment = notification.getNotiGroup() == Group.TASK;
         boolean inRoom = call || chat || meeting || assignment;
         boolean todo = notification.getNotiGroup() == Group.ADMIN && "/todo".equals(notification.getUrl());
-        if ((!inRoom && !todo) || notification.getReadStatus() != Status.UNREAD
+        boolean challenge = notification.getNotiGroup() == Group.ADMIN && notification.getUrl() != null
+                && notification.getUrl().matches("/studio#challenges/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}");
+        if ((!inRoom && !todo && !challenge) || notification.getReadStatus() != Status.UNREAD
                 || notification.getUpdateTime() == null || notification.getUpdateTime().isBefore(LocalDateTime.now().minusHours(1))) return;
         var member = notification.getMember();
         if (member == null || member.isAccessBlocked()) return;
@@ -80,7 +82,8 @@ public class PushDelivery {
             var participant = room == null ? null : participants.find(member, room);
             if (participant == null || participant.isPushMuted() || (quiet && !participant.isBypassQuiet())) return;
         } else if (quiet) return;
-        String title = meeting ? "모임 일정" : assignment ? "그룹 할 일" : chat ? "새 채팅" : "오늘 마감하는 할 일";
+        String title = meeting ? "모임 일정" : assignment ? "그룹 할 일" : chat ? "새 채팅" :
+                challenge ? "챌린지 인증" : "오늘 마감하는 할 일";
         String body = member.isPushPreview() ? notification.getMessage() : "앱에서 내용을 확인하세요.";
         Long badge=null;
         for (var device : devices.find(member.getId())) {
@@ -111,7 +114,7 @@ public class PushDelivery {
                         call ? "전화가 왔습니다." : "새 메시지가 있습니다.", call ? "KW_CALL" : "KW_CHAT");
             } else if (notification.getNotiGroup() == Group.CALL) {
                 result = transport.send(device, notification.getId(), "수신 전화", "앱에서 통화를 확인하세요.", "STUDY_CALL");
-            } else if ((notification.getNotiGroup() == Group.CHAT || notification.getNotiGroup() == Group.ADMIN) && device.isSupportsActions() && notification.getTargetId() != null) {
+            } else if ((notification.getNotiGroup() == Group.CHAT || (notification.getNotiGroup() == Group.ADMIN && "/todo".equals(notification.getUrl()))) && device.isSupportsActions() && notification.getTargetId() != null) {
                 String category = notification.getNotiGroup() == Group.CHAT ? "STUDY_CHAT" : "STUDY_TODO";
                 result = transport.send(device, notification.getId(), title, body, category);
             } else result = transport.send(device, notification.getId(), title, body);
