@@ -762,3 +762,22 @@ test('refund notifications open the right order list and history after completio
     await page.root.all().find(n=>n.textContent==='환불 처리 이력').onclick({preventDefault(){}});
     assert.match(page.body.textContent,/거절.*추가 확인 필요/);
 });
+
+test('profile visitor preview posts unsaved changes without saving',async()=>{
+    const sent=[];
+    const page=workspace('#profile','',(url,options)=>{
+        if(url.endsWith('/token'))return {token:'csrf'};
+        if(url.endsWith('/options'))return {boards:[],projects:[],templates:[],challenges:[]};
+        if(url.includes('/preview?')){
+            sent.push([url,options.method,JSON.parse(options.body).intro]);
+            return {own:false,intro:'저장 전',extras:[]};
+        }
+        return {own:true,intro:'원본',revision:1};
+    });
+    await settle();
+    page.root.all().find(n=>n.tag==='textarea').value='저장 전';
+    await page.root.all().find(n=>n.textContent==='팔로워 미리보기').onclick({preventDefault(){}});
+    await new Promise(resolve=>setTimeout(resolve,5));
+    assert.deepEqual(sent,[['/api/studio/profile/preview?follower=true','POST','저장 전']]);
+    assert.match(page.root.textContent,/팔로워 · 비구매자 기준.*저장 전/);
+});

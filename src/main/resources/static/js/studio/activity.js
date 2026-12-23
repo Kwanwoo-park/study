@@ -79,6 +79,7 @@
 
     const sections={board:'대표 게시글',project:'프로젝트',template:'템플릿',challenge:'챌린지',achievement:'챌린지 기록',activity:'활동'};
     function featured(p) {
+        if(p.hidden)return [caption('프로필 공개 범위에 따라 이 방문자에게는 보이지 않아요.')];
         const parts=[];
         for(const kind of p.order||Object.keys(sections)) {
             if(kind==='activity' && p.activity) parts.push(heatmap(p.activity,false));
@@ -88,7 +89,7 @@
                 const url={board:'/board/view?id=',project:p.own?'/studio#projects/':null,
                     template:'/studio#templates/',challenge:'/studio#challenges/'}[kind];
                 const extra=kind==='project'?x.completed+' / '+x.total+' 완료':kind==='achievement'?x.completed+'일 인증':
-                    x.price?money(x.price):kind==='template'?'무료':kind==='challenge'?'참여하기 →':'';
+                    x.paused?'판매 일시정지':x.price?money(x.price):kind==='template'?'무료':kind==='challenge'?'참여하기 →':'';
                 return el(url?'a':'div',{class:'studio-pick',href:url?url+x.key:null},caption(sections[kind]),
                     el('strong',{},x.title),extra && caption(extra));
             })));
@@ -124,12 +125,54 @@
         const privateChecks=el('input',{type:'checkbox',checked:p.includePrivate});
         const roomChecks=el('input',{type:'checkbox',checked:p.includeRoom});
         const more=row(el('label',{},privateChecks,' 개인 인증 포함'),el('label',{},roomChecks,' 채팅방 인증 포함'));
-        reveal.onchange=()=>{more.hidden=!reveal.checked;};
+        let previewOpen=false, follower=false, generation=0, timer;
+        const previewBox=el('div',{'aria-live':'polite'});
+        function payload() {
+            return {intro:intro.value,goal:goal.value,showActivity:reveal.checked,
+                includePrivate:privateChecks.checked,includeRoom:roomChecks.checked,order,
+                extras:extras.map(x=>({kind:x.kind,key:x.item.key})),
+                boardId:Number(picks.board.value)||null,projectId:Number(picks.project.value)||null,
+                templateKey:picks.template.value||null,challengeKey:picks.challenge.value||null,revision:p.revision};
+        }
+        function preview(delay=400) {
+            const request=++generation;
+            clearTimeout(timer);
+            if(!previewOpen)return;
+            previewBox.replaceChildren(caption('미리보기를 불러오는 중…'));
+            timer=setTimeout(async()=>{
+                if(!previewBox.isConnected || request!==generation)return;
+                try {
+                    const profile=await api('/profile/preview?follower='+follower,'POST',payload());
+                    if(request!==generation)return;
+                    const parts=featured(profile);
+                    previewBox.replaceChildren(caption((follower?'팔로워':'비팔로워')+' · 비구매자 기준'),
+                        ...parts,...(!parts.length?[caption('표시할 항목이 없어요.')]:[]));
+                } catch(e) {
+                    if(request===generation)previewBox.replaceChildren(caption(e.message||'미리보기를 불러오지 못했어요.'));
+                }
+            },delay);
+        }
+        const showPreview=asFollower=>{
+            follower=asFollower;
+            previewOpen=true;
+            hidePreview.hidden=false;
+            preview(0);
+        };
+        const hidePreview=button('미리보기 닫기',()=>{
+            previewOpen=false;
+            hidePreview.hidden=true;
+            preview();
+            previewBox.replaceChildren();
+        });
+        hidePreview.hidden=true;
+        for(const field of [intro,goal,privateChecks,roomChecks])field.addEventListener('input',()=>preview());
+        reveal.onchange=()=>{more.hidden=!reveal.checked;preview();};
         reveal.onchange();
         const order=[...(p.order||Object.keys(sections))], orderBox=el('div');
         function arrange() {
             function move(i,to) {
                 order.splice(to,0,order.splice(i,1)[0]);
+                preview();
                 arrange();
             }
             orderBox.replaceChildren(...order.map((kind,i)=>row(el('strong',{},sections[kind]),
@@ -138,12 +181,13 @@
         arrange();
         const extras=[...(p.extras||[])], extraBox=el('div');
         function drawExtras() {
+            preview();
             extraBox.replaceChildren(...extras.map(({kind,item},i)=>row(caption(sections[kind]),item.title,
                 button('해제',()=>{extras.splice(i,1);drawExtras();}))));
         }
         function add(kind,item) {
             if(extras.filter(x=>x.kind===kind).length>=(kind==='achievement'?3:2))throw Error('종류별로 3개까지 고정할 수 있어요.');
-            if(extras.some(x=>x.kind===kind&&x.item.key===item.key))throw Error('이미 추가한 항목이에요.');
+            if(picks[kind]?.value===item.key || extras.some(x=>x.kind===kind&&x.item.key===item.key))throw Error('이미 추가한 항목이에요.');
             extras.push({kind,item});
             drawExtras();
         }
@@ -160,6 +204,11 @@
                 const choices=options[key+'s'].map(x=>[x.key,x.title]);
                 if (p[key] && !choices.some(([id])=>id===p[key].key)) choices.unshift([p[key].key,p[key].title]);
                 picks[key]=select(label,[['','표시 안 함'],...choices],p[key]?.key||'');
+                picks[key].onchange=()=>{
+                    const duplicate=extras.findIndex(x=>x.kind===key && x.item.key===picks[key].value);
+                    if(duplicate>=0)extras.splice(duplicate,1);
+                    drawExtras();
+                };
                 return el('label',{},label,picks[key]);
             });
         return [panel(h('프로필 편집'),caption('프로필을 볼 수 있는 회원에게 선택한 항목을 보여줘요. 게시글의 기존 공개 범위는 유지됩니다.'),
@@ -168,22 +217,17 @@
             row(button('대표 게시글 검색',()=>choosePost(x=>{
                 if(![...picks.board.options].some(o=>o.value===x.key)) picks.board.append(el('option',{value:x.key},x.title));
                 picks.board.value=x.key;
+                picks.board.onchange();
             }))),
             el('details',{},el('summary',{},'추가 고정 · 종류별 최대 3개'),extraBox,
                 row(...Object.keys(sections).filter(k=>k!=='activity').map(k=>button('＋ '+sections[k],()=>choose(k)))),
                 caption('종료된 링크 초대 챌린지의 이름과 인증 일수를 전시할 수 있어요.')),
             el('details',{},el('summary',{},'프로필 표시 순서'),orderBox),
             row(el('label',{},reveal,' 링크 초대 챌린지 인증 횟수 공개')),more,
-            button('저장된 프로필 방문자 미리보기',async()=>{
-                const parts=featured(await api('/profile/preview'));
-                dialog('프로필 방문자 · 비구매자 기준',...parts,!parts.length && caption('표시할 항목이 없어요.'));
-            }),
+            row(button('비팔로워 미리보기',()=>showPreview(false)),button('팔로워 미리보기',()=>showPreview(true)),hidePreview),
+            previewBox,
             button('저장',async()=>{
-                await api('/profile','PUT',{intro:intro.value,goal:goal.value,showActivity:reveal.checked,
-                    includePrivate:privateChecks.checked,includeRoom:roomChecks.checked,order,
-                    extras:extras.map(x=>({kind:x.kind,key:x.item.key})),
-                    boardId:Number(picks.board.value)||null,projectId:Number(picks.project.value)||null,
-                    templateKey:picks.template.value||null,challengeKey:picks.challenge.value||null,revision:p.revision});
+                await api('/profile','PUT',payload());
                 notify('프로필을 저장했어요.'); await refresh();
             },'primary')), ...featured(p)];
     }

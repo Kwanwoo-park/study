@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.entity.Board;
+import spring.study.common.entity.CommonVisibility;
+import spring.study.studio.project.TemplateLibrary;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
@@ -42,10 +44,14 @@ public class ProfileFacade {
     public record Highlight(String kind, Feature item) {}
     public record Pick(String key, String title) {}
     public record Options(List<Pick> boards, List<Pick> projects, List<Pick> templates, List<Pick> challenges,List<Pick> achievements) {}
-    public record Feature(String key, String title, long completed, long total, long price) {}
+    public record Feature(String key, String title, long completed, long total, long price, boolean paused) {
+        public Feature(String key, String title, long completed, long total, long price) {
+            this(key,title,completed,total,price,false);
+        }
+    }
     public record Profile(boolean own, String intro, String goal, boolean showActivity, Feature board,
                           Feature project, Feature template, Feature challenge, ActivityHistory.History activity, long revision,
-                          boolean includePrivate, boolean includeRoom, List<String> order, List<Highlight> extras) {}
+                          boolean includePrivate, boolean includeRoom, List<String> order, List<Highlight> extras, boolean hidden) {}
 
     public ActivityHistory.History activity(Member me) { return history.read(me, true); }
     public ActivityHistory.History activity(Member me, String type) { return history.read(me,true,true,true,type); }
@@ -95,11 +101,11 @@ public class ProfileFacade {
         return new Options(posts, projects, templates, challenges,achievements);
     }
 
-    private Feature board(Member owner, Member viewer, Long id) {
+    private Feature board(Member owner, Member viewer, Long id, boolean follower) {
         if (id == null) return null;
         var board = em.find(Board.class, id);
         if (board == null || !board.getMember().getId().equals(owner.getId()) || (viewer == null
-                ? board.getVisibility() != spring.study.common.entity.CommonVisibility.PUBLIC : !visibility.canPreviewBoard(board, viewer)))
+                ? !follower && board.getVisibility() != CommonVisibility.PUBLIC : !visibility.canPreviewBoard(board, viewer)))
             return null;
         boolean readable = viewer == null ? !board.isPaid() : visibility.canViewBoard(board,viewer);
         String value = readable ? board.getContent() : board.getPreview();
@@ -122,9 +128,10 @@ public class ProfileFacade {
     private Feature template(Member owner, String key) {
         if (key == null) return null;
         var value = em.createQuery("""
-                select t.title,t.price from PlanTemplate t where t.owner=:owner and t.shareKey=:key
-                """, Object[].class).setParameter("owner", owner).setParameter("key", key).getSingleResultOrNull();
-        return value == null ? null : new Feature(key, (String)value[0], 0, 0, (Long)value[1]);
+                select t.title,t.price,case when t.price=0 or %s then false else true end
+                from PlanTemplate t where t.owner=:owner and t.shareKey=:key
+                """.formatted(TemplateLibrary.READY), Object[].class).setParameter("owner", owner).setParameter("key", key).getSingleResultOrNull();
+        return value == null ? null : new Feature(key, (String)value[0], 0, 0, (Long)value[1], (Boolean)value[2]);
     }
 
     private Feature challenge(Member owner, String key) {
@@ -137,13 +144,13 @@ public class ProfileFacade {
         return title == null ? null : new Feature(key, title, 0, 0, 0);
     }
 
-    private Feature pin(Member owner, Member viewer, Pin pin, boolean own) {
+    private Feature pin(Member owner, Member viewer, Pin pin, boolean own, boolean follower) {
         require(pin != null && pin.key != null && pin.kind != null && pin.key.matches("[0-9a-f-]{1,36}"),"표시할 항목을 확인해 주세요.");
         return switch (pin.kind) {
             case "board", "project" -> {
                 require(pin.key.matches("[1-9][0-9]{0,17}"), "잘못된 번호예요.");
                 long id = Long.parseLong(pin.key);
-                yield pin.kind.equals("board") ? board(owner,viewer,id) : project(owner,id,own);
+                yield pin.kind.equals("board") ? board(owner,viewer,id,follower) : project(owner,id,own);
             }
             case "template" -> template(owner,pin.key);
             case "challenge" -> challenge(owner,pin.key);
@@ -164,25 +171,32 @@ public class ProfileFacade {
         var owner = id == null ? me : found(em.find(Member.class, id));
         boolean own = me.getId().equals(owner.getId());
         allowed(own || !owner.isAccessBlocked() && visibility.canViewMember(owner, me));
-        return render(owner,me,own);
+        return render(owner,me,own,false,profile(owner,false));
     }
 
-    public Profile preview(Member me) { return render(me,null,false); }
+    public Profile preview(Member me) { return render(me,null,false,false,profile(me,false)); }
 
-    private Profile render(Member owner, Member viewer, boolean own) {
-        var p = profile(owner, false);
-        if (p == null) return new Profile(own,"","",false,null,null,null,null,null,-1,false,false,SECTIONS,List.of());
+    public Profile preview(Member me, Edit input, boolean follower) {
+        var draft = new StudioProfile();
+        apply(me, input, draft);
+        return render(me,null,false,follower,draft);
+    }
+
+    private Profile render(Member owner, Member viewer, boolean own, boolean follower, StudioProfile p) {
+        boolean hidden = viewer == null && (owner.isAccessBlocked() || !follower && owner.getVisibility() != CommonVisibility.PUBLIC);
+        if (hidden || p == null)
+            return new Profile(own,"","",false,null,null,null,null,null,-1,false,false,SECTIONS,List.of(),hidden);
         var extras = new ArrayList<Highlight>();
         if (p.extraPins != null && !p.extraPins.isBlank()) for (var token : p.extraPins.split(",")) {
             var pair = token.split(":");
-            var value = pin(owner,viewer,new Pin(pair[0],pair[1]),own);
+            var value = pin(owner,viewer,new Pin(pair[0],pair[1]),own,follower);
             if (value != null) extras.add(new Highlight(pair[0],value));
         }
-        return new Profile(own, p.intro, p.goal, p.showActivity, board(owner, viewer, p.boardId), project(owner, p.projectId, own),
+        return new Profile(own, p.intro, p.goal, p.showActivity, board(owner, viewer, p.boardId, follower), project(owner, p.projectId, own),
                 template(owner, p.templateKey), challenge(owner, p.challengeKey),
                 p.showActivity ? history.read(owner,false,p.includePrivate,p.includeRoom,"all") : null, own ? p.revision : -1,
                 own && p.includePrivate, own && p.includeRoom,
-                p.sectionOrder == null ? SECTIONS : List.of(p.sectionOrder.split(",")),extras);
+                p.sectionOrder == null ? SECTIONS : List.of(p.sectionOrder.split(",")),extras,false);
     }
 
     @Transactional
@@ -195,10 +209,15 @@ public class ProfileFacade {
             p = new StudioProfile();
             p.owner = me;
         }
+        apply(me, input, p);
+        if (p.id == null) em.persist(p);
+    }
+
+    private void apply(Member me, Edit input, StudioProfile p) {
         p.intro = Objects.requireNonNullElse(input.intro, "").strip();
         p.goal = Objects.requireNonNullElse(input.goal, "").strip();
         require(p.intro.length() <= 200 && p.goal.length() <= 100, "자기소개와 목표 길이를 확인해 주세요.");
-        if (input.boardId != null) found(board(me, me, input.boardId));
+        if (input.boardId != null) found(board(me, me, input.boardId, false));
         if (input.projectId != null) found(project(me, input.projectId, true));
         if (input.templateKey != null) found(template(me, input.templateKey));
         if (input.challengeKey != null) found(challenge(me, input.challengeKey));
@@ -213,7 +232,7 @@ public class ProfileFacade {
                     new Pin("template",input.templateKey)));
             var keys = new ArrayList<String>();
             for (var x : input.extras) {
-                found(pin(me,me,x,true));
+                found(pin(me,me,x,true,false));
                 require(selected.add(x) && selected.stream().filter(s -> x.kind.equals(s.kind)).count() <= 3,
                         "중복 없이 종류별로 3개까지 선택해 주세요.");
                 keys.add(x.kind+":"+x.key);
@@ -227,6 +246,5 @@ public class ProfileFacade {
         p.projectId = input.projectId;
         p.templateKey = input.templateKey;
         p.challengeKey = input.challengeKey;
-        if (p.id == null) em.persist(p);
     }
 }

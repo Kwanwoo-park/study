@@ -90,6 +90,12 @@ public class ActivityController {
         return profiles.preview(me);
     }
 
+    @PostMapping("/profile/preview")
+    public ProfileFacade.Profile previewDraft(@AuthenticationPrincipal Member me, @RequestBody ProfileFacade.Edit input,
+                                              @RequestParam(defaultValue = "false") boolean follower) {
+        return profiles.preview(me, input, follower);
+    }
+
     @GetMapping("/profile")
     public ProfileFacade.Profile own(@AuthenticationPrincipal Member me) {
         return profiles.view(me, null);

@@ -381,6 +381,21 @@ class ProjectPersistenceTest {
                 .isInstanceOf(ResponseStatusException.class);
     }
 
+    @Test void previewsUseDraftOnlyAndRespectBothProfileAndBoardVisibility() {
+        var board = Board.builder().member(me).content("팔로워 글").build();
+        board.changeVisibility(spring.study.common.entity.CommonVisibility.PRIVATE);
+        em.persist(board);
+        when(visibility.canPreviewBoard(board,me)).thenReturn(true);
+        var input = new ProfileFacade.Edit("저장 전","",false,board.getId(),null,null,null,-1);
+        assertThat(profiles.preview(me,input,false).board()).isNull();
+        assertThat(profiles.preview(me,input,true).board().title()).isEqualTo("팔로워 글");
+        me.changeVisibility(spring.study.common.entity.CommonVisibility.PRIVATE);
+        assertThat(profiles.preview(me,input,false).hidden()).isTrue();
+        assertThat(profiles.preview(me,input,false).intro()).isEmpty();
+        assertThat(profiles.preview(me,input,true).intro()).isEqualTo("저장 전");
+        assertThat(profiles.view(me,null).revision()).isEqualTo(-1);
+    }
+
     @Test void profileOnlyShowsSelectedSummariesAndAuthorizedPosts() {
         when(visibility.canViewMember(any(), any())).thenReturn(true);
         when(visibility.canPreviewBoard(any(), any())).thenReturn(true);

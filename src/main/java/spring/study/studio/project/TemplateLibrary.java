@@ -21,7 +21,7 @@ import static spring.study.studio.Checks.*;
 public class TemplateLibrary {
     private final EntityManager em;
 
-    static final String READY = """
+    public static final String READY = """
             (t.paused=false and exists (select a.account from account a where a.account=t.payoutAccount
              and a.member=t.owner and a.accountStatus=spring.study.account.entity.AccountStatus.ACTIVE
              and a.accountType=spring.study.account.entity.AccountType.DEPOSIT_WITHDRAWAL))
