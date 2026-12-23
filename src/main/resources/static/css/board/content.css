@@ -232,7 +232,17 @@ body.dark-mode .board-gallery {
     line-height: 1;
 }
 .board-reaction button:first-child { min-width: 40px; }
-.board-reaction button:last-child { border-left: 1px solid var(--border-color); padding-bottom: 7px; }
+.board-reaction .board-reaction-toggle {
+    padding: 0;
+    border-left: 1px solid var(--border-color);
+}
+.board-reaction-toggle::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5 9 11.5 14 6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 .board-reaction button:hover, .board-reaction button:focus-visible { background: var(--surface-bg); color: var(--accent); }
 .board-reaction button:focus-visible { outline-offset: -3px; }
 .studio-dialog .reaction-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

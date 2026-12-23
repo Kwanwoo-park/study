@@ -65,7 +65,7 @@ function boardReactionControl(id, mine, author) {
 
     const choose = document.createElement('button');
     choose.type = 'button';
-    choose.textContent = '⌄';
+    choose.className = 'board-reaction-toggle';
     choose.setAttribute('aria-haspopup', 'dialog');
     choose.setAttribute('aria-label', '이모지 반응 선택');
     choose.title = '이모지 반응 선택';
