@@ -1,0 +1,167 @@
+package spring.study.studio.project;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import spring.study.common.time.ServiceTime;
+import spring.study.member.entity.Member;
+
+import java.util.List;
+import java.util.UUID;
+
+import static spring.study.studio.Checks.*;
+
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class TemplateLibrary {
+    private final EntityManager em;
+
+    static final String READY = """
+            (t.paused=false and exists (select a.account from account a where a.account=t.payoutAccount
+             and a.member=t.owner and a.accountStatus=spring.study.account.entity.AccountStatus.ACTIVE
+             and a.accountType=spring.study.account.entity.AccountType.DEPOSIT_WITHDRAWAL))
+            """;
+    public record Summary(long id, String title, String shareKey, long revision, long price,
+                          boolean paused, boolean starred, String tags, long copies) {}
+    public record Settings(boolean starred, String tags, long revision) {}
+    public record Snapshot(long id, String title, java.time.LocalDateTime savedAt) {}
+    public record Document(String title, String body, long revision) {}
+    public record Share(boolean shared, long revision) {}
+
+    @Transactional(readOnly = true)
+    public List<Summary> list(Member me) {
+        return em.createQuery("select t.id, t.title, t.shareKey, t.revision, t.price, case when t.price=0 or "
+                + READY + " then false else true end, t.starred, t.tags, t.copies from PlanTemplate t "
+                + "where t.owner=:me order by t.starred desc, t.id desc", Summary.class).setParameter("me", me).getResultList();
+    }
+
+    private PlanTemplate own(Member me, long id, LockModeType mode) {
+        var t = found(em.find(PlanTemplate.class, id, mode));
+        allowed(t.owner.getId().equals(me.getId()));
+        return t;
+    }
+
+    public Document own(Member me, long id) {
+        return document(own(me, id, LockModeType.PESSIMISTIC_READ));
+    }
+
+    public record Offer(String title, String body, long revision, String preview, long price,
+                        String seller, boolean locked, boolean purchased, boolean paused, int tasks,
+                        long days, int noteLines, long sourceId, boolean refunded) {}
+
+    public Offer offer(Member viewer, UUID key) {
+        var purchased = receipt(viewer, key.toString(), false);
+        if (purchased != null && purchased.refundId == null) return copy(purchased);
+        var t = found(em.createQuery("from PlanTemplate t where t.shareKey=:key", PlanTemplate.class)
+                .setParameter("key", key.toString()).setLockMode(LockModeType.PESSIMISTIC_READ).getSingleResultOrNull());
+        boolean own = t.owner.getId().equals(viewer.getId());
+        if (!own && t.price > 0 && t.versionKey != null && purchased == null) {
+            purchased = receipt(viewer, t.versionKey, true);
+            if (purchased != null && purchased.refundId == null) return copy(purchased);
+        }
+        allowed(own || !t.owner.isAccessBlocked());
+        boolean locked = !own && t.price > 0;
+        boolean paused = locked && em.createQuery("select t.id from PlanTemplate t where t.id=:id and " + READY, Long.class)
+                .setParameter("id", t.id).getResultList().isEmpty();
+        var start = ServiceTime.today();
+        var plan = TemplatePlan.read(t.body, start);
+        long days = plan.steps().stream().map(TemplatePlan.Step::due).filter(java.util.Objects::nonNull)
+                .mapToLong(date -> Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(start, date) + 1)).max().orElse(0);
+        return new Offer(t.title, locked ? null : t.body, t.revision, t.preview, t.price,
+                t.price > 0 ? t.owner.getName() : null, locked, false, paused, plan.steps().size(),
+                days, (int)plan.notes().lines().filter(s -> !s.isBlank()).count(), t.id, locked && purchased != null);
+    }
+
+    private Offer copy(TemplatePurchase p) {
+        return new Offer(p.title, p.body, 0, null, p.price, null, false, true,
+                false, 0, 0, 0, p.sourceId == null ? 0 : p.sourceId, false);
+    }
+
+    public Document shared(Member viewer, UUID key) {
+        var offer = offer(viewer, key);
+        allowed(!offer.locked);
+        return new Document(offer.title, offer.body, offer.revision);
+    }
+
+    private TemplatePurchase receipt(Member me, String key, boolean version) {
+        return em.createQuery("from TemplatePurchase p where p.buyer=:me and "
+                        + (version ? "p.versionKey=:key" : "p.edition=:key"), TemplatePurchase.class)
+                .setParameter("me", me).setParameter("key", key).getSingleResultOrNull();
+    }
+
+    public List<TemplatePlan.Step> preview(Member me, Long templateId, UUID key, java.time.LocalDate start) {
+        require((key == null) != (templateId == null), "템플릿을 선택해 주세요.");
+        var doc = key == null ? own(me, templateId) : shared(me, key);
+        return TemplatePlan.read(doc.body, start).steps();
+    }
+
+    public void settings(Member me, long id, Settings input) {
+        var t = own(me, id, LockModeType.PESSIMISTIC_WRITE);
+        checkRevision(t.revision, input.revision);
+        t.starred = input.starred;
+        t.tags = input.tags == null || input.tags.isBlank() ? null : text(input.tags, 120);
+    }
+
+    public List<Snapshot> revisions(Member me, long id) {
+        return em.createQuery("""
+                select r.id,r.title,r.savedAt from TemplateRevision r where r.template=:t order by r.id desc
+                """, Snapshot.class).setParameter("t",own(me,id,LockModeType.NONE)).setMaxResults(30).getResultList();
+    }
+
+    public Document snapshot(Member me, long id, long snapshot) {
+        var t = own(me, id, LockModeType.NONE);
+        var r = found(em.createQuery("from TemplateRevision r where r.template=:t and r.id=:id",TemplateRevision.class)
+                .setParameter("t", t).setParameter("id",snapshot).getSingleResultOrNull());
+        return new Document(r.title, r.body, t.revision);
+    }
+
+    private Document document(PlanTemplate t) {
+        return new Document(t.title, t.body, t.revision);
+    }
+
+    static void checkRevision(long actual, long expected) {
+        if (actual != expected) throw new ResponseStatusException(HttpStatus.CONFLICT, "내용이 변경됐어요. 다시 열어 주세요.");
+    }
+
+    public long save(Member me, Long id, Document input) {
+        var template = id == null ? new PlanTemplate() : own(me, id, LockModeType.PESSIMISTIC_WRITE);
+        checkRevision(template.revision, input.revision);
+        String title = text(input.title, 120);
+        String body = text(input.body, 20_000);
+        TemplatePlan.read(body, ServiceTime.today());
+        if (id != null && (!title.equals(template.title) || !body.equals(template.body))) {
+            var old = new TemplateRevision();
+            old.template = template;
+            old.title = template.title;
+            old.body = template.body;
+            old.savedAt = ServiceTime.now();
+            em.persist(old);
+            if (!body.equals(template.body)) template.versionKey = null;
+        }
+        template.title = title;
+        template.body = body;
+        // A previous post/link must never expose a later private edit.
+        template.unpublish();
+        if (id == null) {
+            template.owner = me;
+            em.persist(template);
+        }
+        return template.id;
+    }
+
+    public void share(Member me, long id, Share input) {
+        var template = own(me, id, LockModeType.PESSIMISTIC_WRITE);
+        checkRevision(template.revision, input.revision);
+        if (!input.shared) template.unpublish();
+        else if (template.shareKey == null) template.shareKey = UUID.randomUUID().toString();
+    }
+
+    public void delete(Member me, long id) {
+        em.remove(own(me, id, LockModeType.PESSIMISTIC_WRITE));
+    }
+}
