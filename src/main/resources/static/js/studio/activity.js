@@ -222,6 +222,7 @@
         const path='/challenges/'+code;
         const detail=await api(path);
         const {challenge:c,history,people,streak}=detail;
+        const rate=n=>Math.round(n*100/Math.max(c.days,1))+'%';
         const change=async(sub,data)=>{await api(path+sub,'PUT',data);await refresh();};
         const today=history.find(x=>x.day===detail.today);
         const note=field('오늘의 한 줄 · 선택',{class:'studio-grow',value:today?.note||'',maxlength:160});
@@ -238,11 +239,11 @@
         });
         const nodes=[row(link('← 챌린지','#challenges'),c.scope==='LINK' && !c.ended && invite,c.owner&&c.scope==='LINK'&&!c.ended&&rotate,
             detail.room && link('채팅방','/chat/chatRoom?roomId='+encodeURIComponent(detail.room))),
-            panel(caption(scopes[c.scope]+' · '+c.starts+' ~ '+c.ends),h(c.title),el('p',{},c.goal),
+            panel(caption(scopes[c.scope]+' · '+(c.ends<c.starts?'시작 전 종료':c.starts+' ~ '+c.ends)),h(c.title),el('p',{},c.goal),
                 caption('인증 요일 · '+[...(c.weekdays||'1234567')].map(n=>'월화수목금토일'[Number(n)-1]).join(' ')),
-                c.ended && caption(c.joined?'최종 달성률 '+Math.round(history.length*100/c.days)+'%':'종료된 챌린지예요.'),
-                c.joined && metrics(['나의 인증',history.length+' / '+c.days],['현재 연속',streak.current+'일'],['최장 연속',streak.longest+'일']),
-                c.joined && el('progress',{max:c.days,value:history.length,'aria-label':'챌린지 진행률'}))];
+                c.ended && caption(c.joined?'최종 달성률 '+rate(history.length):'종료된 챌린지예요.'),
+                c.joined && metrics(['나의 인증',history.length+' / '+c.days],[c.ended?'최종 연속':'현재 연속',streak.current+'일'],['최장 연속',streak.longest+'일']),
+                c.joined && el('progress',{max:Math.max(c.days,1),value:history.length,'aria-label':'챌린지 진행률'}))];
         if (!c.joined && !c.ended) nodes.push(panel('참여하면 이름과 진행 상황, 오늘의 인증 내용을 다른 참여자가 볼 수 있어요.',
             row(button('참여하기',()=>change('/participation',{join:true}),'primary'))));
         if (c.canCheck) nodes.push(panel(h(c.today?'오늘 인증 완료':'오늘의 인증'),row(note,board,button('내 글에서 선택',()=>choosePost(x=>{board.value=x.key;}))),
@@ -266,9 +267,9 @@
                 const d=data||await api(path+'?page='+n);
                 if(seq!==id)return;
                 const total=d.peopleCount??d.people.length;
-                group.replaceChildren(h('함께하는 사람 · '+total),
-                    ...d.people.map(p=>el('div',{class:'studio-line'},row(el('strong',{},p.name),caption(p.count+'회 · '+p.streak+'일 연속'),
-                        p.today && caption('오늘 완료')),p.note,p.boardId && link('인증 글','/board/view?id='+p.boardId))),
+                group.replaceChildren(h((c.ended?'최종 결과 · ':'함께하는 사람 · ')+total),
+                    ...d.people.map(p=>el('div',{class:'studio-line'},row(el('strong',{},p.name),caption((c.ended?rate(p.count)+' · ':'')+p.count+'회 · '+p.streak+'일 연속'),
+                        !c.ended && p.today && caption('오늘 완료')),p.note,p.boardId && link('인증 글','/board/view?id='+p.boardId))),
                     row(n>0&&button('이전',()=>page(n-1)),total>(n+1)*20&&button('다음',()=>page(n+1))));
             }
             await page(0,detail);

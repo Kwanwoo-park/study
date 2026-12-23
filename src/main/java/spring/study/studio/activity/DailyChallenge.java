@@ -30,5 +30,6 @@ public class DailyChallenge {
     LocalDate ends;
     @Column(length = 7) String weekdays;
     boolean linkOpen;
+    LocalDate closedOn;
     boolean closed;
 }

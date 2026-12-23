@@ -363,6 +363,12 @@ class ProjectPersistenceTest {
         challenges.participate(other, code, false);
         assertThat(challenges.detail(other, code).people()).isEmpty();
         challenges.close(me, code);
+        challenges.close(me, code);
+        var result = challenges.detail(me, code);
+        assertThat(result.challenge().ends()).isEqualTo(ServiceTime.today());
+        assertThat(result.challenge().days()).isOne();
+        assertThat(result.streak().current()).isOne();
+        assertThat(result.people().get(0).streak()).isOne();
         assertThat(challenges.detail(me, code).challenge().ended()).isTrue();
         assertThatThrownBy(() -> challenges.check(me, code, new ChallengeFacade.Check(true,"새 기록",null)))
                 .isInstanceOf(ResponseStatusException.class);

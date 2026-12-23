@@ -60,7 +60,7 @@ PC에서는 왼쪽 메뉴의 **내 작업실**을 열거나 `/studio`로 이동�
 - **링크로 초대**를 선택하면 주소를 받은 회원이 참여할 수 있습니다. 사진 게시글의 **챌린지 첨부**에는 내가 만든 링크 초대 챌린지 중 아직 종료되지 않은 것만 나옵니다. 링크를 연 회원이 직접 **참여하기**를 눌러야 참여자로 등록됩니다.
 - 기간 안에 인증할 요일을 선택합니다. 한국 시간으로 지정한 요일에 하루 한 번 인증합니다. 쉬는 날은 연속 기록에 영향을 주지 않습니다. 그날 안에 인증을 수정하거나 취소할 수 있습니다. 공동 챌린지에 참여하면 서로의 이름, 누적 인증 일수, 연속 일수와 오늘의 한 줄을 볼 수 있습니다. **내 글에서 선택**으로 검색해 첨부한 게시글은 기존 열람 권한을 유지합니다.
 - **미인증 알림**을 켜면 정한 시각까지 인증하지 않은 날에 서비스 알림함과 푸시를 허용한 모바일 기기로 하루 한 번 안내합니다. 방해 금지 시간에는 건너뜁니다.
-- 개설자가 초대 링크를 재발급하면 기존 링크와 게시글에 첨부한 초대가 만료됩니다. 참여자와 기존 기록은 유지됩니다. 참여자는 한 번에 20명씩 확인합니다. 개설자와 채팅방 관리자는 챌린지를 종료할 수 있으며, 참여자는 종료 후 최종 달성률을 확인할 수 있습니다.
+- 개설자가 초대 링크를 재발급하면 기존 링크와 게시글에 첨부한 초대가 만료됩니다. 참여자와 기존 기록은 유지됩니다. 참여자는 한 번에 20명씩 확인합니다. 개설자와 채팅방 관리자는 챌린지를 종료할 수 있으며, 참여자는 종료 후 서로의 최종 달성률과 연속 인증 일수를 확인할 수 있습니다. 일찍 종료하면 종료일까지 예정된 인증일만 계산합니다. 달성률은 소수 첫째 자리에서 반올림합니다.
 
 **오늘 → 활동**에서 최근 365일간 인증, 완료한 할 일, 발행한 게시글과 끝까지 마친 집중 세션을 날짜별로 볼 수 있습니다. 활동 종류를 선택하면 해당 활동의 횟수와 연속 기록만 집계합니다. 날짜를 누르면 그날의 상세 내역이 열립니다. 오늘 아직 인증하지 않았어도 어제까지 이어진 기록은 오늘 자정까지 유지됩니다. 일기와 메모는 집계하지 않습니다.
 
@@ -153,7 +153,8 @@ PC에서는 왼쪽 메뉴의 **내 작업실**을 열거나 `/studio`로 이동�
 ## 배포와 검증
 
 1. 기존 마이그레이션에 이어 [V20261217_10__member_studio.sql](../src/main/resources/db/mysql/V20261217_10__member_studio.sql)을 적용합니다. 기존 게시글은 모두 기존 공개 범위를 유지한 채 발행 상태가 됩니다. 예약 발행과 휴지통 만료는 30초마다 확인합니다.
-2. [마이그레이션 절차](schema-migrations.md)에 따라 [V20261217_11__workspace_operations.sql](../src/main/resources/db/mysql/V20261217_11__workspace_operations.sql)에 이어 [V20261218_01__collaboration.sql](../src/main/resources/db/mysql/V20261218_01__collaboration.sql)을 포함하여 [V20261223_01__workspace_projects.sql](../src/main/resources/db/mysql/V20261223_01__workspace_projects.sql)과 [V20261223_02__activity_and_template_store.sql](../src/main/resources/db/mysql/V20261223_02__activity_and_template_store.sql)에 이어 [V20261224_01__studio_improvements.sql](../src/main/resources/db/mysql/V20261224_01__studio_improvements.sql)까지 순서대로 적용하고 검증한 후 새 서버를 배포합니다. 게시글 초안이 생긴 뒤에는 구버전 서버를 같은 DB에 연결하지 않습니다. 앱은 회원 정보의 `memberStudio`, `projects`, `studioActivity`, `templateStore` 지원 여부에 따라 작업실 메뉴를 표시합니다. 이 안내의 세부 메뉴는 웹 기준입니다.
+2. [마이그레이션 절차](schema-migrations.md)에 따라 [V20261217_11__workspace_operations.sql](../src/main/resources/db/mysql/V20261217_11__workspace_operations.sql)에 이어 [V20261218_01__collaboration.sql](../src/main/resources/db/mysql/V20261218_01__collaboration.sql)을 포함하여 [V20261223_01__workspace_projects.sql](../src/main/resources/db/mysql/V20261223_01__workspace_projects.sql)과 [V20261223_02__activity_and_template_store.sql](../src/main/resources/db/mysql/V20261223_02__activity_and_template_store.sql)에 이어 [V20261224_03__challenge_results.sql](../src/main/resources/db/mysql/V20261224_03__challenge_results.sql)까지 순서대로 적용하고 검증한 후 새 서버를 배포합니다. 게시글 초안이 생긴 뒤에는 구버전 서버를 같은 DB에 연결하지 않습니다. 앱은 회원 정보의 `memberStudio`, `projects`, `studioActivity`, `templateStore` 지원 여부에 따라 작업실 메뉴를 표시합니다. 이 안내의 세부 메뉴는 웹 기준입니다.
+   [V20261224_02](../src/main/resources/db/mysql/V20261224_02__template_editions_and_refunds.sql)부터 버전 키와 환불 처리 이력을 기록합니다. 종료일이 기록되지 않았던 과거 수동 종료 챌린지는 예정 종료일과 마이그레이션 당일 중 이른 날짜를 적용합니다.
 3. 웹 변경 요청은 `/api/studio/token`의 CSRF 토큰을 사용합니다. 앱은 Bearer 인증과 `X-Study-Client` 헤더의 `native` 값을 사용합니다. 관리자 API에는 관리자 역할이 추가로 필요합니다.
 4. 운영 현황에서 최근 15분의 API 호출과 분위수, 현재 연결 풀, 시간별 용량 표본을 확인합니다. 느린 쿼리는 MySQL 성능 스키마가 제공하는 평균 100ms 이상 쿼리 형식 10개를 표시합니다. 권한이 없으면 화면에 조회 불가로 표시합니다.
 5. 1분간 API 5xx가 5건 이상이거나 Redis·Kafka 연결에 실패하면 약 20초 주기로 감지해 관리자에게 알립니다. 같은 경보는 정상으로 돌아온 뒤 다시 감지될 때에만 최소 5분 간격으로 보냅니다. 운영자가 중지한 기능은 장애 집계에서 구분합니다.

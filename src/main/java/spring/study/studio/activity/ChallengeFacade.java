@@ -60,23 +60,29 @@ public class ChallengeFacade {
         return c.owner.getId().equals(me.getId()) || c.room != null && c.room.canManage(me);
     }
 
+    private LocalDate endDate(DailyChallenge c) {
+        return c.closedOn != null && c.closedOn.isBefore(c.ends) ? c.closedOn : c.ends;
+    }
+
     private ActivityHistory.Streak streak(DailyChallenge c, Collection<LocalDate> days, LocalDate today) {
         var completed = new HashSet<>(days);
+        var end = endDate(c);
         int run = 0, longest = 0;
-        for (var d = c.starts; !d.isAfter(c.ends) && !d.isAfter(today); d = d.plusDays(1)) {
+        for (var d = c.starts; !d.isAfter(end) && !d.isAfter(today); d = d.plusDays(1)) {
             if (!scheduled(c,d)) continue;
             if (completed.contains(d)) longest = Math.max(longest, ++run);
-            else if (!today.equals(d)) run = 0;
+            else if (c.closed || !today.equals(d)) run = 0;
         }
         return new ActivityHistory.Streak(run,longest);
     }
 
     private Summary summary(DailyChallenge c, Member me, boolean joined, boolean checked, LocalDate today) {
         boolean ended = c.closed || today.isAfter(c.ends);
+        var end = endDate(c);
         return new Summary(c.code, c.title, c.goal, c.room != null ? "ROOM" : c.linkOpen ? "LINK" : "PRIVATE",
-                c.starts, c.ends, joined, c.owner.getId().equals(me.getId()), ended, checked,
+                c.starts, end, joined, c.owner.getId().equals(me.getId()), ended, checked,
                 joined && !ended && !today.isBefore(c.starts) && scheduled(c, today),
-                (int)c.starts.datesUntil(c.ends.plusDays(1)).filter(day -> scheduled(c, day)).count(),
+                end.isBefore(c.starts) ? 0 : (int)c.starts.datesUntil(end.plusDays(1)).filter(day -> scheduled(c, day)).count(),
                 canClose(c, me), schedule(c));
     }
 
@@ -154,7 +160,10 @@ public class ChallengeFacade {
     public void close(Member me, UUID key) {
         var c = access(me, key, true);
         allowed(canClose(c, me));
-        c.closed = true;
+        if (!c.closed) {
+            c.closedOn = ServiceTime.today();
+            c.closed = true;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -239,15 +248,18 @@ public class ChallengeFacade {
             var participants = em.createQuery("select p from ChallengeParticipant p join fetch p.member " + ACTIVE
                             + " order by p.id", ChallengeParticipant.class).setParameter("c", c)
                     .setFirstResult(page*20).setMaxResults(20).getResultList();
-            // A check-in only changes today's run. Grouped rows avoid scanning every participant's dates in Java.
+            // After closing, a missed final scheduled day breaks the streak, including an early close today.
+            var end = endDate(c);
+            boolean finished = c.closed || today.isAfter(end);
+            var last = previousDay(c, finished ? end.plusDays(1) : today);
             var totals = new HashMap<Long,Totals>();
             if (!participants.isEmpty()) {
                 em.createQuery("""
                         select x.participant.id, count(x), max(case when x.checkedOn=:today or x.checkedOn=:previous
                              then x.runLength else 0 end)
                         from ChallengeCheck x where x.participant in :participants group by x.participant.id
-                        """,Totals.class).setParameter("participants",participants).setParameter("today",today)
-                        .setParameter("previous",previousDay(c,today)).getResultList().forEach(t -> totals.put(t.id,t));
+                        """,Totals.class).setParameter("participants",participants).setParameter("today",finished ? last : today)
+                        .setParameter("previous",last).getResultList().forEach(t -> totals.put(t.id,t));
             }
             var latest = new HashMap<Long, CheckDetail>();
             for (var x : em.createQuery("""
