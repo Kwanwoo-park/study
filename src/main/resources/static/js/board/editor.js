@@ -11,7 +11,13 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
             field(name).style.display = 'none';
         }
         field('complete').style.display = 'inline';
-        field('editContent').style.display = 'inline';
+        const input = field('editContent');
+        input.style.display = 'inline';
+        input.maxLength = 8000;
+        if (window.StudyBlocks && !input.dataset.blocks) {
+            input.dataset.blocks = 'true';
+            input.before(window.StudyBlocks.tools(input, 'post'));
+        }
     }
 
     function cancelVisibility() {
@@ -65,6 +71,6 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
     return {
         edit, remove, cancelVisibility,
         saveContent: id => save(id, field('editContent').value),
-        saveVisibility: id => save(id, field('content').textContent),
+        saveVisibility: id => save(id, field('content').dataset?.blockSource ?? field('content').textContent),
     };
 }

@@ -29,6 +29,7 @@ import java.util.List;
 public class Board extends BasetimeEntity implements Serializable {
     @Serial
     private static final long serialVersionUID = 2L;
+    public static final int CONTENT_LIMIT = 8_000;
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "board_id")
@@ -45,7 +46,7 @@ public class Board extends BasetimeEntity implements Serializable {
     @JsonIgnore
     private java.time.LocalDateTime releaseAt;
 
-    @Column(name = "content")
+    @Column(name = "content", columnDefinition = "TEXT")
     @NotNull
     private String content;
 

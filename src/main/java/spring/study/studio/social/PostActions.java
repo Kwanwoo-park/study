@@ -11,6 +11,7 @@ import spring.study.common.component.TransactionRunner;
 import spring.study.member.entity.Member;
 import spring.study.common.time.ServiceTime;
 import java.util.List;
+import static spring.study.board.entity.Board.CONTENT_LIMIT;
 import static spring.study.studio.Checks.*;
 
 @RestController
@@ -31,7 +32,7 @@ public class PostActions {
 
     @PutMapping("/{id}")
     public void edit(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody PostShelf.Edit edit) {
-        require(moderation.validate(text(edit.content(),255),me)==0,"게시글 내용을 확인해 주세요.");
+        require(moderation.validate(text(edit.content(), CONTENT_LIMIT),me)==0,"게시글 내용을 확인해 주세요.");
         shelf.edit(me,id,edit);
     }
 

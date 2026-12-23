@@ -18,6 +18,8 @@ import spring.study.member.entity.Member;
 import java.util.List;
 import java.util.Map;
 
+import static spring.study.board.entity.Board.CONTENT_LIMIT;
+
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/board")
@@ -92,6 +94,7 @@ public class BoardApiController {
                                               @RequestParam(required = false) String payoutAccount,
                                               HttpServletResponse response) {
         Member member = jwtManager.requireMember();
+        if (content.length() > CONTENT_LIMIT) throw new IllegalArgumentException("본문은 8,000자까지 입력해 주세요.");
         if (publishId != null) {
             if (!publishId.matches("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
                 return ResponseEntity.badRequest().body(Map.of("message", "게시 요청 ID가 올바르지 않습니다"));
@@ -142,6 +145,8 @@ public class BoardApiController {
         ResponseEntity<?> permission = boardFacade.validateUpdate(boardRequestDto.getId(), member);
         if (permission != null) return permission;
 
+        if (boardRequestDto.getContent() != null && boardRequestDto.getContent().length() > CONTENT_LIMIT)
+            throw new IllegalArgumentException("본문은 8,000자까지 입력해 주세요.");
         var rejection = ModeratedContent.BOARD.rejectionFor(
                 moderationFacade.validate(boardRequestDto.getContent(), member, response));
         if (rejection != null) return rejection;

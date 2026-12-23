@@ -7,6 +7,8 @@
 	<!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/board/write.css?v=20261221-paid">
+    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
     <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -27,7 +29,7 @@
             </div>
             <p id="photoHint" class="small text-muted" role="status">본문을 작성하려면 먼저 사진을 선택해 주세요.</p>
             <label for="content">본문</label>
-            <textarea class="form-control" rows="5" id="content" name="content" data-draft-field placeholder="사진과 함께 나눌 이야기를 적어 보세요." disabled></textarea>
+            <textarea class="form-control" rows="5" id="content" name="content" maxlength="8000" data-draft-field placeholder="사진과 함께 나눌 이야기를 적어 보세요." disabled></textarea>
             <div class="form-group" id="visibilityGroup">
                 <label th:replace="~{fragments/common :: visibilitySwitch('visibility', true, true)}"></label>
                 <label class="paid-toggle">
@@ -76,6 +78,8 @@
     <script src="/js/board/payment.js?v=20261221-paid"></script>
 	<script src="/js/board/write.js?v=20261221-paid"></script>
 	<script th:replace="~{fragments/common :: commonScript}"></script>
+<script src="/js/studio/kit.js?v=20261223-blocks"></script>
+<script src="/js/common/blocks.js?v=20261224-studio"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </html>

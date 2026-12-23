@@ -8,6 +8,7 @@
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <link rel="stylesheet" href="/css/common/calendar.css?v=20261222-workspace">
+    <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
 </head>
 <body>
 <th:block th:if="${param.embedded == null}">
@@ -37,9 +38,10 @@
 <th:block th:if="${param.embedded != null}">
     <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
 </th:block>
-<script src="/js/studio/kit.js?v=20261219-collab"></script>
+<script src="/js/studio/kit.js?v=20261223-blocks"></script>
+<script src="/js/common/blocks.js?v=20261224-studio"></script>
 <script src="/js/common/calendar.js?v=20261221-layout"></script>
 <script src="/js/studio/organizer.js?v=20261222-workspace"></script>
-<script src="/js/studio/work.js?v=20261222-workspace"></script>
+<script src="/js/studio/work.js?v=20261223-activity"></script>
 </body>
 </html>

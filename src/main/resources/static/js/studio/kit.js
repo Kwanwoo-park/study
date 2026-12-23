@@ -63,7 +63,7 @@
     }
     function dialog(title, ...children) {
         const d = el('dialog',{class:'studio studio-dialog', 'aria-label':title});
-        d.append(row(el('h2',{},title),button('닫기', () => { if (!d.guard || d.guard()) d.close(); })), ...children);
+        d.append(row(el('h2',{},title),button('닫기', () => { if (!d.guard || d.guard()) d.close(); })), ...children.filter(node => node != null && node !== false));
         d.addEventListener('cancel', e => { if (d.guard && !d.guard()) e.preventDefault(); });
         d.addEventListener('close', () => d.remove(), {once:true});
         document.body.append(d);

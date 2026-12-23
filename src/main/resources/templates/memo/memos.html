@@ -7,6 +7,8 @@
     <title>내 메모 · Kwanwoo</title>
     <link th:replace="~{fragments/common :: commonStyles}">
     <link rel="stylesheet" href="/css/memo/memos.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
 </head>
 <body class="memo-page">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -23,7 +25,7 @@
     <symbol id="memo-icon-arrow" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
     <symbol id="memo-icon-spark" viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5ZM20 2v4M18 4h4"/></symbol>
 </svg>
-<main class="memo-shell" id="memo-app">
+<main class="memo-shell" id="memo-app" th:attr="data-owner=${draftOwnerId}">
     <header class="memo-topbar">
         <div class="memo-brand">
             <span class="memo-brand-mark"><svg aria-hidden="true"><use href="#memo-icon-note"/></svg></span>
@@ -124,5 +126,7 @@
 </main>
 <script src="/js/memo/memos.js?v=20261216-recovery" defer></script>
 <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
+<script src="/js/studio/kit.js?v=20261223-blocks"></script>
+<script src="/js/common/blocks.js?v=20261224-studio"></script>
 </body>
 </html>

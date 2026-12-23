@@ -4,18 +4,28 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['common/calendar', 'studio/kit', 'studio/organizer', 'studio/work'].map(name =>
+const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/work'].map(name =>
     readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8'));
 const settle = () => new Promise(setImmediate);
 
 class Element extends EventTarget {
     children = [];
     dataset = {};
+    classList = {add: value => { this.className = value; }};
+    isConnected = true;
+    focus() {}
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    setRangeText(value, start, end) { this.value=this.value.slice(0,start)+value+this.value.slice(end); }
     value = '';
+    selectedIndex = 0;
     constructor(tag) { super(); this.tag = tag; }
     setAttribute(name, value) { this[name] = String(value); }
     removeAttribute(name) { delete this[name]; }
-    append(...nodes) { this.children.push(...nodes); }
+    append(...nodes) {
+        this.children.push(...nodes);
+        if (this.tag==='textarea') this.value=this.textContent;
+    }
     replaceChildren(...nodes) { this.children = nodes; }
     get textContent() { return this.children.map(n => n.textContent ?? n).join(''); }
     set textContent(value) { this.replaceChildren(value); }
@@ -26,28 +36,32 @@ class Element extends EventTarget {
 
 function workspace(hash, search, respond, admin = false) {
     const root = new Element('main');
-    const nav = ['today', 'month', 'tasks', 'rooms', 'folders', 'quiet'].map(key =>
+    const nav = ['today', 'month', 'tasks', 'projects', 'rooms', 'folders', 'quiet'].map(key =>
         Object.assign(new Element('a'), {hash: '#' + key}));
     const requests = [];
     const location = {hash, search, replace: url => location.redirect = url};
     const records = new Element("div");
     const document = {
+        body:new Element('body'),
+        getElementById: () => null,
         querySelector: selector => ({'#workspace': root, '#month-records': records, '[data-admin-console]': admin})[selector],
         querySelectorAll: () => nav,
         createElement: tag => new Element(tag)
     };
     const context = vm.createContext({
-        location, document, URLSearchParams, clearInterval,
+        location, document, URLSearchParams, clearInterval, clearTimeout, setTimeout, Event, FormData, crypto: require("node:crypto"),
         async fetch(url, options) {
             requests.push(url);
-            return Response.json(await respond(url, options));
+            const result=await respond(url, options);
+            return result instanceof Response ? result : Response.json(result);
         }
     });
     context.window = context;
     context.addEventListener = (event, fn) => { context[event] = fn; };
     scripts.forEach(script => vm.runInContext(script, context));
     return {
-        root, requests, records, location,
+        root, requests, records, location, blocks:context.StudyBlocks, body:document.body,
+        setConfirm(handler) { context.confirm = handler; },
         current: () => nav.filter(a => a['aria-current']).map(a => a.hash),
         selected: () => root.all().find(a => a['aria-current'] === 'page')?.href,
         go(next) { location.hash = next; return context.hashchange(); }
@@ -156,7 +170,7 @@ function tasks(hash, respond) {
         createElement: tag => new Element(tag)
     };
     const context = vm.createContext({
-        location, document, URLSearchParams, clearInterval,
+        location, document, URLSearchParams, clearInterval, clearTimeout, setTimeout, Event, FormData, crypto: require("node:crypto"),
         fetch: async (url, options) => Response.json(await respond(url, options))
     });
     context.window = context;
@@ -272,4 +286,94 @@ test('the roof keeps photo controls, spectating and owned decorations without th
     const props = panel.all().find(n => n['aria-label'] === '배치할 소품');
     assert.deepEqual(props.children.map(n => n.value), ['0', '4']);
     assert.deepEqual(requests, ['/api/studio/roof', '/api/studio/roof', '/api/studio/roof/guests']);
+});
+
+test('block parsing preserves code, tables and plain HTML and only builds safe links', async () => {
+    const page=workspace('#projects','',()=>[]);
+    await settle();
+    const source='# 제목\n- [x] 완료\n```\n- [ ] 코드\n```\n| A | B |\n| --- | --- |\n| 1 | 2 |\n<script>bad</script>\n[위험](javascript:alert(1))\n![사진](https://example.test/photo)\n[게시글] /board/view?id=7';
+    const parsed=page.blocks.parse(source);
+    assert.equal(parsed.map(b=>b.raw).join('\n'),source);
+    assert.equal(parsed.filter(b=>b.kind==='check').length,1);
+    assert.equal(parsed.filter(b=>b.kind==='table').length,1);
+    const node=page.blocks.render(source);
+    assert.deepEqual(node.all().filter(n=>n.tag==='a').map(n=>n.href),['https://example.test/photo','/board/view?id=7']);
+    assert.equal(node.all().some(n=>n.tag==='img'||n.tag==='script'),false);
+    assert.match(node.textContent,/<script>bad/);
+    assert.match(node.textContent,/javascript:/);
+});
+
+test('block insertion wraps a selection and keeps literal replacement characters intact', async()=>{
+    const page=workspace('#projects','',()=>[]);
+    await settle();
+    assert.equal(page.blocks.snippet('체크리스트','준비\n확인'),'- [ ] 준비\n- [ ] 확인');
+    assert.equal(page.blocks.snippet('할 일','$& 문장'),'- [ ] $& 문장 @+0');
+    assert.equal(page.blocks.snippet('코드','- [ ] 코드'),'```\n- [ ] 코드\n```');
+    const huge=page.blocks.render('# 제목\n'.repeat(501));
+    assert.equal(huge.all().length,1);
+});
+
+test('preview editing, checks and movement update the original textarea once on apply', async()=>{
+    const page=workspace('#projects','',()=>[]);
+    await settle();
+    const input=new Element('textarea');
+    const before='# 월요일\n- [ ] 업무\n본문';
+    input.value=before;
+    let updates=0;
+    input.addEventListener('input',()=>updates++);
+    const tools=page.blocks.tools(input,'memo');
+    const click=(root,label)=>root.all().find(n=>n.tag==='button' && n.textContent===label).onclick({preventDefault(){}});
+    await click(tools,'미리보기 · 체크');
+    const preview=page.body.children.at(-1);
+    const checkbox=preview.all().find(n=>n.type==='checkbox');
+    checkbox.checked=true;
+    checkbox.dispatchEvent(new Event('change'));
+    await click(preview,'편집');
+    const editor=page.body.children.at(-1);
+    editor.all().find(n=>n.tag==='textarea').value='# 화요일';
+    await click(editor,'확인');
+    await click(preview,'아래');
+    assert.equal(input.value,before);
+    await click(preview,'적용');
+    assert.equal(input.value,'- [x] 업무\n# 화요일\n본문');
+    assert.equal(updates,1);
+});
+
+test('block duplication and drag support undo and redo with an expandable table of contents',async()=>{
+    const page=workspace('#projects','',()=>[]);
+    await settle();
+    const input=new Element('textarea');
+    input.value='# 첫째\n한 줄\n# 둘째';
+    const find=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label);
+    const click=(root,label)=>find(root,label).onclick({preventDefault(){}});
+    await click(page.blocks.tools(input,'memo'),'미리보기 · 체크');
+    const preview=page.body.children.at(-1);
+    const entries=()=>preview.all().filter(n=>n.className==='block-entry');
+    await click(entries()[1],'복제');
+    assert.equal(entries().length,4);
+    await click(preview,'실행 취소');
+    assert.equal(entries().length,3);
+    assert.equal(find(preview,'실행 취소').disabled,true);
+    await click(preview,'다시 실행');
+    assert.equal(find(preview,'다시 실행').disabled,true);
+    entries()[2].ondragstart({dataTransfer:{setData(){}}});
+    entries()[3].ondrop({preventDefault(){}});
+    await click(preview,'적용');
+    assert.equal(input.value,'# 첫째\n한 줄\n# 둘째\n한 줄');
+    const view=page.blocks.render(input.value);
+    assert.equal(view.all().filter(n=>n.className==='block-section').length,2);
+    assert.match(view.children[0].textContent,/목차.*첫째.*둘째/);
+});
+
+test('the block menu keeps selected lines and assigns each task its own due date',async()=>{
+    const page=workspace('#projects','',()=>[]);
+    await settle();
+    const input=new Element('textarea');
+    input.value='머리\n하나\n둘\n끝';
+    input.selectionStart=input.value.indexOf('하나');
+    input.selectionEnd=input.value.indexOf('\n끝');
+    const click=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label).onclick({preventDefault(){}});
+    await click(page.blocks.tools(input,'memo'),'＋ 블록');
+    await click(page.body.children.at(-1),'할 일');
+    assert.equal(input.value,'머리\n- [ ] 하나 @+0\n- [ ] 둘 @+0\n끝');
 });

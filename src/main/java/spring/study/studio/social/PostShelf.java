@@ -11,6 +11,7 @@ import spring.study.member.entity.Member;
 import java.time.LocalDateTime;
 import spring.study.common.time.ServiceTime;
 import java.util.*;
+import static spring.study.board.entity.Board.CONTENT_LIMIT;
 import static spring.study.studio.Checks.*;
 
 @Component
@@ -53,7 +54,7 @@ public class PostShelf {
         Board post = found(lock(id));
         allowed(post.getMember().getId().equals(me.getId()) && !"TRASH".equals(post.getPublication()));
         require(!post.getImg().isEmpty(), "사진을 먼저 선택해 주세요.");
-        post.changeContent(text(changes.content,255));
+        post.changeContent(text(changes.content, CONTENT_LIMIT));
         post.changeVisibility(changes.visibility);
         if (changes.publish) publish(post);
         else {

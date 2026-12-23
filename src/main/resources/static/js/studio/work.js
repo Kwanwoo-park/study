@@ -116,7 +116,7 @@
             const path='/posts/'+p.id;
             const trash=p.status==='TRASH';
             const time=field('예약 시각 (한국 시간)',{type:'datetime-local',value:p.at?.slice(0,16)});
-            const content=el('textarea',{class:'note-body',maxlength:255,'aria-label':'본문'},p.content);
+            const content=el('textarea',{class:'note-body',maxlength:8000,'aria-label':'본문'},p.content);
             const visibility=select('공개 범위',[['PUBLIC','공개'],['PRIVATE','비공개']],p.visibility);
             async function save(publish,at) {
                 if(at==='') throw Error('예약 시각을 선택해 주세요.');
@@ -126,7 +126,7 @@
             return panel(row(title(states[p.status]),p.at && caption((trash?'자동 삭제 ':'발행 ')+p.at.slice(0,16).replace('T',' '))),
                 p.price > 0 && caption('유료 · '+p.price.toLocaleString('ko-KR')+'원 · '+p.preview),
                 row(p.photos.map(src=>el('img',{src,loading:'lazy',class:'post-thumb',alt:'첨부 사진'}))),
-                trash?label(p.content):content,trash ? button('원본 복구',async()=>{await api(path+'/restore','POST'); render();}) :
+                !trash && window.StudyBlocks?.tools(content,'post'), trash?label(p.content):content,trash ? button('원본 복구',async()=>{await api(path+'/restore','POST'); render();}) :
                     row(visibility,time,button('예약',()=>save(false,time.value)),button('임시저장',()=>save(false,null)),
                         button('지금 발행',()=>save(true,null),'primary')),
                 button('영구 삭제',async()=>{
@@ -197,7 +197,7 @@
                         }),button('내 입력을 유지하고 병합',()=>{original=latest;notify('최신본을 참고해 편집한 다음 저장해 주세요.');})));
             }
         }
-        const d=dialog('메모',name,body,!readonly&&button('변경사항 저장',save,'primary'),changes,
+        const d=dialog('메모',name,!readonly && window.StudyBlocks?.tools(body),body,!readonly&&button('변경사항 저장',save,'primary'),changes,
             row(dir,button('폴더 이동',async()=>{
                 await api(path+'/folder','PUT',{name:dir.value});folder=dir.value.trim();render();notify('폴더를 변경했어요.');
             })));

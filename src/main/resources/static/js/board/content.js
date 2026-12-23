@@ -13,6 +13,15 @@
     function initBoardContent(content) {
         if (!content || content.classList.contains('board-content-text')) return;
 
+        if (global.StudyBlocks && global.Study) {
+            const raw = content.textContent;
+            const blocks = global.StudyBlocks.parse(raw);
+            if (blocks.some(b => b.kind !== 'text')) {
+                content.dataset.blockSource = raw;
+                content.replaceChildren(global.StudyBlocks.render(raw, blocks));
+                content.addEventListener('load', () => updateOverflow(content), true);
+            }
+        }
         const wrapper = document.createElement('div');
         wrapper.className = 'board-content';
         content.classList.add('board-content-text', 'is-collapsed');
