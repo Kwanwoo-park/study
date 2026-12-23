@@ -63,32 +63,41 @@
 }
 
 .favorite-modal-profile-row {
-    display: flex;
+    display: grid;
+    grid-template:
+        "avatar name  actions" auto
+        "avatar email actions" auto / 30px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
+    column-gap: 10px;
 }
 
 .favorite-modal-profile-img {
+    grid-area: avatar;
     width: 30px;
     height: 30px;
+    object-fit: cover;
     border-radius: 50%;
 }
 
 .favorite-modal-profile-link {
+    grid-area: name;
+    justify-self: start;
+    overflow-wrap: anywhere;
     color: inherit;
     text-decoration: none;
     font-weight: bold;
 }
 
 .favorite-modal-actions {
-    margin-left: auto;
-    display: flex;
-    gap: 6px;
+    grid-area: actions;
+    white-space: nowrap;
 }
 
 .favorite-modal-text {
-    margin: 8px 0;
-    white-space: pre-wrap;
+    grid-area: email;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    font-size: .875rem;
 }
 
 body.favorite-modal-open {

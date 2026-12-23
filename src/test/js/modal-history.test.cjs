@@ -145,6 +145,30 @@ test('a late follower response cannot reopen a closed modal or replace the next 
     assert.equal(location.pathname, '/member/detail');
 });
 
+test('the reaction count opens both members with their emoji and follow state', async () => {
+    const page = createPage('/board/main');
+    const {window} = page;
+    const viewer = {email: 'me@example.test', name: '나', profile: '/me'};
+    const author = {email: 'author@example.test', name: '작성자', profile: '/author'};
+    window.fetch = async url => {
+        assert.equal(url, '/api/favorite/list?id=8&cursor=0&limit=10');
+        return {ok: true, json: async () => ({
+            email: viewer.email, result: 10, totalCount: 2, nextCursor: 0,
+            list: [{id: 12, member: viewer, emoji: '👍'}, {id: 7, member: author, emoji: '❤️'}],
+            following: {12: false, 7: true}
+        })};
+    };
+    window.fnHref(8);
+    await new Promise(setImmediate);
+    assert.equal(page.visible('favoriteModal'), true);
+    const rows = window.document.getElementById('favoriteModalBody').children[0].children;
+    assert.equal(rows.length, 2);
+    assert.match(rows[0].innerHTML, /👍 나/);
+    assert.doesNotMatch(rows[0].innerHTML, /data-action="follow"/);
+    assert.match(rows[1].innerHTML, /❤️ 작성자/);
+    assert.match(rows[1].innerHTML, /data-following="true"/);
+});
+
 test('restores likes on a fresh load of the home page and closes with Back', async () => {
     const page = createPage('/board/main?tab=all#recent');
     const original = page.location.href;
