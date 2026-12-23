@@ -1,33 +1,40 @@
 'use strict';
 
-async function loadIncidentLocations() {
+function bindIncidentLocations() {
     const byIp = new Map();
-    for (const row of document.querySelectorAll('.admin-incident-ip [data-request-ip]')) {
-        const ip = row.dataset.requestIp.trim();
-        if (!ip || ip === 'UNKNOWN') continue;
-
+    for (const button of document.querySelectorAll('.admin-incident-ip button[data-request-ip]')) {
+        const ip = button.dataset.requestIp.trim();
         if (!byIp.has(ip)) byIp.set(ip, []);
-        byIp.get(ip).push(row);
-        row.textContent = '· 지역 확인 중…';
+        const buttons = byIp.get(ip);
+        buttons.push(button);
+        button.addEventListener('click', () => loadIncidentLocation(buttons));
     }
+}
 
-    const groups = [...byIp.values()];
-    const batchSize = 4;
-    for (let index = 0; index < groups.length; index += batchSize) {
-        await Promise.all(groups.slice(index, index + batchSize).map(async rows => {
-            let location = '지역 확인 불가';
-            try {
-                const id = encodeURIComponent(rows[0].dataset.incidentId);
-                const response = await fetchRead(`/api/admin/system/incidents/${id}/location`);
-                if (response.ok) {
-                    const data = await response.json();
-                    location = data.displayName || location;
-                }
-            } catch {
-                // The incident remains visible when its location cannot be loaded.
+async function loadIncidentLocation(buttons) {
+    if (buttons[0].disabled) return;
+    for (const button of buttons) {
+        button.disabled = true;
+        button.textContent = '지역 확인 중…';
+    }
+    let retry = '지역 확인 불가 · 다시 조회';
+    try {
+        const id = encodeURIComponent(buttons[0].dataset.incidentId);
+        const response = await fetchRead(`/api/admin/system/incidents/${id}/location`);
+        if (response.status === 429) retry = '요청 제한 · 잠시 후 다시 조회';
+        if (response.ok) {
+            const location = await response.json();
+            if (location.displayName && location.displayName !== '지역 확인 불가') {
+                for (const button of buttons) button.replaceWith(`· ${location.displayName}`);
+                return;
             }
-            rows.forEach(row => row.textContent = `· ${location}`);
-        }));
+        }
+    } catch {
+        // A failed lookup must not interrupt reading or acknowledging incidents.
+    }
+    for (const button of buttons) {
+        button.textContent = retry;
+        button.disabled = false;
     }
 }
 
@@ -53,4 +60,4 @@ async function acknowledgeIncident(button) {
 for (const button of document.querySelectorAll('button[data-acknowledge]')) {
     button.addEventListener('click', () => acknowledgeIncident(button));
 }
-loadIncidentLocations();
+bindIncidentLocations();

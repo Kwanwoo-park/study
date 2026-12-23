@@ -9,10 +9,12 @@ import org.springframework.stereotype.Service;
 import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.dto.AdminNewBoardResponseDto;
 import spring.study.admin.dto.SystemIncidentResponseDto;
+import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.board.service.BoardService;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatRoomService;
+import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
 import spring.study.jwt.dto.AdminTokenSessionResponse;
 import spring.study.jwt.entity.RefreshToken;
@@ -82,14 +84,15 @@ public class AdminFacade {
     }
 
     public ResponseEntity<?> systemIncidents() {
-        return ResponseEntity.ok(Map.of(
+        var pending = incidents.recentPending();
+        var locations = ipLocationService.cachedLocations(pending.stream().map(SystemIncident::getRequestIp).toList());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
                 "result", 1L,
                 "unacknowledgedCount", incidents.countUnacknowledged(),
                 "deployment", deploymentMetadata.snapshot(),
-                "list", incidents.recentPending().stream()
-                        .map(incident ->
-                                new SystemIncidentResponseDto(incident, ipLocationService.find(incident.getRequestIp()))
-                        )
+                "list", pending.stream()
+                        .map(incident -> new SystemIncidentResponseDto(incident,
+                                locations.getOrDefault(incident.getRequestIp(), IpLocationResponse.unknown())))
                         .toList()
         ));
     }

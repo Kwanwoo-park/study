@@ -1,14 +1,17 @@
 package spring.study.admin.facade;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.admin.component.DeploymentMetadata;
+import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.admin.service.SystemIncidentService;
+import spring.study.common.service.IpLocationService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.forbidden.entity.Status;
@@ -31,6 +34,7 @@ public class AdminViewFacade {
     private final SystemIncidentService incidents;
     private final DeploymentMetadata deploymentMetadata;
     private final AccountFlowService flow;
+    private final IpLocationService ipLocations;
 
     public String accountTransactions(Model model, int days, String type, int page) {
         int period = days == 0 || days == 30 || days == 90 ? days : 7;
@@ -53,10 +57,7 @@ public class AdminViewFacade {
     }
 
     public String incident(Model model, long id) {
-        model.addAttribute("incidentStatus", "all");
-        model.addAttribute("incidents", incidents.findOne(id));
-        model.addAttribute("pendingCount", incidents.countUnacknowledged());
-        return "admin/system_incidents";
+        return incidentPage(model, "all", incidents.findOne(id));
     }
 
     public String systemIncidentHistory(Model model, int page, String status) {
@@ -65,8 +66,14 @@ public class AdminViewFacade {
             case "5xx" -> HttpStatus.Series.SERVER_ERROR;
             default -> null;
         };
-        model.addAttribute("incidentStatus", series == null ? "all" : status);
-        model.addAttribute("incidents", incidents.findHistory(page, series));
+        return incidentPage(model, series == null ? "all" : status, incidents.findHistory(page, series));
+    }
+
+    private String incidentPage(Model model, String status, Page<SystemIncident> page) {
+        model.addAttribute("incidentStatus", status);
+        model.addAttribute("incidents", page);
+        model.addAttribute("incidentLocations", ipLocations.cachedLocations(
+                page.stream().map(SystemIncident::getRequestIp).toList()));
         model.addAttribute("pendingCount", incidents.countUnacknowledged());
         model.addAttribute("startedAt", deploymentMetadata.snapshot().startedAt());
         return "admin/system_incidents";

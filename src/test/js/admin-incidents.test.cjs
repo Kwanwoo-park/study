@@ -4,42 +4,76 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const readScript = readFileSync(join(__dirname, '../../main/resources/static/js/common/read.js'), 'utf8');
+const script = readFileSync(join(__dirname, '../../main/resources/static/js/admin/system-incident-history.js'), 'utf8');
 
 class Element {
     constructor() {
         this.dataset = {}; this.listeners = {};
     }
     addEventListener(name, listener) {this.listeners[name] = listener;}
+    replaceWith(text) {this.result = text;}
 }
 
-test('incident history shares each IP lookup and keeps locations readable on failure', async () => {
-    const rows = [
-        ['1', '192.0.2.10'],
-        ['2', '192.0.2.10'],
-        ['3', '192.0.2.11'],
-        ['4', 'UNKNOWN'],
-        ['5', '127.0.0.1'],
-    ].map(([incidentId, requestIp]) => ({
-        dataset: {incidentId, requestIp}, textContent: '· 지역 확인 불가',
-    }));
-    const requests = [];
-    const script = readFileSync(join(__dirname, '../../main/resources/static/js/admin/system-incident-history.js'), 'utf8');
+function historyPage(ips, fetch) {
+    const rows = ips.map((requestIp, i) => {
+        const button = new Element();
+        button.dataset = {incidentId: String(i + 1), requestIp};
+        return button;
+    });
     const context = vm.createContext({
         document: {querySelectorAll: selector => selector.includes('[data-request-ip]') ? rows : []},
-        fetch: async url => {
-            requests.push(url);
-            if (url.endsWith('/3/location')) throw new Error('lookup unavailable');
-            return {
-                ok: true,
-                json: async () => ({displayName: url.endsWith('/5/location') ? '내부 네트워크' : '대한민국 · 서울'}),
-            };
-        },
+        fetch,
     });
     vm.runInContext(readScript, context);
-    await vm.runInContext(script, context);
-    assert.deepEqual(requests, [1, 3, 5].map(id => `/api/admin/system/incidents/${id}/location`));
-    assert.deepEqual(rows.map(row => row.textContent),
-        ['· 대한민국 · 서울', '· 대한민국 · 서울', '· 지역 확인 불가', '· 지역 확인 불가', '· 내부 네트워크']);
+    vm.runInContext(script, context);
+    return rows;
+}
+
+test('opening a full page of distinct incident IPs makes no location requests', async () => {
+    const requests = [];
+    const ips = Array.from({length: 30}, (_, i) => '192.0.2.' + (i + 1));
+    const rows = historyPage(ips, async url => {
+        requests.push(url);
+        return Response.json({displayName: '대한민국 · 서울'});
+    });
+    assert.deepEqual(requests, []);
+    await rows[24].listeners.click();
+    assert.deepEqual(requests, ['/api/admin/system/incidents/25/location']);
+    assert.equal(rows[24].result, '· 대한민국 · 서울');
+});
+
+test('concurrent clicks for the same IP share one lookup and result', async () => {
+    const pending = Promise.withResolvers();
+    const requests = [];
+    const rows = historyPage(['192.0.2.10', '192.0.2.10', '192.0.2.11'], url => {
+        requests.push(url);
+        return pending.promise;
+    });
+    const first = rows[0].listeners.click();
+    assert.ok(rows[0].disabled && rows[1].disabled && !rows[2].disabled);
+    await rows[1].listeners.click();
+    pending.resolve(Response.json({displayName: '대한민국 · 서울'}));
+    await first;
+    assert.deepEqual(requests, ['/api/admin/system/incidents/1/location']);
+    assert.deepEqual(rows.map(row => row.result), ['· 대한민국 · 서울', '· 대한민국 · 서울', undefined]);
+});
+
+test('a failed or rate-limited lookup allows manual retry without querying the rest of the page', async () => {
+    let attempts = 0;
+    const [button] = historyPage(['192.0.2.10', '192.0.2.11'], async () => {
+        if (++attempts === 1) return new Response(null, {status: 429, headers: {'Retry-After': '60'}});
+        if (attempts === 2) throw new Error('offline');
+        return Response.json({displayName: '내부 네트워크'});
+    });
+    await button.listeners.click();
+    assert.equal(attempts, 1);
+    assert.match(button.textContent, /요청 제한/);
+    await button.listeners.click();
+    assert.equal(button.disabled, false);
+    assert.match(button.textContent, /다시 조회/);
+    await button.listeners.click();
+    assert.equal(button.result, '· 내부 네트워크');
+    assert.equal(attempts, 3);
 });
 
 test('incident history acknowledges one or all records and reloads the current filter and page', async () => {
@@ -56,7 +90,6 @@ test('incident history acknowledges one or all records and reloads the current f
             return {ok, json: async () => ok ? {result: 1} : {result: -1, message: '확인 처리 실패'}};
         },
     });
-    const script = readFileSync(join(__dirname, '../../main/resources/static/js/admin/system-incident-history.js'), 'utf8');
     await vm.runInContext(script, context);
     await all.listeners.click();
     assert.equal(requests.length, 0);

@@ -1,5 +1,6 @@
 package spring.study.common.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -20,9 +21,14 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -63,6 +69,34 @@ public class IpLocationService {
         return find(ipAddress, true);
     }
 
+    // List views use only local results and one Redis read. A missing key can be looked up on demand.
+    public Map<String, IpLocationResponse> cachedLocations(Collection<String> addresses) {
+        var locations = new HashMap<String, IpLocationResponse>();
+        var byKey = new LinkedHashMap<String, List<String>>();
+        for (String address : new LinkedHashSet<>(addresses)) {
+            String ip = normalize(address);
+            if (ip == null) locations.put(address, UNKNOWN);
+            else if (isInternal(ip)) locations.put(address, IpLocationResponse.internal());
+            else byKey.computeIfAbsent(CACHE_PREFIX + ip, key -> new ArrayList<>()).add(address);
+        }
+        if (byKey.isEmpty()) return locations;
+
+        List<String> values;
+        try {
+            values = redisTemplate.opsForValue().multiGet(byKey.keySet());
+        } catch (RuntimeException unavailable) {
+            return locations;
+        }
+        if (values == null || values.size() != byKey.size()) return locations;
+
+        var entries = values.iterator();
+        for (var aliases : byKey.values()) {
+            var cached = decodeCache(entries.next());
+            if (cached != null) aliases.forEach(address -> locations.put(address, cached));
+        }
+        return locations;
+    }
+
     private IpLocationResponse find(String ipAddress, boolean limitBlockedLookups) {
         String normalizedIp = normalize(ipAddress);
 
@@ -72,7 +106,7 @@ public class IpLocationService {
             return IpLocationResponse.internal();
 
         IpLocationResponse cached = readCache(normalizedIp);
-        if (cached != null && !UNKNOWN.equals(cached)) return cached;
+        if (cached != null) return cached;
         if (System.currentTimeMillis() < rateLimitedUntil.get()) return UNKNOWN;
         if (limitBlockedLookups && !reserveBlockedLookup(normalizedIp)) return UNKNOWN;
 
@@ -172,10 +206,19 @@ public class IpLocationService {
 
     private IpLocationResponse readCache(String ipAddress) {
         try {
-            String cached = redisTemplate.opsForValue().get(CACHE_PREFIX + ipAddress);
+            return decodeCache(redisTemplate.opsForValue().get(CACHE_PREFIX + ipAddress));
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
 
-            return cached == null ? null : objectMapper.readValue(cached, IpLocationResponse.class);
-        } catch (Exception exception) {
+    private IpLocationResponse decodeCache(String json) {
+        if (json == null) return null;
+        try {
+            var cached = objectMapper.readValue(json, IpLocationResponse.class);
+            if (cached == null || cached.displayName() == null || cached.displayName().isBlank()) return null;
+            return UNKNOWN.equals(cached) ? null : cached;
+        } catch (JsonProcessingException malformed) {
             return null;
         }
     }

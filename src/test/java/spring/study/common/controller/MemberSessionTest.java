@@ -53,7 +53,7 @@ class MemberSessionTest {
     @Test
     void adminPagesPreserveReturnPathsAndClearUnauthorizedMemberSessions() {
         var members = mock(MemberService.class);
-        var admin = new AdminViewFacade(members, session, null, null, null, null);
+        var admin = new AdminViewFacade(members, session, null, null, null, null, null);
         var model = new ExtendedModelMap();
         assertThat(admin.memberCheck(model, 0, 5))
                 .isEqualTo("redirect:/member/login?error=true&exception=Not Found&url=/admin/memberCheck");

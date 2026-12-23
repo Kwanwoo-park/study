@@ -15,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -59,7 +60,9 @@ import spring.study.chat.service.ChatRoomService;
 import spring.study.comment.controller.CommentViewController;
 import spring.study.comment.service.CommentService;
 import spring.study.common.component.MobileViewModelAdvice;
+import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.dto.PageView;
+import spring.study.common.service.IpLocationService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.service.VisibilityAccessPolicy.BoardScope;
@@ -123,6 +126,7 @@ class StandalonePageViewTest {
     @Autowired TodoService todos;
     @Autowired DiaryService diaries;
     @Autowired SystemIncidentService incidents;
+    @Autowired IpLocationService ipLocations;
     @Autowired AccountFlowService flow;
 
     @Test
@@ -538,6 +542,32 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void incidentHistoryShowsCachedLocationsAndOnlyOffersLookupsForUncachedAddresses() throws Exception {
+        var cached = incident(11L, "192.0.2.10");
+        var uncached = incident(12L, "192.0.2.11");
+        var unknown = incident(13L, "UNKNOWN");
+        when(incidents.findHistory(0, null)).thenReturn(new PageImpl<>(List.of(cached, uncached, unknown),
+                PageRequest.of(0, 30), 3_000));
+        when(ipLocations.cachedLocations(List.of("192.0.2.10", "192.0.2.11", "UNKNOWN"))).thenReturn(Map.of(
+                "192.0.2.10", new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR"),
+                "UNKNOWN", IpLocationResponse.unknown()));
+
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        String html = mvc.perform(get("/admin/system/incidents")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("기록 3000건", "· 대한민국", "· 지역 확인 불가", "1 / 100 페이지",
+                        "data-incident-id=\"12\"", "data-request-ip=\"192.0.2.11\"", ">지역 조회</button>")
+                .doesNotContain("data-incident-id=\"11\"", "data-incident-id=\"13\"");
+    }
+
+    private static SystemIncident incident(long id, String ip) {
+        var incident = SystemIncident.builder().httpStatus(500).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
+                .requestMethod("GET").requestPath("/test").requestIp(ip).exceptionType("HTTP").errorMessage("Error").build();
+        ReflectionTestUtils.setField(incident, "id", id);
+        return incident;
+    }
+
+    @Test
     void historyLinksKeepStatusFilter() throws Exception {
         var incident = SystemIncident.builder().httpStatus(503).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
                 .requestMethod("GET").requestPath("/test").exceptionType("HTTP").errorMessage("Unavailable").build();
@@ -633,6 +663,7 @@ class StandalonePageViewTest {
         @Bean MemberService memberService() { return mock(MemberService.class); }
         @Bean ForbiddenService forbiddenService() { return mock(ForbiddenService.class); }
         @Bean SystemIncidentService incidents() { return mock(SystemIncidentService.class); }
+        @Bean IpLocationService ipLocations() { return mock(IpLocationService.class); }
 
         @Bean SpringTemplateEngine templateEngine(ApplicationContext context) {
             SpringResourceTemplateResolver resolver = new SpringResourceTemplateResolver();

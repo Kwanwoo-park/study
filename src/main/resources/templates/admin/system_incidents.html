@@ -52,9 +52,14 @@
                   th:attr="data-acknowledge=${incident.id}">확인 처리</button>
         </div>
         <strong class="admin-incident-route" th:text="|${incident.requestMethod} ${incident.requestPath}|"></strong>
-        <div class="admin-incident-ip">
+        <div class="admin-incident-ip" th:with="location=${incident.requestIp == null ? null : incidentLocations[incident.requestIp]}">
           <span th:text="|IP ${incident.requestIp ?: '미기록'}|"></span>
-          <span th:attr="data-incident-id=${incident.id}, data-request-ip=${incident.requestIp}">· 지역 확인 불가</span> <span th:text="|· 장애 #${incident.id}|"></span>
+          <span th:if="${location != null}" th:text="|· ${location.displayName}|"></span>
+          <span th:if="${location == null and incident.requestIp != null}" aria-live="polite">
+            <button type="button" class="btn btn-outline-secondary btn-sm"
+                    th:attr="data-incident-id=${incident.id}, data-request-ip=${incident.requestIp}">지역 조회</button>
+          </span>
+          <span th:text="|· 장애 #${incident.id}|"></span>
         </div>
         <div class="admin-incident-type" th:text="|${incident.exceptionType} · ${incident.occurrenceCount}회 발생|"></div>
         <p class="admin-incident-message" th:text="${incident.errorMessage}"></p>
@@ -74,7 +79,7 @@
   </section>
 </main>
 <script src="/js/common/read.js?v=20261216" defer></script>
-<script src="/js/admin/system-incident-history.js?v=20261216" defer></script>
+<script src="/js/admin/system-incident-history.js?v=20261223" defer></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('incidents')}"></nav>
 </body>
 </html>

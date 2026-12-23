@@ -41,6 +41,7 @@ import spring.study.admin.facade.AdminFileFacade;
 import spring.study.admin.service.AdminFileService;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.admin.service.AccountFlowService;
+import spring.study.common.service.IpLocationService;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.jwt.component.JwtFilterFixture;
@@ -156,6 +157,9 @@ class AdminFileSecurityTest {
 
         @Bean
         SystemIncidentService systemIncidentService() { return mock(SystemIncidentService.class); }
+
+        @Bean
+        IpLocationService ipLocations() { return mock(IpLocationService.class); }
 
         @Bean
         AdminFileService service() { return mock(AdminFileService.class, withSettings().withoutAnnotations()); }

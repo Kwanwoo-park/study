@@ -15,12 +15,17 @@ import spring.study.common.config.IpLocationConfig;
 import spring.study.common.dto.IpLocationResponse;
 
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -45,6 +50,37 @@ class IpLocationServiceTest {
         when(redis.opsForValue()).thenReturn(cache);
         client = new IpLocationConfig().ipLocationRestTemplate(new RestTemplateBuilder());
         provider = MockRestServiceServer.bindTo(client).build();
+    }
+
+    @Test
+    void listReadsDistinctPublicIpsOnceWithoutLookingUpMissesOrBrokenEntries() throws Exception {
+        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "");
+        var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
+        when(cache.multiGet(anyCollection())).thenReturn(Arrays.asList(
+                null, "{broken", mapper.writeValueAsString(cached), mapper.writeValueAsString(IpLocationResponse.unknown())));
+
+        var result = service.cachedLocations(Arrays.asList(IP, IP, "127.0.0.1", "UNKNOWN", null,
+                "192.0.2.11", "[2001:db8::1]", "2001:db8::1", "192.0.2.12"));
+
+        verify(cache).multiGet(argThat(keys -> List.copyOf(keys).equals(List.of(
+                "ip-location:" + IP, "ip-location:192.0.2.11", "ip-location:2001:db8::1", "ip-location:192.0.2.12"))));
+        verifyNoMoreInteractions(cache);
+        assertThat(result).containsEntry("127.0.0.1", IpLocationResponse.internal())
+                .containsEntry("UNKNOWN", IpLocationResponse.unknown())
+                .containsEntry("[2001:db8::1]", cached).containsEntry("2001:db8::1", cached)
+                .doesNotContainKeys(IP, "192.0.2.11", "192.0.2.12");
+        provider.verify();
+    }
+
+    @Test
+    void listDoesNotFallBackToProviderWhenRedisIsUnavailable() {
+        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "");
+        when(cache.multiGet(anyCollection())).thenThrow(new IllegalStateException("offline"));
+        assertThat(service.cachedLocations(List.of())).isEmpty();
+        assertThat(service.cachedLocations(List.of(IP, "127.0.0.1")))
+                .containsOnlyKeys("127.0.0.1").containsValue(IpLocationResponse.internal());
+        verify(cache).multiGet(anyCollection());
+        provider.verify();
     }
 
     @Test
