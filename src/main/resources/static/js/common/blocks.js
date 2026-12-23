@@ -78,15 +78,30 @@
         }
     }
 
-    function render(value,blocks=parse(value)) {
+    function render(value,blocks=parse(value),onCheck) {
         // Fall back to readable source for unusually long lists instead of mounting thousands of controls.
         const {el,button}=window.Study;
         const root=el('div',{class:'block-view'});
         if(blocks.length>500) { root.textContent=value; return root; }
         const entries=[], parents=[{level:0,node:root}];
         const menu=el('details',{class:'block-index'},el('summary',{},'목차'));
-        for(const b of blocks) {
-            if(b.kind!=='title') { parents.at(-1).node.append(draw(b)); continue; }
+        for(const [index,b] of blocks.entries()) {
+            if(b.kind!=='title') {
+                const toggle=b.kind==='check' && onCheck ? async done=>{
+                    const lines=blocks.map(x=>x.raw);
+                    lines[index]=b.raw.replace(check,(_,prefix,mark,space,body)=>prefix+(done?'x':' ')+space+body);
+                    root.inert=true;
+                    try { await onCheck(lines.join('\n')); }
+                    catch(error) {
+                        root.inert=false;
+                        control.querySelector('input').checked=b.done;
+                        window.Study.notify(error);
+                    }
+                } : null;
+                const control=draw(b,toggle);
+                parents.at(-1).node.append(control);
+                continue;
+            }
             const level=b.raw.indexOf(' ');
             while(parents.at(-1).level>=level)parents.pop();
             const title=el('summary',{},draw(b));

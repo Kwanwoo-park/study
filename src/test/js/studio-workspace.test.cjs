@@ -731,6 +731,27 @@ test('a concurrent project edit keeps my private draft and merges onto the lates
     assert.deepEqual(notes[1],{title:'바뀐 이름',body:input.value,revision:5,draftKey:drafts[0].key});
 });
 
+test('project checklist changes only the clicked line and sends the item revision',async()=>{
+    const changes=[];
+    const card={id:5,taskId:8,editable:true,body:'계획',state:'OPEN',itemRevision:3,
+        description:'- [ ] 하나\n```\n- [ ] 코드\n```\n- [ ] 하나'};
+    const page=workspace('#projects/3','',(url,options)=>{
+        if(url==='/api/studio/token')return {token:'csrf'};
+        if(url.endsWith('/cards/5/description')){
+            changes.push(JSON.parse(options.body));
+            return {};
+        }
+        return {id:3,title:'모임',body:'',cards:[card],links:[],people:[]};
+    });
+    await settle();
+    const checks=page.root.all().filter(n=>n.tag==='input'&&n.type==='checkbox');
+    const last=checks.at(-1);
+    last.checked=true;
+    last.dispatchEvent(new Event('change'));
+    await settle();
+    assert.deepEqual(changes,[{description:'- [ ] 하나\n```\n- [ ] 코드\n```\n- [x] 하나',itemRevision:3}]);
+});
+
 test('refund notifications open the right order list and history after completion',async()=>{
     const page=workspace('#store','?orders=purchases',url=>{
         if(url.endsWith('/orders/12/refund'))return [{action:'DECLINE',reason:'추가 확인 필요',happenedAt:'2026-12-24T13:30:00'}];

@@ -341,7 +341,9 @@
             const article=el('article',{class:'kanban-card',draggable:String(card.editable)},
                 el('a',{href:source(p,card)},card.body),caption(card.assignee),
                 card.due && el('time',{datetime:card.due,class:card.due<today() && card.state!=='DONE'?'overdue':''},card.due),
-                card.description&&blocks(card.description),row(picker,unlink(card)),
+                card.description&&blocks(card.description,undefined,card.editable?
+                    description=>change(path+'/description','PUT',{description,itemRevision:card.itemRevision}):null),
+                row(picker,unlink(card)),
                 row(card.editable&&button('설명',describe),p.manage&&index>0&&button('위',()=>swap(group[index-1])),
                     p.manage&&index+1<group.length&&button('아래',()=>swap(group[index+1]))));
             article.ondragstart=e=>{if (card.editable) {dragging=card;e.dataTransfer.setData('text/plain',String(card.id));}};
