@@ -263,6 +263,7 @@ public class ProjectFacade {
         var i = new ProjectItem(p, me);
         if ("TASK".equals(input.kind)) {
             linkTask(i, input.sourceId);
+            log(p, me, "기존 할 일 연결");
             return;
         }
         if ("MEMO".equals(input.kind)) {
@@ -277,7 +278,10 @@ public class ProjectFacade {
         var count = em.createQuery("""
                 select count(i) from ProjectItem i where i.project=:p and (i.memo=:memo or i.board=:board)
                 """, Long.class).setParameter("p", p).setParameter("memo", i.memo).setParameter("board", i.board).getSingleResult();
-        if (count == 0) em.persist(i);
+        if (count == 0) {
+            em.persist(i);
+            log(p, me, i.memo != null ? "메모 연결" : "게시글 연결");
+        }
     }
 
     public void unlink(Member me, long id, long itemId) {
@@ -285,7 +289,9 @@ public class ProjectFacade {
         var i = item(p, itemId);
         allowed(manages(p, me) || i.author.getId().equals(me.getId())
                 || (i.roomTask != null && RoomCollaboration.Task.of(i.roomTask, me).removable()));
+        String kind = i.memo != null ? "메모" : i.board != null ? "게시글" : "할 일";
         em.remove(i);
+        log(p, me, kind + " 연결 해제");
     }
 
     private void log(WorkProject p, Member me, String event) {

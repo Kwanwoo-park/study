@@ -176,6 +176,8 @@ class ProjectPersistenceTest {
         assertThat(links).extracting(ProjectFacade.Link::title).containsExactly("원본");
         projects.unlink(me,id,links.get(0).id());
         assertThat(projects.detail(me,id).links()).isEmpty();
+        assertThat(projects.history(me,id)).extracting(ProjectFacade.Change::text)
+                .containsExactly("메모 연결 해제","게시글 연결","메모 연결");
         assertThat(em.find(Memo.class,memo.getId())).isNotNull();
         assertThatThrownBy(() -> projects.detail(other,id)).isInstanceOf(ResponseStatusException.class);
     }
