@@ -33,7 +33,12 @@ public class ProjectFacade {
     private final NotificationService notifications;
     private final VisibilityAccessPolicy visibility;
 
-    public record Create(UUID key, String title, String body, String room, Long templateId, UUID shareKey, LocalDate start) {}
+    public record Create(UUID key, String title, String body, String room, Long templateId, UUID shareKey,
+                         LocalDate start, Long templateRevision) {
+        public Create(UUID key, String title, String body, String room, Long templateId, UUID shareKey, LocalDate start) {
+            this(key, title, body, room, templateId, shareKey, start, null);
+        }
+    }
     public record Note(String title, String body, long revision, UUID draftKey) {
         public Note(String title,String body,long revision) { this(title,body,revision,null); }
     }
@@ -120,15 +125,18 @@ public class ProjectFacade {
         List<TemplatePlan.Step> steps = List.of();
         if (input.templateId != null || input.shareKey != null) {
             require(input.room == null && (input.templateId == null || input.shareKey == null), "개인 프로젝트로 복제해 주세요.");
-            // Count only successful copies. Serialize with unpublishing and edition changes.
-            var origin = input.templateId == null
-                    ? em.createQuery("from PlanTemplate t where t.shareKey=:key",PlanTemplate.class)
-                        .setParameter("key",input.shareKey.toString()).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull()
-                    : em.find(PlanTemplate.class, input.templateId, LockModeType.PESSIMISTIC_WRITE);
-            var doc = input.templateId != null ? templates.own(me, input.templateId) : templates.shared(me, input.shareKey);
-            if (origin != null && !origin.owner.getId().equals(me.getId()))
-                em.createQuery("update PlanTemplate t set t.copies=t.copies+1 where t.id=:id")
-                        .setParameter("id",origin.id).executeUpdate();
+            TemplateLibrary.Document doc;
+            if (input.templateId != null) {
+                doc = templates.own(me, input.templateId);
+                if (input.templateRevision != null) checkRevision(doc.revision(), input.templateRevision);
+            } else {
+                // A purchase keeps its source id even after the seller rotates or revokes the public URL.
+                var offer = templates.offerForCopy(me, input.shareKey);
+                doc = new TemplateLibrary.Document(offer.title(), offer.body(), offer.revision());
+                if (offer.sourceId() > 0) em.createQuery("""
+                        update PlanTemplate t set t.copies=t.copies+1 where t.id=:id and t.owner<>:me
+                        """).setParameter("id",offer.sourceId()).setParameter("me",me).executeUpdate();
+            }
             var plan = TemplatePlan.read(doc.body(), input.start != null ? input.start : ServiceTime.today());
             p.title = doc.title();
             p.body = plan.notes();

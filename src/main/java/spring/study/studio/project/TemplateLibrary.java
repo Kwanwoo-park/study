@@ -70,10 +70,20 @@ public class TemplateLibrary {
                         long days, int noteLines, long sourceId, boolean refunded) {}
 
     public Offer offer(Member viewer, UUID key) {
+        return offer(viewer,key,LockModeType.PESSIMISTIC_READ);
+    }
+
+    Offer offerForCopy(Member viewer, UUID key) {
+        var offer = offer(viewer,key,LockModeType.PESSIMISTIC_WRITE);
+        allowed(!offer.locked);
+        return offer;
+    }
+
+    private Offer offer(Member viewer, UUID key, LockModeType lock) {
         var purchased = receipt(viewer, key.toString(), false);
         if (purchased != null && purchased.refundId == null) return copy(purchased);
         var t = found(em.createQuery("from PlanTemplate t where t.shareKey=:key", PlanTemplate.class)
-                .setParameter("key", key.toString()).setLockMode(LockModeType.PESSIMISTIC_READ).getSingleResultOrNull());
+                .setParameter("key", key.toString()).setLockMode(lock).getSingleResultOrNull());
         boolean own = t.owner.getId().equals(viewer.getId());
         if (!own && t.price > 0 && t.versionKey != null && purchased == null) {
             purchased = receipt(viewer, t.versionKey, true);
@@ -110,8 +120,13 @@ public class TemplateLibrary {
     }
 
     public List<TemplatePlan.Step> preview(Member me, Long templateId, UUID key, java.time.LocalDate start) {
+        return preview(me, templateId, key, start, null);
+    }
+
+    public List<TemplatePlan.Step> preview(Member me, Long templateId, UUID key, java.time.LocalDate start, Long templateRevision) {
         require((key == null) != (templateId == null), "템플릿을 선택해 주세요.");
         var doc = key == null ? own(me, templateId) : shared(me, key);
+        if (key == null && templateRevision != null) checkRevision(doc.revision, templateRevision);
         return TemplatePlan.read(doc.body, start).steps();
     }
 

@@ -54,8 +54,8 @@ public class TemplateController {
     @GetMapping("/preview")
     public List<TemplatePlan.Step> preview(@AuthenticationPrincipal Member me,
             @RequestParam(required = false) Long templateId, @RequestParam(required = false) UUID key,
-            @RequestParam java.time.LocalDate start) {
-        return templates.preview(me, templateId, key, start);
+            @RequestParam java.time.LocalDate start, @RequestParam(required = false) Long templateRevision) {
+        return templates.preview(me, templateId, key, start, templateRevision);
     }
 
     @PutMapping("/{id}/settings")

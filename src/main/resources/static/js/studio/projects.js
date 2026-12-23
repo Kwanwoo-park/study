@@ -57,10 +57,12 @@
         finally { d.inert=false; }
     }
 
-    function editTemplate(refresh,original={},id) {
+    function editTemplate(refresh,original={},id,current) {
         const name=field('템플릿 이름',{...grow,maxlength:120,value:original.title||''});
         const body=bodyField(original.body);
         const d=dialog(id?'템플릿 수정':'비공개 템플릿 만들기',row(name),caption('체크 항목은 복제 시 새 할 일이 됩니다. 마감일은 항목 끝에 @+3 또는 @2027-01-10처럼 적으세요.'),
+            current && panel(title('이전 버전 비교'),caption(current.title+' → '+original.title),
+                differences(current.body,original.body,'현재 버전','복원할 버전')),
             tools(body),body,id && caption('수정하면 이전 공유 링크와 판매가 종료돼요. 구매자는 구매한 버전을 계속 사용해요.'),
             button('비공개로 저장',()=>lockEditor(d,async()=>{
                 await api(id?'/templates/'+id:'/templates',id?'PUT':'POST',
@@ -71,11 +73,12 @@
     }
 
     function clone(doc,source) {
+        if(source.templateId)source.templateRevision=doc.revision;
         const start=field('시작일',{type:'date',value:today()});
         const key=crypto.randomUUID();
         const preview=button('복제 결과 미리보기',async()=>{
             if (!start.value)throw Error('시작일을 선택해 주세요.');
-            const params=new URLSearchParams({start:start.value,...(source.templateId?{templateId:source.templateId}:{key:source.shareKey})});
+            const params=new URLSearchParams({start:start.value,...(source.templateId?source:{key:source.shareKey})});
             const steps=await api('/templates/preview?'+params);
             dialog('개인 할 일 '+steps.length+'개',...steps.map(s=>row(s.body,caption(s.due||'마감일 없음'))),
                 caption('체크 항목을 제외한 본문은 프로젝트 메모에 들어가요.'));
@@ -131,9 +134,10 @@
                     button('이전 버전',async()=>{
                         const list=await api(path+'/versions');
                         const modal=dialog('이전 버전 · 최근 30개',...list.map(x=>row(button(x.savedAt.slice(0,16).replace('T',' ')+' · '+x.title,async()=>{
-                            const old=await api(path+'/versions/'+x.id);
+                            const [old,current]=await Promise.all([api(path+'/versions/'+x.id),api(path)]);
+                            if(old.revision!==current.revision)throw Error('현재 버전이 바뀌었어요. 다시 열어 주세요.');
                             modal.close();
-                            editTemplate(refresh,old,t.id);
+                            editTemplate(refresh,old,t.id,current);
                         }))),!list.length&&caption('이전 버전이 없어요.'),caption('이전 내용을 확인하고 비공개로 저장하면 복원됩니다.'));
                     }),t.price>0 && window.TemplateStore.settlement(t,refresh)));
                 const card=panel(row(title((t.starred?'★ ':'')+t.title),caption(t.restricted?'운영 정책으로 이 버전의 공유 및 판매가 제한됐어요':t.paused?'판매 일시정지':t.price?'판매 중 · '+t.price.toLocaleString('ko-KR')+'원':t.shareKey?'링크 공유 중':'비공개')),row(

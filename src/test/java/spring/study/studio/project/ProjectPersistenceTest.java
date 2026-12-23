@@ -295,6 +295,11 @@ class ProjectPersistenceTest {
         templates.save(me,id,new TemplateLibrary.Document("읽기","새 내용",0));
         var snap=templates.revisions(me,id).get(0);
         assertThat(templates.snapshot(me,id,snap.id()).body()).isEqualTo("초기 내용");
+        em.flush();
+        assertThatThrownBy(() -> templates.preview(me,id,null,ServiceTime.today(),0L))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> projects.create(me,new ProjectFacade.Create(UUID.randomUUID(),null,null,null,id,null,null,0L)))
+                .isInstanceOf(ResponseStatusException.class);
         assertThat(profiles.posts(me,"검색",1)).isEmpty();
         assertThatThrownBy(()->templates.snapshot(other,id,snap.id())).isInstanceOf(ResponseStatusException.class);
     }
