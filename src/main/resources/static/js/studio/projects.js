@@ -9,17 +9,24 @@
     const bodyField=(value='')=>el('textarea',{class:'note-body',maxlength:20000,'aria-label':'내용',
         placeholder:'한 줄에 한 블록씩 입력하세요. /를 누르면 블록을 선택할 수 있어요.'},value);
 
+    async function lockEditor(d,action) {
+        if(d.inert)return;
+        d.inert=true;
+        try { await action(); }
+        finally { d.inert=false; }
+    }
+
     function editTemplate(refresh,original={},id) {
         const name=field('템플릿 이름',{...grow,maxlength:120,value:original.title||''});
         const body=bodyField(original.body);
         const d=dialog(id?'템플릿 수정':'비공개 템플릿 만들기',row(name),caption('체크 항목은 복제 시 새 할 일이 됩니다. 마감일은 항목 끝에 @+3 또는 @2027-01-10처럼 적으세요.'),
             tools(body),body,id && caption('수정하면 이전 공유 링크와 판매가 종료돼요. 구매자는 구매한 버전을 계속 사용해요.'),
-            button('비공개로 저장',async()=>{
+            button('비공개로 저장',()=>lockEditor(d,async()=>{
                 await api(id?'/templates/'+id:'/templates',id?'PUT':'POST',
                     {title:name.value,body:body.value,revision:original.revision||0});
                 d.close(); refresh();
-            },'primary'));
-        d.guard=()=>name.value===(original.title||'') && body.value===(original.body||'') || confirm('작성을 취소할까요?');
+            }),'primary'));
+        d.guard=()=>!d.inert && (name.value===(original.title||'') && body.value===(original.body||'') || confirm('작성을 취소할까요?'));
     }
 
     function clone(doc,source) {
@@ -131,12 +138,9 @@
             }
         },'danger');
         discard.hidden=true;
-        async function editingLocked(action) {
-            if (d.inert) return;
-            d.inert=true;
+        function editingLocked(action) {
             clearTimeout(timer);
-            try { await action(); }
-            finally { d.inert=false; }
+            return lockEditor(d,action);
         }
         function draft() {
             const data={...payload(),key};
@@ -168,9 +172,10 @@
                     await editingLocked(async()=>{
                         if(changed && !(await draft()))return;
                         const latest=x.revision===base?null:await api(path);
-                        key=x.key;
+                        key=changed && key===x.key ? crypto.randomUUID() : x.key;
                         if(p.manage)name.value=x.title;
                         body.value=x.body;
+                        window.StudyBlocks.resetHistory(body);
                         base=x.revision;
                         changed=true;
                         revisions.replaceChildren();
@@ -276,7 +281,9 @@
                 const description=bodyField(card.description||'');
                 description.maxLength=4000;
                 const d=dialog('카드 설명',title(card.body),tools(description),description,
-                    button('저장',()=>change(path+'/description','PUT',{description:description.value,itemRevision:card.itemRevision},d),'primary'));
+                    button('저장',()=>lockEditor(d,()=>change(path+'/description','PUT',
+                        {description:description.value,itemRevision:card.itemRevision},d)),'primary'));
+                d.guard=()=>!d.inert && (description.value===(card.description||'') || confirm('변경한 설명을 버릴까요?'));
             };
             const picker=select('상태 변경 · '+card.body,states,card.state);
             picker.disabled=!card.editable;
