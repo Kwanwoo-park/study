@@ -354,7 +354,14 @@ class SocialPaymentTest {
         var restored=UUID.fromString(templates.list(owner).get(0).shareKey());
         assertThat(templates.offer(payer,restored).purchased()).isTrue();
         assertThat(store.history(payer,false,0).get(0).updateKey()).isNull();
-        store.refund(payer,order,new TemplateStoreFacade.Refund("REQUEST","오류",source.getAccount()));
+        var request=new TemplateStoreFacade.Refund("REQUEST","오류",source.getAccount());
+        store.refund(payer,order,request);
+        store.refund(payer,order,new TemplateStoreFacade.Refund("CANCEL",null,null));
+        store.refund(payer,order,request);
+        store.refund(owner,order,new TemplateStoreFacade.Refund("DECLINE","추가 확인 필요",null));
+        assertThat(store.refunds(payer,order).get(0).reason()).isEqualTo("추가 확인 필요");
+        assertThatThrownBy(() -> store.refunds(second,order)).isInstanceOf(ResponseStatusException.class);
+        store.refund(payer,order,request);
         var approve=new TemplateStoreFacade.Refund("APPROVE",null,payout.getAccount());
         assertThatThrownBy(() -> store.refund(second,order,approve)).isInstanceOf(ResponseStatusException.class);
         store.refund(owner,order,approve);
@@ -362,6 +369,8 @@ class SocialPaymentTest {
         assertThat(balance(source)).isEqualTo(5000);
         assertThat(balance(payout)).isZero();
         assertThat(store.sales(owner,day,day).total().refunds()).isEqualTo(300);
+        assertThat(store.refunds(owner,order)).extracting(TemplateStoreFacade.RefundEvent::action)
+                .containsExactly("APPROVE","REQUEST","DECLINE","REQUEST","CANCEL","REQUEST");
         assertThat(store.reviews(payer,restored,0)).isEmpty();
         assertThat(templates.offer(payer,restored).locked()).isTrue();
         assertThat(templates.offer(payer,restored).refunded()).isTrue();

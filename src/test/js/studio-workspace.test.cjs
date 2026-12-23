@@ -720,3 +720,14 @@ test('a concurrent project edit keeps my private draft and merges onto the lates
     assert.equal(notes.length,2);
     assert.deepEqual(notes[1],{title:'바뀐 이름',body:input.value,revision:5,draftKey:drafts[0].key});
 });
+
+test('refund notifications open the right order list and history after completion',async()=>{
+    const page=workspace('#store','?orders=purchases',url=>{
+        if(url.endsWith('/orders/12/refund'))return [{action:'DECLINE',reason:'추가 확인 필요',happenedAt:'2026-12-24T13:30:00'}];
+        assert.equal(url,'/api/studio/templates/orders?page=0&sales=false');
+        return [{transactionId:12,refundId:13,title:'템플릿',boughtAt:'2026-12-24T09:00:00',price:500}];
+    });
+    await settle();
+    await page.root.all().find(n=>n.textContent==='환불 처리 이력').onclick({preventDefault(){}});
+    assert.match(page.body.textContent,/거절.*추가 확인 필요/);
+});

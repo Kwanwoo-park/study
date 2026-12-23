@@ -527,6 +527,8 @@ function fnNotificationMove(group, url, targetId) {
         window.location.href = '/account/payments?tab=' + url.slice(8);
     else if (group === "TRAN" && /^split-[1-9][0-9]*$/.test(url))
         window.location.href = '/account/payments?bill=' + url.slice(6);
+    else if (group === 'TRAN' && (url === 'template-sales' || url === 'template-orders'))
+        window.location.href = '/studio?orders=' + (url === 'template-sales' ? 'sales' : 'purchases') + '#store';
     else if (group == "TRAN")
         window.location.href = `/account/transactions?account=` + encodeURIComponent(url);
     else if (group === 'ADMIN' && url === '/todo' && /^[1-9][0-9]*$/.test(targetId))

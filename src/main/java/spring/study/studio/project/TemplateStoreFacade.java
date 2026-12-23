@@ -38,6 +38,7 @@ public class TemplateStoreFacade {
     public record Review(int rating, String text) {}
     public record Feedback(int rating, String text) {}
     public record Refund(String action, String reason, String account) {}
+    public record RefundEvent(String action, String reason, LocalDateTime happenedAt) {}
     public record Revenue(long sales, long revenue, long refunds) {}
     public record Product(String title, long sales, long revenue) {}
     public record Dashboard(Revenue total, List<Product> products) {}
@@ -166,6 +167,15 @@ public class TemplateStoreFacade {
                 .setFirstResult(page*20).setMaxResults(20).getResultList();
     }
 
+    @Transactional(readOnly = true)
+    public List<RefundEvent> refunds(Member me, long id) {
+        var order = found(em.find(TemplatePurchase.class,id));
+        allowed(order.buyer.getId().equals(me.getId()) || me.getId().equals(order.sellerId));
+        return em.createQuery("""
+                select e.action,e.reason,e.happenedAt from TemplateRefundEvent e where e.purchase=:p order by e.id desc
+                """, RefundEvent.class).setParameter("p",order).getResultList();
+    }
+
     public void refund(Member me, long id, Refund request) {
         var p = order(id);
         boolean buyer = p.buyer.getId().equals(me.getId());
@@ -175,12 +185,16 @@ public class TemplateStoreFacade {
         if ("REQUEST".equals(request.action)) {
             allowed(buyer);
             require(p.sellerId != null, "판매자 탈퇴로 요청할 수 없어요.");
+            require(p.refundAccount == null, "이미 환불을 요청했어요.");
             accounts.requirePayoutAccount(me, request.account);
             p.refundAccount = request.account;
             p.refundReason = text(request.reason, 200);
+            em.persist(new TemplateRefundEvent(p,"REQUEST",p.refundReason));
+            payments.alert(em.getReference(Member.class,p.sellerId), "템플릿 환불 요청이 도착했어요. 거래번호 " + id, "template-sales");
             return;
         }
         require(p.refundAccount != null, "환불 요청이 없어요.");
+        String reason = null;
         if ("APPROVE".equals(request.action)) {
             allowed(seller);
             var transfer = payments.send(me, request.account, p.buyer, p.refundAccount, p.price,
@@ -189,9 +203,17 @@ public class TemplateStoreFacade {
             p.rating = null;
             p.review = null;
             alerts.send(transfer);
+            payments.alert(p.buyer, "템플릿 환불이 승인됐어요. 거래번호 " + id, "template-orders");
+        } else if ("DECLINE".equals(request.action)) {
+            allowed(seller);
+            reason = text(request.reason,200);
+            payments.alert(p.buyer, "템플릿 환불이 거절됐어요. 구매 내역에서 사유를 확인하세요. 거래번호 " + id, "template-orders");
         } else {
-            allowed(("CANCEL".equals(request.action) && buyer) || ("DECLINE".equals(request.action) && seller));
+            allowed("CANCEL".equals(request.action) && buyer);
+            if (p.sellerId != null) payments.alert(em.getReference(Member.class,p.sellerId),
+                    "템플릿 환불 요청이 취소됐어요. 거래번호 " + id, "template-sales");
         }
+        em.persist(new TemplateRefundEvent(p,request.action,reason));
         p.refundAccount = null;
         p.refundReason = null;
     }

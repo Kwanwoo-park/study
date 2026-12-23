@@ -112,6 +112,13 @@
     function order(item,buyer,refresh) {
         const title=row(el('strong',{},item.title),caption(won(item.price)));
         const time=caption(item.boughtAt.slice(0,16).replace('T',' ')+' · 거래번호 '+item.transactionId);
+        const history=button('환불 처리 이력',async()=>{
+            const events=await api('/templates/orders/'+item.transactionId+'/refund');
+            const labels={REQUEST:'요청',CANCEL:'취소',APPROVE:'승인',DECLINE:'거절'};
+            dialog('환불 처리 이력',...events.map(e=>panel(row(el('strong',{},labels[e.action]),
+                caption(e.happenedAt.slice(0,16).replace('T',' '))),e.reason)),!events.length&&caption('처리 이력이 없어요.'));
+        });
+        title.append(history);
         if(item.refundId)return panel(title,time,caption('환불 완료 · 거래번호 '+item.refundId));
         const refund=async(action,account,reason)=>{
             await api('/templates/orders/'+item.transactionId+'/refund','POST',{action,account,reason});
@@ -129,7 +136,14 @@
             pending&&row('환불 요청 · '+pending,buyer?button('요청 취소',()=>refund('CANCEL')):
                 row(button('환불 승인',()=>accountDialog('환불 승인',won(item.price)+'을 구매자에게 반환해요',
                     number=>refund('APPROVE',number)),'danger'),
-                    button('거절',()=>{if(confirm('환불 요청을 거절할까요?'))return refund('DECLINE');}))));
+                    button('거절',()=>{
+                        const reason=field('거절 사유',{maxlength:200,class:'studio-grow'});
+                        const modal=dialog('환불 요청 거절',row(reason),button('거절 확정',async()=>{
+                            if(!reason.value.trim())return reason.focus();
+                            await refund('DECLINE',null,reason.value);
+                            modal.close();
+                        },'danger'));
+                    }))));
     }
 
     function dashboard() {
@@ -180,7 +194,8 @@
                 panel(['판매 중인 템플릿이 없어요.','구매한 템플릿이 없어요.','판매 내역이 없어요.'][tab]),
                 row(page>0&&button('이전',()=>load(tab,page-1)),list.length===20&&button('다음',()=>load(tab,page+1))));
         }
-        await load(0,0);
+        const orders=new URLSearchParams(location.search).get('orders');
+        await load(orders==='sales'?2:orders==='purchases'?1:0,0);
         return [row(el('h2',{},'템플릿 스토어'),el('a',{href:'#templates',class:'studio-btn'},'내 템플릿 판매하기')),
             caption('모의 계좌로 거래합니다. 구매한 버전은 판매 종료 후에도 사용할 수 있어요.'),nav,searchBar,result];
     }

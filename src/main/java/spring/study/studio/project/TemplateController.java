@@ -97,6 +97,11 @@ public class TemplateController {
         store.review(me, id, input);
     }
 
+    @GetMapping("/orders/{id}/refund")
+    public List<TemplateStoreFacade.RefundEvent> refunds(@AuthenticationPrincipal Member me, @PathVariable long id) {
+        return store.refunds(me, id);
+    }
+
     @PostMapping("/orders/{id}/refund")
     public void refund(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateStoreFacade.Refund input) {
         store.refund(me, id, input);
