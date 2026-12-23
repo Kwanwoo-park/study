@@ -2,7 +2,7 @@
 CREATE TABLE member (member_id BIGINT PRIMARY KEY);
 CREATE TABLE diary (id BIGINT PRIMARY KEY, visibility VARCHAR(20) NOT NULL DEFAULT 'PUBLIC');
 INSERT INTO diary (id, visibility) VALUES (1, 'PUBLIC'), (2, 'PRIVATE');
-CREATE TABLE board (board_id BIGINT PRIMARY KEY, member_id BIGINT, register_time DATETIME(6));
+CREATE TABLE board (board_id BIGINT PRIMARY KEY, content VARCHAR(255) NOT NULL DEFAULT '', member_id BIGINT, register_time DATETIME(6));
 CREATE TABLE board_img (id BIGINT PRIMARY KEY, board_id BIGINT, img_src VARCHAR(255));
 CREATE TABLE message (id VARCHAR(255) PRIMARY KEY, room_id BIGINT, register_time DATETIME(6));
 CREATE TABLE favorite (id BIGINT AUTO_INCREMENT PRIMARY KEY, `member` BIGINT, board BIGINT);
