@@ -26,7 +26,7 @@ public class RoomCollaboration {
     private final Marks marks;
 
     public record Task(long id, String body, String assignee, LocalDate due, boolean done, boolean editable, boolean removable, long assigneeId, String state, Long meetingId, long revision) {
-        static Task of(RoomTask task, Member viewer) {
+        public static Task of(RoomTask task, Member viewer) {
             return new Task(task.id, task.body, task.assignee.getName(), task.due, task.done, task.canEdit(viewer), task.canRemove(viewer),
                     task.assignee.getId(), task.state(), task.meetingId, task.revision);
         }
@@ -97,7 +97,13 @@ public class RoomCollaboration {
         }
     }
 
+    public record CreatedTask(RoomTask task, Optional<RoomNotice> notice) {}
+
     public Optional<RoomNotice> create(Member owner, String code, TaskEdit edit) {
+        return createTask(owner, code, edit).notice();
+    }
+
+    public CreatedTask createTask(Member owner, String code, TaskEdit edit) {
         var room = access.lock(owner, code);
         var key = edit.key()==null ? null : edit.key().toString();
         if (key != null) {
@@ -105,7 +111,7 @@ public class RoomCollaboration {
                     .setParameter("room",room).setParameter("key",key).getSingleResultOrNull();
             if (saved!=null) {
                 allowed(saved.owner.getId().equals(owner.getId()));
-                return Optional.empty();
+                return new CreatedTask(saved, Optional.empty());
             }
         }
         if (edit.meetingId()!=null) found(em.createQuery("""
@@ -120,7 +126,7 @@ public class RoomCollaboration {
         task.due = edit.due();
         task.body = text(edit.body(),255);
         em.persist(task);
-        return assignment(task, owner);
+        return new CreatedTask(task, assignment(task, owner));
     }
 
     private Optional<RoomNotice> assignment(RoomTask task, Member actor) {

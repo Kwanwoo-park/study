@@ -1,0 +1,254 @@
+package spring.study.studio.project;
+
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.server.ResponseStatusException;
+import spring.study.board.entity.Board;
+import spring.study.chat.entity.ChatRoom;
+import spring.study.chat.entity.ChatRoomMember;
+import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.trace.TraceFlow;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
+import spring.study.memo.entity.Memo;
+import spring.study.memo.entity.MemoColor;
+import spring.study.notification.entity.Notification;
+import spring.study.notification.service.NotificationService;
+import spring.study.organizer.CalendarService;
+import spring.study.studio.Marks;
+import spring.study.common.time.ServiceTime;
+import spring.study.studio.social.RoomAccess;
+import spring.study.studio.social.RoomCollaboration;
+import spring.study.studio.social.TaskEdit;
+import spring.study.todo.entity.Todo;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@Import({TraceFlow.class, Marks.class, RoomAccess.class, RoomCollaboration.class,
+        TemplateLibrary.class, ProjectFacade.class, CalendarService.class})
+class ProjectPersistenceTest {
+    @Autowired EntityManager em;
+    @Autowired CalendarService calendar;
+    @MockitoBean NotificationService alerts;
+    @MockitoBean VisibilityAccessPolicy visibility;
+    private Member me, other;
+
+    @BeforeEach void members() {
+        when(alerts.createUngrouped(any(), anyString(), any(), anyString())).thenAnswer(x -> new Notification());
+        me = user("owner", 1);
+        other = user("other", 2);
+    }
+
+    private Member user(String name, int number) {
+        var m = Member.builder().email(name+"@example.test").name(name).pwd("test-hash")
+                .phone("0100000000"+number).birth("2000-01-01").profile("profile.png").role(Role.USER).build();
+        em.persist(m);
+        return m;
+    }
+
+    @Autowired TemplateLibrary templates;
+    @Autowired ProjectFacade projects;
+    @Autowired RoomCollaboration tasks;
+
+    @Test void cloneResetsChecksKeepsCodeAndDatesAndSurvivesRevocation() {
+        var id = templates.save(me, null, new TemplateLibrary.Document("일주일", "# 계획\n- [x] 시작 @+0\n- [ ] 정리 @+6\n```\n- [ ] 예시\n```", 0));
+        assertThat(templates.list(me).get(0).shareKey()).isNull();
+        assertThat(templates.list(other)).isEmpty();
+        templates.share(me, id, new TemplateLibrary.Share(true, 0));
+        var shared = templates.list(me).get(0);
+        var key = UUID.fromString(shared.shareKey());
+        var create = new ProjectFacade.Create(UUID.randomUUID(), null, null, null, null, key, LocalDate.of(2027,1,1));
+        long project = projects.create(other, create);
+        assertThat(projects.create(other, create)).isEqualTo(project);
+        em.flush();
+        em.clear();
+        assertThat(templates.list(me).get(0).copies()).isOne();
+        var view = projects.detail(other, project);
+        assertThat(view.body()).isEqualTo("# 계획\n```\n- [ ] 예시\n```");
+        assertThat(view.cards()).extracting(ProjectFacade.Card::state).containsExactly("OPEN","OPEN");
+        assertThat(view.cards()).extracting(ProjectFacade.Card::due).containsExactly(LocalDate.of(2027,1,1), LocalDate.of(2027,1,7));
+        assertThat(calendar.month(other, YearMonth.of(2027, 1))).hasSize(2);
+        var card = view.cards().get(0);
+        projects.move(other, project, card.id(), new ProjectFacade.Move("DOING","OPEN",card.revision()));
+        em.flush();
+        var doing = projects.detail(other, project).cards().get(0);
+        assertThat(doing.state()).isEqualTo("DOING");
+        projects.move(other, project, card.id(), new ProjectFacade.Move("DONE","DOING",doing.revision()));
+        templates.save(me, id, new TemplateLibrary.Document("수정","개인 내용",shared.revision()));
+        assertThat(templates.list(me).get(0).shareKey()).isNull();
+        assertThat(projects.list(me)).isEmpty();
+        assertThat(projects.list(other)).hasSize(1);
+        projects.delete(other, project);
+        em.flush();
+        em.clear();
+        assertThat(em.find(Todo.class, card.taskId()).isCompleted()).isTrue();
+        assertThatThrownBy(() -> templates.shared(other, key)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void projectTasksUseRoomParticipantsAndRealTaskStatus() {
+        var chat = ChatRoom.builder().roomId("planning").name("모임").count(2L).build();
+        em.persist(chat);
+        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
+        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "여행", "", "planning", null, null, null));
+        projects.add(me, id, new ProjectFacade.NewCard("기차표", null, other.getId()));
+        em.flush();
+        em.clear();
+        assertThat(projects.list(other)).hasSize(1);
+        var view = projects.detail(other, id);
+        assertThat(view.people()).hasSize(2);
+        var card = view.cards().get(0);
+        em.clear();
+        projects.move(other, id, card.id(), new ProjectFacade.Move("DOING","OPEN",card.revision()));
+        assertThat(tasks.detail(me, "planning").tasks().get(0).state()).isEqualTo("DOING");
+        em.createQuery("delete from ChatRoomMember c where c.member=:me").setParameter("me",me).executeUpdate();
+        assertThat(projects.list(me)).isEmpty();
+        assertThatThrownBy(() -> projects.detail(me,id)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void availableTasksAreScopedAndCanBeRelinkedWithoutDuplicating() {
+        var mine = Todo.builder().member(me).content("기존 할 일").build();
+        var hidden = Todo.builder().member(other).content("비공개").build();
+        em.persist(mine);
+        em.persist(hidden);
+        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "내 계획", "", null, null, null, null));
+        assertThat(projects.available(me, id, 0)).extracting(ProjectFacade.Candidate::body).containsExactly("기존 할 일");
+        projects.attach(me, id, new ProjectFacade.Attach("TASK", mine.getId()));
+        assertThat(projects.available(me, id, 0)).isEmpty();
+        var card = projects.detail(me, id).cards().get(0);
+        projects.unlink(me, id, card.id());
+        assertThat(projects.available(me, id, 0)).extracting(ProjectFacade.Candidate::id).containsExactly(mine.getId());
+        projects.attach(me, id, new ProjectFacade.Attach("TASK", mine.getId()));
+        assertThat(projects.detail(me, id).cards()).extracting(ProjectFacade.Card::taskId).containsExactly(mine.getId());
+        assertThatThrownBy(() -> projects.attach(me,id,new ProjectFacade.Attach("TASK",hidden.getId())))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void roomProjectCanOnlyLinkTasksFromThatRoom() {
+        var chat = ChatRoom.builder().roomId("kt").name("독서").count(2L).build();
+        em.persist(chat);
+        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
+        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "모임", "", "kt", null, null, null));
+        tasks.create(me, "kt", new TaskEdit("책",me.getId(),null));
+        var list = projects.available(other, id, 0);
+        assertThat(list).hasSize(1);
+        projects.attach(other, id, new ProjectFacade.Attach("TASK",list.get(0).id()));
+        var card = projects.detail(other,id).cards().get(0);
+        assertThat(card.editable()).isFalse();
+        assertThatThrownBy(() -> projects.move(other, id, card.id(), new ProjectFacade.Move("DONE","OPEN",card.revision())))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void projectResourcesCheckPermissionsOnEachRead() {
+        var memo=Memo.builder().title("원본").content("내용").color(MemoColor.AMBER).owner(me).build();
+        em.persist(memo);
+        var board=Board.builder().member(other).content("본문").build();
+        em.persist(board);
+        when(visibility.canViewBoard(any(),eq(me))).thenReturn(true);
+        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "개인", "", null, null, null, null));
+        projects.attach(me,id,new ProjectFacade.Attach("MEMO",memo.getId()));
+        projects.attach(me,id,new ProjectFacade.Attach("BOARD",board.getId()));
+        projects.attach(me,id,new ProjectFacade.Attach("BOARD",board.getId()));
+        assertThat(projects.detail(me,id).links()).hasSize(2);
+        when(visibility.canViewBoard(any(),eq(me))).thenReturn(false);
+        var links=projects.detail(me,id).links();
+        assertThat(links).extracting(ProjectFacade.Link::title).containsExactly("원본");
+        projects.unlink(me,id,links.get(0).id());
+        assertThat(projects.detail(me,id).links()).isEmpty();
+        assertThat(em.find(Memo.class,memo.getId())).isNotNull();
+        assertThatThrownBy(() -> projects.detail(other,id)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void privateTemplateIdCannotBeUsedByOtherMembers() {
+        long id = templates.save(me, null, new TemplateLibrary.Document("개인", "내용", 0));
+        var input = new ProjectFacade.Create(UUID.randomUUID(), null, null, null, id, null, null);
+        assertThatThrownBy(() -> projects.create(other, input)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test void disablingSharingPreventsCloningFromAStalePreview() {
+        long id = templates.save(me, null, new TemplateLibrary.Document("할 일", "- [ ] 공부", 0));
+        templates.share(me, id, new TemplateLibrary.Share(true, 0));
+        var summary = templates.list(me).get(0);
+        UUID token = UUID.fromString(summary.shareKey());
+        assertThat(templates.shared(other, token).body()).isEqualTo("- [ ] 공부");
+        templates.share(me, id, new TemplateLibrary.Share(false, summary.revision()));
+        var input = new ProjectFacade.Create(UUID.randomUUID(), null, null, null, null, token, null);
+        assertThatThrownBy(() -> projects.create(other, input)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test void roomParticipantsCannotLinkPrivateMemos() {
+        var chat = ChatRoom.builder().roomId("meeting").name("팀").count(2L).build();
+        em.persist(chat);
+        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
+        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "팀", "", "meeting", null, null, null));
+        var memo = Memo.builder().owner(me).title("개인").content("내용").color(MemoColor.AMBER).build();
+        em.persist(memo);
+        assertThatThrownBy(() -> projects.attach(me, id, new ProjectFacade.Attach("MEMO", memo.getId())))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test void concurrentNoteUpdatesDoNotOverwriteTheLastSave() {
+        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "여름", "", null, null, null, null));
+        projects.update(me, id, new ProjectFacade.Note("여름", "메모", 0));
+        em.flush();
+        assertThatThrownBy(() -> projects.update(me, id, new ProjectFacade.Note("여름", "다른 메모", 0)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test void projectDraftBelongsToItsWriterAndRestoresAfterConflict() {
+        var room=ChatRoom.builder().roomId("draft").name("초안").count(2L).build();
+        em.persist(room);
+        for(var m:List.of(me,other)) em.persist(ChatRoomMember.builder().room(room).member(m).build());
+        long id=projects.create(me,new ProjectFacade.Create(UUID.randomUUID(),"처음","","draft",null,null,null));
+        var key=UUID.randomUUID();
+        projects.draft(other,id,new ProjectFacade.Draft(key,"처음","내 초안",0,null));
+        projects.update(me,id,new ProjectFacade.Note("처음","다른 사용자 변경",0));
+        em.flush();
+        assertThat(projects.drafts(me,id)).isEmpty();
+        assertThat(projects.drafts(other,id).get(0).body()).isEqualTo("내 초안");
+        projects.update(other,id,new ProjectFacade.Note("처음","병합",1,key));
+        assertThat(projects.drafts(other,id)).isEmpty();
+        assertThat(projects.history(me,id)).hasSize(2);
+        assertThat(projects.detail(me,id).body()).isEqualTo("병합");
+    }
+
+    @Test void cardOrderAndTemplateExportPreserveDueOffsetsAndSkipLinkedContent() {
+        long id=projects.create(me,new ProjectFacade.Create(UUID.randomUUID(),"첫 주","준비",null,null,null,null));
+        projects.add(me,id,new ProjectFacade.NewCard("월",ServiceTime.today(),null));
+        projects.add(me,id,new ProjectFacade.NewCard("수",ServiceTime.today().plusDays(2),null));
+        var cards=projects.detail(me,id).cards();
+        projects.cardDescription(me,id,cards.get(0).id(),new ProjectFacade.CardEdit("- [ ] 확인",0));
+        projects.position(me,id,cards.get(0).id(),new ProjectFacade.Position(cards.get(1).id()));
+        assertThat(projects.export(me,id).body()).isEqualTo("준비\n- [ ] 수 @+2\n- [ ] 월 @+0");
+        projects.archive(me,id,new ProjectFacade.Archive(true));
+        assertThat(projects.list(me).get(0).archived()).isTrue();
+        assertThat(projects.detail(me,id).cards().get(1).description()).isEqualTo("- [ ] 확인");
+    }
+
+    @Test void versionHistoryAndSearchReadOnlyMyOwnContent() {
+        var id=templates.save(me,null,new TemplateLibrary.Document("독서","초기 내용",0));
+        templates.save(me,id,new TemplateLibrary.Document("읽기","새 내용",0));
+        var snap=templates.revisions(me,id).get(0);
+        assertThat(templates.snapshot(me,id,snap.id()).body()).isEqualTo("초기 내용");
+        assertThatThrownBy(()->templates.snapshot(other,id,snap.id())).isInstanceOf(ResponseStatusException.class);
+    }
+}

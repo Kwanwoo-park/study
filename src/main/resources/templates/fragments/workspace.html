@@ -5,6 +5,7 @@
     <a th:href="${active == null ? '#today' : '/studio#today'}">오늘</a>
     <a th:href="${active == null ? '#month' : '/studio#month'}">일정</a>
     <a href="/todo" th:attr="aria-current=${active == 'tasks' ? 'page' : null}">할 일</a>
+    <a th:href="${active == null ? '#projects' : '/studio#projects'}">프로젝트</a>
     <a th:href="${active == null ? '#rooms' : '/studio#rooms'}">모임</a>
     <a th:href="${active == null ? '#folders' : '/studio#folders'}"
        th:attr="aria-current=${active == 'folders' ? 'page' : null}">보관함</a>

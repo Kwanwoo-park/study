@@ -447,15 +447,18 @@
     }
 
     const pages = {today, week, saved, month, posts, notes, rooms, muted,
+        projects:()=>window.StudyProjects.projects(render,organizer),
         folders, trash, chat, quiet};
     const groups = [
+        {main:'projects', name:'프로젝트 도구', links:{projects:'내 프로젝트'}},
         {main:'month', name:'일정 보기', links:{month:'월간', week:'주간'}},
         {main:'folders', name:'보관함', links:{folders:'저장한 글', collection:'소장본', saved:'메시지', posts:'내 게시글', notes:'메모 관리'}}
     ];
 
     async function render() {
         const revision=++generation;
-        const key=location.hash.slice(1);
+        const hash=location.hash.slice(1);
+        const key=/^(projects|templates)\//.test(hash)?hash.split('/')[0]:hash;
         const moved = {tasks:'/todo', focus:'/todo#focus', collection:'/collection', reports:'/bug-report#history'};
         if (Object.hasOwn(moved, key)) {
             location.replace(moved[key]);

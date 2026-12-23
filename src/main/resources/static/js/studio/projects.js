@@ -1,0 +1,288 @@
+(() => {
+    const {api,el,button,row,panel,caption,field,select,dialog,notify}=Study;
+    const {render:blocks,tools}=window.StudyBlocks;
+    const link=(name,href)=>el('a',{class:'studio-btn',href},name);
+    const title=name=>el('h2',{},name);
+    const grow={class:'studio-grow'};
+    const today=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
+    const states=[['OPEN','예정'],['DOING','진행 중'],['DONE','완료']];
+    const bodyField=(value='')=>el('textarea',{class:'note-body',maxlength:20000,'aria-label':'내용',
+        placeholder:'한 줄에 한 블록씩 입력하세요. /를 누르면 블록을 선택할 수 있어요.'},value);
+
+    function editTemplate(refresh,original={},id) {
+        const name=field('템플릿 이름',{...grow,maxlength:120,value:original.title||''});
+        const body=bodyField(original.body);
+        const d=dialog(id?'템플릿 수정':'비공개 템플릿 만들기',row(name),caption('체크 항목은 복제 시 새 할 일이 됩니다. 마감일은 항목 끝에 @+3 또는 @2027-01-10처럼 적으세요.'),
+            tools(body),body,id && caption('수정하면 이전 공유 링크와 판매가 종료돼요. 구매자는 구매한 버전을 계속 사용해요.'),
+            button('비공개로 저장',async()=>{
+                await api(id?'/templates/'+id:'/templates',id?'PUT':'POST',
+                    {title:name.value,body:body.value,revision:original.revision||0});
+                d.close(); refresh();
+            },'primary'));
+        d.guard=()=>name.value===(original.title||'') && body.value===(original.body||'') || confirm('작성을 취소할까요?');
+    }
+
+    async function newProject() {
+        const rooms=await api('/rooms');
+        const name=field('프로젝트 이름',{...grow,maxlength:120});
+        const team=select('참여 범위',[['','나만 보기'],...rooms.map(r=>[r.id,'채팅방 · '+r.name])]);
+        const key=crypto.randomUUID();
+        const d=dialog('새 프로젝트',row(name),team,caption('채팅방을 선택하면 해당 방의 현재 참여자와 앞으로 들어오는 참여자가 프로젝트를 볼 수 있어요.'),
+            row(button('만들기',async()=>{
+                const id=await api('/projects','POST',{title:name.value,room:team.value||null,key});
+                d.close(); location.hash='projects/'+id;
+            },'primary')));
+    }
+
+    function editor(p,change) {
+        const name=field('프로젝트 이름',{...grow,maxlength:120,value:p.title,readonly:!p.manage});
+        const body=bodyField(p.body);
+        const path='/projects/'+p.id;
+        const status=caption('변경 내용은 나만 보는 초안으로 임시저장돼요.');
+        const revisions=el('div');
+        let base=p.revision, key=crypto.randomUUID(), timer, saving=Promise.resolve(), changed=false;
+        const payload=()=>({title:name.value,body:body.value,revision:base});
+        const discard=button('저장 없이 닫기',()=>{
+            if(confirm('저장되지 않은 편집 내용을 버리고 닫을까요?')) {
+                clearTimeout(timer);
+                d.close();
+            }
+        },'danger');
+        discard.hidden=true;
+        async function editingLocked(action) {
+            if (d.inert) return;
+            d.inert=true;
+            clearTimeout(timer);
+            try { await action(); }
+            finally { d.inert=false; }
+        }
+        function draft() {
+            const data={...payload(),key};
+            saving=saving.then(()=>api(path+'/drafts','PUT',data)).then(()=>{
+                if (key===data.key && name.value===data.title && body.value===data.body) {
+                    status.textContent='내 초안 저장됨';
+                    discard.hidden=true;
+                }
+                return true;
+            }).catch(()=>{
+                status.textContent='임시저장에 실패했어요. 다시 시도하거나 원문을 복사해 두세요.';
+                discard.hidden=false;
+                return false;
+            });
+            return saving;
+        }
+        function later() {
+            changed=true;clearTimeout(timer);
+            status.textContent='변경 사항이 있어요.';
+            timer=setTimeout(draft,1200);
+        }
+        for(const input of [name,body])input.addEventListener('input',later);
+        const recover=button('내 초안 복구',async()=>{
+            const rows=await api(path+'/drafts');
+            if(conflict || d.inert || !d.open)return;
+            revisions.replaceChildren(...rows.map(x=>row(caption(x.savedAt.slice(0,16).replace('T',' ')),x.body.slice(0,65),
+                button('불러오기',async()=>{
+                    if(changed && !confirm('편집 중인 내용을 초안으로 저장한 뒤 불러올까요?'))return;
+                    await editingLocked(async()=>{
+                        if(changed && !(await draft()))return;
+                        const latest=x.revision===base?null:await api(path);
+                        key=x.key;
+                        if(p.manage)name.value=x.title;
+                        body.value=x.body;
+                        base=x.revision;
+                        changed=true;
+                        revisions.replaceChildren();
+                        status.textContent='불러온 초안을 확인하고 저장하세요.';
+                        if(latest)compare(latest);
+                    });
+                }),button('폐기',async()=>{
+                    if(confirm('이 초안을 지울까요?')){await api(path+'/drafts/'+x.key,'DELETE');revisions.replaceChildren();}
+                }))),...(!rows.length?[caption('저장된 초안이 없어요.')]:[]));
+        });
+        function compare(latest) {
+            conflict=true;
+            save.hidden=recover.hidden=true;
+            revisions.replaceChildren(panel(title('다른 사람이 저장한 최신 내용'),latest.title,blocks(latest.body),
+                caption('편집창에는 내 초안이 남아 있어요. 두 내용을 확인한 뒤 저장해 주세요.'),
+                row(button('최신 내용과 합치기',()=>{
+                    const next=[latest.body,body.value].filter(Boolean).join('\n\n');
+                    if(next.length>20000)throw Error('합친 내용이 20,000자를 넘어요.');
+                    body.value=next;accept();
+                }),button('내 내용 유지',accept))));
+            function accept(){
+                base=latest.revision;
+                if(!p.manage)name.value=latest.title;
+                revisions.replaceChildren();
+                conflict=false;
+                save.hidden=recover.hidden=false;
+                later();
+            }
+        }
+        let conflict=false;
+        const save=button('저장',()=>editingLocked(async()=>{
+            if(conflict)throw Error('최신 내용을 먼저 확인해 주세요.');
+            await saving;
+            try {await change('','PUT',{...payload(),draftKey:key},d);}
+            catch(error) {
+                await draft();
+                if(error.status!==409)throw error;
+                compare(await api(path));
+            }
+        }),'primary');
+        const d=dialog('프로젝트 메모',row(name),tools(body),body,
+            p.room && caption('이 채팅방의 참여자가 함께 읽고 수정해요.'),status,row(recover,save,discard),revisions);
+        d.guard=()=>{
+            if(d.inert)return false;
+            if(!changed)return true;
+            if(confirm('내 초안을 저장한 뒤 닫을까요?')) {
+                editingLocked(async()=>{ if(await draft())d.close(); });
+            }
+            return false;
+        };
+    }
+
+    function newCard(p,change) {
+        const body=field('할 일',{...grow,maxlength:255});
+        const assignee=select('담당자',[['','나에게 배정'],...p.people.map(m=>[m.id,m.name])]);
+        const date=field('마감일',{type:'date'});
+        const d=dialog('할 일 추가',row(body),row(p.room && assignee,el('label',{},'마감일 ',date)),
+            caption(p.room?'그룹 할 일에도 추가돼요.':'내 할 일에도 추가돼요.'),
+            button('예정에 추가',()=>change('/cards','POST',
+                {body:body.value,due:date.value||null,assignee:Number(assignee.value)||null},d),'primary'));
+    }
+
+    async function linkTask(path,change) {
+        const list=el('div');
+        const d=dialog('기존 할 일 연결',caption('프로젝트에 연결되지 않은 할 일만 표시해요.'),list);
+        async function load(page) {
+            const tasks=await api(path+'/available?page='+page);
+            list.replaceChildren(...tasks.map(t=>row(button(t.body,()=>change('/links','POST',{kind:'TASK',sourceId:t.id},d)),
+                t.due && caption(t.due))),row(page>0 && button('이전',()=>load(page-1)),
+                !tasks.length && caption('연결할 할 일이 없어요.'), tasks.length===30 && button('다음',()=>load(page+1))));
+        }
+        try { await load(0); } catch (error) { d.close(); throw error; }
+    }
+
+    async function attach(p,organizer,change) {
+        const [posts,notes]=await Promise.all([organizer('/bookmarks'),p.room?[]:api('/notes')]);
+        const picker=select('연결할 자료',[...posts.map(b=>['BOARD/'+b.id,'글 · '+(b.text||b.author||b.id).toString().slice(0,55)]),
+            ...notes.filter(n=>n.role==='OWNER').map(n=>['MEMO/'+n.id,'메모 · '+n.title])]);
+        const url=field('또는 게시글 번호 / 주소',grow);
+        const d=dialog('자료 연결',caption(p.room?'게시글은 열람 권한이 있는 참여자에게만 보여요.':'저장한 게시글이나 내 메모를 선택하세요.'),
+            row(picker),row(url),button('연결',()=>{
+                const [kind,id]=url.value.trim()?['BOARD',url.value.trim().match(/^(?:https?:\/\/[^/]+)?(?:\/board\/view\?id=)?([1-9]\d*)$/)?.[1]]:picker.value.split('/');
+                if (!id) throw Error('연결할 자료를 선택해 주세요.');
+                return change('/links','POST',{kind,sourceId:Number(id)},d);
+            },'primary'));
+    }
+
+    function source(p,card) {
+        return p.room ? '/studio?room='+encodeURIComponent(p.room)+'&task='+card.taskId+'#rooms':'/todo?task='+card.taskId;
+    }
+
+    function kanban(p,change,unlink) {
+        let dragging;
+        const move=async(card,state)=>{
+            if (!card?.editable || state===card.state) return;
+            try { await change('/cards/'+card.id,'PUT',{state,from:card.state,revision:card.revision}); }
+            catch(e) { notify(e); return false; }
+        };
+        const item=(card,index,group)=>{
+            const path='/cards/'+card.id;
+            const swap=other=>change(path+'/position','PUT',{adjacent:other.id});
+            const describe=()=>{
+                const description=bodyField(card.description||'');
+                description.maxLength=4000;
+                const d=dialog('카드 설명',title(card.body),tools(description),description,
+                    button('저장',()=>change(path+'/description','PUT',{description:description.value,itemRevision:card.itemRevision},d),'primary'));
+            };
+            const picker=select('상태 변경 · '+card.body,states,card.state);
+            picker.disabled=!card.editable;
+            picker.onchange=async()=>{
+                picker.disabled=true;
+                if (await move(card,picker.value)===false) { picker.value=card.state; picker.disabled=false; }
+            };
+            const article=el('article',{class:'kanban-card',draggable:String(card.editable)},
+                el('a',{href:source(p,card)},card.body),caption(card.assignee),
+                card.due && el('time',{datetime:card.due,class:card.due<today() && card.state!=='DONE'?'overdue':''},card.due),
+                card.description&&blocks(card.description),row(picker,unlink(card)),
+                row(card.editable&&button('설명',describe),p.manage&&index>0&&button('위',()=>swap(group[index-1])),
+                    p.manage&&index+1<group.length&&button('아래',()=>swap(group[index+1]))));
+            article.ondragstart=e=>{if (card.editable) {dragging=card;e.dataTransfer.setData('text/plain',String(card.id));}};
+            article.ondragend=()=>{dragging=null;};
+            return article;
+        };
+        return el('div',{class:'kanban'},states.map(([state,label])=>{
+            const cards=p.cards.filter(c=>c.state===state);
+            const lane=el('section',{class:'kanban-lane','data-state':state},
+                row(el('h3',{},label),caption(cards.length+'개')),...cards.map(item));
+            lane.ondragover=e=>{if (dragging) e.preventDefault();};
+            lane.ondrop=e=>{if (dragging) {e.preventDefault();move(dragging,state);dragging=null;}};
+            return lane;
+        }));
+    }
+
+    async function projects(refresh,organizer) {
+        const id=location.hash.split('/')[1];
+        if (!id || !/^\d+$/.test(id)) {
+            const list=await api('/projects');
+            const grid=el('div',{class:'project-grid'});
+            function show(archived) {
+                const items=list.filter(x=>Boolean(x.archived)===archived);
+                grid.replaceChildren(...items.map(p=>el('a',{href:'#projects/'+p.id,class:'studio-panel'},
+                    caption(p.room?'채팅방 공동 작업':'개인'),title(p.title),'열기 →')),
+                    ...(list.length&&!items.length?[caption('프로젝트가 없어요.')]:[]));
+            }
+            show(false);
+            return [row(title('내 프로젝트'),button('＋ 프로젝트',newProject,'primary')),
+                row(button('진행 중',()=>show(false)),button('보관한 프로젝트',()=>show(true))),grid,
+                ...(!list.length?[panel('개인 프로젝트를 만들거나 채팅방 사람들과 계획을 세워 보세요.')]:[])];
+        }
+        const path='/projects/'+id;
+        const p=await api(path);
+        async function change(sub,method,input,d) {
+            await api(path+sub,method,input);
+            d?.close(); await refresh();
+        }
+        const unlink=item=>item.removable && button('해제',()=>{
+            if (confirm('프로젝트에서 연결을 해제할까요? 원본은 유지돼요.')) return change('/items/'+item.id,'DELETE');
+        });
+        const done=p.cards.filter(c=>c.state==='DONE').length;
+        const board=el('div');
+        const who=select('담당자',[['','모든 담당자'],...p.people.map(m=>[m.id,m.name])]);
+        const due=select('마감일 필터',[['','전체 마감일'],['late','기한 지남'],['today','오늘 마감'],['none','마감일 없음']]);
+        function draw(){
+            const cards=p.cards.filter(c=>(!who.value||String(c.assigneeId)===who.value) &&
+                (!due.value || (due.value==='none'?!c.due:due.value==='today'?c.due===today():c.due&&c.due<today()&&c.state!=='DONE')));
+            board.replaceChildren(kanban({...p,cards},change,unlink));
+        }
+        who.onchange=due.onchange=draw;
+        draw();
+        const history=button('변경 이력',async()=>{
+            const list=await api(path+'/history');
+            dialog('최근 변경 50건',...list.map(x=>row(caption(x.time.slice(0,16).replace('T',' ')),x.actor,x.text)),
+                !list.length && caption('변경 기록이 없어요.'));
+        });
+        const dates=p.cards.filter(c=>c.due).sort((a,b)=>a.due.localeCompare(b.due));
+        return [row(link('← 프로젝트','#projects'),p.room && link('채팅방 열기','/chat/chatRoom?roomId='+encodeURIComponent(p.room))),
+            panel(row(title(p.title),button('메모 수정',()=>editor(p,change))),
+                caption(p.room?'함께하는 사람 · '+p.people.map(m=>m.name).join(', '):'나만 보는 프로젝트'),
+                p.body && blocks(p.body), row(el('progress',{max:p.cards.length||1,value:done,'aria-label':'완료한 할 일'}),
+                    caption(done+' / '+p.cards.length+' 완료'))),
+            row(title('칸반 보드'),button('기존 할 일 연결',()=>linkTask(path,change)),button('＋ 할 일',()=>newCard(p,change),'primary')),
+            row(p.room&&who,due,history),board,
+            panel(title('마감 일정'),...dates.map(c=>row(el('time',{datetime:c.due},c.due),link(c.body,source(p,c)),caption(c.assignee))),
+                !dates.length && caption('마감일을 지정한 할 일이 여기에 표시돼요.')),
+            panel(row(title('연결한 자료'),button('＋ 자료',()=>attach(p,organizer,change))),
+                ...p.links.map(l=>row(link((l.kind==='BOARD'?'게시글 · ':'메모 · ')+(l.title||l.sourceId),
+                    (l.kind==='BOARD'?'/board/view?id=':'/memos?memoId=')+l.sourceId),unlink(l))),
+                !p.links.length && caption(p.room?'게시글을 연결할 수 있어요.':'게시글이나 내 메모를 연결할 수 있어요.')),
+            ...(p.manage?[row(button('템플릿으로 저장',async()=>editTemplate(refresh,await api(path+'/template'))),
+                button(p.archived?'보관 해제':'보관하기',()=>change('/archive','PUT',{archived:!p.archived}))),
+                button('프로젝트 삭제',async()=>{
+                if (!confirm('프로젝트 메모와 연결을 삭제할까요? 기존 할 일과 자료는 유지돼요.')) return;
+                await api(path,'DELETE'); location.hash='projects';
+            },'danger')]:[])];
+    }
+    window.StudyProjects={projects};
+})();

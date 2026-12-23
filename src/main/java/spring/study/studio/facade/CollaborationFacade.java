@@ -50,9 +50,6 @@ public class CollaborationFacade {
     }
 
     private void send(RoomNotice notice) {
-        for (var member : notice.recipients()) {
-            notifications.createUngrouped(member, notice.message(), notice.group(), notice.roomId())
-                    .setTargetId(notice.targetId());
-        }
+        notice.deliver(notifications);
     }
 }

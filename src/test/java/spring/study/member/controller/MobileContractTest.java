@@ -72,6 +72,7 @@ class MobileContractTest {
                 mock(spring.study.account.controller.AccountApiController.class),
                 mock(spring.study.studio.social.MeetingActions.class),
                 mock(spring.study.notification.controller.NotificationApiController.class),
+                mock(spring.study.studio.project.ProjectController.class),
                 mock(spring.study.studio.project.TemplateController.class),
                 mock(spring.study.studio.work.Workspace.class),
                 mock(spring.study.studio.work.NoteEndpoints.class),

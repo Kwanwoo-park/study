@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/work'].map(name =>
+const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/projects', 'studio/work'].map(name =>
     readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8'));
 const settle = () => new Promise(setImmediate);
 
@@ -288,6 +288,34 @@ test('the roof keeps photo controls, spectating and owned decorations without th
     assert.deepEqual(requests, ['/api/studio/roof', '/api/studio/roof', '/api/studio/roof/guests']);
 });
 
+test('project detail groups existing tasks and only submits the intended transition', async () => {
+    const card = {id:5, taskId:8, editable:true, body:'초안 작성', state:'OPEN', assignee:'나', due:'2027-02-10', revision:4};
+    const project = {id:3, title:'회고 모임', body:'# 계획', cards:[card], links:[], people:[{id:4,name:'나'}], room:'team'};
+    const changes = [];
+    const page = workspace('#projects/3','', (url,options)=>{
+        if (url==='/api/studio/token') return {token:'csrf'};
+        if (url==='/api/studio/projects/3/cards/5') {
+            changes.push([options.method,options.headers['X-XSRF-TOKEN'],JSON.parse(options.body)]);
+            card.state='DOING';
+            return null;
+        }
+        assert.equal(url,'/api/studio/projects/3');
+        return project;
+    });
+    await settle();
+    assert.deepEqual(page.current(),['#projects']);
+    assert.equal(page.selected(),'#projects');
+    const lane = key=>page.root.all().find(n=>n['data-state']===key);
+    assert.match(lane('OPEN').textContent,/초안 작성/);
+    assert.equal(lane('OPEN').all().find(n=>n.tag==='a').href,'/studio?room=team&task=8#rooms');
+    const picker = lane('OPEN').all().find(n=>n.tag==='select');
+    picker.value='DOING';
+    await picker.onchange();
+    assert.deepEqual(changes,[['PUT','csrf',{state:'DOING',from:'OPEN',revision:4}]]);
+    assert.match(lane('DOING').textContent,/초안 작성/);
+    assert.doesNotMatch(lane('OPEN').textContent,/초안 작성/);
+});
+
 test('block parsing preserves code, tables and plain HTML and only builds safe links', async () => {
     const page=workspace('#projects','',()=>[]);
     await settle();
@@ -311,6 +339,21 @@ test('block insertion wraps a selection and keeps literal replacement characters
     assert.equal(page.blocks.snippet('코드','- [ ] 코드'),'```\n- [ ] 코드\n```');
     const huge=page.blocks.render('# 제목\n'.repeat(501));
     assert.equal(huge.all().length,1);
+});
+
+test('project shows existing personal resources and does not allow moving read-only cards', async()=>{
+    const page=workspace('#projects/5','',()=>({
+        id:5,title:'읽기',body:'내용',people:[],room:null,
+        cards:[{id:1,taskId:9,state:'DONE',editable:false,body:'정리',assignee:'회원'}],
+        links:[{kind:'MEMO',sourceId:7,title:'메모'},{kind:'BOARD',sourceId:8,title:'글'}]
+    }));
+    await settle();
+    const nodes=page.root.all();
+    assert.equal(nodes.find(n=>n.tag==='select' && n['aria-label']==='상태 변경 · 정리').disabled,true);
+    assert.ok(nodes.some(n=>n.href==='/todo?task=9'));
+    assert.ok(nodes.some(n=>n.href==='/memos?memoId=7'));
+    assert.ok(nodes.some(n=>n.href==='/board/view?id=8'));
+    assert.equal(page.requests.length,1);
 });
 
 test('preview editing, checks and movement update the original textarea once on apply', async()=>{
@@ -365,6 +408,17 @@ test('block duplication and drag support undo and redo with an expandable table 
     assert.match(view.children[0].textContent,/목차.*첫째.*둘째/);
 });
 
+test('archived projects are hidden from active projects and can be opened from the archive',async()=>{
+    const page=workspace('#projects','',()=>[{id:1,title:'준비'}, {id:2,title:'지난 모임',archived:true}]);
+    await settle();
+    assert.ok(page.root.all().some(n=>n.href==='#projects/1'));
+    assert.doesNotMatch(page.root.textContent,/지난 모임/);
+    await page.root.all().find(n=>n.textContent==='보관한 프로젝트').onclick({preventDefault(){}});
+    assert.ok(page.root.all().some(n=>n.href==='#projects/2'));
+    assert.ok(!page.root.all().some(n=>n.href==='#projects/1'));
+    assert.deepEqual(page.requests,['/api/studio/projects']);
+});
+
 test('the block menu keeps selected lines and assigns each task its own due date',async()=>{
     const page=workspace('#projects','',()=>[]);
     await settle();
@@ -376,4 +430,78 @@ test('the block menu keeps selected lines and assigns each task its own due date
     await click(page.blocks.tools(input,'memo'),'＋ 블록');
     await click(page.body.children.at(-1),'할 일');
     assert.equal(input.value,'머리\n- [ ] 하나 @+0\n- [ ] 둘 @+0\n끝');
+});
+
+test('closing a project memo waits for a successful draft and keeps the editor open on failure',async()=>{
+    const drafts=[];
+    const page=workspace('#projects/5','',(url,options)=>{
+        if(url==='/api/studio/token')return {token:'draft'};
+        if(url==='/api/studio/projects/5/drafts'){
+            drafts.push(JSON.parse(options.body));
+            if(drafts.length===1)throw Error('offline');
+            return {};
+        }
+        return {id:5,title:'모임',room:'room',body:'공동 메모',revision:4,people:[],cards:[],links:[]};
+    });
+    await settle();
+    page.setConfirm(()=>true);
+    const click=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label).onclick({preventDefault(){}});
+    await click(page.root,'메모 수정');
+    const editor=page.body.children.at(-1);
+    const input=editor.all().find(n=>n.tag==='textarea');
+    input.value='놓치면 안 되는 초안';
+    input.dispatchEvent(new Event('input'));
+    await click(editor,'닫기');
+    await settle();
+    assert.equal(editor.open,true);
+    assert.match(editor.textContent,/임시저장에 실패/);
+    assert.equal(input.value,'놓치면 안 되는 초안');
+    await click(editor,'닫기');
+    await settle();
+    assert.equal(editor.open,false);
+    assert.equal(drafts[0].body,input.value);
+    assert.equal(drafts[0].revision,4);
+    assert.deepEqual(drafts[0],drafts[1]);
+});
+
+test('a concurrent project edit keeps my private draft and merges onto the latest revision only after review',async()=>{
+    const notes=[],drafts=[];
+    const page=workspace('#projects/5','',(url,options)=>{
+        if(url==='/api/studio/token')return {token:'draft'};
+        if(url.endsWith('/drafts')){
+            drafts.push(JSON.parse(options.body));
+            return {};
+        }
+        if(options.method==='PUT'){
+            notes.push(JSON.parse(options.body));
+            if(notes.length===1)return Response.json({message:'conflict'},{status:409});
+            return {};
+        }
+        return {id:5,title:notes.length?'바뀐 이름':'모임',room:'room',body:notes.length?'다른 사람의 변경':'공동 메모',
+            revision:notes.length?5:4,people:[],cards:[],links:[]};
+    });
+    await settle();
+    const find=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label);
+    const click=(root,label)=>find(root,label).onclick({preventDefault(){}});
+    await click(page.root,'메모 수정');
+    const editor=page.body.children.at(-1);
+    const input=editor.all().find(n=>n.tag==='textarea');
+    input.value='내가 추가한 줄';
+    input.dispatchEvent(new Event('input'));
+    await click(editor,'저장');
+    assert.equal(editor.open,true);
+    assert.match(editor.textContent,/다른 사람의 변경/);
+    assert.equal(find(editor,'저장').hidden,true);
+    assert.equal(input.value,'내가 추가한 줄');
+    assert.equal(drafts.length,1);
+    assert.equal(drafts[0].key,notes[0].draftKey);
+    assert.equal(drafts[0].revision,4);
+    assert.equal(drafts[0].body,input.value);
+    await click(editor,'최신 내용과 합치기');
+    assert.equal(input.value,'다른 사람의 변경\n\n내가 추가한 줄');
+    assert.equal(find(editor,'저장').hidden,false);
+    await click(editor,'저장');
+    assert.equal(editor.open,false);
+    assert.equal(notes.length,2);
+    assert.deepEqual(notes[1],{title:'바뀐 이름',body:input.value,revision:5,draftKey:drafts[0].key});
 });
