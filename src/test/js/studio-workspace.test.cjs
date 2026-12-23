@@ -562,7 +562,8 @@ test('block duplication and drag support undo and redo with an expandable table 
     input.value='# 첫째\n한 줄\n# 둘째';
     const find=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label);
     const click=(root,label)=>find(root,label).onclick({preventDefault(){}});
-    await click(page.blocks.tools(input,'memo'),'미리보기 · 체크');
+    const toolbar=page.blocks.tools(input,'memo');
+    await click(toolbar,'미리보기 · 체크');
     const preview=page.body.children.at(-1);
     const entries=()=>preview.all().filter(n=>n.className==='block-entry');
     await click(entries()[1],'복제');
@@ -576,6 +577,15 @@ test('block duplication and drag support undo and redo with an expandable table 
     entries()[3].ondrop({preventDefault(){}});
     await click(preview,'적용');
     assert.equal(input.value,'# 첫째\n한 줄\n# 둘째\n한 줄');
+    const applied=input.value;
+    input.value+='\n입력';
+    input.dispatchEvent(new Event('input'));
+    await click(toolbar,'실행 취소');
+    assert.equal(input.value,applied);
+    await click(toolbar,'실행 취소');
+    assert.equal(input.value,'# 첫째\n한 줄\n# 둘째');
+    await click(toolbar,'다시 실행');
+    assert.equal(input.value,applied);
     const view=page.blocks.render(input.value);
     assert.equal(view.all().filter(n=>n.className==='block-section').length,2);
     assert.match(view.children[0].textContent,/목차.*첫째.*둘째/);

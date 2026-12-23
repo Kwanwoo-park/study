@@ -108,11 +108,74 @@
         return root;
     }
 
+    const histories=new WeakMap();
+    function resetHistory(input) { histories.get(input)?.reset(); }
+
+    function editorHistory(input) {
+        const {el}=window.Study;
+        const past=[], future=[];
+        let last=input.value, typed=0;
+        const undo=el('button',{type:'button',class:'studio-btn'},'실행 취소');
+        const redo=el('button',{type:'button',class:'studio-btn'},'다시 실행');
+        function sync() {
+            undo.disabled=!past.length;
+            redo.disabled=!future.length;
+        }
+        function reset() {
+            past.length=future.length=typed=0;
+            last=input.value;
+            sync();
+        }
+        function record(typing) {
+            if(input.value===last)return;
+            const now=Date.now();
+            if(!typing || !typed || now-typed>=800) {
+                past.push(last);
+                if(past.length>50)past.shift();
+            }
+            typed=typing?now:0;
+            last=input.value;
+            future.length=0;
+            sync();
+        }
+        function restore(from,to) {
+            if(input.disabled || input.readOnly || !from.length)return;
+            if(input.value!==last)return reset();
+            typed=0;
+            to.push(last);
+            input.value=last=from.pop();
+            sync();
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+            input.focus();
+        }
+        undo.onclick=()=>restore(past,future);
+        redo.onclick=()=>restore(future,past);
+        input.addEventListener('keydown',event=>{
+            if(event.isComposing || !(event.ctrlKey||event.metaKey) || event.altKey)return;
+            const key=event.key.toLowerCase();
+            if(key!=='z' && key!=='y')return;
+            event.preventDefault();
+            if(key==='y'||event.shiftKey)redo.onclick(); else undo.onclick();
+        });
+        input.addEventListener('beforeinput',event=>{
+            if(last!==input.value)reset();
+            if(event.cancelable && ['historyUndo','historyRedo'].includes(event.inputType)) {
+                event.preventDefault();
+                if(event.inputType==='historyUndo')undo.onclick(); else redo.onclick();
+            }
+        });
+        input.addEventListener('input',()=>record(true));
+        histories.set(input,{reset,record});
+        reset();
+        return [undo,redo];
+    }
+
     function change(input, start, end, value) {
         if (input.disabled || input.readOnly || !input.isConnected) throw Error('먼저 편집할 수 있는 상태인지 확인해 주세요.');
         if (input.maxLength>0 && input.value.length-end+start+value.length>input.maxLength)
             throw Error(input.maxLength.toLocaleString()+'자까지 입력할 수 있어요.');
         input.setRangeText(value,start,end,'end');
+        histories.get(input)?.record(false);
         input.dispatchEvent(new Event('input',{bubbles:true}));
         input.focus();
     }
@@ -308,6 +371,7 @@
             action();
         };
         const bar=row(button('＋ 블록',open(()=>insertMenu(input))),button('미리보기 · 체크',open(()=>preview(input))),
+            ...editorHistory(input),
             mode==='post' && button('템플릿 첨부',open(()=>insertMenu(input,'템플릿'))),
             mode==='post' && button('챌린지 첨부',open(()=>insertMenu(input,'챌린지'))),
             mode==='memo' && button('템플릿 저장',open(()=>asTemplate(input))),
@@ -316,7 +380,7 @@
         return bar;
     }
 
-    window.StudyBlocks={parse,render,tools,snippet};
+    window.StudyBlocks={parse,render,tools,snippet,change,resetHistory};
     const note=document.getElementById('memo-content');
     if (note) note.before(tools(note,'memo'));
     const post=document.querySelector('#boardWriteForm textarea#content');

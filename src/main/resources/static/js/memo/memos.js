@@ -112,6 +112,7 @@
         active = {...memo};
         title.value = memo.title;
         content.value = memo.content;
+        window.StudyBlocks?.resetHistory?.(content);
         baseline = values();
         byId('welcome').hidden = true;
         form.hidden = false;
