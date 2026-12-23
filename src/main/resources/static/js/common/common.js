@@ -532,6 +532,6 @@ function fnNotificationMove(group, url, targetId) {
     else if (group === 'ADMIN' && url === '/todo' && /^[1-9][0-9]*$/.test(targetId))
         window.location.href = '/todo?task=' + targetId;
     else if (group == "ADMIN" && typeof url === 'string'
-            && (url === '/todo' || url === '/studio#ops' || url === '/admin/operations' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
+            && (/^\/studio#challenges\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(url) || url === '/todo' || url === '/studio#ops' || url === '/admin/operations' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
         window.location.href = url;
 }

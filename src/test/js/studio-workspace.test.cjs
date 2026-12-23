@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/projects', 'studio/work'].map(name =>
+const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/activity', 'studio/projects', 'studio/work'].map(name =>
     readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8'));
 const settle = () => new Promise(setImmediate);
 
@@ -406,6 +406,75 @@ test('preview editing, checks and movement update the original textarea once on 
     assert.equal(updates,1);
 });
 
+const exampleCode='38ca8765-601d-4fe8-becd-8d7467bbf311';
+
+test('posts can attach only live invitation links owned by the author', async()=>{
+    const link='/studio#challenges/'+exampleCode;
+    const page=workspace('#projects','',url=>url==='/api/studio/challenges'?[
+        {code:exampleCode,title:'걷기',owner:true,scope:'LINK',ended:false},
+        {title:'개인',owner:true,scope:'PRIVATE'},
+        {title:'채팅방',owner:true,scope:'ROOM'},
+        {title:'타인',owner:false,scope:'LINK'},
+        {title:'종료',owner:true,scope:'LINK',ended:true}
+    ]:[]);
+    await settle();
+    const input=new Element('textarea');
+    input.selectionStart=input.selectionEnd=0;
+    const tools=page.blocks.tools(input,'post');
+    const click=(root,label)=>root.all().find(n=>n.tag==='button' && n.textContent===label).onclick({preventDefault(){}});
+    await click(tools,'챌린지 첨부');
+    await settle();
+    const popup=page.body.children.at(-1);
+    assert.doesNotMatch(popup.textContent,/개인|채팅방|타인|종료/);
+    await click(popup,'걷기');
+    assert.equal(input.value,'[챌린지] '+link+'\n');
+    const view=page.blocks.render(input.value+'[챌린지] '+link+'/extra\n[챌린지] https://example.com'+link);
+    assert.deepEqual(view.all().filter(n=>n.tag==='a').map(n=>n.href),[link]);
+});
+
+test('activity map includes every day, aligns the leap day and never loads individual dates', async()=>{
+    const page=workspace('#activity','',()=>({start:'2024-01-01',today:'2024-12-30',activeDays:1,total:5,
+        streak:{current:0,longest:1},days:[{date:'2024-02-29',count:5,checks:2,posts:1,focus:1,tasks:1}]}));
+    await settle();
+    const cells=page.root.all().filter(n=>n.tag==='button'&&n['data-level']!=null);
+    assert.equal(cells.length,365);
+    assert.deepEqual(page.requests,['/api/studio/activity']);
+    const leap=cells.find(n=>n.title.startsWith('2024-02-29'));
+    assert.equal(leap['data-level'],'4');
+    assert.equal(leap.style,'grid-area:4 / 9');
+    leap.dispatchEvent(new Event('focus'));
+    assert.match(page.root.textContent,/2024-02-29 · 인증 2 · 할 일 1/);
+    assert.deepEqual(page.current(),['#today']);
+});
+
+test('challenge invite needs an explicit join and today check uses a single day-independent PUT', async()=>{
+    let joined=false, checked=false;
+    const actions=[];
+    const page=workspace('#challenges/'+exampleCode,'',(url,options)=>{
+        if (url==='/api/studio/token') return {token:'csrf'};
+        const path='/api/studio/challenges/'+exampleCode;
+        if (options.method==='PUT') {
+            const payload=JSON.parse(options.body);
+            actions.push([url.slice(path.length),payload]);
+            if (url.endsWith('/participation')) joined=payload.join;
+            if (url.endsWith('/today')) checked=payload.done;
+            return null;
+        }
+        assert.equal(url,path);
+        return {challenge:{scope:'LINK',title:'공부',joined,starts:'2027-01-01',ends:'2027-01-07',days:7,
+            canCheck:joined,today:checked},today:'2027-01-01',streak:{current:0,longest:0},people:[{name:'비공개',count:1,streak:1}],
+            history:checked?[{day:'2027-01-01',note:'완료'}]:[]};
+    });
+    await settle();
+    const click=async label=>page.root.all().find(n=>n.tag==='button' && n.textContent===label).onclick({preventDefault(){}});
+    assert.doesNotMatch(page.root.textContent,/비공개|인증하기/);
+    await click('참여하기');
+    await click('인증하기');
+    assert.match(page.root.textContent,/오늘 인증 완료/);
+    await click('인증 취소');
+    assert.deepEqual(actions,[['/participation',{join:true}],['/today',{done:true,note:'',boardId:null}],['/today',{done:false}]]);
+});
+
 test('block duplication and drag support undo and redo with an expandable table of contents',async()=>{
     const page=workspace('#projects','',()=>[]);
     await settle();
@@ -430,6 +499,34 @@ test('block duplication and drag support undo and redo with an expandable table 
     const view=page.blocks.render(input.value);
     assert.equal(view.all().filter(n=>n.className==='block-section').length,2);
     assert.match(view.children[0].textContent,/목차.*첫째.*둘째/);
+});
+
+test('a room moderator can end a challenge before joining without seeing check details',async()=>{
+    const page=workspace('#challenges/'+exampleCode,'',()=>({
+        challenge:{title:'모임',scope:'ROOM',joined:false,owner:false,canClose:true,weekdays:'15'},
+        history:[],people:[{name:'참여자',note:'비공개 한 줄'}]
+    }));
+    await settle();
+    assert.match(page.root.textContent,/인증 요일 · 월 금/);
+    assert.match(page.root.textContent,/챌린지 종료/);
+    assert.doesNotMatch(page.root.textContent,/비공개 한 줄|인증하기|초대 링크 재발급/);
+});
+
+test('activity details load only after choosing a day and respect the current category',async()=>{
+    const page=workspace('#activity','',url=>url.includes('2024-02-29')?
+        [{type:'할 일',title:'정리하기',url:'/todo?task=8'}]:
+        {start:'2024-01-01',activeDays:1,total:1,streak:{current:0,longest:1},
+            days:[{date:'2024-02-29',count:1,tasks:1}]});
+    await settle();
+    const filter=page.root.all().find(n=>n['aria-label']==='활동 종류');
+    filter.value='tasks';
+    await filter.onchange();
+    const cell=page.root.all().find(n=>n.title?.startsWith('2024-02-29'));
+    cell.dispatchEvent(new Event('click'));
+    await settle();
+    assert.deepEqual(page.requests,['/api/studio/activity','/api/studio/activity?type=tasks',
+        '/api/studio/activity/2024-02-29?type=tasks']);
+    assert.ok(page.body.all().some(n=>n.href==='/todo?task=8'&&n.textContent==='정리하기'));
 });
 
 test('archived projects are hidden from active projects and can be opened from the archive',async()=>{

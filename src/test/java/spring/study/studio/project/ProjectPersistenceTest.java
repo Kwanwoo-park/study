@@ -24,6 +24,9 @@ import spring.study.notification.entity.Notification;
 import spring.study.notification.service.NotificationService;
 import spring.study.organizer.CalendarService;
 import spring.study.studio.Marks;
+import spring.study.studio.activity.ActivityHistory;
+import spring.study.studio.activity.ChallengeFacade;
+import spring.study.studio.activity.ProfileFacade;
 import spring.study.common.time.ServiceTime;
 import spring.study.studio.social.RoomAccess;
 import spring.study.studio.social.RoomCollaboration;
@@ -41,9 +44,12 @@ import static org.mockito.Mockito.*;
 @DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @Import({TraceFlow.class, Marks.class, RoomAccess.class, RoomCollaboration.class,
-        TemplateLibrary.class, ProjectFacade.class, CalendarService.class})
+        TemplateLibrary.class, ProjectFacade.class, CalendarService.class, ActivityHistory.class,
+        ChallengeFacade.class, spring.study.studio.activity.ChallengeReminders.class, ProfileFacade.class})
 class ProjectPersistenceTest {
     @Autowired EntityManager em;
+    @Autowired ChallengeFacade challenges;
+    @Autowired ProfileFacade profiles;
     @Autowired CalendarService calendar;
     @MockitoBean NotificationService alerts;
     @MockitoBean VisibilityAccessPolicy visibility;
@@ -214,6 +220,27 @@ class ProjectPersistenceTest {
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 
+    @Autowired spring.study.studio.activity.ChallengeReminders reminders;
+
+    @Test void restrictedDaysRotatedInvitesAndPagedParticipants() {
+        var date=ServiceTime.today();
+        var code=UUID.fromString(challenges.create(me,new ChallengeFacade.Create("매주","오늘",date,14,null,true,
+                Integer.toString(date.getDayOfWeek().getValue()))));
+        for(int i=3;i<=23;i++) challenges.participate(user("참가"+i,i),code,true);
+        var page=challenges.detail(me,code);
+        assertThat(page.challenge().days()).isEqualTo(2);
+        assertThat(page.people()).hasSize(20);
+        assertThat(page.peopleCount()).isEqualTo(22);
+        assertThat(challenges.detail(me,code,1).people()).hasSize(2);
+        challenges.reminder(me,code,new ChallengeFacade.Reminder("00:00"));
+        reminders.send();
+        reminders.send();
+        verify(alerts,times(1)).createUngrouped(eq(me),anyString(),any(),anyString());
+        var newCode=UUID.fromString(challenges.rotate(me,code));
+        assertThat(challenges.detail(me,newCode).peopleCount()).isEqualTo(22);
+        assertThatThrownBy(()->challenges.detail(other,code)).isInstanceOf(ResponseStatusException.class);
+    }
+
     @Test void projectDraftBelongsToItsWriterAndRestoresAfterConflict() {
         var room=ChatRoom.builder().roomId("draft").name("초안").count(2L).build();
         em.persist(room);
@@ -249,6 +276,79 @@ class ProjectPersistenceTest {
         templates.save(me,id,new TemplateLibrary.Document("읽기","새 내용",0));
         var snap=templates.revisions(me,id).get(0);
         assertThat(templates.snapshot(me,id,snap.id()).body()).isEqualTo("초기 내용");
+        assertThat(profiles.posts(me,"검색",1)).isEmpty();
         assertThatThrownBy(()->templates.snapshot(other,id,snap.id())).isInstanceOf(ResponseStatusException.class);
     }
+
+    private UUID challenge(String room, boolean link) {
+        return UUID.fromString(challenges.create(me,
+                new ChallengeFacade.Create("한 줄", "오늘 배운 내용", null, 7, room, link)));
+    }
+
+    @Test void personalChallengeChecksAreIdempotentAndPrivate() {
+        var code = challenge(null, false);
+        challenges.check(me, code, new ChallengeFacade.Check(true, "처음", null));
+        challenges.check(me, code, new ChallengeFacade.Check(true, "수정", null));
+        assertThat(challenges.list(other)).isEmpty();
+        assertThat(challenges.list(me).get(0).today()).isTrue();
+        em.flush();
+        em.clear();
+        var view = challenges.detail(me, code);
+        assertThat(view.history()).containsExactly(new ChallengeFacade.Entry(ServiceTime.today(), "수정", null));
+        assertThat(view.streak().current()).isOne();
+        assertThat(view.people().get(0).count()).isOne();
+        challenges.check(me, code, new ChallengeFacade.Check(false, null, null));
+        assertThat(challenges.detail(me, code).history()).isEmpty();
+        assertThatThrownBy(() -> challenges.detail(other, code)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void roomMembershipIsCheckedAgainEvenForEnrolledMembers() {
+        var chat = ChatRoom.builder().roomId("daily").name("기록").count(2L).build();
+        chat.setHostId(other.getId());
+        em.persist(chat);
+        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
+        var key = challenge("daily", false);
+        assertThat(challenges.list(other)).hasSize(1);
+        assertThat(challenges.detail(other, key).challenge().canClose()).isTrue();
+        challenges.participate(other, key, true);
+        challenges.check(other, key, new ChallengeFacade.Check(true, "완료", null));
+        assertThat(challenges.detail(me, key).people()).hasSize(2);
+        em.createQuery("delete from ChatRoomMember c where c.member=:other").setParameter("other", other).executeUpdate();
+        em.flush();
+        em.clear();
+        assertThat(challenges.list(other)).isEmpty();
+        assertThat(challenges.detail(me, key).people()).hasSize(1);
+        assertThatThrownBy(() -> challenges.detail(other, key)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void leavingAfterCheckingInDoesNotExposeTheCheckToRemainingParticipants() {
+        var code = challenge(null, true);
+        challenges.participate(other, code, true);
+        challenges.check(other, code, new ChallengeFacade.Check(true, "오늘의 한 줄", null));
+        challenges.participate(other, code, false);
+        em.flush();
+        em.clear();
+        var detail = challenges.detail(me, code);
+        assertThat(detail.people()).singleElement().satisfies(p -> {
+            assertThat(p.name()).isEqualTo(me.getName());
+            assertThat(p.note()).isNull();
+        });
+        assertThat(detail.history()).isEmpty();
+        assertThat(profiles.activity(other).total()).isOne();
+    }
+
+    @Test void linkPreviewDoesNotExposeMembersAndClosedChallengeCannotBeChanged() {
+        var code = challenge(null, true);
+        challenges.check(me, code, new ChallengeFacade.Check(true,"기록",null));
+        assertThat(challenges.detail(other, code).people()).isEmpty();
+        challenges.participate(other, code, true);
+        assertThat(challenges.detail(other, code).people()).hasSize(2);
+        challenges.participate(other, code, false);
+        assertThat(challenges.detail(other, code).people()).isEmpty();
+        challenges.close(me, code);
+        assertThat(challenges.detail(me, code).challenge().ended()).isTrue();
+        assertThatThrownBy(() -> challenges.check(me, code, new ChallengeFacade.Check(true,"새 기록",null)))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
 }
