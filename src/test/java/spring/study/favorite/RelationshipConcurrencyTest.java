@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.component.BoardPurchases;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
+import spring.study.common.config.JacksonConfig;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.component.BoardReactions;
@@ -78,6 +79,39 @@ class RelationshipConcurrencyTest {
         var earlier = (Map<?, ?>) likes.getList(board.getId(), viewer, 1, 1).getBody();
         assertThat(earlier.get("following")).isEqualTo(Map.of(first.getId(), true));
         assertThat(earlier.get("nextCursor")).isEqualTo(0);
+    }
+
+    @Test
+    void favoriteListSerializesSeveralReactionsIncludingTheAuthorAndViewer() throws Exception {
+        var author = member("post-owner", "test-owner");
+        var viewer = member("post-viewer", "test-viewer");
+        var friend = member("post-friend", "test-friend");
+        var board = boards.save(Board.builder().member(author).content("post").build());
+        links.save(viewer, friend);
+        var first = favorites.save(author, board);
+        var second = favorites.save(viewer, board);
+        var third = favorites.save(friend, board, "👍");
+
+        var mapper = new JacksonConfig().objectMapper();
+        var body = likes.getList(board.getId(), viewer, 0, 10).getBody();
+        var json = mapper.readTree(mapper.writeValueAsBytes(body));
+        assertThat(json.path("totalCount").asInt()).isEqualTo(3);
+        assertThat(json.path("nextCursor").asInt()).isZero();
+        var list = json.path("list");
+        assertThat(list.size()).isEqualTo(3);
+        assertThat(list.get(0).path("member").path("email").asText()).isEqualTo(friend.getEmail());
+        assertThat(list.get(0).path("emoji").asText()).isEqualTo("👍");
+        assertThat(list.get(1).path("member").path("email").asText()).isEqualTo(viewer.getEmail());
+        assertThat(list.get(2).path("member").path("email").asText()).isEqualTo(author.getEmail());
+        for (var row : list) {
+            assertThat(row.path("board").path("id").asLong()).isEqualTo(board.getId());
+            assertThat(row.path("board").has("content")).isFalse();
+            assertThat(row.path("member").has("phone")).isFalse();
+            assertThat(row.path("member").has("birth")).isFalse();
+        }
+        assertThat(json.path("following").get(third.getId().toString()).asBoolean()).isTrue();
+        assertThat(json.path("following").get(second.getId().toString()).asBoolean()).isFalse();
+        assertThat(json.path("following").get(first.getId().toString()).asBoolean()).isFalse();
     }
 
     @Test

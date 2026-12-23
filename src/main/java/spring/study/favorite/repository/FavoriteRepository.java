@@ -27,7 +27,7 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
     Favorite findByMemberAndBoard(Member member, Board board);
 
     @Transactional(readOnly = true)
-    @EntityGraph(attributePaths = {"board", "member"})
+    @EntityGraph(attributePaths = "member")
     List<Favorite> findByBoard(Board board, Pageable pageable);
 
     @Transactional(readOnly = true)
