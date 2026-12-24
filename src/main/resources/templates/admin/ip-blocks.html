@@ -11,11 +11,21 @@
 <main class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <h1 class="simple-page-title mb-0">IP·이메일 영구 차단</h1>
+  <section th:if="${connection != null}" class="admin-token-dashboard" aria-labelledby="connection-title">
+    <h2 id="connection-title" class="h4">현재 접속 경로</h2>
+    <p><strong th:text="${connection.route}"></strong> · <span th:text="${connection.policy}"></span></p>
+    <p class="text-break">서버 연결 상대 <code th:text="${connection.peer}"></code>
+      · 판정에 쓰는 IP <code th:text="${connection.client}"></code></p>
+    <p th:if="${connection.ignoredHeaders}" class="alert alert-warning">
+      등록되지 않은 연결 상대가 IP 헤더를 보냈습니다. 운영 프록시 주소가 신뢰 목록에 있는지 확인하세요.
+    </p>
+    <a th:href="@{/admin/system/incidents(status='4xx')}">요청별 접속 경로와 제한 사유 보기</a>
+  </section>
   <section class="admin-token-dashboard" aria-labelledby="blocked-ip-title">
     <header class="admin-token-header">
       <div>
         <h2 id="blocked-ip-title" class="h4">Blocked IP List</h2>
-        <p id="block-description">등록한 IP는 즉시 차단되며 차단 기간은 무기한입니다.</p>
+        <p id="block-description">관리자가 등록한 IP는 즉시 무기한 차단됩니다. 로그인 시도 제한은 시간이 지나면 자동으로 풀립니다.</p>
       </div>
     </header>
     <p th:if="${error}" th:text="${error}" class="alert alert-danger" role="alert"></p>
@@ -33,16 +43,22 @@
         aria-labelledby="blocked-ip-title" role="list" tabindex="0">
       <li class="admin-token-item admin-block-ip-item" th:each="block : ${blocks}">
         <strong th:text="${block.ipAddress}"></strong>
-        <span th:if="${block.firstErrorAt != null}" th:text="|첫 요청 · ${#temporals.format(block.firstErrorAt, 'yyyy-MM-dd HH:mm:ss')} · ${block.firstErrorStatus} ${block.firstErrorPath} · 차단 대상 4xx 1회|"></span>
-        <span th:switch="${block.rule}">
-          <span th:case="'REPEATED_4XX'" th:text="|반복 4xx · ${block.httpStatus ?: '-'} ${block.requestPath ?: ''} · 24시간 내 2회로 영구 차단|"></span>
-          <span th:case="'LOGIN_FAILURES'">로그인 실패 한도 초과</span>
-          <span th:case="*" th:text="${block.blockedByMemberId == null ? '자동 차단' : '관리자'}"></span>
-        </span>
+        <span th:text="${block.blockedByMemberId == null ? '이전 차단 기록' : '관리자'}"></span>
         <time th:attr="datetime=${block.blockedAt}"
               th:text="|차단 ${#temporals.format(block.blockedAt, 'yyyy-MM-dd HH:mm:ss')}|"></time>
       </li>
     </ul>
+    <details th:if="${!#lists.isEmpty(previousBlocks)}">
+      <summary>이전 자동 차단 기록 · 현재 미적용 (최근 30건)</summary>
+      <ul>
+        <li th:each="block : ${previousBlocks}">
+          <strong th:text="${block.ipAddress}"></strong>
+          <span th:text="${block.rule == 'LOGIN_FAILURES' ? '로그인 실패' : '반복 4xx'}"></span>
+          <time th:text="${#temporals.format(block.blockedAt, 'yyyy-MM-dd HH:mm:ss')}"></time>
+          <span th:if="${block.firstErrorAt != null}" th:text="|${block.firstErrorStatus} ${block.firstErrorPath} → ${block.httpStatus} ${block.requestPath}|"></span>
+        </li>
+      </ul>
+    </details>
   </section>
   <section class="admin-token-dashboard" aria-labelledby="blocked-email-title">
     <header class="admin-token-header">

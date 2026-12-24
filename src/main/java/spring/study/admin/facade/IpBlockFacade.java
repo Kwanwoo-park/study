@@ -23,9 +23,19 @@ public class IpBlockFacade {
     private final IpBlockClientAddress clientAddress;
     private final EmailVerificationService emailVerification;
 
+    public record Connection(String peer, String client, String route, String policy, boolean ignoredHeaders) {}
+
+    public Connection connection(HttpServletRequest request) {
+        var origin = clientAddress.origin(request);
+        return new Connection(ClientIpResolver.canonicalAddress(request.getRemoteAddr()), origin.address(),
+                origin.route().description, clientAddress.policyDescription(),
+                origin.route() == IpBlockClientAddress.Route.IGNORED_HEADER);
+    }
+
     public String list(Model model, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         model.addAttribute("blocks", blocks.list());
+        model.addAttribute("previousBlocks", blocks.previousAutomaticBlocks());
         model.addAttribute("emailBlocks", emailVerification.listBlockedEmails());
         return "admin/ip-blocks";
     }
@@ -41,6 +51,9 @@ public class IpBlockFacade {
         if (address.equals(clientAddress.resolve(request))
                 || address.equals(ClientIpResolver.canonicalAddress(request.getRemoteAddr()))) {
             return invalid("error", "현재 접속에 사용 중인 IP는 차단할 수 없습니다.", response, model);
+        }
+        if (clientAddress.isTrustedProxy(address)) {
+            return invalid("error", "신뢰 프록시로 등록한 IP는 차단할 수 없습니다.", response, model);
         }
 
         try {

@@ -20,7 +20,8 @@ public class IpBlockController {
     private final IpBlockFacade facade;
 
     @GetMapping
-    public String list(Model model, HttpServletResponse response) {
+    public String list(Model model, HttpServletRequest request, HttpServletResponse response) {
+        model.addAttribute("connection", facade.connection(request));
         return facade.list(model, response);
     }
 

@@ -129,16 +129,20 @@ class IpBlockSecurityTest {
         when(legacyBlock.getBlockedAt()).thenReturn(blockedAt.minusSeconds(60));
         when(emailVerificationService.listBlockedEmails()).thenReturn(List.of(emailBlock, legacyBlock));
         when(blocks.list()).thenReturn(List.of(new BlockedIp("203.0.113.12", 7L)));
+        when(blocks.previousAutomaticBlocks()).thenReturn(List.of(
+                new BlockedIp("203.0.113.21", null, "LOGIN_FAILURES", null, null)));
 
         mvc.perform(get(PAGE).with(user(member(Role.USER)))).andExpect(status().isForbidden());
         verifyNoInteractions(emailVerificationService);
 
-        String html = mvc.perform(get(PAGE).with(user(member(Role.ADMIN))))
+        String html = mvc.perform(get(PAGE).with(user(member(Role.ADMIN))).header("X-Forwarded-For", "203.0.113.90"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
         String blockedTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
                 .withZone(ZoneId.systemDefault()).format(blockedAt);
+        assertThat(html).contains("현재 접속 경로", "신뢰 프록시 미설정", "전달 헤더 무시",
+                "이전 자동 차단 기록", "203.0.113.21").doesNotContain("203.0.113.90");
         assertThat(html).contains("IP·이메일 영구 차단", "Blocked IP List", "Blocked Email List",
                 "action=\"/admin/ip-blocks/email\"", "203.0.113.12", email, blockedTime, "주소 미기록");
     }
