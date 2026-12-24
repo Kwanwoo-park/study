@@ -26,6 +26,7 @@ import java.util.Map;
 @Order(Ordered.HIGHEST_PRECEDENCE + 25)
 @RequiredArgsConstructor
 public class IpBlockFilter extends OncePerRequestFilter {
+    public static final String BLOCKED = IpBlockFilter.class.getName() + ".blocked";
     private final IpBlockClientAddress clientAddress;
     private final IpBlockService blocks;
     private final ObjectMapper objectMapper;
@@ -34,8 +35,17 @@ public class IpBlockFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String address = clientAddress.resolve(request);
-        if (address != null) request.setAttribute(ClientIpResolver.RESOLVED_ADDRESS, address);
+        var origin = clientAddress.origin(request);
+        request.setAttribute(ClientIpResolver.RESOLVED_ADDRESS, origin);
+        if (origin.route() == IpBlockClientAddress.Route.DIRECT_DENIED) {
+            reject(response, HttpServletResponse.SC_FORBIDDEN, "허용되지 않은 접속 경로입니다.");
+            return;
+        }
+        if (origin.route() == IpBlockClientAddress.Route.INVALID_PROXY || origin.address() == null) {
+            reject(response, HttpServletResponse.SC_BAD_REQUEST, "요청의 접속 주소를 확인할 수 없습니다.");
+            return;
+        }
+        String address = origin.address();
         boolean blocked;
         try {
             blocked = blocks.isBlocked(address);
@@ -44,6 +54,7 @@ public class IpBlockFilter extends OncePerRequestFilter {
             return;
         }
         if (blocked) {
+            request.setAttribute(BLOCKED, Boolean.TRUE);
             rejectBlockedIp(request, response, blockedMessage.resolve(address, request));
             return;
         }

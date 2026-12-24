@@ -26,6 +26,30 @@ class IpBlockFilterTest {
             mapper, new BlockedIpMessage(locations));
 
     @Test
+    void proxyOnlyRejectsDirectAndMissingAddressesAndSharesTheValidatedIp() throws Exception {
+        var strict = new IpBlockFilter(new IpBlockClientAddress(List.of("192.0.2.7"), true, "X-Forwarded-For"),
+                blocks, mapper, new BlockedIpMessage(locations));
+        var direct = request("/api/member/login", "application/json", null);
+        direct.addHeader("X-Forwarded-For", "203.0.113.9");
+        var forbidden = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+        strict.doFilter(direct, forbidden, chain);
+        assertThat(forbidden.getStatus()).isEqualTo(403);
+        var invalid = request("/api/member/login", "application/json", null);
+        invalid.setRemoteAddr("192.0.2.7");
+        var badRequest = new MockHttpServletResponse();
+        strict.doFilter(invalid, badRequest, chain);
+        assertThat(badRequest.getStatus()).isEqualTo(400);
+        assertThat(chain.getRequest()).isNull();
+        var valid = request("/api/member/login", "application/json", null);
+        valid.setRemoteAddr("192.0.2.7");
+        valid.addHeader("X-Forwarded-For", "203.0.113.9");
+        strict.doFilter(valid, new MockHttpServletResponse(), chain);
+        assertThat(chain.getRequest()).isSameAs(valid);
+        assertThat(ClientIpResolver.resolve(valid)).isEqualTo("203.0.113.9");
+    }
+
+    @Test
     void koreanIpOverridesEnglishPreference() throws Exception {
         var request = request("/board/main", "text/html,application/xhtml+xml", Locale.ENGLISH);
         var response = reject(request, new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR"));

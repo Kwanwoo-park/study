@@ -4,56 +4,18 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.function.Predicate;
 
 public final class ClientIpResolver {
     public static final String RESOLVED_ADDRESS = ClientIpResolver.class.getName() + ".resolvedAddress";
 
     public static String resolve(HttpServletRequest request) {
-        return resolve(request, ClientIpResolver::isLocalNetworkAddress);
-    }
-
-    public static String resolve(HttpServletRequest request, Predicate<String> trustedProxy) {
         if (request == null) return "UNKNOWN";
-        if (request.getAttribute(RESOLVED_ADDRESS) instanceof String resolvedAddress) return resolvedAddress;
-
-        String remoteAddress = canonicalAddress(request.getRemoteAddr());
-
-        if (remoteAddress == null)
-            return "UNKNOWN";
-        else if (!trustedProxy.test(remoteAddress))
-            return remoteAddress;
-
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            String resolved = resolveForwardedFor(forwardedFor, trustedProxy);
-
-            if (resolved != null)
-                return resolved;
+        if (request.getAttribute(RESOLVED_ADDRESS) instanceof IpBlockClientAddress.Origin origin) {
+            return origin.address() == null ? "UNKNOWN" : origin.address();
         }
-
-        String normalizedRealIp = canonicalAddress(request.getHeader("X-Real-IP"));
-
-        return normalizedRealIp == null ? remoteAddress : normalizedRealIp;
-    }
-
-    private static String resolveForwardedFor(String forwardedFor, Predicate<String> trustedProxy) {
-        String[] addresses = forwardedFor.split(",");
-        String leftmostValidAddress = null;
-
-        for (int index = addresses.length - 1; index >= 0; index--) {
-            String candidate = canonicalAddress(addresses[index]);
-
-            if (candidate == null)
-                continue;
-
-            leftmostValidAddress = candidate;
-
-            if (!trustedProxy.test(candidate))
-                return candidate;
-        }
-
-        return leftmostValidAddress;
+        // Without the IP filter there is no trusted-proxy configuration.
+        String peer = canonicalAddress(request.getRemoteAddr());
+        return peer == null ? "UNKNOWN" : peer;
     }
 
     public static String canonicalAddress(String value) {
