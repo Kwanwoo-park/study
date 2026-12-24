@@ -3,7 +3,6 @@ package spring.study.common.component;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -14,7 +13,7 @@ import java.util.Set;
 public class IpBlockClientAddress {
     private static final String FORWARDED_FOR = "X-Forwarded-For";
     private static final Set<String> CLIENT_HEADERS = Set.of(FORWARDED_FOR, "X-Real-IP", "CF-Connecting-IP");
-    private final List<IpAddressMatcher> trustedProxies;
+    private final IpAddressRanges trustedProxies;
     private final boolean proxyOnly;
     private final String header;
 
@@ -38,7 +37,7 @@ public class IpBlockClientAddress {
             @Value("${security.ip-block.trusted-proxies:${STUDY_TRUSTED_PROXIES:}}") List<String> proxies,
             @Value("${security.ip-block.proxy-only:${STUDY_PROXY_ONLY:false}}") boolean proxyOnly,
             @Value("${security.ip-block.client-header:${STUDY_CLIENT_IP_HEADER:X-Forwarded-For}}") String header) {
-        this.trustedProxies = proxies.stream().map(String::strip).filter(p -> !p.isEmpty()).map(this::matcher).toList();
+        this.trustedProxies = new IpAddressRanges("security.ip-block.trusted-proxies", proxies);
         this.proxyOnly = proxyOnly;
         this.header = CLIENT_HEADERS.stream().filter(header::equalsIgnoreCase).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unsupported security.ip-block.client-header"));
@@ -57,9 +56,7 @@ public class IpBlockClientAddress {
         if (peer == null) return new Origin(null, Route.UNKNOWN);
         if (!isTrustedProxy(peer)) {
             if (proxyOnly) return new Origin(peer, Route.DIRECT_DENIED);
-            boolean forwarded = CLIENT_HEADERS.stream().anyMatch(name -> request.getHeader(name) != null)
-                    || request.getHeader("Forwarded") != null;
-            return new Origin(peer, forwarded ? Route.IGNORED_HEADER : Route.DIRECT);
+            return new Origin(peer, hasForwardedAddressHeader(request) ? Route.IGNORED_HEADER : Route.DIRECT);
         }
 
         // Only the configured header is authoritative. Never skip an invalid hop or fall back to another header.
@@ -84,16 +81,11 @@ public class IpBlockClientAddress {
     }
 
     public boolean isTrustedProxy(String address) {
-        return trustedProxies.stream().anyMatch(proxy -> proxy.matches(address));
+        return trustedProxies.contains(address);
     }
 
-    private IpAddressMatcher matcher(String proxy) {
-        String[] parts = proxy.split("/", 2);
-        String address = ClientIpResolver.canonicalAddress(parts[0]);
-        if (address == null || (parts.length == 2 && (!parts[1].matches("[0-9]{1,3}")
-                || Integer.parseInt(parts[1]) < 1 || Integer.parseInt(parts[1]) > (address.contains(":") ? 128 : 32)))) {
-            throw new IllegalArgumentException("security.ip-block.trusted-proxies must contain specific IPs or CIDRs");
-        }
-        return new IpAddressMatcher(parts.length == 1 ? address : address + "/" + parts[1]);
+    static boolean hasForwardedAddressHeader(HttpServletRequest request) {
+        return CLIENT_HEADERS.stream().anyMatch(name -> request.getHeader(name) != null)
+                || request.getHeader("Forwarded") != null;
     }
 }

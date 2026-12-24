@@ -23,9 +23,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 25)
+@Order(IpBlockFilter.ORDER)
 @RequiredArgsConstructor
 public class IpBlockFilter extends OncePerRequestFilter {
+    static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 25;
     public static final String BLOCKED = IpBlockFilter.class.getName() + ".blocked";
     private final IpBlockClientAddress clientAddress;
     private final IpBlockService blocks;
