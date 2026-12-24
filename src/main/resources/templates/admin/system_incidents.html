@@ -64,7 +64,7 @@
         <div class="admin-incident-type" th:text="|${incident.exceptionType} · ${incident.occurrenceCount}회 발생|"></div>
         <p class="admin-incident-message" th:text="${incident.errorMessage}"></p>
         <p class="admin-incident-message" th:if="${incident.blockDecision != null}">
-          <strong>IP 차단 판정</strong> · <span th:text="${incident.blockDecision}"></span>
+          <strong>접속 경로와 처리 결과</strong> · <span th:text="${incident.blockDecision}"></span>
         </p>
       </article>
     </div>

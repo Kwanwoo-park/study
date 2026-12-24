@@ -27,7 +27,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String SESSION_ID = JwtAuthenticationFilter.class.getName() + ".sessionId";
-    private static final String ADMIN_REQUEST = JwtAuthenticationFilter.class.getName() + ".ADMIN_REQUEST";
+    private static final String VERIFIED_ROLE = JwtAuthenticationFilter.class.getName() + ".verifiedRole";
     private static final Set<String> TOKEN_MANAGEMENT_PATHS = Set.of(
             "/api/member/login", "/api/member/logout",
             "/api/mobile/auth/login", "/api/mobile/auth/refresh", "/api/mobile/auth/logout",
@@ -51,10 +51,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (member != null) {
                 setAuthentication(member);
-                if (member.getRole() == Role.ADMIN) {
-                    // Tomcat records the response after Spring Security clears its context.
-                    request.setAttribute(ADMIN_REQUEST, Boolean.TRUE);
-                }
+                // The access log runs after Spring Security clears its context. Never infer this from a header.
+                request.setAttribute(VERIFIED_ROLE, member.getRole());
 
                 if (readBearerToken(request) != null) {
                     onlineUserService.markMobileActive(member.getId());
@@ -65,8 +63,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    public static boolean isAdminRequest(HttpServletRequest request) {
-        return request != null && Boolean.TRUE.equals(request.getAttribute(ADMIN_REQUEST));
+    public static Role verifiedRole(HttpServletRequest request) {
+        return request.getAttribute(VERIFIED_ROLE) instanceof Role role ? role : null;
     }
 
     private Member authenticateAccessToken(HttpServletRequest request) {

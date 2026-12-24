@@ -14,4 +14,6 @@ public interface BlockedIpRepository extends Repository<BlockedIp, String> {
     BlockedIp saveAndFlush(BlockedIp block);
 
     List<BlockedIp> findAllByOrderByBlockedAtDescIpAddressAsc();
+
+    List<BlockedIp> findTop30ByBlockedByMemberIdIsNullAndRuleInOrderByBlockedAtDesc(List<String> rules);
 }

@@ -57,18 +57,4 @@ public final class ClientIpResolver {
         return true;
     }
 
-    public static boolean isLocalNetworkAddress(String ipAddress) {
-        try {
-            InetAddress address = InetAddress.getByName(ipAddress);
-
-            return address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress() || isUniqueLocalIpv6(address);
-        } catch (Exception exception) {
-            return false;
-        }
-    }
-
-    private static boolean isUniqueLocalIpv6(InetAddress address) {
-        byte[] bytes = address.getAddress();
-        return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
-    }
 }

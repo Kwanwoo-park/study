@@ -2,25 +2,23 @@ package spring.study.admin.facade;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
-import spring.study.admin.component.ClientErrorIpBlocker;
 import spring.study.admin.dto.IncidentRequestContext;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.component.BusinessResponse;
 import spring.study.common.component.IpBlockClientAddress;
+import spring.study.common.component.IpBlockFilter;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.member.entity.Role;
 
-import java.time.Instant;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class SystemIncidentFacade {
     private static final Set<String> EXPECTED_MISSING = Set.of("/favicon.ico", "/service-worker.js",
             "/manifest.json", "/board/view", "/api/board/detail", "/api/board/view/delete");
@@ -31,7 +29,6 @@ public class SystemIncidentFacade {
     private static final Pattern RETIRED_REVIEW = Pattern.compile("/(?:book-reviews/[0-9]+(?:/edit)?|api/book-reviews/[0-9]+)");
     private final SystemIncidentService incidents;
     private final IpBlockClientAddress clientAddress;
-    private final ClientErrorIpBlocker clientErrorIpBlocks;
 
     public void record(HttpServletRequest request, int status, Throwable error) {
         IncidentRequestContext context = context(request, status);
@@ -45,31 +42,38 @@ public class SystemIncidentFacade {
 
     private IncidentRequestContext context(HttpServletRequest request, int status) {
         if (request == null) return new IncidentRequestContext(null, null, null);
-        String address = clientAddress.resolve(request);
+        var origin = clientAddress.origin(request);
         String path = request.getRequestURI();
         String decision = null;
         if (status >= 400 && status < 500) {
-            try {
-                decision = decide(request, status, path, address);
-            } catch (RuntimeException failure) {
-                decision = "차단 판정 저장 실패";
-                log.error("4xx 자동 IP 차단 기록 저장 실패", failure);
-            }
+            Role role = JwtAuthenticationFilter.verifiedRole(request);
+            String session = role == null ? "인증 미확인" : role == Role.ADMIN ? "관리자 세션" : "회원 세션";
+            String outcome = switch (origin.route()) {
+                case DIRECT_DENIED, INVALID_PROXY, UNKNOWN -> "인증 전 요청 거부";
+                default -> reason(request, status, path);
+            };
+            decision = origin.route().description + " · " + session + " · " + outcome;
         }
-        return new IncidentRequestContext(request.getMethod(), path, address, decision);
+        return new IncidentRequestContext(request.getMethod(), path, origin.address(), decision);
     }
 
-    private String decide(HttpServletRequest request, int status, String path, String address) {
+    // A response status is diagnostic evidence only. Authentication and request limits are enforced at entry.
+    private String reason(HttpServletRequest request, int status, String path) {
+        if (Boolean.TRUE.equals(request.getAttribute(IpBlockFilter.BLOCKED))) return "기존 IP 차단 적용";
+        String rateLimit = RateLimitExceeded.reason(request, status);
+        if (rateLimit != null) return "일시 제한 (" + rateLimit + ")";
+        String business = BusinessResponse.reason(request, status);
+        if (business != null) return "제외 (" + business + ")";
+        String route = path.substring(request.getContextPath().length());
         if (status == 404) {
-            String route = path.substring(request.getContextPath().length());
-            if (RETIRED_PATHS.contains(route) || RETIRED_REVIEW.matcher(route).matches()) return "두 기준 모두 제외 · 종료된 기능";
-            if (isExpectedNotFound(route)) return "두 기준 모두 제외 · 정적 파일 또는 삭제된 게시글";
+            if (RETIRED_PATHS.contains(route) || RETIRED_REVIEW.matcher(route).matches()) return "종료된 기능";
+            if (isExpectedNotFound(route)) return "정적 파일 또는 삭제된 게시글";
         }
-        if (RateLimitExceeded.isRejection(request, status)) return "두 기준 모두 제외 · 요청 횟수 제한";
-        if (JwtAuthenticationFilter.isAdminRequest(request)) return "두 기준 모두 제외 · 관리자 요청";
-        if (!clientAddress.canAutoBlock(address)) return "두 기준 모두 제외 · 자동 차단 대상이 아닌 주소";
-        return clientErrorIpBlocks.evaluate(address, Instant.now(), path.substring(0, Math.min(path.length(), 500)),
-                status, BusinessResponse.reason(request, status));
+        return switch (route) {
+            case "/api/member/login", "/api/mobile/auth/login" -> "로그인 응답 · 중복 집계 없음";
+            case "/api/mobile/auth/refresh" -> "인증 갱신 응답";
+            default -> "오류 기록만 유지";
+        };
     }
 
     private boolean isExpectedNotFound(String path) {

@@ -78,10 +78,6 @@ public class IpBlockClientAddress {
         return new Origin(peer, Route.INVALID_PROXY);
     }
 
-    public boolean canAutoBlock(String address) {
-        return address != null && !isTrustedProxy(address) && !ClientIpResolver.isLocalNetworkAddress(address);
-    }
-
     public String policyDescription() {
         if (trustedProxies.isEmpty()) return "신뢰 프록시 미설정 · 전달 헤더 사용 안 함";
         return (proxyOnly ? "프록시 전용" : "직접 연결도 허용") + " · " + header;

@@ -19,13 +19,13 @@ public class BlockedIp {
     @Column(name = "ip_address", length = 45, updatable = false)
     private String ipAddress;
 
-    @Column(name = "blocked_at", nullable = false, updatable = false)
+    @Column(name = "blocked_at", nullable = false)
     private LocalDateTime blockedAt;
 
-    @Column(name = "blocked_by_member_id", updatable = false)
+    @Column(name = "blocked_by_member_id")
     private Long blockedByMemberId;
 
-    @Column(length = 32, updatable = false)
+    @Column(length = 32)
     private String rule;
 
     @Column(length = 500, updatable = false)
@@ -39,12 +39,16 @@ public class BlockedIp {
     private String firstErrorPath;
     private Integer firstErrorStatus;
 
-    public static BlockedIp repeated(ClientErrorIpAttempt first, String path, Integer status) {
-        BlockedIp block = new BlockedIp(first.getIpAddress(), null, "REPEATED_4XX", path, status);
-        block.firstErrorAt = LocalDateTime.ofInstant(first.getLastErrorAt(), java.time.ZoneId.systemDefault());
-        block.firstErrorPath = first.getLastErrorPath();
-        block.firstErrorStatus = first.getLastErrorStatus();
-        return block;
+    // Earlier deployments also wrote automatic denials into this table. Unknown rules stay enforced.
+    public boolean historical() {
+        return blockedByMemberId == null && ("REPEATED_4XX".equals(rule) || "LOGIN_FAILURES".equals(rule));
+    }
+
+    public void confirmManualBlock(Long administratorId) {
+        if (!historical()) throw new IllegalStateException("이미 차단된 IP입니다.");
+        blockedAt = LocalDateTime.now();
+        blockedByMemberId = administratorId;
+        rule = "MANUAL";
     }
 
     public BlockedIp(String ipAddress, Long blockedByMemberId) {

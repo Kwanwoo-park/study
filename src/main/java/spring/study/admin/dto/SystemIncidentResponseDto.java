@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 public record SystemIncidentResponseDto(Long id, LocalDateTime occurredAt, String requestMethod,
                                         String requestPath, String requestIp, IpLocationResponse requestLocation,
                                         int httpStatus, String exceptionType, String message, long occurrenceCount,
-                                        boolean acknowledged, LocalDateTime acknowledgedAt) {
+                                        boolean acknowledged, LocalDateTime acknowledgedAt, String blockDecision) {
     public SystemIncidentResponseDto(SystemIncident incident, IpLocationResponse requestLocation) {
         this(
                 incident.getId(),
@@ -22,7 +22,8 @@ public record SystemIncidentResponseDto(Long id, LocalDateTime occurredAt, Strin
                 incident.getErrorMessage(),
                 incident.getOccurrenceCount(),
                 incident.isAcknowledged(),
-                incident.getAcknowledgedAt()
+                incident.getAcknowledgedAt(),
+                incident.getBlockDecision()
         );
     }
 }

@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.service.IpBlockService;
+import spring.study.admin.entity.BlockedIp;
 import spring.study.common.component.BlockedIpMessage;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.common.dto.IpLocationResponse;
@@ -33,6 +34,23 @@ import static org.mockito.Mockito.when;
 class BlockedIpPersistenceTest {
     @Autowired BlockedIpRepository repository;
     @Autowired IpBlockService service;
+
+    @Test
+    @Transactional
+    void oldAutomaticRecordsAreHistoricalAndCanBeExplicitlyBlockedAgain() {
+        String address = "203.0.113.73";
+        repository.saveAndFlush(new BlockedIp(address, null, "REPEATED_4XX", "/old", 404));
+        repository.saveAndFlush(new BlockedIp("203.0.113.74", null, "LOGIN_FAILURES", null, null));
+        repository.saveAndFlush(new BlockedIp("203.0.113.75", null, null, null, null));
+        assertThat(service.isBlocked(address)).isFalse();
+        assertThat(service.permits("203.0.113.74")).isTrue();
+        assertThat(service.isBlocked("203.0.113.75")).isTrue();
+        assertThat(service.previousAutomaticBlocks()).hasSize(2);
+        service.block(address, 7L);
+        assertThat(service.isBlocked(address)).isTrue();
+        assertThat(service.previousAutomaticBlocks()).hasSize(1);
+        assertThat(repository.findById(address).orElseThrow().getBlockedByMemberId()).isEqualTo(7L);
+    }
 
     @Test
     void committedBlockAppliesToNewFiltersAndDuplicateRegistrationKeepsOriginalRecord() throws Exception {

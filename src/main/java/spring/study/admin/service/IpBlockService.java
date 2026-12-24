@@ -19,7 +19,7 @@ public class IpBlockService {
     private final ApplicationEventPublisher events;
 
     public boolean isBlocked(String canonicalAddress) {
-        return canonicalAddress != null && repository.existsById(canonicalAddress);
+        return canonicalAddress != null && repository.findById(canonicalAddress).filter(block -> !block.historical()).isPresent();
     }
 
     public boolean permits(String canonicalAddress) {
@@ -32,27 +32,23 @@ public class IpBlockService {
 
     @Transactional
     public void block(String canonicalAddress, Long administratorId) {
-        save(new BlockedIp(canonicalAddress, administratorId));
-    }
-
-    @Transactional
-    public void blockForClientErrors(spring.study.admin.entity.ClientErrorIpAttempt first, String path, Integer status) {
-        save(BlockedIp.repeated(first, path, status));
-    }
-
-    @Transactional
-    public void blockForLoginFailures(String address) {
-        save(new BlockedIp(address, null, "LOGIN_FAILURES", null, null));
-    }
-
-    private void save(BlockedIp block) {
-        if (repository.findById(block.getIpAddress()).isEmpty()) {
-            repository.saveAndFlush(block);
-            events.publishEvent(new IpBlockedEvent(block.getIpAddress()));
+        var existing = repository.findById(canonicalAddress);
+        if (existing.isPresent()) {
+            if (!existing.get().historical()) return;
+            existing.get().confirmManualBlock(administratorId);
+        } else {
+            repository.saveAndFlush(new BlockedIp(canonicalAddress, administratorId));
         }
+        events.publishEvent(new IpBlockedEvent(canonicalAddress));
     }
 
     public List<BlockedIp> list() {
-        return repository.findAllByOrderByBlockedAtDescIpAddressAsc();
+        return repository.findAllByOrderByBlockedAtDescIpAddressAsc().stream()
+                .filter(block -> !block.historical()).toList();
+    }
+
+    public List<BlockedIp> previousAutomaticBlocks() {
+        return repository.findTop30ByBlockedByMemberIdIsNullAndRuleInOrderByBlockedAtDesc(
+                List.of("REPEATED_4XX", "LOGIN_FAILURES"));
     }
 }

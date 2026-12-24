@@ -21,15 +21,10 @@ import spring.study.admin.facade.SystemIncidentFacade;
 import spring.study.admin.repository.BlockedIpRepository;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.SystemIncidentService;
-import spring.study.common.component.BlockedIpMessage;
 import spring.study.common.component.IpBlockClientAddress;
-import spring.study.common.component.IpBlockFilter;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.component.RequestRateLimitFilter;
-import spring.study.common.component.TransactionRunner;
-import spring.study.common.dto.IpLocationResponse;
-import spring.study.common.service.IpLocationService;
 import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.component.JwtTokenProvider;
 import spring.study.jwt.service.JwtCookieService;
@@ -38,11 +33,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,16 +49,14 @@ import static org.mockito.Mockito.when;
         "security.ip-block.trusted-proxies=192.0.2.0/24"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ClientErrorIpBlocker.class, IpBlockService.class, TransactionRunner.class,
+@Import({IpBlockService.class,
         SystemIncidentFacade.class, SystemIncidentService.class, IpBlockClientAddress.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ClientErrorIpBlockPersistenceTest {
-    @Autowired ClientErrorIpBlocker attempts;
-    @Autowired IpBlockService blocks;
+    @Autowired IpBlockClientAddress clientAddress;
     @Autowired BlockedIpRepository blocked;
     @Autowired SystemIncidentFacade incidents;
     @Autowired SystemIncidentService incidentService;
-    @Autowired IpBlockClientAddress clientAddress;
 
     @Test
     void businessValidationStillRecordsIncidentsWithoutBlocking() {
@@ -89,30 +78,17 @@ class ClientErrorIpBlockPersistenceTest {
     }
 
     @Test
-    void secondClientErrorBlocksTheForwardedClientOnSubsequentRequests() throws Exception {
-        var request = new MockHttpServletRequest("GET", "/fixture");
-        request.setRemoteAddr("192.0.2.10");
-        request.addHeader("X-Forwarded-For", "203.0.113.30");
-
-        incidents.record(request, 404, null);
-        incidents.record(request, 500, new IllegalStateException("fixture"));
+    void unrelatedResponsesFromOneProxyClientAreLoggedWithoutASecondLoginPenalty() {
+        for (String path : java.util.List.of("/api/member/login", "/api/mobile/auth/login", "/api/mobile/auth/refresh")) {
+            var request = new MockHttpServletRequest(path.equals("/api/member/login") ? "PATCH" : "POST", path);
+            request.setRemoteAddr("192.0.2.10");
+            request.addHeader("X-Forwarded-For", "203.0.113.30");
+            incidents.record(request, path.equals("/api/member/login") ? 400 : 401, null);
+        }
         assertThat(blocked.existsById("203.0.113.30")).isFalse();
-
-        incidents.record(request, 499, null);
-        var entry = blocked.findById("203.0.113.30").orElseThrow();
-        assertThat(entry.getBlockedByMemberId()).isNull();
-        assertThat(entry.getRule()).isEqualTo("REPEATED_4XX");
-        assertThat(entry.getRequestPath()).isEqualTo("/fixture");
-        assertThat(entry.getHttpStatus()).isEqualTo(499);
         assertThat(blocked.existsById("192.0.2.10")).isFalse();
-
-        var response = new MockHttpServletResponse();
-        var chain = new MockFilterChain();
-        IpLocationService locations = mock(IpLocationService.class);
-        when(locations.findForBlockedClient("203.0.113.30")).thenReturn(IpLocationResponse.unknown());
-        new IpBlockFilter(clientAddress, blocks, new ObjectMapper(), new BlockedIpMessage(locations)).doFilter(request, response, chain);
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(chain.getRequest()).isNull();
+        assertThat(incidentService.recentPending()).filteredOn(row -> "203.0.113.30".equals(row.getRequestIp()))
+                .hasSize(3).allSatisfy(row -> assertThat(row.getBlockDecision()).contains("신뢰 프록시 경유", "인증 미확인"));
     }
 
     @Test
@@ -138,11 +114,11 @@ class ClientErrorIpBlockPersistenceTest {
         incidents.record(applicationError, 429, null);
         assertThat(blocked.existsById(address)).isFalse();
         incidents.record(applicationError, 429, null);
-        assertThat(blocked.existsById(address)).isTrue();
+        assertThat(blocked.existsById(address)).isFalse();
     }
 
     @Test
-    void retiredLinksDoNotBlockOldClientsButUnrelatedPathsStillCount() {
+    void retiredLinksAndUnknownPathsNeverBlockOldClients() {
         String address = "203.0.113.72";
         for (String path : new String[]{"/portfolio", "/portfolio/", "/api/portfolio/pdf", "/book-reviews",
                 "/book-reviews/42", "/book-reviews/42/edit", "/api/book-reviews", "/api/book-reviews/42"}) {
@@ -158,7 +134,7 @@ class ClientErrorIpBlockPersistenceTest {
         incidents.record(other, 404, null);
         assertThat(blocked.existsById(address)).isFalse();
         incidents.record(other, 404, null);
-        assertThat(blocked.existsById(address)).isTrue();
+        assertThat(blocked.existsById(address)).isFalse();
     }
 
     @Test
@@ -177,7 +153,7 @@ class ClientErrorIpBlockPersistenceTest {
         assertThat(incidentService.recentPending()).anyMatch(item -> item.getHttpStatus() == 404
                 && "/api/board/detail".equals(item.getRequestPath()));
         incidents.record(other, 404, null);
-        assertThat(blocked.existsById(address)).isTrue();
+        assertThat(blocked.existsById(address)).isFalse();
     }
 
     @Test
@@ -212,7 +188,10 @@ class ClientErrorIpBlockPersistenceTest {
         }
 
         assertThat(incidentService.recentPending()).filteredOn(incident -> path.equals(incident.getRequestPath()))
-                .singleElement().satisfies(incident -> assertThat(incident.getOccurrenceCount()).isEqualTo(2));
+                .singleElement().satisfies(incident -> {
+                    assertThat(incident.getOccurrenceCount()).isEqualTo(2);
+                    assertThat(incident.getBlockDecision()).contains("관리자 세션");
+                });
         assertThat(blocked.existsById(address)).isFalse();
 
         var anonymousRequest = new MockHttpServletRequest("GET", "/missing-anonymous-fixture");
@@ -220,49 +199,22 @@ class ClientErrorIpBlockPersistenceTest {
         incidents.record(anonymousRequest, 404, null);
         assertThat(blocked.existsById(address)).isFalse();
         incidents.record(anonymousRequest, 404, null);
-        assertThat(blocked.existsById(address)).isTrue();
-    }
-
-    @Test
-    void tracksTheMostRecentErrorWithinARollingTwentyFourHourPeriod() {
-        String address = "203.0.113.31";
-        Instant first = Instant.parse("2026-12-01T12:00:00Z");
-        Instant afterExpiration = first.plus(Duration.ofHours(24)).plusSeconds(1);
-
-        attempts.record(address, first);
-        attempts.record(address, afterExpiration);
         assertThat(blocked.existsById(address)).isFalse();
-
-        attempts.record(address, afterExpiration.plus(Duration.ofHours(24)));
-        assertThat(blocked.existsById(address)).isTrue();
     }
 
     @Test
-    void simultaneousErrorsAreCountedAndProduceOnePermanentBlock() throws Exception {
-        String address = "203.0.113.32";
-        Instant occurredAt = Instant.now();
-        var workers = Executors.newFixedThreadPool(2);
-        var start = new CountDownLatch(1);
-
-        try {
-            var first = workers.submit(() -> {
-                start.await();
-                attempts.record(address, occurredAt);
-                return null;
-            });
-            var second = workers.submit(() -> {
-                start.await();
-                attempts.record(address, occurredAt);
-                return null;
-            });
-            start.countDown();
-            first.get(5, TimeUnit.SECONDS);
-            second.get(5, TimeUnit.SECONDS);
-            assertThat(blocked.findAllByOrderByBlockedAtDescIpAddressAsc())
-                    .filteredOn(block -> block.getIpAddress().equals(address)).hasSize(1);
-        } finally {
-            workers.shutdownNow();
-        }
+    void untrustedForwardingAndFakeSessionHeadersCannotChangeTheAuditIdentity() {
+        var request = new MockHttpServletRequest("GET", "/unknown-claimed");
+        request.setRemoteAddr("203.0.113.31");
+        request.addHeader("X-Forwarded-For", "203.0.113.32");
+        request.addHeader("Authorization", "Bearer invalid");
+        request.addHeader("X-Chat-Platform", "ANDROID");
+        incidents.record(request, 404, null);
+        assertThat(incidentService.recentPending()).filteredOn(row -> "/unknown-claimed".equals(row.getRequestPath()))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.getRequestIp()).isEqualTo("203.0.113.31");
+                    assertThat(row.getBlockDecision()).contains("전달 헤더 무시", "인증 미확인");
+                });
     }
 
     @Test
@@ -304,13 +256,14 @@ class ClientErrorIpBlockPersistenceTest {
             assertThat(blocked.existsById(address)).isFalse();
         }
         assertThat(incidentService.recentPending()).filteredOn(i -> address.equals(i.getRequestIp()))
-                .extracting(i -> i.getBlockDecision()).containsExactlyInAnyOrder(
-                        "현재 제외 (채팅 메시지 저장 대기) · 이전 기준 1회 집계",
-                        "현재 제외 (채팅 메시지 저장 대기) · 이전 기준 차단 기준 충족");
+                .singleElement().satisfies(row -> {
+                    assertThat(row.getOccurrenceCount()).isEqualTo(2);
+                    assertThat(row.getBlockDecision()).contains("채팅 메시지 저장 대기");
+                });
     }
 
     @Test
-    void conflictIsLoggedButOnlyUnexpectedRequestsCount() {
+    void conflictsAndUnknownRoutesAreDistinguishedWithoutBlocking() {
         var address = "203.0.113.202";
         var request = new MockHttpServletRequest("PATCH", "/api/memos/1/draft");
         request.setRemoteAddr(address);
@@ -330,25 +283,8 @@ class ClientErrorIpBlockPersistenceTest {
             unknown.setRemoteAddr(address);
             incidents.record(unknown, 404, null);
         }
-        var evidence = blocked.findById(address).orElseThrow();
-        assertThat(evidence.getRule()).isEqualTo("REPEATED_4XX");
-        assertThat(evidence.getFirstErrorPath()).isEqualTo("/not-found-one");
-        assertThat(evidence.getRequestPath()).isEqualTo("/not-found-two");
-        assertThat(incidentService.recentPending()).filteredOn(i -> address.equals(i.getRequestIp()))
-                .extracting(i -> i.getBlockDecision()).containsExactlyInAnyOrder(
-                        "현재 제외 (메모 동시 편집 충돌) · 이전 기준 1회 집계",
-                        "현재 1회 집계 (차단 대상 4xx) · 이전 기준 차단 기준 충족",
-                        "현재 영구 차단 (24시간 내 2회) · 이전 기준 차단 기준 충족");
-    }
-
-    @Test
-    void excludedEventsDoNotExtendTheRealWindow() {
-        String address = "203.0.113.203";
-        Instant start = Instant.now().minus(Duration.ofHours(26));
-        attempts.record(address, start);
-        attempts.evaluate(address, start.plus(Duration.ofHours(23)), "/api/memos/1/draft", 409, "메모 동시 편집 충돌");
-        String decision = attempts.evaluate(address, start.plus(Duration.ofHours(25)), "/unknown", 404, null);
-        assertThat(decision).contains("현재 1회 집계", "이전 기준 차단 기준 충족");
         assertThat(blocked.existsById(address)).isFalse();
+        assertThat(incidentService.recentPending()).filteredOn(i -> address.equals(i.getRequestIp()))
+                .hasSize(3).anySatisfy(row -> assertThat(row.getBlockDecision()).contains("메모 동시 편집 충돌"));
     }
 }
