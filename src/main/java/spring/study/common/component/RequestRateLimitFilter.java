@@ -14,6 +14,8 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.exception.RateLimitUnavailable;
 
@@ -24,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 @Component
-public class RequestRateLimitFilter extends OncePerRequestFilter {
+public class RequestRateLimitFilter extends OncePerRequestFilter implements HandlerInterceptor {
     private final IpBlockClientAddress clientAddress;
     private final RequestRateLimiter limiter;
     private final ObjectMapper mapper;
@@ -45,6 +47,16 @@ public class RequestRateLimitFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         if (request.getDispatcherType() != DispatcherType.REQUEST) return true;
         return HttpRatePolicy.isRead(request) && assetPaths.contains(request.getRequestURI().substring(request.getContextPath().length()));
+    }
+
+    // Only MVC knows whether the route missed every application controller. This budget cannot deny a real route.
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (!(handler instanceof ResourceHttpRequestHandler) || shouldNotFilter(request)) return true;
+        var identity = HttpRatePolicy.identity(SecurityContextHolder.getContext().getAuthentication(),
+                clientAddress.resolve(request));
+        if (identity.limit() == RateLimit.GUEST) limiter.check(RateLimit.UNKNOWN_ROUTE, identity.subject());
+        return true;
     }
 
     @Override

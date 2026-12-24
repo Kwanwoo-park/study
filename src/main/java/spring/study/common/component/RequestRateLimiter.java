@@ -39,6 +39,11 @@ public class RequestRateLimiter {
             throw new RateLimitUnavailable(unavailable);
         }
         if (retry == null) throw new RateLimitUnavailable(null);
-        if (retry > 0) throw new RateLimitExceeded(retry);
+        if (retry > 0) {
+            if (buckets.size() == 1 && buckets.get(0).limit() == RateLimit.UNKNOWN_ROUTE) {
+                throw new RateLimitExceeded(retry, "비회원의 미등록 경로 반복 요청");
+            }
+            throw new RateLimitExceeded(retry);
+        }
     }
 }

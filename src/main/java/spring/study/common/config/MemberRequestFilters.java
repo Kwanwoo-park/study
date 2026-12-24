@@ -7,15 +7,22 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.header.HeaderWriterFilter;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import spring.study.common.component.RequestRateLimitFilter;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication
 @RequiredArgsConstructor
-public class MemberRequestFilters {
+public class MemberRequestFilters implements WebMvcConfigurer {
     private final JwtAuthenticationFilter jwt;
     private final RequestRateLimitFilter rate;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(rate);
+    }
 
     public HttpSecurity apply(HttpSecurity http) {
         // Restore the verified identity before counting, including requests rejected by CSRF or authorization.

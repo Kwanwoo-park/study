@@ -33,6 +33,26 @@ class RequestRateLimitFilterTest {
     }
 
     @Test
+    void anonymousMissesHaveASeparateBudgetThatCannotRejectControllersOrPackagedAssets() {
+        var fallback = new org.springframework.web.servlet.resource.ResourceHttpRequestHandler();
+        var response = new MockHttpServletResponse();
+        String address = "192.0.2.12";
+        filter.preHandle(request("GET", "/missing-path", address), response, fallback);
+        filter.preHandle(request("GET", "/js/common/common.js", address), response, fallback);
+        filter.preHandle(request("GET", "/member/login", address), response, new Object());
+        try {
+            var user = Member.builder().id(8L).build();
+            SecurityContextHolder.getContext().setAuthentication(
+                    UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
+            filter.preHandle(request("GET", "/missing-path", address), response, fallback);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        verify(limiter).check(UNKNOWN_ROUTE, ip(address));
+        verifyNoMoreInteractions(limiter);
+    }
+
+    @Test
     void trustedIpLimitRejectsAcrossRoutesBeforeHandler() throws Exception {
         String client = "203.0.113.6";
         String subject = ip(client);

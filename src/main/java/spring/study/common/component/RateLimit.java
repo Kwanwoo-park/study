@@ -7,7 +7,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 
 public enum RateLimit {
-    GUEST(10, 120, 60), MEMBER(20, 300, 60),
+    GUEST(10, 120, 60), MEMBER(20, 300, 60), UNKNOWN_ROUTE(0, 20, 60),
     READ(10, 300, 60), WRITE(5, 60, 60),
     SEARCH(4, 0, 0), POST(0, 5, 60), COMMENT(0, 10, 60),
     CHAT_CHUNK(12, 220, 60), UPLOAD(0, 5, 60), TRANSFER(0, 3, 60),
