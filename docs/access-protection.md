@@ -1,0 +1,57 @@
+# 접속 경로 확인과 로그인 보호
+
+**같은 공인 IP를 쓴다는 사실만으로 동일인이나 우회 접속을 확정할 수 없다.** 가족의 기기, 통신사 공유 주소, 실제로 그 네트워크를 거친 요청은 서버에서 같은 주소로 보일 수 있다. 서비스가 기록하는 것은 서버가 확인한 접속 경로, 인증 상태, 요청 패턴이다. [OWASP의 세션 식별 한계](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#binding-the-session-id-to-other-user-properties)
+
+## 1. 관리자가 먼저 확인할 항목
+
+`/admin/ip-blocks`의 **현재 접속 경로**에서 관리자의 요청을 서버에 전달한 연결 상대와 실제 판정 IP를 비교한다. 프록시를 쓰는데 전달 헤더가 무시되면 운영 프록시의 주소와 설정을 먼저 맞춘다. `/admin/system/incidents`의 4xx 내역에서는 같은 시각의 요청 경로, 상태 코드, **접속 경로와 처리 결과**를 확인한다. 아래 표의 경로 정보는 새 버전이 기록한 요청부터 표시된다.
+
+| 표시 | 확인한 사실과 조치 |
+|---|---|
+| 직접 연결 | 서버가 본 연결 상대 주소를 사용했다. 앞에 프록시가 있다면 연결 상대가 프록시 주소인지 먼저 확인한다. |
+| 직접 연결 · 전달 헤더 무시 | 신뢰 목록에 없는 상대가 주소 헤더를 보냈다. 설정되지 않은 정상 프록시도 이 결과가 나온다. 헤더에 적힌 주소는 차단 근거로 사용하지 않는다. |
+| 신뢰 프록시 경유 | 등록한 프록시를 통해 주소를 확인했다. 본인 여부는 별도로 판단한다. |
+| 프록시 전달 주소 확인 실패 | 설정한 헤더가 없거나 신뢰 경계를 확인할 수 없어 요청을 거절했다. 이때 표시되는 주소는 연결 상대다. |
+| 프록시 외 직접 연결 거부 | 프록시 전용 모드에서 등록되지 않은 상대가 원본 서버로 접속했다. 상태 확인 요청의 경로와 출처도 확인한다. |
+| 회원 세션·관리자 세션 | 서버가 인증 토큰과 계정 상태를 확인했다. 세션 ID가 있으면 유효한 로그인 기기인지도 확인한다. |
+| 인증 미확인 | 일반 방문자, 토큰 만료, 로그인 전 요청, 인증 필터에 도달하기 전에 거절된 요청이 포함된다. |
+| 일시 제한 | 비밀번호 실패, 요청량, 미등록 경로 중 실제 적용된 한도를 표시한다. 여러 한도에 걸리면 가장 오래 기다려야 하는 한도를 표시한다. |
+
+집 주소로 보이는 기록이 있다면 같은 시각의 프록시 접근 기록과 서버 기록을 대조한다. 프록시가 관측한 실제 상대 주소와 앱에서 채택한 주소가 다르면 헤더 처리 순서와 신뢰 목록부터 확인한다. 둘 다 같은 집 공인 주소여도 실제 기기와 접속자는 특정할 수 없다. 회원은 `/member/devices`에서 모르는 로그인 세션을 종료할 수 있다. 이 목록에는 로그인 전 실패 이력이 포함되지 않는다.
+
+## 2. 프록시 배포
+
+운영 Compose 파일은 아래 환경 변수를 앱으로 전달한다. Spring 설정에 대응하는 값이 명시돼 있으면 그 값을 우선한다. 실제 프록시 주소와 헤더를 확인하기 전에는 집 IP나 사설망 전체를 신뢰 목록에 넣지 않는다.
+
+| 환경 변수 | Spring 설정 | 기본값 |
+|---|---|---|
+| `STUDY_TRUSTED_PROXIES` | `security.ip-block.trusted-proxies` | 빈 목록. 실제로 관리하는 프록시 IP 또는 좁은 CIDR을 쉼표로 구분 |
+| `STUDY_CLIENT_IP_HEADER` | `security.ip-block.client-header` | `X-Forwarded-For`. 단일 주소만 전달하는 환경에서는 `X-Real-IP` 또는 `CF-Connecting-IP`를 명시 |
+| `STUDY_PROXY_ONLY` | `security.ip-block.proxy-only` | `false`. `true`일 때 신뢰 목록이 비어 있으면 시작을 중단 |
+
+1. **접속 경계를 확인한다.** 원본 서버에 직접 들어올 수 있는 경로를 방화벽이나 보안 그룹에서 실제 프록시로 한정한다. 프록시가 외부에서 받은 주소 헤더를 정리하고 연결 상대를 정확히 전달하는지 확인한다. 앱이 주소를 계산하므로 Tomcat이 먼저 연결 주소를 덮어쓰지 않게 한다. 운영 Compose의 `SERVER_FORWARD_HEADERS_STRATEGY`는 `none`이다. HTTPS를 프록시에서 종료한다면 로그인 리디렉션 주소와 쿠키 설정도 확인한다. [MDN의 전달 주소 신뢰 기준](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For#security_and_privacy_concerns)
+2. **프록시 구성에 맞는 헤더를 고른다.** Nginx가 유일한 진입점이면 실제 원격 주소로 `X-Forwarded-For`를 덮어쓰는 구성이 단순하다. 여러 프록시가 주소를 덧붙인다면 앱에 가까운 쪽부터 신뢰하는 프록시 주소만 건너뛰고 처음 만난 외부 주소를 채택한다. 이 주소보다 왼쪽의 주장은 무시한다. 주소에 포트가 붙지 않도록 구성한다. [Nginx 주소 처리](https://nginx.org/en/docs/http/ngx_http_realip_module.html#real_ip_recursive)와 [프록시 전달 방식](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#var_proxy_add_x_forwarded_for)
+3. **Cloudflare를 쓴다면 원본 연결을 먼저 인증한다.** 해당 사이트를 통해서만 들어온다는 보장이 있을 때 `CF-Connecting-IP`를 선택한다. 중간에 Nginx가 있다면 그 계층에서 출처를 검증하고 하나의 정리된 헤더만 전달한다. Workers 사용 여부도 확인한다. [Cloudflare 공식 헤더 안내](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip)
+4. **허용 범위를 검증하고 전용 모드를 켠다.** 설정한 프록시에서 전달하는 주소가 누락되거나 잘못되면 `400`을 반환한다. 프록시를 통과한 웹·앱 요청과 상태 확인 요청에 유효한 헤더가 있는지 확인한다. 이후 `STUDY_PROXY_ONLY=true`를 적용하면 프록시를 거치지 않은 연결에 `403`을 반환한다. 단순히 프록시 헤더가 있다는 이유로 접속을 허용하지 않는다.
+
+## 3. 공격 제한과 정상 접속 보호
+
+[비밀번호 로그인](../src/main/java/spring/study/member/component/PasswordLoginGuard.java)은 웹과 앱에서 같은 [Redis 한도](../src/main/resources/redis/password-attempt.lua)를 사용한다. 다음 수치는 이 프로젝트의 초기 운영값이다. 계정 단위 제한과 일시적인 출처별 제한을 함께 사용한다. [OWASP 로그인 제한 지침](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#login-throttling)과 [IP 기반 대응 지침](https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html#ip-mitigation-and-intelligence)
+
+| 최근 구간에서 허용하는 횟수 | 제한을 받는 다음 요청 |
+|---|---|
+| 같은 IP와 계정 조합에서 실패 5회 / 5분 | 해당 조합의 비밀번호 로그인 |
+| 여러 IP를 합쳐 같은 계정에서 실패 10회 / 15분 | 해당 계정의 비밀번호 로그인 |
+| 여러 계정을 합쳐 같은 IP에서 실패 20회 / 5분 | 해당 IP의 비밀번호 로그인 |
+| 성공 포함 계정당 5회, IP당 30회 / 1분 | 해당 범위의 비밀번호 확인 |
+| 비회원의 미등록 경로 요청 IP당 20회 / 1분 | 같은 IP에서 미등록 경로를 요청할 때만 추가 적용 |
+
+동시 요청도 한도를 넘지 않도록 비밀번호 확인 전에 각 구간에 자리를 잡는다. 비밀번호가 맞거나 내부 오류가 발생하면 해당 요청의 실패 집계만 되돌린다. 타인의 실패 기록과 전체 시도 한도는 유지한다. 계정이 없어도 같은 비밀번호 검증 비용과 실패 응답을 적용한다. 거절된 요청은 대기 시간을 연장하지 않는다. 남은 시간은 `429`의 `Retry-After`에 초 단위로 표시한다. 제한 저장소 장애 시 `503`을 반환한다.
+
+비밀번호 제한으로 기존 세션, 채팅, 알림이나 다른 API를 끊지 않는다. 같은 IP에서도 다른 계정은 조합별 한도와 분리된다. 다만 IP 전체의 단기 한도까지 도달하면 정상 이용자의 **새 비밀번호 로그인**도 잠시 기다릴 수 있다. 소셜 로그인, 계정 복구 및 서비스 전체 요청량 제한은 별도로 유지한다. 직접 연결·프록시 경유 여부, 브라우저 이름, 기기 표시값은 로그인 권한을 부여하지 않는다.
+
+## 4. 기존 기록과 전환
+
+- `blocked_ip`에서 관리자 ID가 없고 규칙이 `REPEATED_4XX` 또는 `LOGIN_FAILURES`인 행은 이력으로만 취급한다. `/admin/ip-blocks`에서 최근 30건을 확인할 수 있다. 관리자가 수동으로 등록한 주소와 출처가 불명확한 기존 차단은 계속 적용한다.
+- 관리자 차단이 필요한 기존 자동 차단 주소는 같은 화면에서 명시적으로 등록할 수 있다. 이메일 인증 차단 정책은 그대로 유지한다.
+- 새 버전은 `login_ip_attempt`와 `client_error_ip_attempt`를 읽거나 쓰지 않는다. DB 삭제나 새 마이그레이션은 필요 없다. 구버전 인스턴스가 요청을 받으면 이전 차단 규칙이 계속 작동할 수 있으므로 전환 후 실행 중인 버전을 확인한다.
