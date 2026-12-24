@@ -4,10 +4,16 @@ import jakarta.servlet.http.HttpServletRequest;
 
 public class RateLimitExceeded extends RuntimeException {
     private final long retryAfter;
+    private final String reason;
 
     public RateLimitExceeded(long retryAfter) {
+        this(retryAfter, "요청 횟수 제한");
+    }
+
+    public RateLimitExceeded(long retryAfter, String reason) {
         super("요청 한도를 초과했습니다. " + retryAfter + "초 후 다시 시도해 주세요.");
         this.retryAfter = retryAfter;
+        this.reason = reason;
     }
 
     public String retryAfter() {
@@ -15,10 +21,14 @@ public class RateLimitExceeded extends RuntimeException {
     }
 
     public void mark(HttpServletRequest request) {
-        request.setAttribute(RateLimitExceeded.class.getName(), Boolean.TRUE);
+        request.setAttribute(RateLimitExceeded.class.getName(), reason);
     }
 
     public static boolean isRejection(HttpServletRequest request, int status) {
-        return status == 429 && Boolean.TRUE.equals(request.getAttribute(RateLimitExceeded.class.getName()));
+        return reason(request, status) != null;
+    }
+
+    public static String reason(HttpServletRequest request, int status) {
+        return status == 429 && request.getAttribute(RateLimitExceeded.class.getName()) instanceof String text ? text : null;
     }
 }
