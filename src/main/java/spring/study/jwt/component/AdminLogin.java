@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.admin.service.AdminRecoveryCodes;
+import spring.study.admin.service.AdminTotp;
 import spring.study.common.component.ClientIpResolver;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
@@ -38,15 +39,17 @@ public class AdminLogin {
     private final JwtCookieService cookies;
     private final OnlineUserService online;
     private final AdminRecoveryCodes recovery;
+    private final AdminTotp totp;
 
     public record Proof(String challenge, String code) {
         @Override public String toString() { return "Proof[redacted]"; }
     }
 
     public enum Options {
-        EMAIL, BOTH, RECOVERY;
-        public boolean emailSent() { return this != RECOVERY; }
-        public boolean recoveryAvailable() { return this != EMAIL; }
+        EMAIL, BOTH, RECOVERY, AUTHENTICATOR, AUTHENTICATOR_BACKUP;
+        public boolean emailSent() { return this == EMAIL || this == BOTH; }
+        public boolean authenticator() { return this == AUTHENTICATOR || this == AUTHENTICATOR_BACKUP; }
+        public boolean recoveryAvailable() { return this == BOTH || this == RECOVERY || this == AUTHENTICATOR_BACKUP; }
     }
 
     private record Ticket(String id, Options options) {}
@@ -62,6 +65,7 @@ public class AdminLogin {
         var ticket = begin(member, "mobile");
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(Map.of(
                 "result", 0, "verificationRequired", true, "challenge", ticket.id(),
+                "authenticator", ticket.options().authenticator(),
                 "emailSent", ticket.options().emailSent(), "recoveryAvailable", ticket.options().recoveryAvailable(),
                 "message", "관리자 인증이 필요합니다. 최신 앱에서 인증을 완료해 주세요."));
     }
@@ -72,23 +76,29 @@ public class AdminLogin {
         String id = UUID.randomUUID().toString();
         String subject = member.getId().toString();
         boolean available = recovery.available(member.getId());
-        Options options = available ? Options.BOTH : Options.EMAIL;
-        try {
-            mail.send(EmailVerificationPurpose.ADMIN_LOGIN, subject, member.getEmail(), id);
-        } catch (EmailVerificationService.DeliveryFailure unavailable) {
-            if (!available) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "인증 메일을 보낼 수 없습니다. 잠시 후 다시 로그인해 주세요.");
-            options = Options.RECOVERY;
-        } catch (ResponseStatusException denied) {
-            if (!available || (denied.getStatusCode() != HttpStatus.FORBIDDEN
-                    && denied.getStatusCode() != HttpStatus.UNPROCESSABLE_CONTENT)) throw denied;
-            options = Options.RECOVERY;
-        }
+        Options options = totp.enabled(member.getId())
+                ? (available ? Options.AUTHENTICATOR_BACKUP : Options.AUTHENTICATOR)
+                : emailOptions(member, subject, id, available);
         // Only the latest first-factor login can finish, even when no email was delivered.
         var values = redis.opsForValue();
         values.set(key(channel, id), subject + ":" + options, EmailVerificationService.CODE_TTL);
         values.set(key("current", subject), binding(id, member), EmailVerificationService.CODE_TTL);
         return new Ticket(id, options);
+    }
+
+    private Options emailOptions(Member member, String subject, String id, boolean available) {
+        try {
+            mail.send(EmailVerificationPurpose.ADMIN_LOGIN, subject, member.getEmail(), id);
+            return available ? Options.BOTH : Options.EMAIL;
+        } catch (EmailVerificationService.DeliveryFailure unavailable) {
+            if (!available) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "인증 메일을 보낼 수 없습니다. 잠시 후 다시 로그인해 주세요.");
+            return Options.RECOVERY;
+        } catch (ResponseStatusException denied) {
+            if (!available || (denied.getStatusCode() != HttpStatus.FORBIDDEN
+                    && denied.getStatusCode() != HttpStatus.UNPROCESSABLE_CONTENT)) throw denied;
+            return Options.RECOVERY;
+        }
     }
 
     private String binding(String id, Member member) {
@@ -129,11 +139,14 @@ public class AdminLogin {
         Options options = Options.valueOf(saved.substring(saved.indexOf(':') + 1));
         Member member = members.findByIdForUpdate(Long.valueOf(subject)).orElseThrow(this::invalid);
         if (member.getRole() != Role.ADMIN || member.isAccessBlocked()
+                || options.authenticator() != totp.enabled(member.getId())
                 || !binding(id, member).equals(values.get(key("current", subject)))) throw invalid();
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(member.getEmail()));
         boolean recovered = !code.matches("[0-9]{6}");
         if (recovered) {
             if (!options.recoveryAvailable() || !recovery.recover(member, code)) throw invalid();
+        } else if (options.authenticator()) {
+            if (!totp.verify(member.getId(), code)) throw invalid();
         } else {
             if (!options.emailSent()) throw invalid();
             mail.verifyAdminLogin(subject, member.getEmail(), code, id);

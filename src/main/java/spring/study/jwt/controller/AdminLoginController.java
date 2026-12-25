@@ -23,6 +23,7 @@ public class AdminLoginController {
         response.setHeader("Cache-Control", "no-store");
         AdminLogin.Options options = login.webOptions(challenge);
         if (options == null) return "redirect:/member/login";
+        model.addAttribute("authenticator", options.authenticator());
         model.addAttribute("emailSent", options.emailSent());
         model.addAttribute("recoveryAvailable", options.recoveryAvailable());
         return "member/admin-code";

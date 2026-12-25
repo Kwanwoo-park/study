@@ -34,20 +34,33 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.mail.javamail.JavaMailSender;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.mail.component.SecurityNoticeListener;
 import spring.study.mail.service.SecurityMailQueue;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import java.time.Instant;
+import java.util.Base64;
 
 @DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "naver.id=unit", "security.jwt.secure-cookie=true"}, showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class,
+@Import({AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class, AdminTotp.class, Totp.class,
         SecurityNoticeListener.class, SecurityMailQueue.class, JwtCookieService.class})
 class AdminRecoveryCodesTest {
+    @DynamicPropertySource
+    static void configure(DynamicPropertyRegistry registry) {
+        byte[] key = new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        registry.add("security.admin.totp-key", () -> Base64.getEncoder().encodeToString(key));
+    }
+
     @MockitoBean StringRedisTemplate redis;
     @MockitoBean JavaMailSender sender;
+    @Autowired AdminTotp totp;
     @Autowired AdminRecoveryCodes codes;
     @Autowired MemberRepository members;
     @Autowired MemberService memberService;
@@ -57,6 +70,44 @@ class AdminRecoveryCodesTest {
     @Autowired PlatformTransactionManager transactions;
     @MockitoBean RequestRateLimiter limits;
     @MockitoBean EmailVerificationService mail;
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void authenticatorBindsEnrollmentAndConsumesTimeStepsOnlyOnce() throws Exception {
+        assertThat(Totp.code("12345678901234567890".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 1))
+                .isEqualTo("287082");
+        var owner = login("authenticator", Role.ADMIN);
+        Long id = owner.getId();
+        codes.issue(id, "authenticator");
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        var pending = new java.util.concurrent.atomic.AtomicReference<String>();
+        doAnswer(call -> { pending.set(call.getArgument(1)); return null; })
+                .when(values).set(eq("auth:admin:setup:" + id), anyString(), eq(Duration.ofMinutes(5)));
+        when(values.get("auth:admin:setup:" + id)).thenAnswer(call -> pending.get());
+        var setup = totp.begin(id, "authenticator");
+        assertThat(pending.get()).doesNotContain(setup.manualKey());
+        byte[] secret = new org.apache.commons.codec.binary.Base32().decode(setup.manualKey());
+        long now = Instant.now().getEpochSecond() / 30;
+        String code = Totp.code(secret, now);
+        sessions.saveSession("jti-other-device", owner, Duration.ofMinutes(5), "127.0.0.1", "second", "WEB");
+        assertThatThrownBy(() -> totp.confirm(id, "second", code)).isInstanceOf(ResponseStatusException.class);
+        totp.confirm(id, "authenticator", code);
+        assertThat(totp.enabled(id)).isTrue();
+        assertThat(sessions.isSessionValid("second", id)).isFalse();
+        assertThat(totp.verify(id, code)).isFalse();
+        String next = Totp.code(secret, now + 1);
+        assertThat(totp.verify(id, next)).isTrue();
+        assertThat(totp.verify(id, next)).isFalse();
+        assertThat(totp.verify(id, code)).isFalse();
+        events.publishEvent(new PasswordChangedEvent(id, owner.getEmail()));
+        assertThat(totp.enabled(id)).isTrue();
+        sessions.saveSession("new", owner, Duration.ofMinutes(5), "127.0.0.1", "fresh", "WEB");
+        totp.disable(id, "fresh");
+        assertThat(totp.enabled(id)).isFalse();
+        assertThat(sessions.isSessionValid("fresh", id)).isFalse();
+        verifyNoInteractions(sender);
+    }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -97,12 +148,21 @@ class AdminRecoveryCodesTest {
         context.setVariable("failedMail", 1L);
         assertThat(engine.process("admin/login-security", context))
                 .contains("비밀번호 불일치", "example", "39", "보안 메일 1건", "접속 IP별 실패");
+        context.setVariable("recent", true);
+        context.setVariable("totpConfigured", true);
+        context.setVariable("totpEnabled", false);
         assertThat(engine.process("admin/recovery-codes", context))
-                .contains("10개", "모두 폐기").doesNotContain(batch.codes().get(0));
+                .contains("10개", "모두 폐기", "인증 앱 등록").doesNotContain(batch.codes().get(0));
+        context.setVariable("recent", false);
+        assertThat(engine.process("admin/recovery-codes", context)).doesNotContain("id=\"setup-app\"");
         context.setVariable("emailSent", false);
         context.setVariable("recoveryAvailable", true);
         assertThat(engine.process("member/admin-code", context)).contains("id=\"backup-code\"")
                 .doesNotContain("id=\"digits\"", "id=\"switch-method\"", "disabled", "hidden");
+        context.setVariable("authenticator", true);
+        assertThat(engine.process("member/admin-code", context)).contains("인증 앱", "id=\"digits\"")
+                .doesNotContain("인증 메일을 보낼 수 없습니다");
+        context.setVariable("authenticator", false);
         context.setVariable("emailSent", true);
         assertThat(engine.process("member/admin-code", context)).contains("id=\"digits\"", "id=\"switch-method\"", "disabled");
     }

@@ -30,6 +30,19 @@
     overflow-wrap: anywhere;
     user-select: all;
 }
+[hidden] { display: none !important; }
+#manual-key {
+    display: block;
+    font: 600 1rem/1.65 ui-monospace, monospace;
+    padding: 12px;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+    background: var(--surface-muted);
+    color: var(--text-primary);
+    border-radius: 8px;
+    user-select: all;
+}
+#app-code { max-width: 14rem; letter-spacing: .25rem; margin: .5rem 0 1rem; }
 @media print {
     body > :not(main), .recovery-page > :not(#batch, h1), .recovery-controls { display: none !important; }
     .recovery-page, .recovery-panel, #codes li { background: white !important; color: black !important; }

@@ -81,7 +81,7 @@ public class AdminRecoveryCodes {
             events.publishEvent(new Notice(memberId, member.getEmail(), Action.REVOKED));
     }
 
-    private Member lockOwner(Long memberId, String sessionId) {
+    Member lockOwner(Long memberId, String sessionId) {
         Member member = members.findByIdForUpdate(memberId).orElseThrow(AdminRecoveryCodes::denied);
         if (member.getRole() != Role.ADMIN || member.isAccessBlocked()
                 || !sessions.isSessionValid(sessionId, memberId)) throw denied();

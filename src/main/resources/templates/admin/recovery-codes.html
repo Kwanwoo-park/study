@@ -4,25 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>관리자 복구 코드 · Kwanwoo Study</title>
+  <title>관리자 인증과 복구 코드 · Kwanwoo Study</title>
   <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-  <link rel="stylesheet" href="/css/admin/recovery-codes.css?v=20261225">
+  <link rel="stylesheet" href="/css/admin/recovery-codes.css?v=20261225-totp">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container recovery-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
-  <h1 class="simple-page-title">관리자 복구 코드</h1>
+  <h1 class="simple-page-title">관리자 인증과 복구 코드</h1>
+  <p>복구 코드와 인증 앱 설정은 관리자 로그인 후 10분 이내에 변경할 수 있습니다.</p>
+  <section id="relogin" class="recovery-panel" th:hidden="${recent != false}">
+    <h2>다시 로그인해 주세요</h2>
+    <p>설정을 바꾸려면 이 기기에서 로그아웃한 뒤 다시 로그인하세요.</p>
+    <button type="button" id="sign-out" class="btn btn-outline-secondary">이 기기에서 로그아웃</button>
+  </section>
   <p id="recovered" role="status" hidden>계정을 복구하고 이전 로그인을 모두 종료했습니다. 남은 코드를 확인하세요.</p>
   <section class="recovery-panel" id="account" aria-labelledby="available">
     <h2 id="available">남은 코드 <strong th:text="${status.remaining + '개'}"></strong></h2>
-    <p th:if="${status.remaining == 0}">인증 메일을 받지 못할 때를 대비해 복구 코드를 발급해 두세요.</p>
+    <p th:if="${status.remaining == 0}">인증 수단을 사용할 수 없을 때를 대비해 복구 코드를 발급해 두세요.</p>
     <p th:if="${status.remaining > 0 and status.remaining <= 2}">남은 코드가 적습니다. 새 코드를 발급해 안전하게 보관하세요.</p>
     <dl th:if="${status.issuedAt != null}">
       <dt>최근 발급</dt><dd><time th:datetime="${status.issuedAt}"></time></dd>
       <dt>마지막 사용</dt><dd><time th:datetime="${status.lastUsedAt}">사용 기록 없음</time></dd>
     </dl>
-    <div class="recovery-controls">
+    <div class="recovery-controls" th:hidden="${recent == false}">
       <button type="button" class="btn btn-primary" id="issue" th:text="${status.remaining > 0 ? '새 코드 10개 재발급' : '복구 코드 10개 발급'}"></button>
       <button type="button" class="btn btn-outline-danger" id="revoke" th:if="${status.remaining > 0}">모두 폐기</button>
     </div>
@@ -34,6 +40,29 @@
     <div class="recovery-controls">
       <button type="button" id="print" class="btn btn-outline-secondary">인쇄</button>
       <button type="button" id="done" class="btn btn-primary">보관 완료</button>
+    </div>
+  </section>
+  <section class="recovery-panel" id="authenticator" aria-labelledby="factor-title">
+    <h2 id="factor-title">인증 앱 <strong th:text="${totpEnabled == true ? '사용 중' : '미등록'}"></strong></h2>
+    <p th:if="${totpEnabled == true}">새로 로그인할 때 인증 앱에 표시되는 6자리 번호를 입력하세요. 앱을 잃어버렸다면 복구 코드로 로그인한 후 여기서 해제할 수 있습니다.</p>
+    <p th:if="${totpEnabled != true and totpConfigured != true}">현재 이메일 인증을 사용합니다. 인증 앱 등록은 서버에 암호화 키를 설정한 후 가능합니다.</p>
+    <p th:if="${totpEnabled != true and totpConfigured == true}">등록하면 웹과 앱에서 새로 로그인할 때 이메일 대신 인증 앱의 6자리 번호를 사용합니다. 먼저 복구 코드를 발급해 따로 보관하세요.</p>
+    <p th:if="${totpEnabled == true or totpConfigured == true}">인증 앱을 등록하거나 해제하면 이 기기를 포함해 모든 로그인이 종료됩니다.</p>
+    <div th:if="${recent == true}">
+      <button type="button" id="disable-app" class="btn btn-outline-danger" th:if="${totpEnabled == true}">해제하고 이메일 인증 사용</button>
+      <button type="button" id="setup-app" class="btn btn-outline-primary"
+              th:if="${totpEnabled != true and totpConfigured == true and status.remaining > 0}">인증 앱 등록</button>
+      <form id="confirm-app" autocomplete="off" hidden>
+        <p>인증 앱에서 계정을 추가하고 설정 키 직접 입력을 선택하세요. 이름은 Kwanwoo Study, 유형은 시간 기준(TOTP)입니다.</p>
+        <code id="manual-key" translate="no"></code>
+        <p>이 키는 누구에게도 공유하지 마세요. 5분 안에 아래 번호로 등록을 완료하세요.</p>
+        <label for="app-code">인증 앱의 현재 번호 6자리</label>
+        <input id="app-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="form-control">
+        <div class="recovery-controls">
+          <button type="submit" class="btn btn-primary">등록하고 다시 로그인</button>
+          <button type="button" id="cancel-app" class="btn btn-outline-secondary">취소</button>
+        </div>
+      </form>
     </div>
   </section>
   <p role="alert" id="recovery-error" class="text-danger"></p>
@@ -48,6 +77,6 @@
   </section>
 </main>
 <nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
-<script src="/js/admin/recovery-codes.js?v=20261225" defer></script>
+<script src="/js/admin/recovery-codes.js?v=20261225-totp" defer></script>
 </body>
 </html>

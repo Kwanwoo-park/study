@@ -15,7 +15,7 @@
         backup.disabled = document.getElementById('recovery-method').hidden = !recover;
         input = recover ? backup : email;
         button.textContent = recover ? '복구하고 로그인' : '인증하고 로그인';
-        toggle.textContent = recover ? '이메일 인증번호 사용' : '이메일을 받을 수 없나요? 복구 코드 사용';
+        toggle.textContent = recover ? toggle.dataset.primary : '복구 코드 사용';
         input.focus();
     });
     window.addEventListener('pagehide', () => { input.value = ''; });

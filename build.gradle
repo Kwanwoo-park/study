@@ -53,6 +53,7 @@ dependencies {
 	compileOnly 'org.projectlombok:lombok:1.18.32'
 	annotationProcessor 'org.projectlombok:lombok:1.18.32'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'commons-codec:commons-codec:1.21.0'
     implementation 'javax.xml.bind:jaxb-api:2.4.0-b180830.0359'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'

@@ -10,6 +10,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.admin.service.AdminRecoveryCodes;
+import spring.study.admin.service.AdminTotp;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.exception.RateLimitExceeded;
@@ -36,6 +37,7 @@ class AdminLoginTest {
     private final EmailVerificationService mail = mock(EmailVerificationService.class);
     private final LoginSessions sessions = mock(LoginSessions.class);
     private final RequestRateLimiter limits = mock(RequestRateLimiter.class);
+    private final AdminTotp totp = mock(AdminTotp.class);
     private final AdminRecoveryCodes recovery = mock(AdminRecoveryCodes.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -56,7 +58,7 @@ class AdminLoginTest {
         when(members.findByIdForUpdate(9L)).thenReturn(Optional.of(admin));
         when(members.updateLastLoginTime(9L)).thenReturn(admin);
         login = new AdminLogin(redis, mail, limits, members, sessions, new JwtCookieService(),
-                mock(OnlineUserService.class), recovery);
+                mock(OnlineUserService.class), recovery, totp);
     }
 
     @Test
@@ -109,6 +111,28 @@ class AdminLoginTest {
         assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(ResponseStatusException.class);
         verify(sessions).completeWeb(eq(admin), eq(request), eq(response), any());
         verifyNoMoreInteractions(sessions);
+    }
+
+    @Test
+    void enrolledAdminUsesAuthenticatorOrBackupAndCannotRedeemAnOldEmailChallenge() {
+        login.web(admin, response);
+        request.setCookies(response.getCookie("study_admin_challenge"));
+        when(totp.enabled(9L)).thenReturn(true);
+        var proof = new AdminLogin.Proof(null, "012345");
+        assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(ResponseStatusException.class);
+        verify(mail, never()).verifyAdminLogin(any(), any(), any(), any());
+        clearInvocations(mail);
+        when(recovery.available(9L)).thenReturn(true);
+        var ticket = login.mobile(admin);
+        assertThat(((Map<?, ?>) ticket.getBody()).get("authenticator")).isEqualTo(true);
+        var browser = new MockHttpServletResponse();
+        login.web(admin, browser);
+        request.setCookies(browser.getCookie("study_admin_challenge"));
+        assertThatThrownBy(() -> login.finishWeb(proof, request, browser)).isInstanceOf(ResponseStatusException.class);
+        when(totp.verify(9L, "012345")).thenReturn(true);
+        login.finishWeb(proof, request, browser);
+        verify(sessions).completeWeb(eq(admin), eq(request), eq(browser), any());
+        verifyNoInteractions(mail);
     }
 
     @Test
