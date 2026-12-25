@@ -585,6 +585,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 | 화면 | 경로 |
 | --- | --- |
 | 소개와 읽기 전용 체험 | `/` |
+| 골목 끝 · 3D 게임 (로그인 없이 직접 접속) | `/alley` |
 | 로그인·회원가입 | `/member/login`, `/member/register` |
 | 내 정보 | `/member/detail` |
 | 통합 검색 | `/search` · 기존 `/board/search`, `/member/search`도 해당 범위로 열립니다. |

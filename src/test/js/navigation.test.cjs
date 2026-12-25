@@ -39,13 +39,19 @@ function environment() {
     return {context, replaced, navigated};
 }
 
-test('standalone pages and the member navigation load the shared theme', () => {
+test('site pages use the shared theme and the standalone alley game keeps its own palette', () => {
     const common = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
     assert.match(common, /th:fragment="memberNavi[^]*?fragments\/common :: themeScript/);
     assert.match(common, /th:fragment="themeScript"[^>]*src="\/js\/common\/theme\.js/);
     for (const path of walk(resources).filter(p => p.endsWith('.html'))) {
         if (path.replaceAll('\\', '/').includes('/templates/fragments/')) continue;
         const html = readFileSync(path, 'utf8');
+        if (path === join(resources, 'games/alley.html')) {
+            // The game owns the entire canvas and must not load the site's light/dark switch.
+            assert.ok(/color-scheme:\s*dark\b/.test(html));
+            assert.ok(!/<script\b[^>]*\bsrc\s*=/i.test(html));
+            continue;
+        }
         if (!/<body\b/i.test(html) || !/<head\b|headerFragment/i.test(html)) continue;
         assert.match(html, /fragments\/common :: (?:memberNavi|themeScript)|src="\/js\/common\/theme\.js/, path);
     }
