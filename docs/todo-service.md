@@ -23,6 +23,7 @@
 ## 여러 날에 걸친 할 일
 
 - 생성 예시 `POST /api/todo`에 `{"content":"자료 준비","startDate":"2028-02-28","dueDate":"2028-03-01"}`을 보냅니다. 수정 시에는 `PATCH /api/todo/{id}/due-date`에 두 날짜를 함께 보냅니다. 종료일은 시작일과 같거나 늦어야 하며 반복과 함께 지정할 수 없습니다.
+- 두 날짜를 포함해 하나의 할 일로 저장합니다. 기간 중에는 `TODAY`, 시작 전에는 `UPCOMING`, 종료일 다음 날부터는 `OVERDUE`에 표시합니다. 미완료 마감 알림은 종료일에 한 번만 보냅니다.
 
 MySQL 스키마를 수동으로 관리하는 환경은 배포 전에 [시작일 마이그레이션](../src/main/resources/db/mysql/V20261225_04__todo_start_date.sql)을 적용합니다. 기존 행은 `start_date`가 `NULL`로 유지됩니다.
 

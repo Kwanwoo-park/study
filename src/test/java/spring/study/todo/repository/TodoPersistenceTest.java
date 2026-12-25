@@ -182,6 +182,28 @@ class TodoPersistenceTest {
     }
 
     @Test
+    void dueFiltersIncludeBothEndsOfAPeriodAndExcludeOtherMembersAndCompletedTasks() {
+        var owner = members.saveAndFlush(member("dates-owner@example.test", "01054545454"));
+        var other = members.saveAndFlush(member("dates-other@example.test", "01055555555"));
+        var today = ServiceTime.today();
+        var yesterday = today.minusDays(1);
+        var tomorrow = today.plusDays(1);
+        service.create("종료", yesterday, today, owner, null);
+        service.create("진행 중", yesterday, tomorrow, owner, null);
+        service.create("시작", today, tomorrow, owner, null);
+        service.create("예정", tomorrow, tomorrow.plusDays(1), owner, null);
+        service.create("지남", yesterday.minusDays(1), yesterday, owner, null);
+        service.create("다른 회원", today, tomorrow, other, null);
+        service.updateCompletion(service.create("완료", today, tomorrow, owner, null).id(), true, owner);
+        assertThat(service.findByDueDate(owner, TodoDueFilter.TODAY, 0, 20))
+                .extracting(item -> item.content()).containsExactly("종료", "진행 중", "시작");
+        assertThat(service.findByDueDate(owner, TodoDueFilter.UPCOMING, 0, 20))
+                .extracting(item -> item.content()).containsExactly("예정");
+        assertThat(service.findByDueDate(owner, TodoDueFilter.OVERDUE, 0, 20))
+                .extracting(item -> item.content()).containsExactly("지남");
+    }
+
+    @Test
     void personalSearchHandlesKeyboardLayoutWithoutIncludingOtherMembers() {
         Member owner = members.saveAndFlush(member("search-owner@example.test", "01022223335"));
         Member other = members.saveAndFlush(member("search-other@example.test", "01033334446"));

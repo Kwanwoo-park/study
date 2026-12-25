@@ -57,8 +57,8 @@ public class TodoService {
                 Sort.by("dueDate", "id"));
         Page<Todo> todos = switch (due) {
             case OVERDUE -> todoRepository.findByMemberAndCompletedFalseAndDueDateBefore(member, today, pageable);
-            case TODAY -> todoRepository.findByMemberAndCompletedFalseAndDueDate(member, today, pageable);
-            case UPCOMING -> todoRepository.findByMemberAndCompletedFalseAndDueDateAfter(member, today, pageable);
+            case TODAY -> todoRepository.findActiveOn(member, today, pageable);
+            case UPCOMING -> todoRepository.findUpcoming(member, today, pageable);
         };
         return todos.map(TodoResponseDto::new);
     }

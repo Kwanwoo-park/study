@@ -43,7 +43,7 @@ public class PersonalHubFacade {
 
     private List<HubSection> today(Member viewer) {
         var sections = new ArrayList<HubSection>();
-        add(sections, "오늘 마감", dueItems(viewer, TodoDueFilter.TODAY));
+        add(sections, "오늘 할 일", dueItems(viewer, TodoDueFilter.TODAY));
         add(sections, "기한이 지난 할 일", dueItems(viewer, TodoDueFilter.OVERDUE));
         add(sections, "내 메시지에 온 답장", rooms.unreadReplies(viewer).stream()
                 .map(PersonalHubFacade::replyItem).toList());
@@ -76,6 +76,7 @@ public class PersonalHubFacade {
 
     private static String todoDetail(TodoResponseDto task) {
         if (task.completed()) return "완료";
+        if (task.startDate() != null) return task.startDate() + " ~ " + task.dueDate();
         return task.dueDate() == null ? "진행 중" : task.dueDate().toString();
     }
 

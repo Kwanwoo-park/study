@@ -55,7 +55,7 @@ class PersonalHubFacadeTest {
         when(memos.recent(viewer)).thenReturn(List.of(memo));
 
         assertThat(hub.load(viewer, "  ")).containsExactly(
-                new HubSection("오늘 마감", List.of(new Item("TODAY", 1L, "발표", "2026-12-18"))),
+                new HubSection("오늘 할 일", List.of(new Item("TODAY", 1L, "발표", "2026-12-18"))),
                 new HubSection("기한이 지난 할 일", List.of(new Item("OVERDUE", 2L, "검토", "2026-12-17"))),
                 new HubSection("내 메시지에 온 답장", List.of(new Item("CHAT", "room", "채팅방", "3건", "message"))),
                 new HubSection("최근 편집한 메모", List.of(new Item("MEMO", 4L, "회의", "요약"))));

@@ -39,10 +39,18 @@ public interface TodoRepository extends JpaRepository<Todo, Long> {
     Page<Todo> findByMemberAndCompletedFalseAndDueDateBefore(Member member, LocalDate today, Pageable pageable);
 
     @EntityGraph(attributePaths = "series")
-    Page<Todo> findByMemberAndCompletedFalseAndDueDate(Member member, LocalDate today, Pageable pageable);
+    @Query("""
+            select t from todo t where t.member = :member and t.completed = false
+                and t.dueDate >= :today and coalesce(t.startDate, t.dueDate) <= :today
+            """)
+    Page<Todo> findActiveOn(@Param("member") Member member, @Param("today") LocalDate today, Pageable pageable);
 
     @EntityGraph(attributePaths = "series")
-    Page<Todo> findByMemberAndCompletedFalseAndDueDateAfter(Member member, LocalDate today, Pageable pageable);
+    @Query("""
+            select t from todo t where t.member = :member and t.completed = false
+                and t.dueDate > :today and (t.startDate is null or t.startDate > :today)
+            """)
+    Page<Todo> findUpcoming(@Param("member") Member member, @Param("today") LocalDate today, Pageable pageable);
 
     @Transactional(readOnly = true)
     @Query("""

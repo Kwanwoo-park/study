@@ -11,7 +11,7 @@
             .map(item => ({...item, detail: [label, item.detail].filter(Boolean).join(' · ')}));
         return [
             {title: '주요 일정', items: [
-                ...recent('TODAY', '오늘 마감'), ...recent('MEETING', '약속'), ...recent('OVERDUE', '기한 지남', 1)
+                ...recent('TODAY', '오늘 할 일'), ...recent('MEETING', '약속'), ...recent('OVERDUE', '기한 지남', 1)
             ]},
             {title: '최근 활동', items: [...recent('CHAT', '답장'), ...recent('MEMO', '메모')]}
         ].filter(section => section.items.length);
