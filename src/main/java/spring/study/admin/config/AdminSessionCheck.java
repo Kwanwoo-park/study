@@ -25,7 +25,15 @@ import java.time.Instant;
 public class AdminSessionCheck implements WebMvcConfigurer, HandlerInterceptor {
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
-    public @interface Required {}
+    public @interface Required {
+        boolean recent() default false;
+    }
+
+    public static boolean recent(HttpServletRequest request) {
+        Instant now = Instant.now();
+        return request.getAttribute(JwtAuthenticationFilter.ADMIN_VERIFIED_AT) instanceof Instant verified
+                && verified.isAfter(now.minusSeconds(600)) && !verified.isAfter(now.plusSeconds(5));
+    }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
@@ -38,13 +46,16 @@ public class AdminSessionCheck implements WebMvcConfigurer, HandlerInterceptor {
         // The signed login proof is valid for the entire session, including token renewals.
         boolean verified = JwtAuthenticationFilter.verifiedRole(request) == Role.ADMIN
                 && request.getAttribute(JwtAuthenticationFilter.ADMIN_VERIFIED_AT) instanceof Instant;
-        log.info("Admin session action={} verified={}", method.getMethod().getName(), verified);
-        if (verified) return true;
+        boolean allowed = verified && (!method.getMethodAnnotation(Required.class).recent() || recent(request));
+        log.info("Admin session action={} allowed={}", method.getMethod().getName(), allowed);
+        if (allowed) return true;
 
         response.setHeader("Cache-Control", "no-store");
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write("""
+        response.getWriter().write(verified ? """
+                {"result":-1,"code":"ADMIN_RELOGIN_REQUIRED","message":"보안 설정 변경은 관리자 로그인 후 10분 이내에만 가능합니다. 로그아웃 후 다시 로그인해 주세요."}
+                """ : """
                 {"result":-1,"message":"관리자 로그인이 필요합니다."}
                 """);
         return false;

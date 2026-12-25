@@ -30,7 +30,7 @@ public class AdminRecoveryController {
         return "admin/recovery-codes";
     }
 
-    @AdminSessionCheck.Required
+    @AdminSessionCheck.Required(recent = true)
     @PostMapping("/api/admin/recovery-codes")
     public ResponseEntity<AdminRecoveryCodes.Batch> issue(@AuthenticationPrincipal Member member,
             HttpServletRequest request) {
@@ -38,7 +38,7 @@ public class AdminRecoveryController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(recovery.issue(member.getId(), session));
     }
 
-    @AdminSessionCheck.Required
+    @AdminSessionCheck.Required(recent = true)
     @DeleteMapping("/api/admin/recovery-codes")
     public ResponseEntity<Void> revoke(@AuthenticationPrincipal Member member,
             HttpServletRequest request) {
