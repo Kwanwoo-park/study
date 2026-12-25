@@ -119,9 +119,9 @@ public class MemberApiController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<?> searchMember(@RequestParam String name) {
+    public ResponseEntity<?> searchMember(@RequestParam String name, @RequestParam(required = false) Long beforeId) {
         Member member = jwtManager.requireMember();
-        return memberFacade.search(name, member);
+        return memberFacade.search(name, member, beforeId);
     }
 
     @DeleteMapping("/withdrawal")

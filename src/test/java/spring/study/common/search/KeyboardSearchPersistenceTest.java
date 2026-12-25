@@ -25,6 +25,7 @@ import spring.study.forbidden.entity.Risk;
 import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
 import spring.study.member.dto.MemberSearchResponseDto;
+import spring.study.member.dto.MemberSearchPage;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
@@ -34,6 +35,7 @@ import spring.study.memo.entity.MemoColor;
 import spring.study.memo.service.MemoService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -67,13 +69,39 @@ class KeyboardSearchPersistenceTest {
         em.flush();
         em.clear();
 
-        assertThat(members.findMembersByName(viewer, " ㅅㄷㄴㅅ ")).extracting(MemberSearchResponseDto::name)
+        assertThat(members.findMembersByName(viewer, " ㅅㄷㄴㅅ ", null).getContent()).extracting(MemberSearchResponseDto::name)
                 .containsExactlyInAnyOrder("Test ㅅㄷㄴㅅ", "ㅅㄷㄴㅅ only", "Test friend");
-        assertThat(members.findMembersByName(viewer, "hidden")).isEmpty();
-        assertThat(members.findMembersByName(viewer, "dkssud")).containsExactly(
-                new MemberSearchResponseDto(legacy.getId(), "third@example.test", "안녕", Member.DEFAULT_PROFILE));
-        assertThat(members.findMembersByName(null, "dkssud")).isEmpty();
-        assertThat(members.findMembersByName(viewer, " ")).isEmpty();
+        assertThat(members.findMembersByName(viewer, "hidden", null)).isEmpty();
+        assertThat(members.findMembersByName(viewer, "dkssud", null).getContent()).containsExactly(
+                new MemberSearchResponseDto(legacy.getId(), "안녕", Member.DEFAULT_PROFILE));
+        assertThat(members.findMembersByName(null, "dkssud", null)).isEmpty();
+        assertThat(members.findMembersByName(viewer, " ", null)).isEmpty();
+    }
+
+    @Test
+    void memberSearchLimitsResultsAndAppliesVisibilityBeforePaging() {
+        var viewer = member("viewer", "viewer");
+        var first = member("oldest", "안녕");
+        member("hidden", "안녕").changeVisibility(CommonVisibility.PRIVATE);
+        for (int i = 0; i < 20; i++) member("match" + i, "안녕");
+        member("secret", "안녕").changeVisibility(CommonVisibility.PRIVATE);
+
+        var page = MemberSearchPage.from(members.findMembersByName(viewer, "dkssud", null));
+        assertThat(page.list()).hasSize(20).extracting(MemberSearchResponseDto::id)
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+        assertThat(page.nextBeforeId()).isEqualTo(page.list().get(19).id());
+        member("new", "안녕");
+        var last = MemberSearchPage.from(members.findMembersByName(viewer, "dkssud", page.nextBeforeId()));
+        assertThat(last.list()).extracting(MemberSearchResponseDto::id).containsExactly(first.getId());
+        assertThat(last.nextBeforeId()).isNull();
+    }
+
+    @Test
+    void memberSearchChecksInputBeforeGeneratingKeyboardVariants() {
+        var viewer = member("viewer", "viewer");
+        assertThat(members.findMembersByName(viewer, "a".repeat(255), null)).isEmpty();
+        assertThatIllegalArgumentException().isThrownBy(() -> members.findMembersByName(viewer, "a".repeat(256), null));
+        assertThatIllegalArgumentException().isThrownBy(() -> members.findMembersByName(viewer, "name", 0L));
     }
 
     @Test

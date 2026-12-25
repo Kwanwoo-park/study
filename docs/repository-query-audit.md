@@ -15,7 +15,9 @@
 
 회원 이름 검색은 `MemberRepository.searchVisibleByName`에서 공개 회원, 본인, 내가 팔로우한 회원만 선택한다. 한글·영문 자판 변환 검색도 같은 조건을 사용한다. 프로필의 게시글 수와 실제 목록은 `VisibilityAccessPolicy.boardScope`로 공개 범위를 결정한다.
 
-`GET /api/member/search`는 `MemberSearchResponseDto`에 필요한 `id`, `email`, `name`, `profile`만 조회한다. 앱은 회원 ID로 검색 결과를 구분하고 웹은 이메일로 프로필에 연결한다. `MobileDirectoryTest`에서 응답 JSON의 필드를 엄격히 비교해 전화번호·생년월일 등 다른 정보가 추가되면 감지한다.
+`GET /api/member/search`는 `MemberSearchResponseDto`에 필요한 `id`, `name`, `profile`만 조회한다. 웹은 `/member/search/detail?id=...`로 프로필에 연결한다. `MobileDirectoryTest`는 이메일·전화번호·생년월일 등 다른 필드가 응답에 추가되지 않도록 JSON을 엄격히 비교한다.
+
+검색어는 최대 255자다. 공개 범위와 이름 조건을 적용한 뒤 회원 ID 내림차순으로 한 번에 최대 20명을 반환한다. 같은 검색어의 다음 페이지는 응답의 `nextBeforeId`를 요청의 `beforeId`로 전달한다. 다음 페이지가 없으면 `nextBeforeId`는 `null`이다. 빈 검색어에는 빈 목록을 반환한다.
 
 ## 커서와 마지막 페이지
 

@@ -6,6 +6,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -24,6 +26,7 @@ import spring.study.member.dto.MemberChangedEvent;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
 import spring.study.member.dto.MemberSearchResponseDto;
+import spring.study.member.dto.SearchScope;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
@@ -73,9 +76,14 @@ public class MemberService implements UserDetailsService {
     }
 
     @Transactional(readOnly = true)
-    public List<MemberSearchResponseDto> findMembersByName(Member viewer, String name) {
-        if (viewer == null || name == null || name.isBlank()) return List.of();
-        return memberRepository.searchVisibleByName(viewer, KeyboardSearch.containsPatterns(name.trim()));
+    public Slice<MemberSearchResponseDto> findMembersByName(Member viewer, String name, Long beforeId) {
+        if (beforeId != null && beforeId <= 0) throw new IllegalArgumentException("올바른 회원 검색 위치를 입력해 주세요.");
+        if (name != null && name.length() > SearchScope.MEMBER.maxLength()) {
+            throw new IllegalArgumentException("검색어는 " + SearchScope.MEMBER.maxLength() + "자 이내로 입력해 주세요.");
+        }
+        if (viewer == null || name == null || name.isBlank()) return new SliceImpl<>(List.of());
+        return memberRepository.searchVisibleByName(viewer, KeyboardSearch.containsPatterns(name.strip()),
+                beforeId, PageRequest.of(0, 20));
     }
 
     @Transactional(readOnly = true)

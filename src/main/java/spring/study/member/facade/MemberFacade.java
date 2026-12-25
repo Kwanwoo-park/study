@@ -32,6 +32,7 @@ import spring.study.member.component.PasswordLoginGuard;
 import spring.study.member.component.PasswordPolicy;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
+import spring.study.member.dto.MemberSearchPage;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 import spring.study.member.service.UserService;
@@ -202,8 +203,9 @@ public class MemberFacade {
         return ResponseEntity.ok(Map.of("result", member.getId()));
     }
 
-    public ResponseEntity<?> search(String name, Member viewer) {
-        return ResponseEntity.ok(Map.of("result", 10L, "list", memberService.findMembersByName(viewer, name)));
+    public ResponseEntity<MemberSearchPage> search(String name, Member viewer, Long beforeId) {
+        var page = memberService.findMembersByName(viewer, name, beforeId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(MemberSearchPage.from(page));
     }
 
     private ResponseEntity<?> invalidInput(String message) {

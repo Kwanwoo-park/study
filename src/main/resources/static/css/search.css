@@ -95,21 +95,12 @@
     object-fit: cover;
 }
 
-.member-result-info {
-    min-width: 0;
-}
-
 .member-result-name {
-    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 700;
 }
 
-.member-result-email {
-    display: block;
-    margin-top: 3px;
-    overflow: hidden;
-    color: var(--text-secondary);
-    font-size: 14px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+#member-search-more {
+    margin-top: 1rem;
 }

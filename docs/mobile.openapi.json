@@ -271,6 +271,37 @@
         "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "required": ["group", "hits", "hasNext"], "properties": {"group": {"type": "string"}, "hits": {"type": "array", "items": {"type": "object", "required": ["boardId", "author", "text"], "properties": {"boardId": {"type": "integer", "format": "int64"}, "author": {"type": "string"}, "text": {"type": "string"}}}}, "hasNext": {"type": "boolean"}}}}, "example": [{"group": "REPLY", "hits": [{"boardId": 42, "author": "회원", "text": "검색"}], "hasNext": true}]}}}}
       }
     },
+    "/api/member/search": {
+      "get": {
+        "description": "Search visible profiles by descending member ID. Pass nextBeforeId as beforeId for the same name until nextBeforeId is null.",
+        "parameters": [
+          {"name": "name", "in": "query", "required": true, "schema": {"type": "string", "maxLength": 255}},
+          {"name": "beforeId", "in": "query", "required": false, "schema": {"type": "integer", "format": "int64", "minimum": 1}}
+        ],
+        "responses": {
+          "200": {"description": "Visible profiles", "content": {"application/json": {
+            "schema": {
+              "type": "object", "required": ["result", "list", "nextBeforeId"], "additionalProperties": false,
+              "properties": {
+                "result": {"type": "integer", "enum": [10]},
+                "list": {"type": "array", "maxItems": 20, "items": {
+                  "type": "object", "required": ["id", "name", "profile"], "additionalProperties": false,
+                  "properties": {
+                    "id": {"type": "integer", "format": "int64"},
+                    "name": {"type": "string"},
+                    "profile": {"type": "string"}
+                  }
+                }},
+                "nextBeforeId": {"type": "integer", "format": "int64", "nullable": true}
+              }
+            },
+            "example": {"result": 10, "list": [{"id": 4, "name": "소연", "profile": "/img/friend.png"}], "nextBeforeId": null}
+          }}},
+          "400": {"description": "Invalid query or cursor"},
+          "401": {"description": "Login required"}
+        }
+      }
+    },
     "/api/member/devices": {
       "get": {
         "x-mobile-features": ["deviceSessions"],

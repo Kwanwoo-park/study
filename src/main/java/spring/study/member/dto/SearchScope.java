@@ -17,6 +17,10 @@ public enum SearchScope {
         return label;
     }
 
+    public int maxLength() {
+        return this == BOARD || this == SAVED || this == MEMBER ? 255 : 120;
+    }
+
     private final LongAdder calls=new LongAdder();
     private final LongAdder nanos=new LongAdder();
 

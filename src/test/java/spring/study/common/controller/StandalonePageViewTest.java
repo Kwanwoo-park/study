@@ -455,6 +455,13 @@ class StandalonePageViewTest {
                     .andReturn().getResponse().getContentAsString();
             assertThat(page).containsOnlyOnce("id=\"search-form\"").contains("통합 검색", "value=\"C++ &amp; Java\"",
                     "data-scope=\"MEMBER\"", "data-scope=\"BOARD\"", "data-scope=\"SAVED\"", "/js/search/page.js");
+            if (scope.equals("MEMBER")) {
+                assertThat(page).containsOnlyOnce("id=\"member-search-more\"").contains("maxlength=\"255\"");
+                var output = Files.createDirectories(Path.of("build", "standalone-pages"));
+                Files.writeString(output.resolve("member-search.html"), page);
+            } else {
+                assertThat(page).doesNotContain("id=\"member-search-more\"");
+            }
         }
         mvc.perform(get("/member/search").param("name", "별명")).andExpect(view().name("search/index"))
                 .andExpect(model().attribute("scope", "MEMBER")).andExpect(model().attribute("query", "별명"));

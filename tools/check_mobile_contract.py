@@ -68,7 +68,8 @@ def verify_value(value, schema, at, schemas):
 
 def validate_examples(document):
     schemas = document.get("components", {}).get("schemas", {})
-    for path in ["/api/mobile/push/notifications/{id}", "/api/studio/notes/{id}", "/api/studio/rooms/{code}"]:
+    for path in ["/api/member/search", "/api/mobile/push/notifications/{id}",
+                 "/api/studio/notes/{id}", "/api/studio/rooms/{code}"]:
         media = document["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
         verify_value(media["example"], media["schema"], path, schemas)
 

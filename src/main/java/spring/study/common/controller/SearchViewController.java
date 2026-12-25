@@ -48,7 +48,7 @@ public class SearchViewController {
         if (scope == SearchScope.MEMBER && query.isBlank()) query = name;
         query = query.strip();
         boolean posts = scope == SearchScope.BOARD || scope == SearchScope.SAVED;
-        int maxLength = posts || scope == SearchScope.MEMBER ? 255 : 120;
+        int maxLength = scope.maxLength();
         MemberNavigation.addTo(model, viewer);
         model.addAttribute("query", query);
         model.addAttribute("scope", scope.name());

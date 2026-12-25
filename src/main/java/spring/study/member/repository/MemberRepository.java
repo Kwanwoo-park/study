@@ -4,6 +4,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -42,17 +43,20 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     @Transactional(readOnly = true)
     @Query("""
-            select new spring.study.member.dto.MemberSearchResponseDto(m.id, m.email, m.name, m.profile)
+            select new spring.study.member.dto.MemberSearchResponseDto(m.id, m.name, m.profile)
             from member m
-            where (m.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
+            where (:beforeId is null or m.id < :beforeId)
+              and (m.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
                    or m = :viewer
                    or exists (select f.id from follow f where f.follower = :viewer and f.following = m))
               and (lower(m.name) like :#{#patterns.original()} escape '!'
                    or lower(m.name) like :#{#patterns.english()} escape '!'
                    or lower(m.name) like :#{#patterns.korean()} escape '!')
+            order by m.id desc
             """)
-    List<MemberSearchResponseDto> searchVisibleByName(@Param("viewer") Member viewer,
-                                                     @Param("patterns") LikePatterns patterns);
+    Slice<MemberSearchResponseDto> searchVisibleByName(@Param("viewer") Member viewer,
+                                                      @Param("patterns") LikePatterns patterns,
+                                                      @Param("beforeId") Long beforeId, Pageable pageable);
 
     @Transactional(readOnly = true)
     List<Member> findByIdIn(List<Long> idList);

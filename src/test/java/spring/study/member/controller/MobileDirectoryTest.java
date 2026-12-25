@@ -101,16 +101,22 @@ class MobileDirectoryTest {
     void memberSearchReturnsOnlyFieldsUsedBySearchClients() throws Exception {
         var viewer = Member.builder().id(1L).role(Role.USER).build();
         when(auth.getLoginMember()).thenReturn(viewer);
-        when(members.findMembersByName(viewer, "소연")).thenReturn(List.of(
-                new MemberSearchResponseDto(9L, "friend@example.test", "소연", "/img/friend.png")));
+        when(members.findMembersByName(viewer, "소연", null)).thenReturn(new SliceImpl<>(List.of(
+                new MemberSearchResponseDto(9L, "소연", "/img/friend.png")), PageRequest.of(0, 20), true));
+        when(members.findMembersByName(viewer, "소연", 9L)).thenReturn(new SliceImpl<>(List.of(
+                new MemberSearchResponseDto(4L, "소연", "/img/friend.png"))));
 
         mvc.perform(get("/api/member/search").param("name", "소연"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().json("""
-                        {"result":10,"list":[
-                          {"id":9,"email":"friend@example.test","name":"소연","profile":"/img/friend.png"}
+                        {"result":10,"nextBeforeId":9,"list":[
+                          {"id":9,"name":"소연","profile":"/img/friend.png"}
                         ]}
                         """, JsonCompareMode.STRICT));
+        mvc.perform(get("/api/member/search").param("name", "소연").param("beforeId", "9"))
+                .andExpect(status().isOk())
+                .andExpect(MobileContractTest.example("/api/member/search"));
     }
 
     @Test

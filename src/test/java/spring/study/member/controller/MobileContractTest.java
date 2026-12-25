@@ -67,7 +67,8 @@ class MobileContractTest {
     @Test
     void advertisedRoutesMatchSpringMethodsAndParameters() throws Exception {
         var mvc = MockMvcBuilders.standaloneSetup(
-                mock(MobileReadController.class), mock(MobileAuthController.class), mock(AdminApiController.class),
+                mock(MemberApiController.class), mock(MobileReadController.class),
+                mock(MobileAuthController.class), mock(AdminApiController.class),
                 mock(TodoApiController.class), mock(BugReportController.class), mock(MemoApiController.class),
                 mock(spring.study.account.controller.AccountApiController.class),
                 mock(spring.study.board.controller.BoardPaymentController.class),

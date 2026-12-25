@@ -190,6 +190,7 @@ Caller / Invitees
 ### 회원 및 인증
 
 - 회원가입, 로그인, 로그아웃, 회원 검색과 프로필
+- 회원 검색은 255자 이내의 이름으로 한 번에 최대 20명을 조회합니다. 응답 항목은 회원 ID, 이름, 프로필 사진으로 제한합니다. 웹은 회원 ID로 프로필을 열고 **회원 더 보기**로 다음 결과를 불러옵니다. [검색 API와 페이지 이동](docs/repository-query-audit.md)
 - Google/Naver OAuth2 로그인
 - 웹 `HttpOnly` JWT Cookie와 모바일 Bearer JWT
 - Access Token 갱신 시 Refresh Token 회전 및 이전 token 폐기
