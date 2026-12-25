@@ -39,6 +39,7 @@ class MemberPasswordChangeControllerTest {
     @Mock private MemberService memberService;
     @Mock private LoginSessions sessions;
     @Mock private EmailVerificationService emailVerification;
+    @Mock private spring.study.member.component.CompromisedPasswords compromisedPasswords;
     private final HttpServletRequest httpRequest = mock(HttpServletRequest.class);
     private final HttpServletResponse httpResponse = mock(HttpServletResponse.class);
     private MemberApiController controller;

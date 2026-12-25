@@ -33,6 +33,7 @@ class MemberRegistrationRegressionTest {
     @Mock ForbiddenService forbiddenService;
     @Mock NotificationService notificationService;
     @Mock EmailVerificationService emailVerification;
+    @Mock spring.study.member.component.CompromisedPasswords compromisedPasswords;
     @InjectMocks MemberFacade memberFacade;
 
     @Test

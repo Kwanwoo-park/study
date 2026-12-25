@@ -55,6 +55,7 @@ public class MemberFacade {
     private final PasswordLoginGuard passwordLoginGuard;
     private final TransactionRunner transactions;
     private final EmailVerificationService emailVerification;
+    private final spring.study.member.component.CompromisedPasswords compromisedPasswords;
 
     public ResponseEntity<?> login(MemberRequestDto dto, HttpServletRequest request, HttpServletResponse response, String ipAddress) {
         if (!StringUtils.hasText(dto.getEmail())) return invalidInput("이메일이 입력되지 않았습니다");
@@ -96,6 +97,7 @@ public class MemberFacade {
             return failure(HttpStatus.FORBIDDEN, -403L, "가입용 이메일 인증을 완료한 후 5분 이내에 가입해 주세요");
         }
 
+        compromisedPasswords.check(dto.getPassword());
         dto.setEmail(email);
         return transactions.write(() -> createRegisteredMember(dto));
     }
@@ -161,6 +163,7 @@ public class MemberFacade {
 
     public ResponseEntity<?> updatePassword(String password, Member member) {
         if (!StringUtils.hasText(password)) return invalidInput("비밀번호가 입력되지 않았습니다");
+        compromisedPasswords.check(password);
 
         return ResponseEntity.ok(Map.of("result", userService.updatePwd(member.getId(), password)));
     }
