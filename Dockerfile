@@ -4,7 +4,7 @@ COPY . .
 ARG GIT_COMMIT
 RUN chmod +x gradlew && ./gradlew bootJar -PbuildCommit="$GIT_COMMIT"
 
-FROM eclipse-temurin:17-jre-jammy
+FROM eclipse-temurin:25-jre-jammy
 ARG GIT_COMMIT
 LABEL org.opencontainers.image.revision="$GIT_COMMIT"
 WORKDIR /app
