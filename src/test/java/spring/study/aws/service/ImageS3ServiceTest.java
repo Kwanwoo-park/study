@@ -48,7 +48,7 @@ class ImageS3ServiceTest {
     }
 
     @Test
-    void singleAndBatchUploadsShareValidation() {
+    void singleAndBatchUploadsShareValidation() throws Exception {
         for (String name : List.of("photo.jpg", "photo.JPEG", "photo.png", "photo.gif")) {
             MockMultipartFile file = file(name);
             assertThat(ImageFiles.supported(file)).isTrue();
@@ -63,6 +63,8 @@ class ImageS3ServiceTest {
         assertThat(ImageFiles.check(List.of())).isEqualTo(ImageFiles.Check.EMPTY);
         assertThat(ImageFiles.check(Collections.nCopies(10, file("photo.jpg")))).isEqualTo(ImageFiles.Check.OK);
         assertThat(ImageFiles.check(Collections.nCopies(11, file("photo.jpg")))).isEqualTo(ImageFiles.Check.TOO_MANY);
+        assertThat(ImageFiles.supported(new MockMultipartFile("file", "fake.jpg", "image/jpeg", new byte[]{1}))).isFalse();
+        assertThat(ImageFiles.supported(new MockMultipartFile("file", "wrong.gif", "image/gif", file("x.png").getBytes()))).isFalse();
         verifyNoInteractions(s3);
     }
 
@@ -121,6 +123,12 @@ class ImageS3ServiceTest {
     }
 
     private MockMultipartFile file(String name) {
-        return new MockMultipartFile("file", name, "image/jpeg", new byte[]{1});
+        try {
+            var data = new java.io.ByteArrayOutputStream();
+            String format = name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+            var image = new java.awt.image.BufferedImage(3, 3, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            javax.imageio.ImageIO.write(image, format, data);
+            return new MockMultipartFile("file", name, "image/" + format, data.toByteArray());
+        } catch (IOException failure) { throw new AssertionError(failure); }
     }
 }

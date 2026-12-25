@@ -65,9 +65,6 @@ public class BoardImgFacade {
             ));
         }
 
-        if (board.isPaid() && ImageFiles.checkPhotos(files) != ImageFiles.Check.OK) {
-            return ResponseEntity.badRequest().body(Map.of("result", -99, "message", "읽을 수 있는 사진을 첨부해 주세요."));
-        }
         try {
             publisher.addPhotos(board, files);
         } catch (Exception e) {

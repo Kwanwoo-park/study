@@ -48,7 +48,7 @@ public class ImageS3Service {
             throw new IOException("image extension is empty");
         }
 
-        return uploadImageToS3(image, UUID.randomUUID() + originName);
+        return uploadImageToS3(image, UUID.randomUUID() + "." + ext.toLowerCase(Locale.ROOT));
     }
 
     public String uploadImageToS3(MultipartFile image, String objectKey) throws IOException {

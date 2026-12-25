@@ -12,19 +12,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** The stricter photo check is opt-in. Other upload endpoints only require an allowed extension. */
+/** Inspect the encoded image before any of the uploads in a batch are written. */
 public final class ImageFiles {
     private static final Set<String> EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif");
     private static final int MAX_FILES = 10;
+
+    private static final long MAX_BYTES = 20L * 1024 * 1024;
+    private static final long MAX_PIXELS = 48_000_000L;
+    private static final long MAX_ANIMATED_PIXELS = 100_000_000L;
+    private static final int MAX_FRAMES = 300;
 
     private ImageFiles() {}
 
     public enum Check { OK, EMPTY, TOO_MANY, UNSUPPORTED }
 
     public static boolean supported(MultipartFile file) {
-        if (file == null) return false;
+        if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) return false;
         String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
-        return ext != null && EXTENSIONS.contains(ext.toLowerCase(Locale.ROOT));
+        return ext != null && EXTENSIONS.contains(ext.toLowerCase(Locale.ROOT)) && isPhoto(file);
     }
 
     public static Check check(List<MultipartFile> files) {
@@ -36,9 +41,7 @@ public final class ImageFiles {
 
     public static Check checkPhotos(List<MultipartFile> files) {
         if (files == null || files.stream().anyMatch(file -> file == null || file.isEmpty())) return Check.EMPTY;
-        Check result = check(files);
-        if (result != Check.OK) return result;
-        return files.stream().allMatch(ImageFiles::isPhoto) ? Check.OK : Check.UNSUPPORTED;
+        return check(files);
     }
 
     private static boolean isPhoto(MultipartFile file) {
@@ -51,12 +54,32 @@ public final class ImageFiles {
                 String format = reader.getFormatName().toLowerCase(Locale.ROOT);
                 if (extension.equals("jpg")) extension = "jpeg";
                 if (!format.equals(extension)) return false;
-                reader.setInput(stream, true, true);
-                return reader.getWidth(0) > 0 && reader.getHeight(0) > 0;
+                reader.setInput(stream, false, true);
+                long pixels = 0;
+                for (int frame = 0; frame <= MAX_FRAMES; frame++) {
+                    int width;
+                    try {
+                        width = reader.getWidth(frame);
+                    } catch (IndexOutOfBoundsException end) {
+                        return frame > 0;
+                    }
+                    int height = reader.getHeight(frame);
+                    long area = (long) width * height;
+                    pixels += area;
+                    if (frame == MAX_FRAMES || width < 1 || height < 1 || width > 16384 || height > 16384
+                            || area > MAX_PIXELS || pixels > MAX_ANIMATED_PIXELS) return false;
+                    // Bound the decoded buffer while checking that a frame can actually be read.
+                    var params = reader.getDefaultReadParam();
+                    int step = Math.max(width, height) / 1024 + 1;
+                    params.setSourceSubsampling(step, step, 0, 0);
+                    reader.read(frame, params).flush();
+                    if (!format.equals("gif")) return true;
+                }
+                return false;
             } finally {
                 reader.dispose();
             }
-        } catch (IOException invalidPhoto) {
+        } catch (IOException | RuntimeException invalidPhoto) {
             return false;
         }
     }
