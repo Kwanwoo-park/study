@@ -600,7 +600,10 @@ class StandalonePageViewTest {
         String dashboard = mvc.perform(get("/admin/administrator")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(dashboard).contains("href=\"/admin/login-sessions\"", "id=\"system-status\"", "id=\"recent-report-list\"", "href=\"/admin/redis\"")
+                .contains("id=\"system-tab-cpu\"", "id=\"system-tab-memory\"", "id=\"system-tab-disk\"",
+                        "id=\"system-tab-heap\"", "id=\"system-tab-redis\"", "id=\"system-pause\"", "id=\"system-graph\"")
                 .doesNotContain("id=\"system-incident-list\"", "id=\"token-session-list\"", "/js/admin/login-sessions.js");
+        Files.writeString(Files.createDirectories(Path.of("build", "standalone-pages")).resolve("admin-performance.html"), dashboard);
         String sessions = mvc.perform(get("/admin/login-sessions")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString();
         assertThat(sessions).contains("aria-current=\"page\">활성 로그인", "id=\"token-session-list\"", "/js/admin/login-sessions.js")

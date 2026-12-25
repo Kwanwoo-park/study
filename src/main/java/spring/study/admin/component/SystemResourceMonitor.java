@@ -22,16 +22,19 @@ import java.util.Map;
 
 @Component
 public class SystemResourceMonitor {
-    private static final long SAMPLE_INTERVAL_MILLIS = 30_000;
-    private static final long HISTORY_DURATION_MILLIS = 30 * 60_000L;
-    private static final int MAX_SAMPLES = (int) (HISTORY_DURATION_MILLIS / SAMPLE_INTERVAL_MILLIS) + 1;
+    private static final long SAMPLE_INTERVAL_MILLIS = 1_000;
+    private static final long SUMMARY_INTERVAL_MILLIS = 30_000;
+    private static final int HISTORY_INTERVALS = 60;
 
     public record Cpu(Double systemPercent, Double processPercent, int cores) {}
     public record Memory(String basis, long availableBytes, Long cacheBytes, Long swapUsedBytes, long swapTotalBytes, long usedBytes, long totalBytes, Double usedPercent) {}
     public record Disk(long totalBytes, long usedBytes, Double usedPercent) {}
-    public record Jvm(long heapUsedBytes, long heapCommittedBytes, long heapMaxBytes, Double heapUsedPercent, long nonHeapUsedBytes, long gcCount, long gcMillis, long uptimeMillis, String uptime, String startedAt) {}
+    public record Jvm(long heapUsedBytes, long heapCommittedBytes, long heapMaxBytes, Double heapUsedPercent,
+                      long nonHeapUsedBytes, long gcCount, long gcMillis, int threads, long uptimeMillis,
+                      String uptime, String startedAt) {}
 
     private final OperatingSystemMXBean osBean = ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class);
+    private final Deque<SystemResourceSample> recent = new ArrayDeque<>();
     private final Deque<SystemResourceSample> history = new ArrayDeque<>();
     private Map<String, Object> latest;
 
@@ -40,11 +43,25 @@ public class SystemResourceMonitor {
         long sampledAt = System.currentTimeMillis();
         var cpu = new Cpu(percent(osBean.getCpuLoad()), percent(osBean.getProcessCpuLoad()), osBean.getAvailableProcessors());
         var memory = memory();
-        latest = Map.of("cpu", cpu, "memory", memory, "disk", disk(), "jvm", jvm(), "sampledAt", sampledAt);
+        var disk = disk();
+        var jvm = jvm();
+        latest = Map.of("cpu", cpu, "memory", memory, "disk", disk, "jvm", jvm, "sampledAt", sampledAt);
 
-        history.removeIf(point -> point.sampledAt() < sampledAt - HISTORY_DURATION_MILLIS || point.sampledAt() > sampledAt);
-        if (history.size() == MAX_SAMPLES) history.removeFirst();
-        history.addLast(new SystemResourceSample(sampledAt, cpu.systemPercent(), memory.usedPercent()));
+        var point = new SystemResourceSample(sampledAt, cpu.systemPercent(), cpu.processPercent(),
+                memory.usedPercent(), disk.usedPercent(), jvm.heapUsedPercent());
+        append(recent, point, SAMPLE_INTERVAL_MILLIS);
+        append(history, point, SUMMARY_INTERVAL_MILLIS);
+    }
+
+    // Keep the latest actual reading in each interval, including manual samples.
+    static void append(Deque<SystemResourceSample> points, SystemResourceSample point, long interval) {
+        long now = point.sampledAt();
+        if (!points.isEmpty() && points.getLast().sampledAt() > now) points.clear();
+        while (!points.isEmpty() && points.getFirst().sampledAt() < now - HISTORY_INTERVALS * interval) {
+            points.removeFirst();
+        }
+        if (!points.isEmpty() && points.getLast().sampledAt() / interval == now / interval) points.removeLast();
+        points.addLast(point);
     }
 
     private Memory memory() {
@@ -64,7 +81,7 @@ public class SystemResourceMonitor {
         File root = new File("/");
         long total = root.getTotalSpace();
         long used = total - root.getFreeSpace();
-        return new Disk(total, used, total > 0 ? percent((double) used / total) : 0D);
+        return new Disk(total, used, total > 0 ? percent((double) used / total) : null);
     }
 
     private Jvm jvm() {
@@ -81,7 +98,7 @@ public class SystemResourceMonitor {
         long max = heap.getMax() > 0 ? heap.getMax() : Runtime.getRuntime().maxMemory();
         return new Jvm(heap.getUsed(), heap.getCommitted(), max, percent((double) heap.getUsed() / max),
                 memory.getNonHeapMemoryUsage().getUsed(), collections, collectionMillis,
-                uptime.toMillis(), formatUptime(uptime), started.toString());
+                ManagementFactory.getThreadMXBean().getThreadCount(), uptime.toMillis(), formatUptime(uptime), started.toString());
     }
 
     private String formatUptime(Duration duration) {
@@ -91,10 +108,21 @@ public class SystemResourceMonitor {
     }
 
     public synchronized Map<String, Object> status() {
-        if (latest == null) sample();
-
-        Map<String, Object> status = new HashMap<>(latest);
+        Map<String, Object> status = performance(null);
         status.put("resourceHistory", List.copyOf(history));
+        return status;
+    }
+
+    public synchronized Map<String, Object> performance(Long since) {
+        if (latest == null) sample();
+        Map<String, Object> status = new HashMap<>(latest);
+        // A restart, a different instance or a long pause requires a new baseline.
+        if (since != null && recent.stream().anyMatch(point -> point.sampledAt() == since)) {
+            status.put("since", since);
+            status.put("recentHistory", recent.stream().filter(point -> point.sampledAt() > since).toList());
+        } else {
+            status.put("recentHistory", List.copyOf(recent));
+        }
         return status;
     }
 

@@ -171,6 +171,11 @@ public class AdminApiController {
         return asAdmin(member -> system.systemStatus());
     }
 
+    @GetMapping("/system/performance")
+    public ResponseEntity<?> performance(@RequestParam(required = false) Long since) {
+        return readSystem(() -> system.performance(since));
+    }
+
     @GetMapping("/redis/overview")
     public ResponseEntity<?> redisOverview(@RequestParam(defaultValue = "SERVICE") RedisOverview.Target target) {
         return readSystem(() -> system.redisOverview(target));

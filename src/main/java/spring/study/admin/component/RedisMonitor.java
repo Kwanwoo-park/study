@@ -44,7 +44,7 @@ public class RedisMonitor {
         var memory = latest.stats() == null ? null : latest.stats().memory();
         if (memory == null || memory.usedBytes() == null || memory.rssBytes() == null) return Map.of("available", false);
         return Map.of("available", true, "usedBytes", memory.usedBytes(), "rssBytes", memory.rssBytes(),
-                "sampledAt", latest.sampledAt());
+                "sampledAt", latest.sampledAt(), "history", latest.history());
     }
 
     private record Reading(Double pingMillis, RedisStats stats) {}

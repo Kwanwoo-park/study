@@ -53,6 +53,12 @@ public class AdminSystemFacade {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(status);
     }
 
+    public ResponseEntity<?> performance(Long since) {
+        var status = resources.performance(since);
+        status.put("result", 1L);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(status);
+    }
+
     public ResponseEntity<RedisOverview> redisOverview(RedisOverview.Target target) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(redis.overview(target));
     }

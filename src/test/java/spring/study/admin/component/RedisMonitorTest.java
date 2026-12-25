@@ -18,6 +18,23 @@ import static org.mockito.Mockito.*;
 
 class RedisMonitorTest {
     @Test
+    void dashboardSharesTheServiceHistoryWithoutRefreshingRedis() {
+        var connection = mock(RedisConnection.class, RETURNS_DEEP_STUBS);
+        var info = new Properties();
+        info.setProperty("used_memory", "4096");
+        info.setProperty("used_memory_rss", "5120");
+        when(connection.serverCommands().info()).thenReturn(info);
+        var service = mock(StringRedisTemplate.class);
+        when(service.execute(ArgumentMatchers.<RedisCallback<Object>>any())).thenAnswer(call ->
+                call.<RedisCallback<?>>getArgument(0).doInRedis(connection));
+        var monitor = new RedisMonitor(service, mock(StringRedisTemplate.class));
+        var reading = monitor.overview(Target.SERVICE);
+        assertThat(monitor.memorySnapshot()).containsEntry("history", reading.history())
+                .containsEntry("usedBytes", 4096L).containsEntry("rssBytes", 5120L);
+        verify(service, times(1)).execute(ArgumentMatchers.<RedisCallback<Object>>any());
+    }
+
+    @Test
     void infoRestrictionsAndConnectionFailuresAreDistinct() {
         var connection = mock(RedisConnection.class, RETURNS_DEEP_STUBS);
         when(connection.commands().ping()).thenReturn("PONG");
