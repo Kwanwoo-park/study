@@ -13,15 +13,18 @@ import spring.study.collection.controller.CollectionApiController;
 import spring.study.collection.entity.Collection;
 import spring.study.collection.facade.CollectionFacade;
 import spring.study.collection.service.CollectionService;
+import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.dto.DiaryListResponseDto;
 import spring.study.diary.entity.Diary;
 import spring.study.diary.service.DiaryService;
+import spring.study.follow.entity.Follow;
 import spring.study.forbidden.dto.ForbiddenResponseDto;
 import spring.study.forbidden.entity.Forbidden;
 import spring.study.forbidden.entity.Risk;
 import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
+import spring.study.member.dto.MemberSearchResponseDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
@@ -49,14 +52,28 @@ class KeyboardSearchPersistenceTest {
     @Autowired private CollectionService collections;
 
     @Test
-    void memberSearchCombinesLiteralAndConvertedNames() {
-        member("first", "Test ㅅㄷㄴㅅ");
+    void memberSearchAppliesVisibilityToBothLiteralAndConvertedNames() {
+        var viewer = member("first", "Test ㅅㄷㄴㅅ");
+        viewer.changeVisibility(CommonVisibility.PRIVATE);
         member("second", "ㅅㄷㄴㅅ only");
-        member("third", "안녕");
+        var legacy = member("third", "안녕");
+        legacy.changeProfile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg");
+        var friend = member("friend", "Test friend");
+        friend.changeVisibility(CommonVisibility.PRIVATE);
+        var hidden = member("hidden", "Test hidden");
+        hidden.changeVisibility(CommonVisibility.PRIVATE);
+        em.persist(Follow.builder().follower(viewer).following(friend).build());
+        em.persist(Follow.builder().follower(hidden).following(viewer).build());
+        em.flush();
+        em.clear();
 
-        assertThat(members.findMembersByName("ㅅㄷㄴㅅ")).extracting(Member::getName)
-                .containsExactlyInAnyOrder("Test ㅅㄷㄴㅅ", "ㅅㄷㄴㅅ only");
-        assertThat(members.findMembersByName("dkssud")).extracting(Member::getName).containsExactly("안녕");
+        assertThat(members.findMembersByName(viewer, " ㅅㄷㄴㅅ ")).extracting(MemberSearchResponseDto::name)
+                .containsExactlyInAnyOrder("Test ㅅㄷㄴㅅ", "ㅅㄷㄴㅅ only", "Test friend");
+        assertThat(members.findMembersByName(viewer, "hidden")).isEmpty();
+        assertThat(members.findMembersByName(viewer, "dkssud")).containsExactly(
+                new MemberSearchResponseDto(legacy.getId(), "third@example.test", "안녕", Member.DEFAULT_PROFILE));
+        assertThat(members.findMembersByName(null, "dkssud")).isEmpty();
+        assertThat(members.findMembersByName(viewer, " ")).isEmpty();
     }
 
     @Test

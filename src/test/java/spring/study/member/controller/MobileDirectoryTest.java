@@ -19,6 +19,7 @@ import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.dto.BoardSearchHit;
 import spring.study.board.service.BoardService;
+import spring.study.member.facade.MemberFacade;
 import spring.study.member.facade.MobileReadFacade;
 import spring.study.member.service.MemberService;
 import spring.study.common.service.VisibilityAccessPolicy;
@@ -31,6 +32,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.admin.controller.AdminApiController;
@@ -44,6 +46,7 @@ import spring.study.common.facade.CommonFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.controller.MobileAuthController;
 import spring.study.jwt.facade.MobileAuthFacade;
+import spring.study.member.dto.MemberSearchResponseDto;
 import spring.study.member.dto.MobileCapabilities;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -68,6 +71,7 @@ class MobileDirectoryTest {
     @InjectMocks private ChatFacade chat;
     @Mock private FollowService follows;
     @Mock private MemberService members;
+    @InjectMocks private MemberFacade memberFacade;
     @Mock private VisibilityAccessPolicy visibility;
     @Mock private BoardService boards;
     @Mock private RooftopRoom rooftop;
@@ -85,8 +89,25 @@ class MobileDirectoryTest {
                 new AdminApiController(auth, common, admin, null, null, null, null, null, null),
                 new ChatApiController(auth, common, chat, null, null, null, null),
                 new ChatViewController(chatPage), new MobileAuthController(mobileAuth, auth),
+                new MemberApiController(auth, common, memberFacade, null),
                 new MobileReadController(auth, null, null, reads))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @Test
+    void memberSearchReturnsOnlyFieldsUsedBySearchClients() throws Exception {
+        var viewer = Member.builder().id(1L).role(Role.USER).build();
+        when(auth.getLoginMember()).thenReturn(viewer);
+        when(members.findMembersByName(viewer, "소연")).thenReturn(List.of(
+                new MemberSearchResponseDto(9L, "friend@example.test", "소연", "/img/friend.png")));
+
+        mvc.perform(get("/api/member/search").param("name", "소연"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"result":10,"list":[
+                          {"id":9,"email":"friend@example.test","name":"소연","profile":"/img/friend.png"}
+                        ]}
+                        """, JsonCompareMode.STRICT));
     }
 
     @Test

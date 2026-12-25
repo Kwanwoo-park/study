@@ -178,6 +178,10 @@ public class Member extends BasetimeEntity implements UserDetails {
     }
 
     public String getProfile() {
+        return normalizeProfile(profile);
+    }
+
+    public static String normalizeProfile(String profile) {
         return LEGACY_DEFAULT_PROFILE.equals(profile) ? DEFAULT_PROFILE : profile;
     }
 

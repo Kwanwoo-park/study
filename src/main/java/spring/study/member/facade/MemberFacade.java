@@ -22,7 +22,6 @@ import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.entity.CommonVisibility;
-import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
 import spring.study.jwt.component.LoginSessions;
@@ -38,7 +37,6 @@ import spring.study.member.service.UserService;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 
-import java.util.List;
 import java.util.Map;
 
 @Service
@@ -49,7 +47,6 @@ public class MemberFacade {
     private final LoginSessions sessions;
     private final RequestRateLimiter limits;
     private final MemberService memberService;
-    private final VisibilityAccessPolicy visibilityPolicy;
     private final UserService userService;
     private final ForbiddenService forbiddenService;
     private final NotificationService notificationService;
@@ -202,19 +199,7 @@ public class MemberFacade {
     }
 
     public ResponseEntity<?> search(String name, Member viewer) {
-        if (name == null || name.isBlank()) {
-            return ResponseEntity.ok(Map.of(
-                    "result", 10L,
-                    "list", List.of()
-            ));
-        }
-
-        return ResponseEntity.ok(Map.of(
-                "result", 10L,
-                "list", memberService.findMembersByName(name.trim()).stream()
-                        .filter(member -> visibilityPolicy.canViewMember(member, viewer))
-                        .map(MemberResponseDto::new).toList()
-        ));
+        return ResponseEntity.ok(Map.of("result", 10L, "list", memberService.findMembersByName(viewer, name)));
     }
 
     private ResponseEntity<?> invalidInput(String message) {

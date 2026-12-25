@@ -6,10 +6,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import spring.study.member.dto.MemberSearchResponseDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.entity.MemberStatus;
@@ -42,12 +42,17 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     @Transactional(readOnly = true)
     @Query("""
-            select m from member m
-            where lower(m.name) like :#{#patterns.original()} escape '!'
-               or lower(m.name) like :#{#patterns.english()} escape '!'
-               or lower(m.name) like :#{#patterns.korean()} escape '!'
+            select new spring.study.member.dto.MemberSearchResponseDto(m.id, m.email, m.name, m.profile)
+            from member m
+            where (m.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
+                   or m = :viewer
+                   or exists (select f.id from follow f where f.follower = :viewer and f.following = m))
+              and (lower(m.name) like :#{#patterns.original()} escape '!'
+                   or lower(m.name) like :#{#patterns.english()} escape '!'
+                   or lower(m.name) like :#{#patterns.korean()} escape '!')
             """)
-    List<Member> searchByName(@Param("patterns") LikePatterns patterns);
+    List<MemberSearchResponseDto> searchVisibleByName(@Param("viewer") Member viewer,
+                                                     @Param("patterns") LikePatterns patterns);
 
     @Transactional(readOnly = true)
     List<Member> findByIdIn(List<Long> idList);

@@ -23,6 +23,7 @@ import spring.study.member.dto.AdminRoleRemoved;
 import spring.study.member.dto.MemberChangedEvent;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
+import spring.study.member.dto.MemberSearchResponseDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
@@ -72,8 +73,9 @@ public class MemberService implements UserDetailsService {
     }
 
     @Transactional(readOnly = true)
-    public List<Member> findMembersByName(String name) {
-        return memberRepository.searchByName(KeyboardSearch.containsPatterns(name));
+    public List<MemberSearchResponseDto> findMembersByName(Member viewer, String name) {
+        if (viewer == null || name == null || name.isBlank()) return List.of();
+        return memberRepository.searchVisibleByName(viewer, KeyboardSearch.containsPatterns(name.trim()));
     }
 
     @Transactional(readOnly = true)
