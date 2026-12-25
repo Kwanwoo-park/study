@@ -44,7 +44,7 @@ services:
       - backend
 
   kafka:
-    image: confluentinc/cp-kafka:7.5.0
+    image: confluentinc/cp-kafka:8.4.1
     container_name: kafka
     restart: always
     depends_on:
