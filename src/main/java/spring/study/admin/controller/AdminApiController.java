@@ -30,6 +30,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 @RestController
 @RequestMapping("/api/admin")
 public class AdminApiController {
@@ -184,7 +185,11 @@ public class AdminApiController {
 
     @GetMapping("/system/incidents/{id}/location")
     public ResponseEntity<?> incidentLocation(@PathVariable long id) {
-        return readSystem(() -> adminFacade.incidentLocation(id));
+        return readSystem(() -> {
+            log.info("Admin privacy access action=incident-location adminId={} incidentId={}",
+                    jwtManager.requireMember().getId(), id);
+            return adminFacade.incidentLocation(id);
+        });
     }
 
     @GetMapping("/token/sessions")

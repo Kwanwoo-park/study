@@ -15,6 +15,11 @@ import java.util.List;
 import java.util.Optional;
 
 public interface SystemIncidentRepository extends JpaRepository<SystemIncident, Long> {
+    @Transactional
+    @Modifying
+    @Query("update SystemIncident i set i.requestIp = null, i.openKey = null where i.requestIp is not null and i.occurredAt < :cutoff")
+    int expireAddresses(LocalDateTime cutoff);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update SystemIncident incident " +
             "set incident.acknowledged = true, incident.acknowledgedAt = :acknowledgedAt, incident.openKey = null " +

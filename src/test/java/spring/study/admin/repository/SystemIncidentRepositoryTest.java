@@ -28,6 +28,21 @@ class SystemIncidentRepositoryTest {
     @Autowired EntityManager entityManager;
 
     @Test
+    void expiresOldAddressesWithoutDeletingIncidentHistory() {
+        var cutoff = LocalDateTime.now().minusDays(30);
+        for (int i = 0; i <= 1; i++) {
+            repository.save(SystemIncident.builder().occurredAt(cutoff.minusDays(i).plusSeconds(1))
+                    .requestMethod("GET").requestPath("/test").requestIp("192.0.2.7").openKey("key" + i)
+                    .httpStatus(403).exceptionType("HTTP").errorMessage("Forbidden").build());
+        }
+        repository.flush();
+        assertThat(repository.expireAddresses(cutoff)).isEqualTo(1);
+        entityManager.clear();
+        assertThat(service.recentPending()).extracting(SystemIncident::getRequestIp, SystemIncident::getOpenKey)
+                .containsExactly(tuple("192.0.2.7", "key0"), tuple(null, null));
+    }
+
+    @Test
     void listsThirtyNewestPendingIncidentsAndAcknowledgesAllWithoutDeletingHistory() {
         LocalDateTime first = LocalDateTime.of(2026, 11, 17, 9, 0);
         for (int index = 0; index < 32; index++) {

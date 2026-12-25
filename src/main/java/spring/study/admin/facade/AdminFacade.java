@@ -99,6 +99,7 @@ public class AdminFacade {
 
     public ResponseEntity<?> incidentLocation(long id) {
         String ip = incidents.findRequestIp(id);
+        if (ip == null) return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(IpLocationResponse.unknown());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ipLocationService.find(ip));
     }
 

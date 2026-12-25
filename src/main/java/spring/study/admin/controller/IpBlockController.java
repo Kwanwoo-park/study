@@ -18,11 +18,15 @@ import spring.study.member.entity.Member;
 @Controller
 @RequestMapping("/admin/ip-blocks")
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class IpBlockController {
     private final IpBlockFacade facade;
 
     @GetMapping
     public String list(Model model, HttpServletRequest request, HttpServletResponse response) {
+        if (request.getUserPrincipal() instanceof org.springframework.security.core.Authentication auth
+                && auth.getPrincipal() instanceof Member viewer)
+            log.info("Admin privacy access action=connection-and-block-list adminId={}", viewer.getId());
         model.addAttribute("connection", facade.connection(request));
         return facade.list(model, response);
     }
