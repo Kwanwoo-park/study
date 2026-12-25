@@ -106,6 +106,7 @@ test('a failed source keeps the other sections and their encoded links visible',
 test('member search keeps typed text when switching scopes and ignores late results', async () => {
     const input = Object.assign(new Element(), {value: 'old', maxLength: 255});
     const results = Object.assign(new Element(), {classList: {add() {}}});
+    const more = new Element();
     const link = {dataset: {scope: 'BOARD'}};
     const form = new Element();
     form.elements = {scope: {value: 'MEMBER'}};
@@ -115,7 +116,8 @@ test('member search keeps typed text when switching scopes and ignores late resu
     const page = readFileSync(join(__dirname, '../../main/resources/static/js/search/page.js'), 'utf8');
     vm.runInNewContext(page, {
         document: {
-            getElementById: id => ({'search-form': form, 'search-query': input, 'search-results': results})[id],
+            getElementById: id => ({'search-form': form, 'search-query': input, 'search-results': results,
+                'member-search-more': more})[id],
             createElement: () => new Element()
         },
         history: {replaceState: (_, __, url) => address = url},
@@ -131,14 +133,29 @@ test('member search keeps typed text when switching scopes and ignores late resu
     submit();
     assert.equal(address, '/search?scope=MEMBER&query=C%2B%2B+%26+Java');
     assert.equal(requests[1].url, '/api/member/search?name=C%2B%2B+%26+Java');
-    requests[1].resolve(response({result: 1, list: [{email: 'new+test@example.test', name: 'new'}]}));
+    requests[1].resolve(response({result: 10, list: [{id: 9, name: 'new'}], nextBeforeId: 9}));
     await settle();
     requests[0].resolve(response({result: 1, list: []}));
     await settle();
-    assert.equal(results.children[0].href, '/member/search/detail?email=new%2Btest%40example.test');
+    assert.equal(results.children[0].href, '/member/search/detail?id=9');
+    assert.equal(results.textContent, 'new');
+    assert.equal(more.hidden, false);
+    more.dispatchEvent(new Event('click'));
+    more.dispatchEvent(new Event('click'));
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2].url, '/api/member/search?name=C%2B%2B+%26+Java&beforeId=9');
+    requests[2].resolve({ok: false});
+    await settle();
+    assert.equal(results.textContent, 'new');
+    assert.equal(more.disabled, false);
+    more.dispatchEvent(new Event('click'));
+    requests[3].resolve(response({result: 10, list: [{id: 2, name: 'older'}], nextBeforeId: null}));
+    await settle();
+    assert.equal(results.textContent, 'newolder');
+    assert.equal(more.hidden, true);
     input.value = '';
     input.dispatchEvent(new Event('input'));
     submit();
     assert.equal(results.textContent, '검색어를 입력해 주세요.');
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 4);
 });
