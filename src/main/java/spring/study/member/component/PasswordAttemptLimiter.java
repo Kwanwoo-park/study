@@ -6,6 +6,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+import spring.study.member.dto.PasswordChangedEvent;
 import spring.study.common.component.RateLimit;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.exception.RateLimitUnavailable;
@@ -28,18 +30,32 @@ public class PasswordAttemptLimiter {
         String account = RateLimit.email(email);
         String source = RateLimit.ip(address);
         var attempt = new Attempt(UUID.randomUUID().toString(), List.of(
-                PREFIX + "pair:" + source + ":" + account,
-                PREFIX + "fail:" + account, PREFIX + "fail:" + source,
-                PREFIX + "total:" + account, PREFIX + "total:" + source));
+                PREFIX + "fail:" + account, PREFIX + "pending:" + account,
+                PREFIX + "fail:" + source, PREFIX + "total:" + source,
+                PREFIX + "lock:" + account));
         execute(attempt, "reserve");
         return attempt;
+    }
+
+    public int failed(Attempt attempt) {
+        return execute(attempt, "failure");
+    }
+
+    public void succeeded(Attempt attempt) {
+        execute(attempt, "success");
+    }
+
+    @TransactionalEventListener
+    public void passwordChanged(PasswordChangedEvent event) {
+        String account = RateLimit.email(event.email());
+        redis.delete(List.of(PREFIX + "fail:" + account, PREFIX + "pending:" + account, PREFIX + "lock:" + account));
     }
 
     public void release(Attempt attempt) {
         execute(attempt, "release");
     }
 
-    private void execute(Attempt attempt, String action) {
+    private int execute(Attempt attempt, String action) {
         List<?> result;
         try {
             result = redis.execute(SCRIPT, attempt.keys(), action, attempt.id());
@@ -48,15 +64,19 @@ public class PasswordAttemptLimiter {
         }
         if (result == null || result.size() != 2) throw new RateLimitUnavailable(null);
         long seconds = ((Number) result.get(0)).longValue();
-        if (seconds > 0) {
-            String reason = switch (((Number) result.get(1)).intValue()) {
-                case 1 -> "같은 IP·계정의 반복 로그인 실패";
-                case 2 -> "여러 접속 경로를 합산한 계정 로그인 실패";
-                case 3 -> "같은 IP에서 여러 계정 로그인 실패";
-                case 4 -> "계정별 로그인 요청 한도";
-                default -> "IP별 로그인 요청 한도";
-            };
-            throw new RateLimitExceeded(seconds, reason);
+        int detail = ((Number) result.get(1)).intValue();
+        if (seconds == 0) return detail;
+        if (detail == 1) {
+            String wait = seconds < 60 ? seconds + "초" : seconds / 60 + "분";
+            if (seconds > 60 && seconds % 60 != 0) wait += " " + seconds % 60 + "초";
+            throw new RateLimitExceeded(seconds, "계정 비밀번호 로그인 5회 실패",
+                    "로그인에 5회 실패했습니다. " + wait + " 후 다시 시도하거나 비밀번호를 재설정해 주세요.");
         }
+        String reason = switch (detail) {
+            case 2 -> "같은 IP에서 여러 계정 로그인 실패";
+            case 3 -> "IP별 로그인 요청 한도";
+            default -> "계정 비밀번호 확인 중";
+        };
+        throw new RateLimitExceeded(seconds, reason);
     }
 }

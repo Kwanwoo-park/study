@@ -40,19 +40,21 @@ public class PasswordLoginGuard {
         }
 
         var attempt = limits.reserve(address, email);
-        boolean invalidCredentials = false;
+        Member member;
+        boolean matches;
         try {
-            Member member = members.findMemberOrNull(email.strip());
-            boolean matches = encoder.matches(password, member == null ? missingMemberHash : member.getPassword());
-            if (member == null || !matches) {
-                invalidCredentials = true;
-                throw new BadCredentialsException("이메일이나 비밀번호를 확인해 주세요.");
-            }
-            if (member.isAccessBlocked()) throw new DisabledException("차단된 계정입니다.");
-            return member;
-        } finally {
-            // A verified password or an internal error must not add to failures on a shared network.
-            if (!invalidCredentials) limits.release(attempt);
+            member = members.findMemberOrNull(email.strip());
+            matches = encoder.matches(password, member == null ? missingMemberHash : member.getPassword());
+            if (matches && member != null && member.isAccessBlocked()) throw new DisabledException("차단된 계정입니다.");
+        } catch (RuntimeException failure) {
+            limits.release(attempt);
+            throw failure;
         }
+        if (member == null || !matches) {
+            int left = limits.failed(attempt);
+            throw new BadCredentialsException("이메일이나 비밀번호를 확인해 주세요. 남은 시도 횟수는 " + left + "회입니다.");
+        }
+        limits.succeeded(attempt);
+        return member;
     }
 }

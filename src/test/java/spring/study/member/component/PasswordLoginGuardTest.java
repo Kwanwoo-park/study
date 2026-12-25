@@ -26,21 +26,23 @@ class PasswordLoginGuardTest {
     private final PasswordLoginGuard guard = new PasswordLoginGuard(members, encoder, blocks, limits);
 
     @Test
-    void onlyIncorrectCredentialsKeepTheirReservation() {
+    void onlyWrongCredentialsCountAndCorrectCredentialsResetTheAccount() {
         var attempt = new PasswordAttemptLimiter.Attempt("request", List.of());
         when(limits.reserve(IP, EMAIL)).thenReturn(attempt);
+        when(limits.failed(attempt)).thenReturn(4, 3);
         var member = Member.builder().email(EMAIL).role(Role.USER).pwd(encoder.encode("fixture")).build();
         when(members.findMemberOrNull(EMAIL)).thenReturn(null, member);
         for (int n = 0; n < 2; n++) {
             assertThatThrownBy(() -> guard.authenticate(EMAIL, "invalid", IP))
-                    .isInstanceOf(BadCredentialsException.class).hasMessage("이메일이나 비밀번호를 확인해 주세요.");
+                    .isInstanceOf(BadCredentialsException.class).hasMessage("이메일이나 비밀번호를 확인해 주세요. 남은 시도 횟수는 " + (4 - n) + "회입니다.");
         }
+        verify(limits, times(2)).failed(attempt);
         verify(limits, never()).release(any());
         assertThat(guard.authenticate(EMAIL, "fixture", "::ffff:" + IP)).isSameAs(member);
-        verify(limits).release(attempt);
+        verify(limits).succeeded(attempt);
         member.ban();
         assertThatThrownBy(() -> guard.authenticate(EMAIL, "fixture", IP)).isInstanceOf(DisabledException.class);
-        verify(limits, times(2)).release(attempt);
+        verify(limits).release(attempt);
         verify(blocks, never()).block(any(), any());
     }
 

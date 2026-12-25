@@ -11,7 +11,11 @@ public class RateLimitExceeded extends RuntimeException {
     }
 
     public RateLimitExceeded(long retryAfter, String reason) {
-        super("요청 한도를 초과했습니다. " + retryAfter + "초 후 다시 시도해 주세요.");
+        this(retryAfter, reason, "요청 한도를 초과했습니다. " + retryAfter + "초 후 다시 시도해 주세요.");
+    }
+
+    public RateLimitExceeded(long retryAfter, String reason, String message) {
+        super(message);
         this.retryAfter = retryAfter;
         this.reason = reason;
     }

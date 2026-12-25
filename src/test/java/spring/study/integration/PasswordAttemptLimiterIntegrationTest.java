@@ -6,20 +6,30 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.member.component.PasswordAttemptLimiter;
+import spring.study.member.component.PasswordLoginGuard;
+import spring.study.member.dto.PasswordChangedEvent;
+import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
+import spring.study.member.service.MemberService;
+import spring.study.admin.service.IpBlockService;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 @Tag("infrastructure")
 class PasswordAttemptLimiterIntegrationTest {
     @TempDir Path directory;
 
     @Test
-    void concurrentClientsShareAWindowAndSuccessReleasesOnlyItsOwnReservation() throws Exception {
+    void concurrentChecksShareFiveSlotsAndCannotLockAnAccountBeforeVerification() throws Exception {
         try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
             var redis = new StringRedisTemplate(server.connection());
             var web = new PasswordAttemptLimiter(redis);
@@ -34,7 +44,7 @@ class PasswordAttemptLimiterIntegrationTest {
                         app.reserve(ip, " FIRST@example.test ");
                         return true;
                     } catch (RateLimitExceeded cooldown) {
-                        assertThat(Long.parseLong(cooldown.retryAfter())).isBetween(290L, 300L);
+                        assertThat(cooldown.retryAfter()).isEqualTo("1");
                         return false;
                     }
                 };
@@ -48,32 +58,72 @@ class PasswordAttemptLimiterIntegrationTest {
             app.release(other);
             assertThat(redis.opsForZSet().size(first.keys().get(2))).isEqualTo(5L);
             assertThatThrownBy(() -> app.reserve(ip, account)).isInstanceOf(RateLimitExceeded.class);
-            assertThat(redis.getExpire(first.keys().get(0))).isBetween(290L, 300L);
-            // Age out the window without waiting five minutes.
-            for (String key : first.keys()) {
-                for (String id : redis.opsForZSet().range(key, 0, -1)) redis.opsForZSet().add(key, id, 0);
-            }
-            assertThatCode(() -> app.reserve(ip, account)).doesNotThrowAnyException();
+            web.succeeded(first);
+            var replacement = app.reserve(ip, account);
+            assertThatThrownBy(() -> web.reserve(ip, account)).isInstanceOf(RateLimitExceeded.class);
+            app.release(replacement);
+            assertThat(web.failed(web.reserve(ip, account))).isEqualTo(4);
         }
     }
 
     @Test
-    void limitsCoverOneAccountAcrossNetworksAndManyAccountsOnOneNetwork() throws Exception {
+    void fifthConfirmedFailureLocksTheAccountAcrossIpsAndClientsUntilTimeoutOrReset() throws Exception {
+        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            var redis = new StringRedisTemplate(server.connection());
+            var web = new PasswordAttemptLimiter(redis);
+            var app = new PasswordAttemptLimiter(new StringRedisTemplate(server.connection()));
+            var members = mock(MemberService.class);
+            var encoder = new BCryptPasswordEncoder(4);
+            String email = "target@example.test";
+            var member = Member.builder().email(email).role(Role.USER).pwd(encoder.encode("correct")).build();
+            when(members.findMemberOrNull(email)).thenReturn(member);
+            var guard = new PasswordLoginGuard(members, encoder, mock(IpBlockService.class), web);
+            var first = app.reserve("192.0.2.1", " TARGET@example.test ");
+            assertThat(app.failed(first)).isEqualTo(4);
+            for (int i = 2; i <= 4; i++) {
+                String source = "192.0.2." + i;
+                assertThatThrownBy(() -> guard.authenticate(email, "wrong", source))
+                        .isInstanceOf(BadCredentialsException.class).hasMessageContaining((5 - i) + "회");
+            }
+            assertThatThrownBy(() -> guard.authenticate(email, "wrong", "192.0.2.5"))
+                    .isInstanceOfSatisfying(RateLimitExceeded.class, e -> {
+                        assertThat(e.retryAfter()).isEqualTo("900");
+                        assertThat(e.getMessage()).contains("5회", "15분");
+                    });
+            String lock = first.keys().get(4);
+            redis.expire(lock, Duration.ofSeconds(57));
+            assertThatThrownBy(() -> app.reserve("192.0.2.6", email))
+                    .isInstanceOfSatisfying(RateLimitExceeded.class, e ->
+                            assertThat(Long.parseLong(e.retryAfter())).isBetween(55L, 57L));
+            assertThatThrownBy(() -> guard.authenticate(email, "correct", "192.0.2.1"))
+                    .isInstanceOf(RateLimitExceeded.class);
+            verify(members, times(4)).findMemberOrNull(email);
+            assertThat(redis.getExpire(lock)).isBetween(55L, 57L);
+            app.succeeded(app.reserve("192.0.2.1", "neighbor@example.test"));
+            redis.expire(lock, Duration.ZERO);
+            assertThat(guard.authenticate(email, "correct", "192.0.2.1")).isSameAs(member);
+
+            for (int i = 0; i < 4; i++) app.failed(app.reserve("192.0.2.1", email));
+            assertThatThrownBy(() -> app.failed(app.reserve("192.0.2.1", email))).isInstanceOf(RateLimitExceeded.class);
+            web.passwordChanged(new PasswordChangedEvent(1L, email));
+            assertThat(guard.authenticate(email, "correct", "192.0.2.1")).isSameAs(member);
+        }
+    }
+
+    @Test
+    void successesResetAccountFailuresButDoNotEraseSourceLimits() throws Exception {
         try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
             var redis = new StringRedisTemplate(server.connection());
             var limits = new PasswordAttemptLimiter(redis);
             String account = "target@example.test";
-            var first = limits.reserve("192.0.2.1", account);
-            for (int i = 2; i <= 5; i++) limits.reserve("192.0.2." + i, account);
-            assertThatThrownBy(() -> limits.reserve("192.0.2.6", account)).isInstanceOf(RateLimitExceeded.class);
-            redis.delete(first.keys().get(3)); // simulate expiry of just the short request window
-            for (int i = 6; i <= 10; i++) limits.reserve("192.0.2." + i, account);
-            assertThatThrownBy(() -> limits.reserve("192.0.2.11", account))
-                    .isInstanceOfSatisfying(RateLimitExceeded.class,
-                            e -> assertThat(Long.parseLong(e.retryAfter())).isBetween(890L, 900L));
-
             String source = "198.51.100.3";
-            for (int i = 0; i < 20; i++) limits.reserve(source, "member" + i + "@example.test");
+            var first = limits.reserve(source, account);
+            limits.failed(first);
+            redis.opsForZSet().add(first.keys().get(0), first.id(), 0); // Simulate an expired account failure.
+            for (int i = 0; i < 4; i++) assertThat(limits.failed(limits.reserve(source, account))).isEqualTo(4 - i);
+            for (int i = 0; i < 6; i++) limits.succeeded(limits.reserve(source, account));
+            assertThat(limits.failed(limits.reserve(source, account))).isEqualTo(4);
+            for (int i = 0; i < 14; i++) limits.failed(limits.reserve(source, "member" + i + "@example.test"));
             assertThatThrownBy(() -> limits.reserve(source, "new@example.test"))
                     .isInstanceOfSatisfying(RateLimitExceeded.class,
                             e -> assertThat(Long.parseLong(e.retryAfter())).isBetween(290L, 300L));

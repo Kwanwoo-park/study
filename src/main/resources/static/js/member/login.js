@@ -28,9 +28,37 @@ updateAppealLink();
 const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
 
+const loginLabel = button.textContent;
+const retryTimes = new Map();
+let sending = false;
+let timer;
+
+function updateLoginButton() {
+    if (timer) clearTimeout(timer);
+    const key = email.value.trim().toLowerCase();
+    const seconds = Math.ceil(((retryTimes.get(key) || 0) - Date.now()) / 1000);
+    button.disabled = sending || seconds > 0;
+    if (seconds > 0) {
+        const minutes = Math.floor(seconds / 60);
+        const remaining = [minutes && minutes + '분', seconds % 60 && (seconds % 60) + '초'];
+        button.textContent = remaining.filter(Boolean).join(' ') + ' 후 다시 시도';
+        timer = setTimeout(updateLoginButton, 1000);
+    } else {
+        button.textContent = loginLabel;
+        if (retryTimes.delete(key)) loginError.textContent = '';
+    }
+}
+
+email.addEventListener('input', () => {
+    loginError.textContent = '';
+    updateLoginButton();
+});
+
 loginForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (button.disabled) return;
+    const account = email.value.trim().toLowerCase();
+    sending = true;
     button.disabled = true;
     loginError.textContent = '';
 
@@ -51,12 +79,19 @@ loginForm.addEventListener('submit', async event => {
             if (!requestedUrl) alert(result.member.name + '님 환영합니다!');
             window.location.href = loginDestination();
         } else {
-            loginError.textContent = result.message || '이메일이나 비밀번호를 확인해 주세요.';
+            if (response.status === 429) {
+                const seconds = Number(response.headers.get('Retry-After'));
+                if (seconds > 0) retryTimes.set(account, Date.now() + seconds * 1000);
+            }
+            if (email.value.trim().toLowerCase() === account) {
+                loginError.textContent = result.message || '이메일이나 비밀번호를 확인해 주세요.';
+            }
         }
     } catch (error) {
         console.error('로그인 요청 오류', error);
         loginError.textContent = '로그인 요청을 완료하지 못했어요. 다시 시도해 주세요.';
     } finally {
-        button.disabled = false;
+        sending = false;
+        updateLoginButton();
     }
 });

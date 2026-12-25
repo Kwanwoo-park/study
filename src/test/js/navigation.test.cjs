@@ -87,6 +87,42 @@ test('the introduction links to the rooftop and password login resumes there', (
     assert.equal(context.loginDestination(), 'https://www.kwanwoo.site/playground');
 });
 
+test('password login respects Retry-After for the submitted account only', async () => {
+    const {context} = environment();
+    const elements = {};
+    context.document.getElementById = id => elements[id] ??= {
+        value: '', textContent: id === 'login' ? '로그인' : '',
+        addEventListener(name, listener) { this[name] = listener; }
+    };
+    let now = 10000, tick, requests = 0;
+    context.Date = {now: () => now};
+    context.setTimeout = fn => { tick = fn; return 1; };
+    context.clearTimeout = () => { tick = null; };
+    context.fetch = async () => {
+        requests++;
+        return {status: 429, headers: new Map([['Retry-After', '900']]), json: async () => ({message: '로그인 5회 실패'})};
+    };
+    vm.runInContext(source('member/login.js'), context);
+    const submit = () => elements['login-form'].submit({preventDefault() {}});
+    elements.email.value = 'member@example.test';
+    await submit();
+    assert.equal(elements.login.disabled, true);
+    assert.match(elements.login.textContent, /15분/);
+    await submit();
+    assert.equal(requests, 1);
+    elements.email.value = 'other@example.test';
+    elements.email.input();
+    assert.equal(elements.login.disabled, false);
+    elements.email.value = 'MEMBER@example.test';
+    elements.email.input();
+    assert.equal(elements.login.disabled, true);
+    now += 900000;
+    tick();
+    assert.equal(elements.login.disabled, false);
+    assert.equal(elements.login.textContent, '로그인');
+    assert.equal(requests, 1);
+});
+
 test('the records shortcut and studio never highlight the same monthly screen together', () => {
     const {context} = environment();
     loadCommon(context);
