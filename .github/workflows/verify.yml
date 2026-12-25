@@ -28,4 +28,7 @@ jobs:
           cache: gradle
       - run: node src/test/browser/workspace.cjs
       - run: bash gradlew test jsTest bootJar
+      - run: sudo apt-get update && sudo apt-get install -y redis-server
+      - name: Check account locks and image deletion with local services
+        run: bash gradlew infrastructureTest --tests '*PasswordAttemptLimiterIntegrationTest' --tests '*ImageDeletionIntegrationTest'
       - run: unzip -p build/libs/*SNAPSHOT.jar BOOT-INF/classes/META-INF/study-build.properties | grep -Fx "commit=$GITHUB_SHA"
