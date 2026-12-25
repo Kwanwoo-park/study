@@ -38,7 +38,7 @@ class MemberRegistrationRegressionTest {
     @Test
     void missingEmailProofPreventsRegistration() {
         MemberRequestDto request = MemberRequestDto.builder()
-                .email("new@test.com").password("password").name("new member")
+                .email("new@test.com").password("a longer test phrase").name("new member")
                 .phone("010-1111-2222").birth("2000-01-01").build();
 
         request.setVerificationToken("password-recovery-proof");
@@ -49,7 +49,7 @@ class MemberRegistrationRegressionTest {
     @Test
     void blankNamePreventsVerificationAndCreation() {
         MemberRequestDto request = MemberRequestDto.builder()
-                .email("new@test.com").password("password").name("   ")
+                .email("new@test.com").password("a longer test phrase").name("   ")
                 .phone("010-1111-2222").birth("2000-01-01").build();
 
         ResponseEntity<?> result = memberFacade.register(request, null);

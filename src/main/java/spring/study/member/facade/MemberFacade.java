@@ -25,6 +25,7 @@ import spring.study.jwt.component.LoginSessions;
 import spring.study.mail.entity.EmailVerificationPurpose;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.component.PasswordLoginGuard;
+import spring.study.member.component.PasswordPolicy;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
 import spring.study.member.entity.Member;
@@ -72,7 +73,8 @@ public class MemberFacade {
 
     public ResponseEntity<?> register(MemberRequestDto dto, String registrationAttempt) {
         if (!StringUtils.hasText(dto.getEmail())) return invalidInput("이메일이 입력되지 않았습니다");
-        if (!StringUtils.hasText(dto.getPassword())) return invalidInput("비밀번호가 입력되지 않았습니다");
+        String problem = PasswordPolicy.problem(dto.getPassword(), dto.getEmail());
+        if (problem != null) return invalidInput(problem);
         if (!StringUtils.hasText(dto.getName())) return invalidInput("이름이 입력되지 않았습니다");
         if (!StringUtils.hasText(dto.getPhone())) return invalidInput("전화번호가 입력되지 않았습니다");
         if (!StringUtils.hasText(dto.getBirth())) return invalidInput("생년월일이 입력되지 않았습니다");
@@ -232,8 +234,9 @@ public class MemberFacade {
         }
 
         String password = requestDto.getPassword();
-        if (!StringUtils.hasText(password)) return invalidInput("비밀번호가 입력되지 않았습니다");
         String email = requestDto.getEmail();
+        String problem = PasswordPolicy.problem(password, email);
+        if (problem != null) return invalidInput(problem);
         String failureMessage = "5분 이내에 가입한 이메일의 인증을 완료한 후 다시 시도해 주세요";
         if (!emailVerification.consume(EmailVerificationPurpose.EMAIL, email, email, requestDto.getVerificationToken()))
             return failure(HttpStatus.FORBIDDEN, -403L, failureMessage);
@@ -264,7 +267,8 @@ public class MemberFacade {
     }
 
     public ResponseEntity<?> changeOwnPassword(String password, Member member, HttpServletRequest request, HttpServletResponse response) {
-        if (!StringUtils.hasText(password)) return invalidInput("비밀번호가 입력되지 않았습니다");
+        String problem = PasswordPolicy.problem(password, member.getEmail());
+        if (problem != null) return invalidInput(problem);
         if (!emailVerification.consumePasswordChange(member.getId().toString(), member.getEmail())) {
             return failure(HttpStatus.FORBIDDEN, -10L, "이메일 인증 후 비밀번호를 변경할 수 있습니다");
         }
