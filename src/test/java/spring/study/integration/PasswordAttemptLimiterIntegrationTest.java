@@ -13,6 +13,8 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.LoginMonitor;
+import spring.study.admin.facade.LoginSecurityFacade;
+import org.springframework.context.ApplicationEventPublisher;
 import spring.study.mail.service.SecurityMailQueue;
 import spring.study.mail.component.EmailCodeVerifier;
 import spring.study.mail.component.EmailVerificationGuard;
@@ -122,7 +124,11 @@ class PasswordAttemptLimiterIntegrationTest {
             when(members.findAdministrators()).thenReturn(java.util.List.of(Member.builder().id(99L).role(Role.ADMIN).build()));
             doThrow(new IllegalStateException("queue unavailable")).doNothing()
                     .when(mail).enqueueSpike(java.util.List.of(99L));
-            var monitor = new LoginMonitor(redis, members, mail, 4);
+            var events = mock(ApplicationEventPublisher.class);
+            var monitor = new LoginMonitor(redis, events, 4);
+            var security = new LoginSecurityFacade(monitor, members, mail);
+            doAnswer(call -> { security.retrySpike(); return null; })
+                    .when(events).publishEvent(any(LoginMonitor.Spike.class));
             var web = new PasswordAttemptLimiter(redis, monitor);
             var app = new PasswordAttemptLimiter(new StringRedisTemplate(server.connection()), monitor);
             var encoder = new BCryptPasswordEncoder(4);
@@ -150,8 +156,8 @@ class PasswordAttemptLimiterIntegrationTest {
             assertThat(stats.toString()).doesNotContain(email, "192.0.2.1");
             assertThat(redis.hasKey("security:{login}:pending-alert")).isTrue();
             redis.delete("security:{login}:alert-lease");
-            monitor.retrySpike();
-            monitor.retrySpike();
+            security.retrySpike();
+            security.retrySpike();
             verify(mail, times(2)).enqueueSpike(java.util.List.of(99L));
             assertThat(redis.hasKey("security:{login}:pending-alert")).isFalse();
             redis.expire(lock, Duration.ofSeconds(57));
