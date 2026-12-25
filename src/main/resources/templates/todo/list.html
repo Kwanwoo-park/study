@@ -7,7 +7,7 @@
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <link rel="stylesheet" href="/css/common/calendar.css?v=20261222-workspace">
-    <link rel="stylesheet" href="/css/todo/list.css?v=20261222-workspace">
+    <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -42,18 +42,22 @@
                 <button class="btn btn-primary" type="submit">추가</button>
             </div>
             <details id="todoSchedule">
-                <summary id="todoScheduleLabel">마감일 · 반복 설정</summary>
+                <summary id="todoScheduleLabel">날짜 · 기간 · 반복 설정</summary>
                 <div class="todo-schedule-fields">
+                    <label>일정 유형
+                        <select id="todoFrequency" class="form-control" aria-describedby="todoDueDateHelp">
+                            <option value="">하루</option>
+                            <option value="RANGE">여러 날</option>
+                            <option value="DAILY">매일 반복</option>
+                            <option value="WEEKLY">매주 반복</option>
+                        </select>
+                    </label>
                     <label>
                         <span id="todoDateLabel">마감일 (선택)</span>
-                        <input id="todoDueDate" class="form-control" type="date" aria-describedby="todoDueDateHelp">
+                        <input id="todoDueDate" class="form-control" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="todoDueDateHelp">
                     </label>
-                    <label>반복
-                        <select id="todoFrequency" class="form-control" aria-describedby="todoDueDateHelp">
-                            <option value="">반복 안 함</option>
-                            <option value="DAILY">매일</option>
-                            <option value="WEEKLY">매주 (첫 마감일의 요일)</option>
-                        </select>
+                    <label id="todoEndField" hidden>종료일
+                        <input id="todoEndDate" class="form-control" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="todoDueDateHelp">
                     </label>
                 </div>
                 <small><span id="todoHelp">최대 255자</span> · <span id="todoDueDateHelp">마감일에 미완료 상태면 사이트 알림을 받습니다.</span></small>
@@ -106,7 +110,7 @@
     <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
 </main>
 <script src="/js/studio/kit.js?v=20261219-collab"></script>
-<script src="/js/todo/list.js?v=20261222-workspace"></script>
+<script src="/js/todo/list.js?v=20261225-period"></script>
 <script src="/js/todo/workspace.js?v=20261222"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

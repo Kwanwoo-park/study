@@ -478,7 +478,9 @@ class StandalonePageViewTest {
         when(todos.findCompletedForWeek(eq(viewer), any(), any())).thenReturn(new PageImpl<>(List.of(
                 new TodoResponseDto(1L, "이번 주 완료", true, today, today, null),
                 new TodoResponseDto(2L, "일요일 독서", true, today, today, today.toLocalDate(),
-                        null, 4L, TodoFrequency.WEEKLY, true, null))));
+                        null, 4L, TodoFrequency.WEEKLY, true, null),
+                new TodoResponseDto(3L, "자료 준비", true, today, today, today.toLocalDate(),
+                        null, null, null, false, today.toLocalDate().minusDays(2)))));
         when(diaries.findForWeek(eq(viewer), any(), any())).thenReturn(Page.empty());
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
@@ -486,13 +488,14 @@ class StandalonePageViewTest {
                 .andExpect(redirectedUrl("/studio#folders"));
         String todo = mvc.perform(get("/todo")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(todo).contains("value=\"WEEKLY\"")
+        assertThat(todo).contains("value=\"WEEKLY\"", "value=\"RANGE\"", "id=\"todoEndDate\"")
                 .containsSubsequence("id=\"task-tabs\"", "href=\"#personal\"", "href=\"#group\"", "href=\"#focus\"")
                 .containsSubsequence("/js/studio/kit.js", "/js/todo/list.js", "/js/todo/workspace.js");
         mvc.perform(get("/todo/week")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().string(containsString("aria-current=\"page\">주간 회고")))
                 .andExpect(content().string(containsString("이번 주 완료")))
+                .andExpect(content().string(containsString(today.toLocalDate().minusDays(2) + " ~ " + today.toLocalDate())))
                 .andExpect(content().string(containsString("매주 반복")));
         mvc.perform(get("/board/write")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-draft-key=\"board:7\"")));

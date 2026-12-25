@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>주간 회고</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/todo/list.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -36,8 +36,11 @@
         <p th:if="${completed.empty}" class="todo-empty">이 주에 완료한 할 일이 아직 없어요.</p>
         <ul class="todo-list">
             <li class="todo-row" th:each="item : ${completed.content}">
-                <span th:text="${item.content}"></span>
-                <small th:if="${item.frequency != null}" th:text="${item.frequency.name() == 'DAILY' ? '매일 반복' : '매주 반복'}"></small>
+                <div class="todo-details">
+                    <span th:text="${item.content}"></span>
+                    <small th:if="${item.frequency != null}" th:text="${item.frequency.name() == 'DAILY' ? '매일 반복' : '매주 반복'}"></small>
+                    <small class="todo-time" th:if="${item.startDate != null}" th:text="|${item.startDate} ~ ${item.dueDate}|"></small>
+                </div>
                 <time class="todo-time" th:text="${#temporals.format(item.completedAt, 'MM-dd HH:mm')}"></time>
             </li>
         </ul>

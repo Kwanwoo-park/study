@@ -63,8 +63,9 @@ async function setup(reply = async () => ({body: page()}), search = '', hidden =
     const window = new Element();
     window.confirm = () => true;
     const nodes = new Map();
-    const tags = {todoCreateForm: 'form', todoContent: 'input', todoDueDate: 'input', todoFrequency: 'select', todoDueFilter: 'select'};
-    const ids = ['personal-tasks', 'todoSchedule', 'todoScheduleLabel', 'todoPendingPagination', 'todoCompletedPagination', 'todoCreateForm', 'todoContent', 'todoDueDate', 'todoFrequency', 'todoDateLabel', 'todoDueFilter', 'todoMessage'];
+    const tags = {todoCreateForm: 'form', todoContent: 'input', todoDueDate: 'input', todoEndDate: 'input', todoFrequency: 'select', todoDueFilter: 'select'};
+    const ids = ['personal-tasks', 'todoSchedule', 'todoScheduleLabel', 'todoPendingPagination', 'todoCompletedPagination',
+        ...Object.keys(tags), 'todoDateLabel', 'todoEndField', 'todoDueDateHelp', 'todoMessage'];
     for (const prefix of ['todoPending', 'todoCompleted']) {
         for (const part of ['List', 'Empty', 'Count', 'Previous', 'Next', 'PageNumber', 'Retry']) ids.push(prefix + part);
         tags[prefix + 'List'] = 'ul';
@@ -111,6 +112,69 @@ test('failed inline edits retain the entered content for retry', async () => {
     assert.equal(form.children[0].value, '보존할 수정 내용');
     assert.equal(form.children[0].disabled, false);
     assert.equal(ui.nodes.get('todoMessage').textContent, '수정 실패');
+});
+
+test('a calendar day starts one inclusive period, editable as a period or a single date', async () => {
+    let item;
+    const ui = await setup(async (url, options) => {
+        if (options.method) {
+            const payload = JSON.parse(options.body);
+            item = {...todo(7, '자료 준비'), ...payload};
+            return {body: {result: 7, todo: item}};
+        }
+        return {body: page(item && url.includes('completed=false') ? [item] : [])};
+    }, '?date=2028-02-28');
+    const form = ui.nodes.get('todoCreateForm');
+    const type = ui.nodes.get('todoFrequency');
+    const end = ui.nodes.get('todoEndDate');
+    ui.nodes.get('todoContent').value = '자료 준비';
+    type.value = 'RANGE';
+    type.emit('change');
+    assert.equal(ui.nodes.get('todoDateLabel').textContent, '시작일');
+    assert.equal(ui.nodes.get('todoEndField').hidden, false);
+    assert.equal(end.required, true);
+    assert.equal(end.min, '2028-02-28');
+    form.emit('submit');
+    end.value = '2028-02-27';
+    form.emit('submit');
+    const writes = () => ui.requests.filter(r => r.options.method);
+    assert.equal(writes().length, 0);
+    assert.match(ui.nodes.get('todoMessage').textContent, /종료일/);
+    end.value = '2028-03-01';
+    end.emit('input');
+    assert.equal(ui.nodes.get('todoScheduleLabel').textContent, '2028-02-28 ~ 2028-03-01 · 3일');
+    form.emit('submit');
+    await flush();
+    assert.equal(writes().length, 1);
+    assert.equal(writes()[0].url, '/api/todo');
+    assert.deepEqual(JSON.parse(writes()[0].options.body),
+        {content: '자료 준비', startDate: '2028-02-28', dueDate: '2028-03-01'});
+    assert.equal(end.value, '');
+    assert.equal(end.required, false);
+    assert.equal(ui.nodes.get('todoEndField').hidden, true);
+    assert.match(ui.rows()[0].textContent, /2028-02-28 ~ 2028-03-01 · 3일/);
+
+    function edit() {
+        ui.rows()[0].children[3].children[1].emit('click');
+        return ui.rows()[0].children[0];
+    }
+    const change = edit();
+    const [first, last] = change.querySelectorAll('input');
+    assert.equal(first.value, '2028-02-28');
+    assert.equal(last.value, '2028-03-01');
+    last.value = '2028-03-02';
+    change.emit('submit');
+    await flush();
+    assert.equal(writes()[1].url, '/api/todo/7/due-date');
+    assert.deepEqual(JSON.parse(writes()[1].options.body), {startDate:'2028-02-28', dueDate:'2028-03-02'});
+    const single = edit();
+    const [mode] = single.querySelectorAll('select');
+    mode.value = '';
+    mode.emit('change');
+    single.emit('submit');
+    await flush();
+    assert.deepEqual(JSON.parse(writes()[2].options.body), {dueDate:'2028-02-28'});
+    assert.match(ui.rows()[0].textContent, /마감 · 2028-02-28/);
 });
 
 test('weekly creation requires a first date and stopping keeps the occurrence visible', async () => {

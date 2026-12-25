@@ -2,8 +2,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const root = document.getElementById('personal-tasks');
     const form = document.getElementById('todoCreateForm');
     const content = document.getElementById('todoContent');
-    const dueDate = document.getElementById('todoDueDate');
-    const frequency = document.getElementById('todoFrequency');
+    const firstDate = document.getElementById('todoDueDate');
+    const endDate = document.getElementById('todoEndDate');
+    const scheduleType = document.getElementById('todoFrequency');
     const dueFilter = document.getElementById('todoDueFilter');
     const message = document.getElementById('todoMessage');
     const schedule = document.getElementById('todoSchedule');
@@ -14,7 +15,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const day = params.get('date');
         if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !params.has('task') &&
                 !Number.isNaN(Date.parse(day)) && new Date(day).toISOString().slice(0,10) === day) {
-            dueDate.value = day;
+            firstDate.value = day;
+            schedule.open = true;
         }
         if (['TODAY', 'OVERDUE'].includes(initialDue)) dueFilter.value = initialDue;
     }
@@ -77,6 +79,32 @@ document.addEventListener('DOMContentLoaded', function() {
         return element;
     }
 
+    function periodLabel(start, end) {
+        const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
+        return start + ' ~ ' + end + ' · ' + days + '일';
+    }
+
+    function syncDateFields(type, first, last, caption, endField) {
+        const range = type === 'RANGE';
+        const repeat = type === 'DAILY' || type === 'WEEKLY';
+        caption.textContent = range ? '시작일' : repeat ? '첫 마감일' : '마감일 (선택)';
+        first.required = range || repeat;
+        endField.hidden = !range;
+        last.required = range;
+        last.min = first.value || first.min;
+        if (!range) last.value = '';
+    }
+
+    function datePayload(first, last) {
+        if (!last) return {dueDate: first.value || null};
+        if (!first.value || !last.value || last.value < first.value) {
+            showMessage(!first.value || !last.value ? '시작일과 종료일을 선택해주세요.' : '종료일은 시작일보다 빠를 수 없습니다.', true);
+            (first.value ? last : first).focus();
+            return null;
+        }
+        return {startDate: first.value, dueDate: last.value};
+    }
+
     function createRow(todo, prefix = 'todo-') {
         const row = document.createElement('li');
         row.className = `todo-row${todo.completed ? ' is-completed' : ''}`;
@@ -107,7 +135,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const time = document.createElement('time');
             time.className = 'todo-time';
             time.dateTime = todo.dueDate;
-            time.textContent = `마감 · ${todo.dueDate}`;
+            time.textContent = todo.startDate ? periodLabel(todo.startDate, todo.dueDate) : `마감 · ${todo.dueDate}`;
             details.append(time);
         }
         if (todo.completed && todo.completedAt) {
@@ -145,7 +173,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         actions.append(
                 button('수정', 'btn btn-outline-secondary btn-sm', () => edit(row, todo, prefix)),
-                button('마감일', 'btn btn-outline-secondary btn-sm', () => edit(row, todo, prefix, true)),
+                button(todo.frequency ? '마감일' : '날짜 · 기간', 'btn btn-outline-secondary btn-sm', () => edit(row, todo, prefix, true)),
                 button(todo.frequency ? '회차 삭제' : '삭제', 'btn btn-outline-danger btn-sm', () => {
                     const question = todo.repeatActive ? '이 회차를 삭제할까요? 다음 회차는 예정대로 생성됩니다.' : '이 할 일을 삭제할까요?';
                     if (!isLoading() && !mutating && window.confirm(question)) {
@@ -173,33 +201,72 @@ document.addEventListener('DOMContentLoaded', function() {
         return row;
     }
 
+    function editDates(form, todo) {
+        form.classList.add('todo-dates');
+        function field(text, control) {
+            const label = document.createElement('label');
+            const caption = document.createElement('span');
+            caption.textContent = text;
+            control.className = 'form-control';
+            label.append(caption, control);
+            form.append(label);
+            return {caption, label};
+        }
+        const mode = document.createElement('select');
+        if (!todo.frequency) {
+            for (const [value, text] of [['', '하루'], ['RANGE', '여러 날']]) {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = text;
+                mode.append(option);
+            }
+            mode.value = todo.startDate ? 'RANGE' : '';
+            field('일정 유형', mode);
+        }
+        const first = document.createElement('input');
+        const last = document.createElement('input');
+        for (const input of [first, last]) {
+            input.type = 'date';
+            input.min = firstDate.min;
+            input.max = firstDate.max;
+        }
+        first.value = todo.startDate || todo.dueDate || '';
+        last.value = todo.startDate ? todo.dueDate : '';
+        const {caption} = field('', first);
+        const {label} = field('종료일', last);
+        const sync = () => syncDateFields(mode.value, first, last, caption, label);
+        mode.addEventListener('change', sync);
+        first.addEventListener('input', sync);
+        sync();
+        return {first, payload: () => datePayload(first, mode.value === 'RANGE' ? last : null)};
+    }
+
     function edit(row, todo, prefix, editingDate = false) {
         if (isLoading() || mutating) return;
         const editForm = document.createElement('form');
         editForm.className = 'todo-edit-form';
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'form-control';
-        input.maxLength = 255;
-        input.required = true;
-        input.value = todo.content;
-        input.setAttribute('aria-label', '할 일 내용 수정');
-        if (editingDate) {
-            input.type = 'date';
-            input.required = false;
-            input.value = todo.dueDate || '';
-            input.setAttribute('aria-label', '마감일 수정 (비우면 해제)');
+        const dates = editingDate ? editDates(editForm, todo) : null;
+        const input = dates ? dates.first : document.createElement('input');
+        if (!dates) {
+            input.type = 'text';
+            input.className = 'form-control';
+            input.maxLength = 255;
+            input.required = true;
+            input.value = todo.content;
+            input.setAttribute('aria-label', '할 일 내용 수정');
+            editForm.append(input);
         }
         const save = document.createElement('button');
         save.type = 'submit';
         save.className = 'btn btn-primary btn-sm';
         save.textContent = '저장';
         const cancel = () => { if (!mutating) row.replaceWith(createRow(todo, prefix)); };
-        editForm.append(input, save, button('취소', 'btn btn-outline-secondary btn-sm', cancel));
+        editForm.append(save, button('취소', 'btn btn-outline-secondary btn-sm', cancel));
         editForm.addEventListener('submit', function(event) {
             event.preventDefault();
-            if (editingDate) {
-                mutate(`/api/todo/${todo.id}/due-date`, 'PATCH', {dueDate: input.value || null}, '마감일을 변경했습니다.');
+            if (dates) {
+                const payload = dates.payload();
+                if (payload) mutate(`/api/todo/${todo.id}/due-date`, 'PATCH', payload, '일정을 변경했습니다.');
                 return;
             }
             if (!input.value.trim()) {
@@ -209,7 +276,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             mutate(`/api/todo/${todo.id}`, 'PATCH', { content: input.value.trim() }, '할 일을 수정했습니다.');
         });
-        input.addEventListener('keydown', event => {
+        editForm.addEventListener('keydown', event => {
             if (event.key === 'Escape') { event.preventDefault(); cancel(); }
         });
         row.replaceChildren(editForm);
@@ -295,12 +362,14 @@ document.addEventListener('DOMContentLoaded', function() {
             payload.roomId = form.dataset.roomId;
             payload.messageId = form.dataset.messageId;
         }
-        if (dueDate.value) payload.dueDate = dueDate.value;
-        if (frequency.value) {
-            if (!dueDate.value) return showMessage('반복할 첫 마감일을 선택해주세요.', true);
-            payload.frequency = frequency.value;
+        const dates = datePayload(firstDate, scheduleType.value === 'RANGE' ? endDate : null);
+        if (!dates) return;
+        if (dates.dueDate) Object.assign(payload, dates);
+        if (scheduleType.value && scheduleType.value !== 'RANGE') {
+            if (!dates.dueDate) return showMessage('반복할 첫 마감일을 선택해주세요.', true);
+            payload.frequency = scheduleType.value;
         }
-        mutate(frequency.value ? '/api/todo/series' : '/api/todo', 'POST', payload, '할 일을 추가했습니다.', () => {
+        mutate(payload.frequency ? '/api/todo/series' : '/api/todo', 'POST', payload, '할 일을 추가했습니다.', () => {
             if (form.dataset && (payload.boardId || payload.messageId)) {
                 delete form.dataset.boardId;
                 delete form.dataset.roomId;
@@ -308,24 +377,35 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('todoSourceHint')?.remove();
             }
             content.value = '';
-            dueDate.value = '';
-            frequency.value = '';
+            firstDate.value = '';
+            endDate.value = '';
+            scheduleType.value = '';
             schedule.open = false;
-            updateRepeatDate();
+            updateSchedule();
             dueFilter.value = '';
             sections[0].page = 0;
         });
     });
-    function updateRepeatDate() {
-        dueDate.required = Boolean(frequency.value);
-        const repeat = {DAILY:'매일 반복', WEEKLY:'매주 반복'}[frequency.value];
-        scheduleLabel.textContent = [dueDate.value && '마감 ' + dueDate.value, repeat].filter(Boolean).join(' · ') || '마감일 · 반복 설정';
-        document.getElementById('todoDateLabel').textContent = frequency.value ? '첫 마감일' : '마감일 (선택)';
+    function updateSchedule() {
+        const range = scheduleType.value === 'RANGE';
+        const repeat = {DAILY:'매일 반복', WEEKLY:'매주 반복'}[scheduleType.value];
+        syncDateFields(scheduleType.value, firstDate, endDate,
+                document.getElementById('todoDateLabel'), document.getElementById('todoEndField'));
+        document.getElementById('todoDueDateHelp').textContent = range
+                ? '종료일에 미완료 상태면 사이트 알림을 받습니다.' : '마감일에 미완료 상태면 사이트 알림을 받습니다.';
+        if (range) {
+            scheduleLabel.textContent = firstDate.value && endDate.value && firstDate.value <= endDate.value
+                    ? periodLabel(firstDate.value, endDate.value) : '여러 날';
+        } else {
+            scheduleLabel.textContent = [firstDate.value && '마감 ' + firstDate.value, repeat].filter(Boolean).join(' · ') || '날짜 · 기간 · 반복 설정';
+        }
     }
-    updateRepeatDate();
-    dueDate.addEventListener('input', updateRepeatDate);
-    dueDate.addEventListener('invalid', () => { schedule.open = true; });
-    frequency.addEventListener('change', updateRepeatDate);
+    updateSchedule();
+    for (const date of [firstDate, endDate]) {
+        date.addEventListener('input', updateSchedule);
+        date.addEventListener('invalid', () => { schedule.open = true; });
+    }
+    scheduleType.addEventListener('change', updateSchedule);
     dueFilter.addEventListener('change', () => {
         if (!mutating) load(sections[0], 0);
     });
