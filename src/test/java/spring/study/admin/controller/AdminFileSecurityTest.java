@@ -1,7 +1,6 @@
 package spring.study.admin.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.amazonaws.services.s3.model.S3ObjectInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;

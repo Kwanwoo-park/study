@@ -1,10 +1,10 @@
 package spring.study.aws.service;
 
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.model.DeleteObjectRequest;
-import com.amazonaws.services.s3.model.GetObjectRequest;
-import com.amazonaws.services.s3.model.PutObjectRequest;
-import com.amazonaws.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Utilities;
+import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.sync.RequestBody;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
@@ -13,7 +13,6 @@ import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
 import spring.study.common.component.ImageFiles;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -23,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class ImageS3ServiceTest {
-    private final AmazonS3 s3 = mock(AmazonS3.class);
+    private final S3Client s3 = mock(S3Client.class);
     private final spring.study.aws.repository.ImageDeletionRepository jobs =
             mock(spring.study.aws.repository.ImageDeletionRepository.class);
     private final ImageS3Service service = new ImageS3Service(s3, jobs);
@@ -35,16 +34,14 @@ class ImageS3ServiceTest {
         var key = BoardImg.paidObjectKey(file.getOriginalFilename());
         var photo = service.uploadPaidPhoto(file, key);
         var put = ArgumentCaptor.forClass(PutObjectRequest.class);
-        verify(s3).putObject(put.capture());
-        var encrypted = put.getValue().getInputStream().readAllBytes();
-        assertThat(put.getValue().getMetadata().getContentType()).isEqualTo("application/octet-stream");
+        var body = ArgumentCaptor.forClass(RequestBody.class);
+        verify(s3).putObject(put.capture(), body.capture());
+        var encrypted = body.getValue().contentStreamProvider().newStream().readAllBytes();
+        assertThat(put.getValue().contentType()).isEqualTo("application/octet-stream");
         assertThat(encrypted).isNotEqualTo(file.getBytes());
         assertThat(photo.getPhotoKey()).hasSize(32);
-        when(s3.getObject(any(GetObjectRequest.class))).thenAnswer(call -> {
-            var object = new S3Object();
-            object.setObjectContent(new ByteArrayInputStream(encrypted));
-            return object;
-        });
+        when(s3.getObjectAsBytes(any(GetObjectRequest.class))).thenAnswer(call ->
+                ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), encrypted));
         assertThat(service.readPaidPhoto(photo)).isEqualTo(file.getBytes());
         encrypted[encrypted.length - 1] ^= 1;
         assertThatThrownBy(() -> service.readPaidPhoto(photo)).isInstanceOf(IOException.class);
@@ -85,7 +82,7 @@ class ImageS3ServiceTest {
         queued.getAllValues().forEach(job -> service.removeIfUnused(job.getLocation()));
         ArgumentCaptor<DeleteObjectRequest> requests = ArgumentCaptor.forClass(DeleteObjectRequest.class);
         verify(s3, times(3)).deleteObject(requests.capture());
-        assertThat(requests.getAllValues()).extracting(DeleteObjectRequest::getKey)
+        assertThat(requests.getAllValues()).extracting(DeleteObjectRequest::key)
                 .containsExactly("board.jpg", "chat.png", "diary.gif");
     }
 
@@ -99,7 +96,7 @@ class ImageS3ServiceTest {
         when(jobs.inUse(argThat(values -> values.contains("https://test-images.example.test/shared.jpg")))).thenReturn(true);
         doThrow(new IllegalStateException("storage unavailable")).when(s3).deleteObject(any(DeleteObjectRequest.class));
         worker.run();
-        verify(s3).deleteObject(argThat((DeleteObjectRequest r) -> r.getKey().equals("retry.jpg")));
+        verify(s3).deleteObject(argThat((DeleteObjectRequest r) -> r.key().equals("retry.jpg")));
         verify(jobs).save(failed);
         assertThat(failed.getAttempts()).isOne();
         assertThat(failed.getDueAt()).isAfter(java.time.Instant.now());
@@ -112,13 +109,15 @@ class ImageS3ServiceTest {
         service.removeIfUnused("https://test-images.example.test/folder/a%20+b.jpg?version=2");
         verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
         service.removeIfUnused("https://s3.example.test/test-images/folder/other.jpg");
-        verify(s3).deleteObject(argThat((DeleteObjectRequest r) -> r.getKey().equals("folder/other.jpg")));
+        verify(s3).deleteObject(argThat((DeleteObjectRequest r) -> r.key().equals("folder/other.jpg")));
     }
 
     private void stubUrls() {
         ReflectionTestUtils.setField(service, "bucketName", "test-images");
-        when(s3.getUrl(eq("test-images"), anyString())).thenAnswer(call ->
-                new java.net.URL("https://test-images.example.test/" + call.getArgument(1)));
+        var urls = mock(S3Utilities.class);
+        when(s3.utilities()).thenReturn(urls);
+        when(urls.getUrl(any(GetUrlRequest.class))).thenAnswer(call ->
+                new java.net.URL("https://test-images.example.test/" + call.getArgument(0, GetUrlRequest.class).key()));
     }
 
     private MockMultipartFile file(String name) {

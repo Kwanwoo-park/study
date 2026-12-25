@@ -1,8 +1,9 @@
 package spring.study.admin.service;
 
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.AmazonClientException;
-import com.amazonaws.services.s3.model.*;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -35,21 +36,20 @@ class AdminFileUploadTest {
     private static final String BUCKET = "private-test-bucket";
     private static final String ID = "d0b3808b-6be3-44c1-80cf-ef639895ed9d";
     @Autowired AdminFileRepository repository;
-    @MockitoBean AmazonS3 s3;
+    @MockitoBean S3Client s3;
     @Autowired AdminFileService service;
     private final MockMultipartFile file = new MockMultipartFile("file", "test.txt", "text/plain", new byte[]{1, 2});
 
     @BeforeEach
     void setUp() {
         repository.deleteAll();
-        when(s3.getPublicAccessBlock(any())).thenReturn(new GetPublicAccessBlockResult()
-                .withPublicAccessBlockConfiguration(new PublicAccessBlockConfiguration()
-                        .withBlockPublicAcls(true).withIgnorePublicAcls(true)
-                        .withBlockPublicPolicy(true).withRestrictPublicBuckets(true)));
-        when(s3.getBucketVersioningConfiguration(BUCKET)).thenReturn(new BucketVersioningConfiguration("Enabled"));
-        PutObjectResult uploaded = new PutObjectResult();
-        uploaded.setVersionId("new-version");
-        when(s3.putObject(any(PutObjectRequest.class))).thenAnswer(call -> {
+        when(s3.getPublicAccessBlock(any(GetPublicAccessBlockRequest.class))).thenReturn(GetPublicAccessBlockResponse.builder()
+                .publicAccessBlockConfiguration(PublicAccessBlockConfiguration.builder().blockPublicAcls(true).ignorePublicAcls(true)
+                        .blockPublicPolicy(true).restrictPublicBuckets(true).build()).build());
+        when(s3.getBucketVersioning(any(GetBucketVersioningRequest.class))).thenReturn(GetBucketVersioningResponse.builder()
+                .status(BucketVersioningStatus.ENABLED).build());
+        var uploaded = PutObjectResponse.builder().versionId("new-version").build();
+        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return uploaded;
         });
@@ -58,16 +58,16 @@ class AdminFileUploadTest {
     @Test
     void pinsPreVersioningObjectBeforeUploadingAndVerifiesBucketOnce() {
         existingFile(null);
-        when(s3.getObjectMetadata(BUCKET, "admin-files/" + ID)).thenReturn(new ObjectMetadata());
+        when(s3.headObject(HeadObjectRequest.builder().bucket(BUCKET).key("admin-files/" + ID).build())).thenReturn(HeadObjectResponse.builder().build());
         doAnswer(call -> {
             assertThat(repository.findById(ID).orElseThrow().getS3VersionId()).isEqualTo("null");
-            throw new AmazonClientException("upload failed");
-        }).when(s3).putObject(any(PutObjectRequest.class));
+            throw SdkClientException.create("upload failed");
+        }).when(s3).putObject(any(PutObjectRequest.class), any(RequestBody.class));
 
-        assertThatThrownBy(() -> service.upload(file, 7L)).isInstanceOf(AmazonClientException.class);
-        verify(s3).getPublicAccessBlock(any());
-        verify(s3).getBucketVersioningConfiguration(BUCKET);
-        verify(s3, never()).deleteVersion(anyString(), anyString(), anyString());
+        assertThatThrownBy(() -> service.upload(file, 7L)).isInstanceOf(SdkClientException.class);
+        verify(s3).getPublicAccessBlock(any(GetPublicAccessBlockRequest.class));
+        verify(s3).getBucketVersioning(GetBucketVersioningRequest.builder().bucket(BUCKET).build());
+        verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
         assertThat(repository.findById(ID).orElseThrow().getS3VersionId()).isEqualTo("null");
     }
 
@@ -79,14 +79,12 @@ class AdminFileUploadTest {
             var winner = repository.findById(ID).orElseThrow();
             winner.pinVersion("winning-version");
             repository.saveAndFlush(winner);
-            PutObjectResult result = new PutObjectResult();
-            result.setVersionId("new-version");
-            return result;
-        }).when(s3).putObject(any(PutObjectRequest.class));
+            return PutObjectResponse.builder().versionId("new-version").build();
+        }).when(s3).putObject(any(PutObjectRequest.class), any(RequestBody.class));
         assertThatThrownBy(() -> service.upload(file, 7L)).isInstanceOf(BusinessStateException.class);
-        verify(s3).deleteVersion(BUCKET, "admin-files/" + ID, "new-version");
-        verify(s3, never()).deleteVersion(anyString(), anyString(), eq("winning-version"));
-        verify(s3, never()).deleteObject(anyString(), anyString());
+        verify(s3).deleteObject(DeleteObjectRequest.builder().bucket(BUCKET).key("admin-files/" + ID).versionId("new-version").build());
+        verify(s3, never()).deleteObject(org.mockito.ArgumentMatchers.argThat((DeleteObjectRequest d) -> "winning-version".equals(d.versionId())));
+        verify(s3, never()).deleteObject(org.mockito.ArgumentMatchers.argThat((DeleteObjectRequest d) -> d.versionId() == null));
         assertThat(repository.findById(ID).orElseThrow().getS3VersionId()).isEqualTo("winning-version");
     }
 
@@ -103,20 +101,20 @@ class AdminFileUploadTest {
         assertThat(stored.getS3VersionId()).isEqualTo("new-version");
         assertThat(stored.getCreatedAt()).isEqualTo(createdAt);
         ArgumentCaptor<PutObjectRequest> request = org.mockito.ArgumentCaptor.forClass(PutObjectRequest.class);
-        verify(s3).putObject(request.capture());
-        assertThat(request.getValue().getKey()).isEqualTo("admin-files/" + ID);
-        verify(s3, never()).deleteVersion(anyString(), anyString(), anyString());
+        verify(s3).putObject(request.capture(), any(RequestBody.class));
+        assertThat(request.getValue().key()).isEqualTo("admin-files/" + ID);
+        verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
     void missingUploadResponseNeverDeletesTheExistingKey() {
         existingFile("old-version");
-        when(s3.putObject(any(PutObjectRequest.class))).thenThrow(new AmazonClientException("response lost"));
+        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenThrow(SdkClientException.create("response lost"));
 
-        assertThatThrownBy(() -> service.upload(file, 7L)).isInstanceOf(AmazonClientException.class);
+        assertThatThrownBy(() -> service.upload(file, 7L)).isInstanceOf(SdkClientException.class);
 
-        verify(s3, never()).deleteVersion(anyString(), anyString(), anyString());
-        verify(s3, never()).deleteObject(anyString(), anyString());
+        verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3, never()).deleteObject(org.mockito.ArgumentMatchers.argThat((DeleteObjectRequest d) -> d.versionId() == null));
         assertThat(repository.findById(ID).orElseThrow().getS3VersionId()).isEqualTo("old-version");
     }
 

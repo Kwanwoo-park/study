@@ -1,8 +1,8 @@
 package spring.study.aws.service;
 
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.model.*;
-import com.amazonaws.util.IOUtils;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,7 +17,6 @@ import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
 
 import javax.crypto.spec.SecretKeySpec;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -30,7 +29,7 @@ import java.util.UUID;
 @Slf4j
 @RequiredArgsConstructor
 public class ImageS3Service {
-    private final AmazonS3 amazonS3;
+    private final S3Client s3;
     private final ImageDeletionRepository deletions;
 
     @Value("${cloud.aws.s3.bucketName}")
@@ -55,32 +54,24 @@ public class ImageS3Service {
     public String uploadImageToS3(MultipartFile image, String objectKey) throws IOException {
         String ext = StringUtils.getFilenameExtension(objectKey);
         if (ext == null || ext.isBlank()) throw new IOException("image extension is empty");
-        ObjectMetadata metadata = new ObjectMetadata();
-        metadata.setContentType("image/" + ext.toLowerCase(Locale.ROOT));
-        metadata.setContentLength(image.getSize());
-
+        String type = "jpg".equalsIgnoreCase(ext) ? "jpeg" : ext.toLowerCase(Locale.ROOT);
+        var request = PutObjectRequest.builder().bucket(bucketName).key(objectKey).contentType("image/" + type).build();
         try (InputStream stream = image.getInputStream()) {
-            amazonS3.putObject(new PutObjectRequest(bucketName, objectKey, stream, metadata));
+            s3.putObject(request, RequestBody.fromInputStream(stream, image.getSize()));
         }
-
         return imageUrl(objectKey);
     }
 
     public String imageUrl(String objectKey) {
-        return amazonS3.getUrl(bucketName, objectKey).toString();
+        return s3.utilities().getUrl(GetUrlRequest.builder().bucket(bucketName).key(objectKey).build()).toString();
     }
 
     // The ordinary image bucket can be public. Only the encrypted bytes go to S3.
     public BoardImg uploadPaidPhoto(MultipartFile image, String objectKey) throws IOException {
         byte[] key = KeyGenerators.secureRandom(32).generateKey();
         byte[] encrypted = photoCipher(key).encrypt(image.getBytes());
-        var metadata = new ObjectMetadata();
-        metadata.setContentType("application/octet-stream");
-        metadata.setContentLength(encrypted.length);
-        metadata.setCacheControl("no-store");
-        try (var input = new ByteArrayInputStream(encrypted)) {
-            amazonS3.putObject(new PutObjectRequest(bucketName, objectKey, input, metadata));
-        }
+        s3.putObject(PutObjectRequest.builder().bucket(bucketName).key(objectKey)
+                .contentType("application/octet-stream").cacheControl("no-store").build(), RequestBody.fromBytes(encrypted));
         BoardImg photo = BoardImg.builder().imgSrc(objectKey).build();
         photo.setPhotoKey(key);
         return photo;
@@ -103,10 +94,7 @@ public class ImageS3Service {
     }
 
     public byte[] readImage(String name) throws IOException {
-        try (S3Object object = amazonS3.getObject(new GetObjectRequest(bucketName, name));
-             S3ObjectInputStream stream = object.getObjectContent()) {
-            return IOUtils.toByteArray(stream);
-        }
+        return s3.getObjectAsBytes(GetObjectRequest.builder().bucket(bucketName).key(name).build()).asByteArray();
     }
 
     public void deleteImg(List<ChatMessageImg> list) {
@@ -131,7 +119,7 @@ public class ImageS3Service {
         locations.add(key);
         locations.add(imageUrl(key));
         if (deletions.inUse(locations)) return;
-        amazonS3.deleteObject(new DeleteObjectRequest(bucketName, key));
+        s3.deleteObject(DeleteObjectRequest.builder().bucket(bucketName).key(key).build());
     }
 
     private String objectKey(String location) {

@@ -36,7 +36,7 @@ class DiaryImagePersistenceTest {
     @Autowired private TestEntityManager em;
     @Autowired private spring.study.aws.repository.ImageDeletionRepository jobs;
     @Autowired private ImageS3Service storage;
-    @MockitoBean private com.amazonaws.services.s3.AmazonS3 s3;
+    @MockitoBean private software.amazon.awssdk.services.s3.S3Client s3;
     private Member member;
 
     @BeforeEach
@@ -51,7 +51,11 @@ class DiaryImagePersistenceTest {
         var key = "folder/a b.png";
         var worker = new spring.study.aws.component.ImageDeletionWorker(jobs, storage);
         // The database can round the creation timestamp up to the next microsecond.
-        org.mockito.Mockito.when(s3.getUrl("test", key)).thenReturn(url);
+        var urls = org.mockito.Mockito.mock(software.amazon.awssdk.services.s3.S3Utilities.class);
+        org.mockito.Mockito.when(s3.utilities()).thenReturn(urls);
+        org.mockito.Mockito.when(urls.getUrl(org.mockito.ArgumentMatchers.argThat(
+                (software.amazon.awssdk.services.s3.model.GetUrlRequest request) ->
+                        request.bucket().equals("test") && request.key().equals(key)))).thenReturn(url);
         create(url.toString());
         storage.deleteImage(key);
         em.flush();
@@ -64,7 +68,7 @@ class DiaryImagePersistenceTest {
         worker.runDue(java.time.Instant.now().plusSeconds(1));
         assertThat(jobs.count()).isZero();
         org.mockito.Mockito.verify(s3, org.mockito.Mockito.never())
-                .deleteObject(org.mockito.ArgumentMatchers.any(com.amazonaws.services.s3.model.DeleteObjectRequest.class));
+                .deleteObject(org.mockito.ArgumentMatchers.any(software.amazon.awssdk.services.s3.model.DeleteObjectRequest.class));
     }
 
     @Test

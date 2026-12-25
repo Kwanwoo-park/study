@@ -1,37 +1,20 @@
 package spring.study.aws.config;
 
-import com.amazonaws.auth.AWSCredentials;
-import com.amazonaws.auth.AWSStaticCredentialsProvider;
-import com.amazonaws.auth.BasicAWSCredentials;
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.AmazonS3ClientBuilder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import software.amazon.awssdk.auth.credentials.InstanceProfileCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 
 @Configuration
 public class S3Config {
-    private final String accessKey;
-    private final String secretKey;
-    private final String bucketName;
-    private final String region;
-
-    public S3Config(@Value("${cloud.aws.credentials.accessKey}") String accessKey,
-                    @Value("${cloud.aws.credentials.secretKey}") String secretKey,
-                    @Value("${cloud.aws.s3.bucketName}") String bucketName,
-                    @Value("${cloud.aws.region.static}") String region) {
-        this.accessKey = accessKey;
-        this.secretKey = secretKey;
-        this.bucketName = bucketName;
-        this.region = region;
-    }
-
-    @Bean
-    public AmazonS3 s3Builder() {
-        AWSCredentials basicAWSCredentials = new BasicAWSCredentials(accessKey, secretKey);
-
-        return AmazonS3ClientBuilder.standard()
-                .withCredentials(new AWSStaticCredentialsProvider(basicAWSCredentials))
-                .withRegion(region).build();
+    @Bean(destroyMethod = "close")
+    public S3Client s3Client(@Value("${cloud.aws.region.static}") String region,
+                             @Value("${study.s3.instance-profile-only:${STUDY_S3_INSTANCE_PROFILE_ONLY:false}}") boolean instanceProfileOnly) {
+        var builder = S3Client.builder().region(Region.of(region));
+        // Local development uses the SDK's default credential chain (including AWS profiles).
+        if (instanceProfileOnly) builder.credentialsProvider(InstanceProfileCredentialsProvider.create());
+        return builder.build();
     }
 }

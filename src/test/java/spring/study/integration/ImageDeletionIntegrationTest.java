@@ -1,10 +1,5 @@
 package spring.study.integration;
 
-import com.amazonaws.ClientConfiguration;
-import com.amazonaws.auth.AWSStaticCredentialsProvider;
-import com.amazonaws.auth.AnonymousAWSCredentials;
-import com.amazonaws.client.builder.AwsClientBuilder.EndpointConfiguration;
-import com.amazonaws.services.s3.AmazonS3ClientBuilder;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,11 +28,12 @@ class ImageDeletionIntegrationTest {
             request.close();
         });
         endpoint.start();
-        var s3 = AmazonS3ClientBuilder.standard()
-                .withEndpointConfiguration(new EndpointConfiguration("http://127.0.0.1:" + endpoint.getAddress().getPort(), "us-east-1"))
-                .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
-                .withClientConfiguration(new ClientConfiguration().withMaxErrorRetry(0))
-                .withPathStyleAccessEnabled(true).build();
+        var s3 = software.amazon.awssdk.services.s3.S3Client.builder()
+                .endpointOverride(java.net.URI.create("http://127.0.0.1:" + endpoint.getAddress().getPort()))
+                .region(software.amazon.awssdk.regions.Region.US_EAST_1)
+                .credentialsProvider(software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider.create())
+                .overrideConfiguration(c -> c.retryStrategy(software.amazon.awssdk.retries.StandardRetryStrategy.builder()
+                        .maxAttempts(1).build())).forcePathStyle(true).build();
         try {
             var jobs = mock(ImageDeletionRepository.class);
             var service = new ImageS3Service(s3, jobs);
@@ -54,7 +50,7 @@ class ImageDeletionIntegrationTest {
             verify(jobs).deleteById(11L);
             assertThat(requests).containsExactly("DELETE /fixture/folder/봄 + 하늘.jpg", "DELETE /fixture/folder/봄 + 하늘.jpg");
         } finally {
-            s3.shutdown();
+            s3.close();
             endpoint.stop(0);
         }
     }

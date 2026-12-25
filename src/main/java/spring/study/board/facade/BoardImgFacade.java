@@ -40,7 +40,7 @@ public class BoardImgFacade {
         MediaType type = key.endsWith(".png") ? MediaType.IMAGE_PNG : key.endsWith(".gif") ? MediaType.IMAGE_GIF : MediaType.IMAGE_JPEG;
         try {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(imageS3Service.readPaidPhoto(photo));
-        } catch (IOException | com.amazonaws.AmazonClientException unavailable) {
+        } catch (IOException | software.amazon.awssdk.core.exception.SdkException unavailable) {
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
         }
     }
