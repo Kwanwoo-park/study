@@ -32,3 +32,14 @@ jobs:
       - name: Check account locks and image deletion with local services
         run: bash gradlew infrastructureTest --tests '*PasswordAttemptLimiterIntegrationTest' --tests '*ImageDeletionIntegrationTest'
       - run: unzip -p build/libs/*SNAPSHOT.jar BOOT-INF/classes/META-INF/study-build.properties | grep -Fx "commit=$GITHUB_SHA"
+      - name: Build local production image for scanning
+        run: docker build --build-arg GIT_COMMIT="$GITHUB_SHA" --tag study:verify .
+      - name: Check runtime and packaged dependencies
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: study:verify
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
