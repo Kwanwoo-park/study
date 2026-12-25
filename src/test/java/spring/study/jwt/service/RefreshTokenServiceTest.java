@@ -23,6 +23,11 @@ import spring.study.jwt.component.JwtTokenProvider;
 import spring.study.jwt.component.LoginSessions;
 import spring.study.jwt.component.RefreshTokenRotation;
 import spring.study.jwt.dto.IssuedToken;
+import spring.study.mail.service.EmailVerificationService;
+import spring.study.member.component.PasswordChangeSecurity;
+import spring.study.member.service.UserService;
+import spring.study.member.repository.MemberRepository;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import spring.study.jwt.entity.TokenName;
 import spring.study.jwt.facade.JwtAuthenticationFacade;
 import spring.study.jwt.repository.RefreshTokenRepository;
@@ -53,8 +58,13 @@ import static org.mockito.Mockito.when;
         replace = AutoConfigureTestDatabase.Replace.ANY,
         connection = EmbeddedDatabaseConnection.H2
 )
-@Import({RefreshTokenService.class, RefreshTokenRotation.class})
+@Import({RefreshTokenService.class, RefreshTokenRotation.class, UserService.class, PasswordChangeSecurity.class})
 class RefreshTokenServiceTest {
+    @MockitoBean EmailVerificationService verification;
+    @MockitoBean BCryptPasswordEncoder encoder;
+    @Autowired UserService users;
+    @Autowired MemberRepository members;
+
     @Autowired
     private RefreshTokenService refreshTokenService;
 
@@ -216,6 +226,27 @@ class RefreshTokenServiceTest {
     }
 
     @Test
+    void passwordChangeClosesAllSessionsOnlyForThatMember() {
+        Member first = members.saveAndFlush(member(null));
+        Member other = member(999L);
+        var ttl = Duration.ofDays(2);
+        refreshTokenService.saveSession("first-web", first, ttl, null, "web-session", "WEB");
+        refreshTokenService.saveSession("first-app", first, ttl, null, "app-session", "MOBILE");
+        refreshTokenService.saveSession("other-web", other, ttl, null, "unrelated", "WEB");
+        when(encoder.encode("a different phrase")).thenReturn("new-hash");
+
+        users.updatePwd(first.getId(), "a different phrase");
+
+        verify(verification).clearPasswordProofs(first.getId(), first.getEmail());
+        assertThat(first.getPassword()).isEqualTo("new-hash");
+        assertThat(refreshTokenService.isSessionValid("web-session", first.getId())).isFalse();
+        assertThat(refreshTokenService.isSessionValid("app-session", first.getId())).isFalse();
+        assertThat(refreshTokenService.isSessionValid(null, first.getId())).isFalse();
+        assertThat(refreshTokenService.isValid("first-app", first.getId())).isFalse();
+        assertThat(refreshTokenService.isSessionValid("unrelated", other.getId())).isTrue();
+    }
+
+    @Test
     void aReplayedMobileRefreshRevokesOnlyItsDeviceAfterTheConcurrencyWindow() {
         var provider = tokenProvider();
         var owner = member(41L);
@@ -253,6 +284,7 @@ class RefreshTokenServiceTest {
         Member member = Member.builder()
                 .id(id)
                 .email("user@example.com")
+                .pwd("unused")
                 .name("user")
                 .role(Role.USER)
                 .phone("01000000000")

@@ -13,6 +13,7 @@ import spring.study.member.dto.MemberChangedEvent;
 import spring.study.member.repository.MemberRepository;
 import spring.study.member.repository.UserServiceRepository;
 import spring.study.member.entity.Role;
+import spring.study.member.dto.PasswordChangedEvent;
 import spring.study.member.component.PasswordPolicy;
 
 @Service
@@ -53,13 +54,14 @@ public class UserService implements UserServiceRepository {
 
     @Transactional
     public long updatePwd(Long id, String pwd) {
-        Member member = memberRepository.findById(id).orElseThrow(() -> new BadCredentialsException(
+        Member member = memberRepository.findByIdForUpdate(id).orElseThrow(() -> new BadCredentialsException(
                 "존재하지 않는 회원입니다."
         ));
 
         String problem = PasswordPolicy.problem(pwd, member.getEmail());
         if (problem != null) throw new IllegalArgumentException(problem);
         member.changePwd(passwordEncoder.encode(pwd));
+        eventPublisher.publishEvent(new PasswordChangedEvent(member.getId(), member.getEmail()));
         eventPublisher.publishEvent(new MemberChangedEvent(member.getId()));
 
         return member.getId();

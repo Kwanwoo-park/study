@@ -106,7 +106,9 @@ public class RefreshTokenService {
 
     @Transactional
     public void revoke(Long memberId) {
+        var sessions = refreshTokenRepository.sessionIds(memberId);
         refreshTokenRepository.deleteByMemberId(memberId);
+        sessions.forEach(id -> events.publishEvent(new DeviceSessionRevoked(id)));
         refreshTokenRepository.flush();
     }
 

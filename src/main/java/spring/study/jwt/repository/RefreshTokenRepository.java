@@ -44,6 +44,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
     @Transactional(readOnly = true)
     List<RefreshTokenMemberIdProjection> findDistinctBy();
 
+    @Query("select t.sessionId from RefreshToken t where t.memberId = :memberId and t.sessionId is not null")
+    List<String> sessionIds(Long memberId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<RefreshToken> findByMemberIdAndSessionId(Long memberId, String sessionId);
 

@@ -106,9 +106,10 @@ class EmailVerificationServiceTest {
                 assertThat(service.consume(purpose, "8", "other@example.test", token)).isFalse();
                 assertThat(service.consume(purpose, subject, EMAIL, "wrong-token")).isFalse();
             } else {
-                String tokenKey = purpose.getKeyPrefix() + "token:" + digest(token);
-                verify(values).set(tokenKey, subject, Duration.ofMinutes(5));
-                when(values.getAndDelete(tokenKey)).thenReturn(subject, (String) null);
+                String proofKey = key(purpose, "recovery");
+                verify(values).set(proofKey, digest(token), Duration.ofMinutes(5));
+                when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(proofKey)), eq(digest(token))))
+                        .thenReturn(1L, 0L);
             }
             assertThat(service.consume(purpose, subject, EMAIL, token)).isTrue();
             assertThat(service.consume(purpose, subject, EMAIL, token)).isFalse();

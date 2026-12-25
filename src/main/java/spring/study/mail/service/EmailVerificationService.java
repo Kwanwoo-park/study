@@ -234,7 +234,9 @@ public class EmailVerificationService {
 
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 
-        if (purpose == EmailVerificationPurpose.APPEAL) {
+        if (purpose == EmailVerificationPurpose.EMAIL) {
+            redisTemplate.opsForValue().set(key(purpose, subject.trim(), "recovery"), digest(token), CODE_TTL);
+        } else if (purpose == EmailVerificationPurpose.APPEAL) {
             // Keep one outstanding, single-use proof per member without a writing deadline.
             redisTemplate.opsForValue().set(key(purpose, subject.trim(), "verified"), digest(token));
         } else {
@@ -249,11 +251,23 @@ public class EmailVerificationService {
             return false;
         }
         requireAllowedAddress(email);
+        if (purpose == EmailVerificationPurpose.EMAIL)
+            return deleteMatchingValue(key(purpose, subject.trim(), "recovery"), digest(token));
 
         if (purpose == EmailVerificationPurpose.APPEAL) {
             return deleteMatchingValue(key(purpose, subject.trim(), "verified"), digest(token));
         }
         return subject.trim().equals(redisTemplate.opsForValue().getAndDelete(tokenKey(purpose, token)));
+    }
+
+    public void clearPasswordProofs(Long id, String email) {
+        String subject = id.toString();
+        redisTemplate.delete(List.of(
+                key(EmailVerificationPurpose.ADMIN_LOGIN, subject, "code"),
+                key(EmailVerificationPurpose.PASSWORD_CHANGE, subject, "verified"),
+                key(EmailVerificationPurpose.PASSWORD_CHANGE, subject, "code"),
+                key(EmailVerificationPurpose.EMAIL, email, "code"),
+                key(EmailVerificationPurpose.EMAIL, email, "recovery")));
     }
 
     public void verifyPasswordChange(String memberId, String email, String code) {
@@ -382,7 +396,7 @@ public class EmailVerificationService {
     private String key(EmailVerificationPurpose purpose, String subject, String part) {
         if (purpose == EmailVerificationPurpose.EMAIL) {
             String suffix = part.equals("attempt") ? "attempts" : part;
-            return purpose.getKeyPrefix() + digest(recipientAddress(subject).getAddress()) + ":" + suffix;
+            return purpose.getKeyPrefix() + emailDigest(recipientAddress(subject).getAddress()) + ":" + suffix;
         }
 
         return purpose.getKeyPrefix() + part + ":" + subject;
