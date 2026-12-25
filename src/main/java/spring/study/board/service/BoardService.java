@@ -160,11 +160,6 @@ public class BoardService {
     }
 
     @Transactional(readOnly = true)
-    public Long countByMember(Member member) {
-        return boardRepository.countByMember(member);
-    }
-
-    @Transactional(readOnly = true)
     public long countByMember(Member member, boolean includePrivate) {
         if (includePrivate) {
             return boardRepository.countByMember(member);

@@ -10,6 +10,7 @@ import spring.study.account.service.AccountService;
 import spring.study.board.service.BoardService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.service.VisibilityAccessPolicy.BoardScope;
 import spring.study.common.web.MemberNavigation;
 import spring.study.follow.service.FollowService;
 import spring.study.member.dto.MemberRequestDto;
@@ -56,11 +57,7 @@ public class MemberViewFacade {
         if (!email.equals(memberEmail))
             return "redirect:/member/search/detail?email=" + email;
 
-        model.addAttribute("member", member);
-        model.addAttribute("board_count", boardService.countByMember(member));
-        model.addAttribute("follower_count", followService.countFollowers(member));
-        model.addAttribute("following_count", followService.countFollowing(member));
-
+        addProfile(model, member, true);
         return "member/detail";
     }
 
@@ -117,40 +114,42 @@ public class MemberViewFacade {
         return "member/withdrawal";
     }
 
-    public String memberDetail(Model model,
-                               MemberRequestDto memberRequestDto,
-                               String source) {
-        Member member = jwtManager.getLoginMember();
-        if (member == null)
-            return "redirect:/member/login?error=true&exception=Not Found&url=/member/search/detail?email=" + memberRequestDto.getEmail();
+    public String memberDetail(Model model, MemberRequestDto request, String source) {
+        Member viewer = jwtManager.getLoginMember();
+        if (viewer == null)
+            return "redirect:/member/login?error=true&exception=Not Found&url=/member/search/detail?email=" + request.getEmail();
 
-        String memberEmail = member.getEmail();
-
-        if (memberRequestDto.getEmail() == null && memberRequestDto.getId() != null) {
-            var profile = memberService.findById(memberRequestDto.getId());
-            if (!visibilityPolicy.canViewMember(profile, member)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "비공개 회원입니다.");
-            memberRequestDto.setEmail(profile.getEmail());
+        Member target = profileTarget(viewer, request);
+        if (viewer.getId().equals(target.getId())) {
+            return "redirect:/member/detail?email=" + viewer.getEmail();
         }
-        if (memberEmail.equals(memberRequestDto.getEmail()))
-            return "redirect:/member/detail?email=" + memberEmail;
-
-        Member search_member = memberService.findMember(memberRequestDto.getEmail());
-
-        if (!visibilityPolicy.canViewMember(search_member, member)) {
+        BoardScope scope = visibilityPolicy.boardScope(target, viewer, target.getVisibility());
+        if (scope == BoardScope.DENIED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "비공개 회원입니다.");
         }
 
-        boolean includePrivateBoards = followService.existFollow(member, search_member);
-
-        model.addAttribute("member", search_member);
-        model.addAttribute("status", includePrivateBoards);
-        model.addAttribute("board_count", boardService.countByMember(search_member, includePrivateBoards));
-        model.addAttribute("follower_count", followService.countFollowers(search_member));
-        model.addAttribute("following_count", followService.countFollowing(search_member));
-        MemberNavigation.addTo(model, member);
+        boolean following = scope == BoardScope.INCLUDING_PRIVATE;
+        addProfile(model, target, following);
+        model.addAttribute("status", following);
+        MemberNavigation.addTo(model, viewer);
         model.addAttribute("chatEntry", "chat".equalsIgnoreCase(source));
-        model.addAttribute("transferAccounts", accountService.findActiveByMember(search_member));
+        model.addAttribute("transferAccounts", accountService.findActiveByMember(target));
 
         return "member/member_detail";
+    }
+
+    private Member profileTarget(Member viewer, MemberRequestDto request) {
+        if (request.getEmail() == null && request.getId() != null) {
+            return memberService.findById(request.getId());
+        }
+        if (viewer.getEmail().equals(request.getEmail())) return viewer;
+        return memberService.findMember(request.getEmail());
+    }
+
+    private void addProfile(Model model, Member target, boolean includePrivateBoards) {
+        model.addAttribute("member", target);
+        model.addAttribute("board_count", boardService.countByMember(target, includePrivateBoards));
+        model.addAttribute("follower_count", followService.countFollowers(target));
+        model.addAttribute("following_count", followService.countFollowing(target));
     }
 }

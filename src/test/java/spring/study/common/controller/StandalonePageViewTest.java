@@ -26,6 +26,7 @@ import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
+import spring.study.account.service.AccountService;
 import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.controller.AdminViewController;
 import spring.study.admin.entity.SystemIncident;
@@ -62,6 +63,7 @@ import spring.study.comment.service.CommentService;
 import spring.study.common.component.MobileViewModelAdvice;
 import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.dto.PageView;
+import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.IpLocationService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
@@ -79,9 +81,11 @@ import spring.study.follow.service.FollowService;
 import spring.study.diary.controller.DiaryViewController;
 import spring.study.diary.facade.DiaryFacade;
 import spring.study.diary.service.DiaryService;
+import spring.study.member.controller.MemberViewController;
 import spring.study.member.dto.MemberResponseDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.member.facade.MemberViewFacade;
 import spring.study.member.service.MemberService;
 import spring.study.todo.controller.TodoViewController;
 import spring.study.todo.dto.TodoResponseDto;
@@ -102,7 +106,6 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.List;
-import java.util.Set;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -258,18 +261,65 @@ class StandalonePageViewTest {
     }
 
     @Test
-    void profileGallerySharesTheListScriptsAndKeepsSeparateModalControls() {
-        var engine = context.getBean(SpringTemplateEngine.class);
-        String gallery = engine.process("fragments/board-modal", Set.of("profileGallery"), new Context());
+    void profileGallerySharesScriptsAndKeepsViewerAndAuthorSeparate() throws Exception {
+        var viewer = Member.builder().id(1L).email("viewer@example.test").profile("/viewer.png").role(Role.USER).build();
+        var author = Member.builder().id(2L).email("author@example.test").profile("/author.png").role(Role.USER).build();
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
+        when(context.getBean(MemberService.class).findById(2L)).thenReturn(author);
+        when(visibility.boardScope(author, viewer, author.getVisibility())).thenReturn(BoardScope.PUBLIC_ONLY);
+        when(boards.countByMember(author, false)).thenReturn(3L);
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        var own = mvc.perform(get("/member/detail").param("email", viewer.getEmail()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(own).containsOnlyOnce("id=\"studio-profile-card\"").contains("아직 게시글이 없어요.")
+                .doesNotContain("data-owner=", "id=\"follow\"");
+        var gallery = mvc.perform(get("/member/search/detail").param("id", "2"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("email", viewer.getEmail()))
+                .andExpect(model().attribute("member", author))
+                .andExpect(model().attribute("board_count", 3L))
+                .andReturn().getResponse().getContentAsString();
 
-        assertThat(gallery).containsOnlyOnce("/js/member/list.js")
+        assertThat(gallery).contains("data-owner=\"2\"", "id=\"follow\"").doesNotContain("아직 게시글이 없어요.")
+                .containsOnlyOnce("/js/member/list.js")
                 .containsSubsequence("/js/lib/jquery.min.js", "/js/lib/bootstrap.min.js",
                         "/js/member/list.js", "/js/follow/modal.js", "/js/favorite/modal.js");
+        assertBoardAssets(own);
+        assertBoardAssets(gallery);
         for (String type : List.of("follower", "following", "favorite")) {
             for (String suffix : List.of("", "Overlay", "Body", "Close")) {
                 assertThat(gallery).containsOnlyOnce("id=\"" + type + "Modal" + suffix + "\"");
             }
         }
+    }
+
+    private void assertBoardAssets(String html) {
+        assertThat(html).containsOnlyOnce("/css/board/content.css")
+                .containsOnlyOnce("id=\"board-share\"").containsOnlyOnce("id=\"commentModal\"")
+                .containsOnlyOnce("/js/board/common-actions.js").containsOnlyOnce("/js/board/bookmarks.js")
+                .containsSubsequence("/js/comment/panel.js", "/js/comment/modal.js")
+                .containsSubsequence("/js/studio/kit.js", "/js/studio/social.js", "/js/board/common-actions.js")
+                .containsSubsequence("/js/common/blocks.js", "/js/board/content.js");
+    }
+
+    @Test
+    void profileCountsUseTheSameVisibilityScopeAsTheAuthorsFeed() throws Exception {
+        var viewer = Member.builder().id(7L).email("reader@example.test").role(Role.USER).build();
+        var author = Member.builder().id(9L).email("private@example.test").profile("/private.png")
+                .visibility(CommonVisibility.PRIVATE).role(Role.USER).build();
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
+        when(context.getBean(MemberService.class).findMember(author.getEmail())).thenReturn(author);
+        when(visibility.boardScope(author, viewer, author.getVisibility()))
+                .thenReturn(BoardScope.DENIED, BoardScope.INCLUDING_PRIVATE);
+        when(boards.countByMember(author, true)).thenReturn(4L);
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        mvc.perform(get("/member/search/detail").param("email", author.getEmail()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/member/search/detail").param("email", author.getEmail()).param("source", "chat"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("status", true))
+                .andExpect(model().attribute("board_count", 4L))
+                .andExpect(content().string(containsString("id=\"chatMemberDetailBack\"")));
     }
 
     @ParameterizedTest
@@ -298,7 +348,10 @@ class StandalonePageViewTest {
                 .andExpect(content().string(containsString("id=\"like_cnt43\">3</label>")))
                 .andExpect(content().string(containsString("id=\"comment_cnt43\">7</label>")))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("data-saved=\"true\"");
+        assertBoardAssets(html);
+        assertThat(html).contains("data-saved=\"true\"")
+                .containsSubsequence("/js/board/editor.js", "/js/board/view.js")
+                .doesNotContain("/js/follow/modal.js", "/js/board/pager.js");
         if (imageCount == 0) {
             assertThat(html).doesNotContain("id=\"main_img43\"", "src=\"/img/IMG_0111.jpeg\"");
         } else {
@@ -359,6 +412,9 @@ class StandalonePageViewTest {
 
         MvcResult result = mvc.perform(get("/board/main")).andExpect(status().isOk()).andReturn();
         String feed = result.getResponse().getContentAsString();
+        assertBoardAssets(feed);
+        assertThat(feed).containsSubsequence("/js/board/pager.js", "/js/board/main.js")
+                .doesNotContain("/js/follow/modal.js", "/js/board/editor.js");
         assertThat(feed).containsOnlyOnce("/css/common/navigation.css")
                 .containsSubsequence("/css/lib/bootstrap.min.css", "/css/common/common.css")
                 .containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
@@ -634,6 +690,7 @@ class StandalonePageViewTest {
     @EnableWebMvc
     @Import({SearchViewController.class, BoardPaymentController.class, ChatViewController.class, ChatPageFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
+            MemberViewController.class, MemberViewFacade.class,
             TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
             ReportViewController.class, ForbiddenViewController.class,
             AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})
@@ -653,6 +710,7 @@ class StandalonePageViewTest {
         @Bean ChatRoomService rooms() { return mock(ChatRoomService.class); }
         @Bean RooftopRoom rooftop() { return new RooftopRoom(mock(RooftopJournal.class)); }
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }
+        @Bean AccountService accounts() { return mock(AccountService.class); }
         @Bean JwtManager jwtManager() { return mock(JwtManager.class); }
         @Bean BoardService boards() { return mock(BoardService.class); }
         @Bean BoardPurchases purchases() { return mock(BoardPurchases.class); }

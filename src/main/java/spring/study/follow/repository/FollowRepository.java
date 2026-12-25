@@ -16,49 +16,38 @@ import java.util.Set;
 
 @Repository
 public interface FollowRepository extends JpaRepository<Follow, Long> {
-    @Query("""
-            select f from follow f
+    String VISIBLE_FOLLOWERS = """
+            from follow f
             where f.following = :target
               and (f.follower.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
                    or f.follower = :viewer
                    or exists (select visibleFollow.id from follow visibleFollow
                               where visibleFollow.follower = :viewer and visibleFollow.following = f.follower))
-            """)
+            """;
+    String VISIBLE_FOLLOWING = """
+            from follow f
+            where f.follower = :target
+              and (f.following.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
+                   or f.following = :viewer
+                   or exists (select visibleFollow.id from follow visibleFollow
+                              where visibleFollow.follower = :viewer and visibleFollow.following = f.following))
+            """;
+
+    @Query("select f " + VISIBLE_FOLLOWERS)
     @Transactional(readOnly = true)
     @EntityGraph(attributePaths = {"follower", "following"})
     List<Follow> findVisibleFollowers(@Param("target") Member target, @Param("viewer") Member viewer, Pageable pageable);
 
-    @Query("""
-            select count(f) from follow f
-            where f.following = :target
-              and (f.follower.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
-                   or f.follower = :viewer
-                   or exists (select visibleFollow.id from follow visibleFollow
-                              where visibleFollow.follower = :viewer and visibleFollow.following = f.follower))
-            """)
+    @Query("select count(f) " + VISIBLE_FOLLOWERS)
     @Transactional(readOnly = true)
     long countVisibleFollowers(@Param("target") Member target, @Param("viewer") Member viewer);
 
-    @Query("""
-            select f from follow f
-            where f.follower = :target
-              and (f.following.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
-                   or f.following = :viewer
-                   or exists (select visibleFollow.id from follow visibleFollow
-                              where visibleFollow.follower = :viewer and visibleFollow.following = f.following))
-            """)
+    @Query("select f " + VISIBLE_FOLLOWING)
     @Transactional(readOnly = true)
     @EntityGraph(attributePaths = {"follower", "following"})
     List<Follow> findVisibleFollowing(@Param("target") Member target, @Param("viewer") Member viewer, Pageable pageable);
 
-    @Query("""
-            select count(f) from follow f
-            where f.follower = :target
-              and (f.following.visibility = spring.study.common.entity.CommonVisibility.PUBLIC
-                   or f.following = :viewer
-                   or exists (select visibleFollow.id from follow visibleFollow
-                              where visibleFollow.follower = :viewer and visibleFollow.following = f.following))
-            """)
+    @Query("select count(f) " + VISIBLE_FOLLOWING)
     @Transactional(readOnly = true)
     long countVisibleFollowing(@Param("target") Member target, @Param("viewer") Member viewer);
 
