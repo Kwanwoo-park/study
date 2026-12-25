@@ -8,7 +8,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import spring.study.mail.entity.SecurityMail;
 import spring.study.mail.repository.SecurityMailRepository;
 import spring.study.member.entity.Member;
-import spring.study.member.repository.MemberRepository;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -19,15 +18,15 @@ class SecurityMailQueueTest {
     @Test
     void onlyLeaseHolderSendsAndRetriesAreBounded() {
         var jobs = mock(SecurityMailRepository.class);
-        var members = mock(MemberRepository.class);
         var sender = mock(JavaMailSender.class);
-        var service = new SecurityMailQueue(jobs, members, sender);
+        var service = new SecurityMailQueue(jobs, sender);
         ReflectionTestUtils.setField(service, "from", "service@example.test");
         var job = new SecurityMail(10L, SecurityMail.Kind.PASSWORD);
         ReflectionTestUtils.setField(job, "id", 1L);
-        when(members.findById(10L)).thenReturn(Optional.of(Member.builder().email("account@example.test").build()));
+        when(jobs.findRecipient(eq(1L), anyString())).thenReturn(Optional.of(Member.builder().email("account@example.test").build()));
         when(jobs.claim(eq(1L), anyInt(), any(), anyString(), any())).thenReturn(0, 1);
         service.deliver(job);
+        verify(jobs, never()).findRecipient(anyLong(), anyString());
         verifyNoInteractions(sender);
         doThrow(new MailSendException("offline")).doThrow(new MailSendException("offline"))
                 .doNothing().when(sender).send(any(SimpleMailMessage.class));

@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.mail.entity.SecurityMail;
 import spring.study.mail.repository.SecurityMailRepository;
 import spring.study.member.entity.Role;
-import spring.study.member.repository.MemberRepository;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,7 +28,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class SecurityMailQueue {
     private static final long[] BACKOFF = {60, 300, 900, 3600};
     private final SecurityMailRepository jobs;
-    private final MemberRepository members;
     private final JavaMailSender sender;
     private final AtomicBoolean active = new AtomicBoolean();
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
@@ -50,6 +48,11 @@ public class SecurityMailQueue {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void enqueueSpike(java.util.List<Long> administrators) {
         jobs.saveAll(administrators.stream().map(id -> new SecurityMail(id, SecurityMail.Kind.SPIKE)).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public long failedCount() {
+        return jobs.countByDueAtIsNull();
     }
 
     @Scheduled(fixedDelay = 5000)
@@ -75,7 +78,7 @@ public class SecurityMailQueue {
             return;
         }
         try {
-            var member = members.findById(job.getMemberId()).orElse(null);
+            var member = jobs.findRecipient(job.getId(), lease).orElse(null);
             boolean alert = job.getKind() == SecurityMail.Kind.SPIKE;
             if (member != null && (!alert || member.getRole() == Role.ADMIN && !member.isAccessBlocked())) {
                 var message = new SimpleMailMessage();
