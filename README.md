@@ -296,7 +296,9 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 | Web | `HttpOnly` Cookie | `HttpOnly` Cookie + MySQL jti | `PATCH /api/member/login`, OAuth2 redirect |
 | Mobile | `Authorization: Bearer ...` | 응답 body + MySQL jti | `/api/mobile/auth/login`, `/refresh`, `/logout` |
 
-웹 재로그인(일반 로그인·OAuth2)은 현재 브라우저가 보낸 Refresh Token만 새 토큰으로 교체하며 다른 기기의 토큰을 유지합니다. 로그인·로그아웃 요청 자체가 토큰 발급과 폐기를 처리합니다. 일반 요청에서 Access Token을 갱신할 때 Refresh Token 만료가 하루 이내면 교체합니다. 웹과 모바일 모두 기존 토큰 폐기와 교체 토큰 저장을 한 DB 트랜잭션으로 처리합니다.
+웹 재로그인(일반 로그인·OAuth2)은 현재 브라우저가 보낸 Refresh Token만 새 토큰으로 교체하며 다른 기기의 토큰을 유지합니다. 로그인·로그아웃 요청 자체가 토큰 발급과 폐기를 처리합니다. 웹은 갱신 토큰 만료가 하루 이내일 때 교체하고 모바일은 갱신 시마다 교체합니다. 웹과 모바일 모두 기존 토큰 폐기와 교체 토큰 저장을 한 DB 트랜잭션으로 처리합니다.
+
+관리자는 새 로그인 시 비밀번호 또는 소셜 로그인 후 가입 이메일로 받은 6자리 코드를 입력해야 세션이 발급됩니다. 같은 세션에서는 토큰 갱신과 관리자 작업 때 이메일 인증을 다시 요청하지 않습니다. 비밀번호를 복구하거나 변경하면 해당 회원의 모든 기기 세션을 폐기합니다. 웹 로그아웃은 `POST /api/member/logout`으로 요청합니다. 웹 공통 스크립트가 `GET /api/member/csrf`에서 받은 토큰을 변경 요청의 `X-Study-CSRF` 헤더에 포함합니다. [관리자 로그인과 배포 점검](docs/security-hardening.md)을 확인하세요.
 
 모바일 OAuth는 `/api/mobile/auth/oauth/{provider}`로 시작하고 성공 후 일회용 code를 `/api/mobile/auth/oauth/exchange`에서 앱 token으로 교환합니다. WebSocket도 별도 모바일 서버가 필요하지 않으며 인증된 연결에서 동일한 `/ws/chat` endpoint와 STOMP destination을 사용할 수 있습니다.
 
@@ -456,7 +458,7 @@ WebSocket은 기본적으로 동일 출처에서 연결합니다. 외부 웹 출
 
 비회원이 컨트롤러나 배포된 정적 파일에 해당하지 않는 경로를 요청하면 별도로 IP당 분당 20회까지 허용합니다. 이 한도는 등록된 경로와 기존 회원 세션에 적용되지 않습니다. HTTP 요청 한도를 넘으면 `429`와 남은 초를 나타내는 `Retry-After` 헤더를 반환합니다. Redis에서 한도를 확인할 수 없으면 `503`으로 응답합니다.
 
-AWS S3는 `cloud.aws.credentials.accessKey`, `cloud.aws.credentials.secretKey`, `cloud.aws.s3.bucketName`, `cloud.aws.region.static`을 읽습니다. Google/Naver OAuth2는 활성 프로필의 `spring.security.oauth2.client` 설정을 사용하고 메일에는 `naver.id`와 `naver.password`가 필요합니다. HTTPS 운영에서는 `security.jwt.secure-cookie=true`를 사용합니다. HTTP 로컬 개발에서는 해당 값을 `false`로 설정할 수 있습니다.
+AWS SDK 2.x는 이미지 버킷 `cloud.aws.s3.bucketName`과 리전 `cloud.aws.region.static`을 사용합니다. 운영 Compose에서는 `STUDY_S3_INSTANCE_PROFILE_ONLY=true`로 EC2 IAM 역할만 사용합니다. 로컬 개발은 AWS 기본 자격 증명 체인과 개발용 프로필을 사용합니다. 애플리케이션 설정에서 장기 액세스 키를 읽지 않습니다. Google/Naver OAuth2는 활성 프로필의 `spring.security.oauth2.client` 설정을 사용하고 메일에는 `naver.id`와 `naver.password`가 필요합니다. HTTPS 운영에서는 `security.jwt.secure-cookie=true`를 사용합니다. HTTP 로컬 개발에서는 해당 값을 `false`로 설정할 수 있습니다.
 
 가입 메일의 반송을 확인하려면 발신 계정에서 POP3/SMTP를 사용하도록 설정하고 `naver.password`에 애플리케이션 비밀번호를 넣습니다. 가입 인증은 `pop.naver.com:995`에 TLS로 연결해 받은편지함을 읽습니다. [네이버 POP3/SMTP 설정](https://help.naver.com/service/30029/contents/21340?osType=PC)
 

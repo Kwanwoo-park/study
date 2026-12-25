@@ -1,0 +1,95 @@
+# 보안 변경과 배포 점검
+
+2026년 12월 25일 · 서버와 KwanwooApp 공통 로그인 변경
+
+## 배포 순서
+
+1. **관리자 메일 수신과 앱 버전을 먼저 확인한다.** 모든 관리자에게 별도 등록 없이 기존 가입 이메일을 사용한다. 해당 주소가 인증 차단 대상이 아닌지, 담당자가 받은편지함을 열 수 있는지, 테스트 환경에서 SMTP 발신과 Redis 저장이 되는지 확인한다. 인증 메일을 받을 수 없는 관리자는 로그인할 수 없다. 관리자용 Android·iOS·macOS 앱을 먼저 업데이트한다. 이전 앱에서는 추가 인증 화면이 열리지 않는다.
+2. **EC2 역할로 S3 접근을 확인한다.** 운영 Compose는 `STUDY_S3_INSTANCE_PROFILE_ONLY=true`로 인스턴스 프로필만 사용한다. 별도 실행 방식이라면 같은 환경 변수를 적용한다. 개발 환경은 [AWS SDK 2.x 기본 자격 증명 체인](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/credentials-chain.html)을 사용한다. 예전 `cloud.aws.credentials.*` 설정은 읽지 않는다. 컨테이너에서 역할을 읽지 못하면 [AWS IMDSv2 안내](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instancedata-data-retrieval.html)에 따라 메타데이터 접근과 응답 홉 제한을 점검한다. 자격 증명을 로그에 출력하지 않는다.
+3. **서버·템플릿·정적 파일을 함께 교체한다.** 운영 HTTPS에서 `security.jwt.secure-cookie=true`를 유지한다. 서버 간 Redis와 JWT 설정을 일치시키고 구버전 서버가 관리자 토큰을 계속 받지 않도록 전환한다. 기존 관리자 토큰과 세션 ID가 없는 구형 토큰은 재로그인이 필요하다. 재로그인 전에 열어 둔 화면에서 403이 발생하면 새로고침한다.
+4. **동작을 확인한다.** 일반 회원의 로그인, 관리자 메일 인증, 계좌 변경 요청, 앱 재시작 후 갱신과 웹 로그아웃을 확인한다. 테스트 계정 비밀번호를 바꿔 기존 두 기기의 세션 종료와 다른 계정의 로그인 유지를 확인한다. 일반 이미지 등록·조회·삭제, 유료 사진 구매자 열람, [비공개 관리자 버킷](admin-file-storage.md)의 버전 지정 다운로드도 확인한다. 기존 키를 사용하던 다른 배포가 없는지 확인한 뒤 불필요한 장기 키를 폐기한다.
+
+DB 서버와 사용자 권한은 운영에서 이미 조정한 것으로 전달받았다. 이번 변경은 앱과 마이그레이션의 MySQL Connector/J를 Spring Boot 관리 버전으로 통일한다. 별도의 DB 마이그레이션은 없다.
+
+## 적용한 인증 정책
+
+- **관리자 로그인**은 웹·앱의 비밀번호 및 소셜 로그인에 공통으로 적용한다. 1차 확인 후 HTTP 202와 `verificationRequired=true`를 반환한다. 이 단계에서 새 로그인 세션은 발급하지 않는다. 웹은 HttpOnly 쿠키와 `POST /api/member/admin-login`의 `code`를 사용한다. 앱은 응답의 `challenge`와 문자열 `code`를 `POST /api/mobile/auth/admin-login`으로 전송한다. 성공하면 기존 로그인 성공 응답을 받는다. 인증번호, 챌린지, 인증 쿠키는 로그에 남기지 않는다.
+- 코드는 6자리이며 유효 시간은 5분이다. 5회 오입력하면 해당 코드가 만료된다. 다시 로그인하여 발급받을 때 최소 60초 간격을 둔다. 관리자 이메일 인증은 새 로그인마다 한 번만 수행한다. 같은 세션에서 토큰을 갱신하거나 회원 차단·강제 탈퇴·관리 파일 전송을 해도 이메일 인증을 반복하지 않는다. 서버는 관리자 권한과 세션의 인증 기록을 확인하며 작업명과 통과 여부만 기록한다.
+- **로그인 시도 제한**은 웹·앱과 접속 IP를 합쳐 계정별로 적용한다. 15분 안에 연속 5회 실패하면 마지막 실패부터 15분간 비밀번호 로그인을 제한한다. 비밀번호가 맞으면 실패 횟수가 초기화된다. 비밀번호 복구가 완료되면 계정 잠금도 해제된다. [다중 접속과 IP별 제한](access-protection.md#3-공격-제한과-정상-접속-보호)을 참고한다.
+- **비밀번호**는 가입·변경·복구 시 15자 이상이며 BCrypt 입력 한도에 맞춰 UTF-8 72바이트 이하로 제한한다. 이메일과 같은 값, 일부 흔한 문자열과 반복 패턴을 차단한다. 기존 비밀번호 로그인은 유지한다. 변경 시 회원 잠금과 세션 삭제를 같은 DB 트랜잭션에서 수행한다. 남아 있는 복구·변경·관리자 인증 코드도 무효화한다. 커밋 후 기기별 연결 종료 이벤트와 이메일 알림을 보낸다.
+- **새 기기 안내**는 브라우저 쿠키 또는 앱 설치 식별자 `X-Study-Device`에 기반한다. Redis에 회원·기기 조합의 해시를 180일 저장한다. 첫 로그인, 쿠키 삭제 및 재설치 시 알림이 올 수 있다. 설치 식별자가 없는 구버전 앱은 같은 유형의 안내를 15분간 묶는다. 기기 표시는 로그인 허용이나 차단에 쓰지 않는다. 알림 메일 전송 실패는 이미 완료한 로그인을 취소하지 않는다.
+- **웹 요청**은 `GET /api/member/csrf` 응답의 `token`을 `X-Study-CSRF`에 담는다. 웹 로그인·관리자 코드 확인, 로그인 쿠키를 동반한 일반 API·관리자 변경 요청에 적용한다. 결제·메모 등 별도 보호 경로는 기존 토큰도 유지한다. 검증된 앱 Bearer 요청은 웹 공통 토큰 없이 처리한다. 웹 로그아웃은 `POST /api/member/logout`이다.
+- **토큰 갱신**은 앱에서 매번, 웹에서 만료까지 하루 이하일 때 교체한다. 이미 사용된 토큰의 재요청은 거절한다. 동시 요청을 고려해 교체 직후 15초 동안은 새 세션을 유지한다. 이후 사용된 토큰을 다시 제출하면 그 기기의 현재 세션을 종료한다. 앱은 갱신 요청을 직렬화하고 교체된 토큰을 저장해야 한다. 새 토큰 응답이 유실되면 다시 로그인해야 할 수 있다.
+- **이미지**는 JPEG·PNG·GIF의 확장자와 실제 형식, 디코딩 가능 여부, 파일당 20 MiB와 4,800만 화소, 한 변 16,384픽셀을 검사한다. GIF는 최대 300프레임과 누적 1억 화소까지 허용한다. 프록시나 서블릿의 업로드 한도는 별도로 적용된다.
+- **개인정보**는 활성 로그인 이메일·IP와 장애 로그 IP를 마스킹한다. 외부 지역 조회는 기본으로 꺼진다. `ip-location.external-enabled=true`로 켜면 차단된 접속 및 관리자의 개별 조회에서 공인 IP가 외부 사업자에게 전송될 수 있다. 현재 접속 경로의 원문 확인은 [관리자 진단 화면](access-protection.md)에서 한다.
+
+## 변경 전 검토 기록
+
+아래는 서버 저장소 `933ff318` 당시의 조사 내용이다. 적용한 정책과 설정은 위의 배포 안내를 기준으로 한다.
+
+서버 코드, 웹 화면, Compose, CI와 기존 테스트를 검토했다. 운영 AWS 설정, 실제 DB 권한, S3 공개 범위, 별도 앱의 기기 내 저장 방식은 확인하지 않았다. 이 문서는 개선 제안이며 침해 사실을 판단한 결과가 아니다.
+
+## 적용 순서
+
+| 시점 | 우선 조치 | 완료 기준 |
+|---|---|---|
+| 운영 점검 | ALB 경로, 쿠키, DB 실행 계정 확인 | 정상 사용자가 ALB 주소 하나로 집계되지 않고 앱이 전용 계정으로 동작한다. |
+| 첫 개발 | 비밀번호 복구·변경과 세션 종료 연결 | 복구 전 기기의 웹·앱 세션과 실시간 연결이 해당 회원에게만 무효화된다. |
+| 다음 개발 | 쿠키 인증 요청의 CSRF 보호 통일 | 계좌·회원·관리자 변경 요청에 동일한 보호 원칙을 적용하고 앱 로그인도 유지한다. |
+| 병행 진행 | 관리자 추가 인증, MySQL과 S3 연동 전환 준비 | 관리자 복구 수단을 확보하고 DB 복원과 파일 접근을 별도 환경에서 검증한다. |
+| 후속 개선 | 비밀번호 정책, 업로드, 개인정보, 의존성 관리 | 아래 항목별 확인 기준을 배포 점검에 추가한다. |
+
+## 1. 운영 환경에서 먼저 확인할 것
+
+### ALB와 공유 IP
+
+이미 [접속 주소 판정](../src/main/java/spring/study/common/component/IpBlockClientAddress.java#L53)과 [ALB 상태 검사](../src/main/java/spring/study/common/component/AlbHealthCheckFilter.java)를 분리했다. [로그인 한도](../src/main/resources/redis/password-attempt.lua#L9)도 계정, IP, 둘의 조합을 구분한다. 다만 같은 IP에서 여러 계정의 실패가 쌓이면 정상 사용자의 새 비밀번호 로그인도 일시 제한될 수 있다.
+
+- EC2 앱 포트의 인바운드는 해당 ALB 전용 보안 그룹으로 제한한다. 모든 가용 영역의 ALB 서브넷을 확인하고 전달 방식은 `Append`, 클라이언트 포트 보존은 끔으로 맞춘다. [AWS 보안 그룹 지침](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html)과 [전달 헤더 설정](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/x-forwarded-headers.html)
+- 대상 그룹의 `Healthy`는 상태 검사 결과다. [배포 절차](access-protection.md#aws-alb-적용-순서)에 따라 Wi-Fi와 LTE로 각각 `/admin/ip-blocks`를 새로 열어 **신뢰 프록시 경유**, **서버 연결 상대**, **판정에 쓰는 IP**를 비교한다. 두 네트워크의 IP가 반드시 달라야 하는 것은 아니다. 모든 정상 경로를 확인한 뒤에만 프록시 전용 모드를 검토한다.
+- 운영 HTTPS에서 [인증 쿠키](../src/main/java/spring/study/jwt/service/JwtCookieService.java#L81)의 `Secure`, `HttpOnly`, `SameSite` 적용 여부를 확인한다. 쿠키 값은 기록하지 않는다. [OWASP 세션 관리](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- 로그인 제한 사유별 건수와 전달 헤더 무시 비율을 집계한다. IP 단위 제한이 급증하면 경로 설정과 계정별 실패 분포를 먼저 본다. 새 기기에서 민감한 작업이 이어지는 경우 추가 인증을 사용한다. IP 변경만으로 영구 차단하거나 로그아웃시키지 않는다. [OWASP 로그인 보호 지침](https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html#ip-mitigation-and-intelligence)
+
+### DB 계정과 버전
+
+[기본 Compose](../docker-compose.yml#L103)는 앱에 MySQL `root` 계정을 지정하며 [운영용 추가 설정](../docker-compose.production.yml)에는 계정 재정의가 없다. 운영 배포에서 별도로 바꿨는지 확인한다. 관리자 계정을 앱과 공유하면 앱의 권한 범위가 서비스 데이터 처리에 필요한 수준을 넘어선다.
+
+1. 실제 앱 연결 계정과 부여된 권한을 확인한다. 앱의 데이터 조회·변경 권한, Flyway의 스키마 변경 권한, 백업 권한을 분리한다. 기존 관리자 계정은 앱 전환을 검증한 뒤 앱 설정에서 제거한다. [OWASP DB 최소 권한](https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html#least-privilege)
+2. [기본 이미지](../docker-compose.yml#L3)는 MySQL 8.0.33이다. [MySQL 8.0 지원 종료 공지](https://dev.mysql.com/doc/relnotes/mysql/8.0/en/)에 따르면 8.0 계열은 2026년 4월에 수명이 끝났다. 운영 버전도 8.0이면 지원되는 8.4 LTS로 전환을 준비한다. [기존 마이그레이션 CI](../.github/workflows/migrations.yml#L24)가 이미 8.4를 사용한다.
+3. **계정 교체와 버전 업그레이드를 따로 배포한다.** 백업을 격리 환경에서 복원해 로그인, 유료 글 구매, 중복 결제 방지, 원장 대조와 스케줄러를 검증한다. 원본 볼륨을 보존하고 이전 버전 복구 절차도 확인한다. [프로젝트 DB 이력 관리](schema-migrations.md)
+
+## 2. 첫 개발 작업 두 가지
+
+### 1순위 · 비밀번호 복구 후 계정 접근 회수
+
+[비밀번호 복구와 변경](../src/main/java/spring/study/member/facade/MemberFacade.java#L229)은 이메일 인증을 확인한다. 로그인 중 변경은 현재 브라우저를 로그아웃한다. [비밀번호 저장](../src/main/java/spring/study/member/service/UserService.java#L54) 후 [회원 캐시 갱신](../src/main/java/spring/study/member/component/MemberCacheEventListener.java#L16)은 수행하지만, 두 흐름에서 그 회원의 기존 기기 세션을 모두 폐기하는 처리는 확인되지 않았다.
+
+- 복구가 끝나면 해당 회원의 기존 세션과 남아 있는 복구 인증을 폐기하고 변경 사실을 알린다. 로그인 중 비밀번호 변경도 같은 정책을 권장한다. 일반 로그인과 단순 프로필 수정에는 적용하지 않는다. [OWASP 계정 복구 지침](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+- 비밀번호 저장과 세션 폐기는 한 트랜잭션으로 처리한다. [기기별 로그아웃](../src/main/java/spring/study/jwt/facade/DeviceSessionFacade.java#L33)의 종료 이벤트를 활용해 커밋 후 채팅과 옥상 연결을 정리한다. [세션 ID가 없는 기존 토큰](../src/main/java/spring/study/jwt/component/JwtAuthenticationFilter.java#L70)과 갱신 중인 요청도 같은 기준을 적용받도록 전환 계획을 세운다.
+- **완료 기준** — 테스트 계정 하나를 웹과 앱에서 동시에 사용하다 비밀번호를 복구하면 두 기기에서 기존 인증과 갱신이 거절된다. 실시간 연결도 종료된다. 저장 실패 시 기존 세션은 유지되며 같은 IP의 다른 회원에게는 영향이 없다.
+
+### 2순위 · 웹에서 계좌·회원·관리자 변경 요청 보호
+
+브라우저가 로그인 쿠키를 자동으로 보내는 요청에는 사용자가 해당 화면에서 작업을 요청했다는 확인이 필요하다. [유료 게시글·후원·정산](../src/main/java/spring/study/board/config/BoardPaymentSecurity.java#L21)과 [관리자 차단 화면](../src/main/java/spring/study/admin/config/IpBlockSecurityConfig.java#L21)은 별도 CSRF 검사를 적용한다. [기본 보안 설정](../src/main/java/spring/study/member/config/SecurityConfig.java#L43)은 이 검사를 끈다. [일반 계좌](../src/main/java/spring/study/account/controller/AccountApiController.java#L21)와 회원 변경 기능에도 일관된 기준이 필요하다. 기존 로그인 및 계좌 소유자 검증은 계속 유지한다.
+
+- 웹 공통 요청 코드에 토큰 발급·전송·갱신 처리를 준비하고 계좌 이체·해지, 회원 정보 변경, 관리자 변경 작업 순으로 적용한다. [웹 로그아웃](../src/main/java/spring/study/member/controller/MemberApiController.java#L38)도 웹 호출부와 함께 POST로 전환한다. [Spring Security CSRF 처리](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)와 [OWASP 요청 위조 방지](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- [웹과 모바일 인증](../src/main/java/spring/study/jwt/component/JwtAuthenticationFilter.java#L70)을 구분한다. 서버에서 Bearer 인증만 허용하고 쿠키로 대체 인증하지 않는 요청에 한해 예외를 검토한다. 클라이언트가 자체 선언한 앱 종류만으로 예외를 주지 않는다.
+- **완료 기준** — 테스트 환경에서 웹의 정상 요청은 성공하고 CSRF 토큰이 없거나 일치하지 않는 변경 요청은 데이터 변경 없이 거절된다. 앱의 정상 요청과 소셜 로그인은 유지된다. 결제 재시도 시 기존 중복 처리 방지도 유지된다.
+
+## 3. 다음 보완 항목
+
+| 항목 | 확인한 내용 | 권장 조치와 확인 기준 |
+|---|---|---|
+| 관리자 추가 인증 | [관리자 역할 검사](../src/main/java/spring/study/admin/controller/AdminApiController.java#L206)와 [관리 작업 기록](../src/main/java/spring/study/studio/ops/OpsControls.java#L75)이 있다. 서버 코드에서 관리자 전용 추가 인증을 확인하지 못했다. | 관리자부터 패스키 또는 인증 앱과 복구 수단을 등록한다. 웹·앱·소셜 로그인 뒤에도 관리자 권한 사용 시 적용한다. 회원 강제 탈퇴, 차단, 관리자 파일 열람 시 최근 인증을 확인하고 결과를 기록한다. 관리자 계정이 하나라면 복구를 먼저 연습한다. [OWASP 다중 인증](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html) |
+| S3 접근 권한 | [S3 설정](../src/main/java/spring/study/aws/config/S3Config.java#L19)은 설정값에서 정적 키를 읽어 AWS SDK for Java 1.x 클라이언트를 만든다. [1.x 지원](https://aws.amazon.com/blogs/developer/announcing-end-of-support-for-aws-sdk-for-java-v1-x-on-december-31-2025/)은 2025년 12월에 종료됐다. | SDK 2.x와 [EC2 IAM 역할의 임시 자격 증명](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html)으로 전환한다. 일반 이미지와 관리자 버킷 권한을 구분하고, 정적 키 없이도 유료 이미지 열람과 관리자 파일 버전 복구가 되는지 확인한 뒤 기존 키를 폐기한다. |
+| 비밀번호 정책 | [가입](../src/main/java/spring/study/member/facade/MemberFacade.java#L73)·변경·복구에서 빈 값과 이메일 인증을 확인한다. 새 비밀번호의 길이·흔한 비밀번호를 일관되게 검사하는 서버 정책을 확인하지 못했다. | 세 흐름에서 같은 검사를 사용한다. 비밀번호 단독 로그인은 [NIST 지침](https://pages.nist.gov/800-63-4/sp800-63b.html)을 참고해 최소 15자와 흔하거나 유출된 값 차단을 권장한다. [BCrypt 입력 길이](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#bcrypt)를 고려해 한글과 긴 문장의 바이트 경계를 시험하고 기존 회원의 로그인을 유지한다. |
+| 이미지 업로드 | [공통 이미지 검사](../src/main/java/spring/study/common/component/ImageFiles.java#L24)는 확장자 검사와 실제 포맷 검사를 분리한다. [채팅](../src/main/java/spring/study/chat/facade/ChatFacade.java#L225), [일기](../src/main/java/spring/study/diary/facade/DiaryFacade.java#L39), [프로필](../src/main/java/spring/study/member/facade/MemberFacade.java#L116)에서 공통으로 강한 검사를 적용하지 않는다. | 저장 전에 실제 형식, 이미지 크기, 총 픽셀 수와 애니메이션 프레임 수를 제한한다. 위치 메타데이터 제거를 검토하고 정상 사진의 방향과 GIF 동작은 보존한다. 거절된 파일은 S3와 DB에 남지 않아야 한다. [OWASP 업로드 지침](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) |
+| IP·이메일 노출 최소화 | [활성 로그인 목록](../src/main/java/spring/study/admin/facade/AdminFacade.java#L105)은 세션 저장 IP로 위치를 조회한다. [위치 서비스](../src/main/java/spring/study/common/service/IpLocationService.java#L100)는 캐시에 없는 공인 IP를 설정된 외부 서비스에 보낼 수 있다. | 목록에는 이메일·IP 일부만 표시하고 IP의 기록 시점을 명시한다. 위치는 필요할 때 개별 조회하거나 로컬 자료로 처리한다. 원문 접근 권한과 보존 기간을 정하고 열람 기록에는 원문을 반복 저장하지 않는다. [OWASP 로그 지침](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) |
+
+## 4. 운영 부담을 줄이는 후속 작업
+
+- **세션 갱신** — 현재 [갱신 로직](../src/main/java/spring/study/jwt/component/SessionRenewal.java#L28)은 [만료까지 하루 이하](../src/main/java/spring/study/jwt/component/JwtTokenProvider.java#L165)일 때 리프레시 토큰을 교체한다. 모바일부터 갱신마다 교체하고 재사용을 감지하는 방안을 검토한다. 정상 병렬 요청과 응답 유실을 구분할 수 있는지 먼저 시험한다. [RFC 9700의 갱신 토큰 보호 원칙](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2)을 참고한다.
+- **결제 확인** — 현재 [내부 모의 잔액](../README.md#작성자-후원과-채팅방-더치페이)과 [거래 잠금 및 중복 방지](../src/main/java/spring/study/account/facade/AccountFacade.java#L84)를 유지한다. 정산 계좌 변경이나 새 기기에서 큰 금액을 보낼 때 수취인·금액을 다시 확인한다. 확인 후 거래 정보가 바뀌면 다시 승인받는다. [OWASP 거래 승인 지침](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html)
+- **업데이트 관리** — [기존 CI의 비밀정보 검사](../.github/workflows/verify.yml#L19)를 유지한다. 저장소에서 [Dependabot 알림](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts)이 켜져 있는지 확인하고 Gradle 의존성 및 컨테이너 기본 이미지의 지원 종료 일정을 함께 관리한다. 중요 알림에는 담당자와 조치 기한을 지정한다.
+
+첫 변경의 회귀 검증은 기존 `MemberPasswordChangeControllerTest`, `JwtAuthenticationLifecycleTest`를 활용하고, 다음 변경은 `BoardPaymentSecurityTest`와 `IpBlockSecurityTest`의 권한·CSRF 검증 방식을 재사용한다. 이 문서의 완료 기준은 향후 구현을 검증할 항목이다.
