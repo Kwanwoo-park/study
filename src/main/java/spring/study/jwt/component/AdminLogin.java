@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.admin.service.AdminRecoveryCodes;
 import spring.study.common.component.ClientIpResolver;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
@@ -36,63 +37,113 @@ public class AdminLogin {
     private final LoginSessions sessions;
     private final JwtCookieService cookies;
     private final OnlineUserService online;
+    private final AdminRecoveryCodes recovery;
 
-    public record Proof(String challenge, String code) {}
+    public record Proof(String challenge, String code) {
+        @Override public String toString() { return "Proof[redacted]"; }
+    }
+
+    public enum Options {
+        EMAIL, BOTH, RECOVERY;
+        public boolean emailSent() { return this != RECOVERY; }
+        public boolean recoveryAvailable() { return this != EMAIL; }
+    }
+
+    private record Ticket(String id, Options options) {}
+    private record Verified(Member member, boolean recovered) {}
 
     public ResponseEntity<?> web(Member member, HttpServletResponse response) {
-        cookies.adminChallenge(response, begin(member, "web"));
+        cookies.adminChallenge(response, begin(member, "web").id());
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(Map.of(
                 "result", 0, "verificationRequired", true));
     }
 
     public ResponseEntity<?> mobile(Member member) {
+        var ticket = begin(member, "mobile");
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(Map.of(
-                "result", 0, "verificationRequired", true, "challenge", begin(member, "mobile"),
-                "message", "관리자 이메일 인증이 필요합니다. 최신 앱에서 인증번호를 입력해 주세요."));
+                "result", 0, "verificationRequired", true, "challenge", ticket.id(),
+                "emailSent", ticket.options().emailSent(), "recoveryAvailable", ticket.options().recoveryAvailable(),
+                "message", "관리자 인증이 필요합니다. 최신 앱에서 인증을 완료해 주세요."));
     }
 
-    private String begin(Member member, String channel) {
+    private Ticket begin(Member member, String channel) {
         if (member.getRole() != Role.ADMIN || member.isAccessBlocked()) throw invalid();
         limits.check(RateLimit.SEND_CODE, RateLimit.email(member.getEmail()));
         String id = UUID.randomUUID().toString();
         String subject = member.getId().toString();
-        mail.send(EmailVerificationPurpose.ADMIN_LOGIN, subject, member.getEmail(), id);
-        redis.opsForValue().set(key(channel, id), subject, EmailVerificationService.CODE_TTL);
-        return id;
+        boolean available = recovery.available(member.getId());
+        Options options = available ? Options.BOTH : Options.EMAIL;
+        try {
+            mail.send(EmailVerificationPurpose.ADMIN_LOGIN, subject, member.getEmail(), id);
+        } catch (EmailVerificationService.DeliveryFailure unavailable) {
+            if (!available) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "인증 메일을 보낼 수 없습니다. 잠시 후 다시 로그인해 주세요.");
+            options = Options.RECOVERY;
+        } catch (ResponseStatusException denied) {
+            if (!available || (denied.getStatusCode() != HttpStatus.FORBIDDEN
+                    && denied.getStatusCode() != HttpStatus.UNPROCESSABLE_CONTENT)) throw denied;
+            options = Options.RECOVERY;
+        }
+        // Only the latest first-factor login can finish, even when no email was delivered.
+        var values = redis.opsForValue();
+        values.set(key(channel, id), subject + ":" + options, EmailVerificationService.CODE_TTL);
+        values.set(key("current", subject), binding(id, member), EmailVerificationService.CODE_TTL);
+        return new Ticket(id, options);
+    }
+
+    private String binding(String id, Member member) {
+        return RateLimit.digest(id + ":" + member.getPassword());
+    }
+
+    public Options webOptions(String id) {
+        if (id == null || !id.matches("[a-f0-9-]{36}")) return null;
+        String value = redis.opsForValue().get(key("web", id));
+        if (value == null || !value.contains(":")) return null;
+        return Options.valueOf(value.substring(value.indexOf(':') + 1));
     }
 
     @Transactional
     public ResponseEntity<?> finishWeb(Proof proof, HttpServletRequest request, HttpServletResponse response) {
         String id = cookies.read(request, "study_admin_challenge");
-        Member member = verify("web", id, proof.code());
-        sessions.completeWeb(member, request, response, ClientIpResolver.resolve(request));
+        Verified login = verify("web", id, proof.code());
+        sessions.completeWeb(login.member(), request, response, ClientIpResolver.resolve(request));
         cookies.adminChallenge(response, "");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", 1));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", 1, "recovered", login.recovered()));
     }
 
     @Transactional
     public ResponseEntity<?> finishMobile(Proof proof, HttpServletRequest request) {
-        Member member = verify("mobile", proof.challenge(), proof.code());
+        Member member = verify("mobile", proof.challenge(), proof.code()).member();
         var tokens = sessions.completeMobile(member, ClientIpResolver.resolve(request));
         online.markMobileActive(member.getId());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new MobileAuthResponse(member, tokens));
     }
 
-    private Member verify(String channel, String id, String code) {
-        if (id == null || !id.matches("[a-f0-9-]{36}") || code == null || !code.matches("[0-9]{6}")) throw invalid();
+    private Verified verify(String channel, String id, String code) {
+        if (id == null || !id.matches("[a-f0-9-]{36}") || code == null || code.length() > 64) throw invalid();
         String key = key(channel, id);
-        String subject = redis.opsForValue().get(key);
-        if (subject == null) throw invalid();
+        var values = redis.opsForValue();
+        String saved = values.get(key);
+        if (saved == null || !saved.contains(":")) throw invalid();
+        String subject = saved.substring(0, saved.indexOf(':'));
+        Options options = Options.valueOf(saved.substring(saved.indexOf(':') + 1));
         Member member = members.findByIdForUpdate(Long.valueOf(subject)).orElseThrow(this::invalid);
-        if (member.getRole() != Role.ADMIN || member.isAccessBlocked()) throw invalid();
+        if (member.getRole() != Role.ADMIN || member.isAccessBlocked()
+                || !binding(id, member).equals(values.get(key("current", subject)))) throw invalid();
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(member.getEmail()));
-        mail.verifyAdminLogin(subject, member.getEmail(), code, id);
-        if (!subject.equals(redis.opsForValue().getAndDelete(key))) throw invalid();
-        return members.updateLastLoginTime(member.getId());
+        boolean recovered = !code.matches("[0-9]{6}");
+        if (recovered) {
+            if (!options.recoveryAvailable() || !recovery.recover(member, code)) throw invalid();
+        } else {
+            if (!options.emailSent()) throw invalid();
+            mail.verifyAdminLogin(subject, member.getEmail(), code, id);
+        }
+        if (!saved.equals(values.getAndDelete(key))) throw invalid();
+        return new Verified(members.updateLastLoginTime(member.getId()), recovered);
     }
 
     private String key(String channel, String id) { return "auth:admin:" + channel + ":" + id; }
     private ResponseStatusException invalid() {
-        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "인증번호를 확인하거나 다시 로그인해 주세요.");
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "코드를 확인하거나 다시 로그인해 주세요.");
     }
 }

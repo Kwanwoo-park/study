@@ -26,7 +26,8 @@ class WebWriteProtectionTest {
         assertThat(cookie.isHttpOnly()).isTrue();
         assertThat(cookie.getSecure()).isTrue();
 
-        for (String path : new String[]{"/api/account/tran", "/api/member/logout", "/api/admin/member/deny"}) {
+        for (String path : new String[]{"/api/account/tran", "/api/member/logout", "/api/admin/member/deny",
+                "/api/admin/recovery-codes", "/api/member/admin-login"}) {
             for (String value : new String[]{null, "unrelated", token.get()}) {
                 var request = new MockHttpServletRequest("POST", path);
                 request.setCookies(cookie, new Cookie(JwtCookieService.REFRESH_COOKIE, "cookie"));

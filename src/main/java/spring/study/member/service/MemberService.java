@@ -202,12 +202,16 @@ public class MemberService implements UserDetailsService {
         return member.getId().intValue();
     }
 
+    public record AdminRoleRemoved(Long memberId) {}
+
     @Transactional
     public int updateRole(Long id, Role role) {
-        Member member = memberRepository.findById(id).orElseThrow(() -> new BadCredentialsException(
+        Member member = findByIdForUpdate(id).orElseThrow(() -> new BadCredentialsException(
                 "존재하지 않는 회원입니다."
         ));
 
+        if (member.getRole() == Role.ADMIN && role != Role.ADMIN)
+            eventPublisher.publishEvent(new AdminRoleRemoved(id));
         member.changeRole(role);
         publishMemberChanged(id);
 

@@ -379,7 +379,13 @@ public class EmailVerificationService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                         "수신 주소가 인증 메일을 거절하여 이메일 인증이 영구 차단되었습니다.");
             }
-            throw new IllegalStateException("인증 메일을 발송하지 못했습니다", exception);
+            throw new DeliveryFailure(exception);
+        }
+    }
+
+    public static final class DeliveryFailure extends IllegalStateException {
+        public DeliveryFailure(Exception cause) {
+            super("인증 메일을 발송하지 못했습니다", cause);
         }
     }
 
