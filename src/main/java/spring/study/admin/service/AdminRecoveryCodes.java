@@ -4,21 +4,16 @@ import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import spring.study.admin.entity.AdminRecoveryCode;
 import spring.study.admin.repository.AdminRecoveryCodeRepository;
 import spring.study.common.component.RateLimit;
-import spring.study.common.component.RequestRateLimiter;
-import spring.study.jwt.service.RefreshTokenService;
-import spring.study.mail.service.EmailVerificationService;
+import spring.study.member.dto.AdminRoleRemoved;
 import spring.study.member.dto.PasswordChangedEvent;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.service.MemberService;
 
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -34,10 +29,6 @@ public class AdminRecoveryCodes {
     private final SecureRandom random = new SecureRandom();
     private final AdminRecoveryCodeRepository codes;
     private final EntityManager database;
-    private final MemberService members;
-    private final RefreshTokenService sessions;
-    private final EmailVerificationService verification;
-    private final RequestRateLimiter limits;
     private final ApplicationEventPublisher events;
 
     public enum Action { ISSUED, REVOKED, USED }
@@ -56,9 +47,9 @@ public class AdminRecoveryCodes {
         return codes.existsByMemberIdAndUsedAtIsNull(memberId);
     }
 
-    @Transactional
-    public Batch issue(Long memberId, String sessionId) {
-        Member member = lockOwner(memberId, sessionId);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Batch issue(Member member) {
+        Long memberId = member.getId();
         codes.discard(memberId);
         var now = Instant.now();
         var batch = new ArrayList<String>(BATCH_SIZE);
@@ -74,23 +65,11 @@ public class AdminRecoveryCodes {
         return new Batch(List.copyOf(batch), now);
     }
 
-    @Transactional
-    public void revoke(Long memberId, String sessionId) {
-        Member member = lockOwner(memberId, sessionId);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revoke(Member member) {
+        Long memberId = member.getId();
         if (codes.discard(memberId) > 0)
             events.publishEvent(new Notice(memberId, member.getEmail(), Action.REVOKED));
-    }
-
-    Member lockOwner(Long memberId, String sessionId) {
-        Member member = members.findByIdForUpdate(memberId).orElseThrow(AdminRecoveryCodes::denied);
-        if (member.getRole() != Role.ADMIN || member.isAccessBlocked()
-                || !sessions.isSessionValid(sessionId, memberId)) throw denied();
-        limits.check(RateLimit.RECOVERY_MANAGEMENT, RateLimit.member(memberId));
-        return member;
-    }
-
-    private static ResponseStatusException denied() {
-        return new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자 로그인이 필요합니다.");
     }
 
     // AdminLogin holds the member lock. Consumption, session revocation and replacement login commit together.
@@ -101,8 +80,6 @@ public class AdminRecoveryCodes {
         String code = input.replace("-", "").replace(" ", "").toUpperCase(Locale.ROOT);
         Long id = member.getId();
         if (!code.matches("[0-9A-F]{32}") || codes.consume(id, digest(id, code), Instant.now()) != 1) return false;
-        sessions.revoke(id);
-        verification.clearPasswordProofs(id, member.getEmail());
         events.publishEvent(new Notice(id, member.getEmail(), Action.USED));
         return true;
     }
@@ -119,7 +96,7 @@ public class AdminRecoveryCodes {
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    public void roleRemoved(MemberService.AdminRoleRemoved event) {
+    public void roleRemoved(AdminRoleRemoved event) {
         codes.discard(event.memberId());
     }
 }

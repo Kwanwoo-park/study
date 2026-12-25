@@ -19,6 +19,7 @@ import spring.study.common.dto.EntityIdProjection;
 import spring.study.common.dto.PageView;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.search.KeyboardSearch;
+import spring.study.member.dto.AdminRoleRemoved;
 import spring.study.member.dto.MemberChangedEvent;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
@@ -201,8 +202,6 @@ public class MemberService implements UserDetailsService {
 
         return member.getId().intValue();
     }
-
-    public record AdminRoleRemoved(Long memberId) {}
 
     @Transactional
     public int updateRole(Long id, Role role) {

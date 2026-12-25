@@ -1,4 +1,4 @@
-package spring.study.admin.service;
+package spring.study.admin.component;
 
 import org.apache.commons.codec.binary.Base32;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,11 +40,11 @@ public class Totp {
 
     public boolean configured() { return key != null; }
 
-    record Setup(String manualKey, String encrypted) {
+    public record Setup(String manualKey, String encrypted) {
         @Override public String toString() { return "Setup[redacted]"; }
     }
 
-    Setup generate(long memberId) {
+    public Setup generate(long memberId) {
         byte[] secret = new byte[20];
         random.nextBytes(secret);
         byte[] nonce = new byte[12];
@@ -66,7 +66,7 @@ public class Totp {
         return cipher;
     }
 
-    long match(long memberId, String encrypted, String input, Instant time) {
+    public long match(long memberId, String encrypted, String input, Instant time) {
         if (input == null || !input.matches("[0-9]{6}")) return -1;
         try {
             byte[] data = Base64.getDecoder().decode(encrypted);
@@ -86,7 +86,7 @@ public class Totp {
     }
 
     // RFC 6238 with the default authenticator-app profile, 30 seconds and six digits.
-    static String code(byte[] secret, long step) throws GeneralSecurityException {
+    public static String code(byte[] secret, long step) throws GeneralSecurityException {
         Mac mac = Mac.getInstance("HmacSHA1");
         mac.init(new SecretKeySpec(secret, "HmacSHA1"));
         byte[] digest = mac.doFinal(ByteBuffer.allocate(8).putLong(step).array());
