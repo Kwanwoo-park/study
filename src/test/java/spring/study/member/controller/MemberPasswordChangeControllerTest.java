@@ -60,7 +60,8 @@ class MemberPasswordChangeControllerTest {
     void passwordChangeNeedsUnusedEmailProof() {
         MemberRequestDto request = MemberRequestDto.builder().password("a new test password").build();
         when(jwtManager.requireMember()).thenReturn(member);
-        when(emailVerification.consumePasswordChange("7", member.getEmail())).thenReturn(false);
+        when(httpRequest.getAttribute(spring.study.jwt.component.JwtAuthenticationFilter.SESSION_ID)).thenReturn("session");
+        when(emailVerification.consumePasswordChange("7", member.getEmail(), "session")).thenReturn(false);
 
         ResponseEntity<?> response = controller.changeOwnPassword(request, httpRequest, httpResponse);
 

@@ -81,20 +81,20 @@ public class MemberApiController {
     }
 
     @PostMapping("/password-verification/send")
-    public ResponseEntity<?> sendPasswordCode() {
+    public ResponseEntity<?> sendPasswordCode(HttpServletRequest request) {
         Member member = jwtManager.requireMember();
-        return memberFacade.sendPasswordCode(member);
+        return memberFacade.sendPasswordCode(member, request);
     }
 
     @PostMapping("/password-verification/verify")
     public ResponseEntity<?> verifyPasswordChange(
             @Valid @RequestBody PasswordVerificationRequestDto verificationRequest,
-            BindingResult bindingResult
+            BindingResult bindingResult, HttpServletRequest request
     ) {
         Member member = jwtManager.requireMember();
         if (bindingResult.hasErrors()) return commonFacade.validationFailure(bindingResult, "인증번호를 확인해주세요");
 
-        return memberFacade.verifyPasswordChange(verificationRequest.getCode(), member);
+        return memberFacade.verifyPasswordChange(verificationRequest.getCode(), member, request);
     }
 
     @PatchMapping("/updatePassword/authenticated")

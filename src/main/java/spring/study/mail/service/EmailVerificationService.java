@@ -59,6 +59,12 @@ public class EmailVerificationService {
             end
             return 0
             """, Long.class);
+    private static final DefaultRedisScript<Long> GRANT_PASSWORD_CHANGE = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('DEL', KEYS[1])
+            redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+            return 1
+            """, Long.class);
     private static final DefaultRedisScript<Long> RECORD_CODE_FAILURE = new DefaultRedisScript<>("""
             if redis.call('GET', KEYS[1]) ~= ARGV[1] then
                 return 0
@@ -106,6 +112,7 @@ public class EmailVerificationService {
     }
 
     private void send(EmailVerificationPurpose purpose, String subject, String email, String browserSessionId, String details) {
+        if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) requirePasswordSession(browserSessionId);
         InternetAddress recipient = recipientAddress(email);
         String address = recipient.getAddress();
         verificationGuard.requireAllowedForSend(emailDigest(address), address);
@@ -282,15 +289,19 @@ public class EmailVerificationService {
                 key(EmailVerificationPurpose.EMAIL, email, "recovery")));
     }
 
-    public void verifyPasswordChange(String memberId, String email, String code) {
-        verifyCode(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, email, code, null);
-
-        redisTemplate.opsForValue().set(key(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, "verified"), "1", PASSWORD_VERIFIED_TTL);
+    private void requirePasswordSession(String session) {
+        if (session == null || session.isBlank()) throw invalidCode();
     }
 
-    public boolean consumePasswordChange(String memberId, String email) {
+    public void verifyPasswordChange(String memberId, String email, String code, String session) {
+        requirePasswordSession(session);
+        verifyCode(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, email, code, session);
+    }
+
+    public boolean consumePasswordChange(String memberId, String email, String session) {
+        requirePasswordSession(session);
         requireAllowedAddress(email);
-        return redisTemplate.delete(key(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, "verified"));
+        return deleteMatchingValue(key(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, "verified"), digest(session));
     }
 
     public void verifyAdminLogin(String subject, String email, String code, String challenge) {
@@ -323,6 +334,13 @@ public class EmailVerificationService {
             throw recordWrongCode(address, codeKey, key(purpose, subject, "attempt"), savedCode);
         }
 
+        if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
+            requirePasswordSession(browserSessionId);
+            Long granted = redisTemplate.execute(GRANT_PASSWORD_CHANGE, List.of(codeKey, key(purpose, subject, "verified")),
+                    savedCode, digest(browserSessionId), Long.toString(PASSWORD_VERIFIED_TTL.toSeconds()));
+            if (!Long.valueOf(1).equals(granted)) throw invalidCode();
+            return;
+        }
         if (!deleteMatchingValue(codeKey, savedCode)) throw invalidCode();
     }
 

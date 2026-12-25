@@ -85,12 +85,18 @@ class EmailVerificationServiceTest {
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
 
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
-            service.verifyPasswordChange(subject, EMAIL, code);
-            verify(values).set("verification:password-change:verified:7", "1", Duration.ofMinutes(10));
-            when(redis.delete("verification:password-change:verified:7")).thenReturn(true, false);
-            assertThat(service.consumePasswordChange(subject, EMAIL)).isTrue();
-            assertThat(service.consumePasswordChange(subject, EMAIL)).isFalse();
-            assertThatThrownBy(() -> service.verifyPasswordChange(subject, EMAIL, code)).isInstanceOf(ResponseStatusException.class);
+            var proof = key(purpose, "verified");
+            when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(codeKey(purpose), proof)),
+                    eq(challenge), eq(digest(SESSION)), eq("600"))).thenReturn(1L, 0L);
+            when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(proof)), eq(digest(SESSION))))
+                    .thenReturn(1L, 0L);
+            assertThatThrownBy(() -> service.verifyPasswordChange(subject, EMAIL, code, "another"))
+                    .isInstanceOf(ResponseStatusException.class);
+            service.verifyPasswordChange(subject, EMAIL, code, SESSION);
+            assertThat(service.consumePasswordChange(subject, EMAIL, "another")).isFalse();
+            assertThat(service.consumePasswordChange(subject, EMAIL, SESSION)).isTrue();
+            assertThat(service.consumePasswordChange(subject, EMAIL, SESSION)).isFalse();
+            assertThatThrownBy(() -> service.verifyPasswordChange(subject, EMAIL, code, SESSION)).isInstanceOf(ResponseStatusException.class);
         } else if (purpose == EmailVerificationPurpose.PAYMENT) {
             service.verifyPayment(subject, EMAIL, code, SESSION);
             assertThatThrownBy(() -> service.verifyPayment(subject, EMAIL, code, SESSION))
@@ -358,7 +364,7 @@ class EmailVerificationServiceTest {
 
     private void verifyCode(EmailVerificationPurpose purpose, String code) {
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
-            service.verifyPasswordChange(subject(purpose), EMAIL, code);
+            service.verifyPasswordChange(subject(purpose), EMAIL, code, SESSION);
         } else if (purpose == EmailVerificationPurpose.PAYMENT) {
             service.verifyPayment(subject(purpose), EMAIL, code, SESSION);
         } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
@@ -377,7 +383,7 @@ class EmailVerificationServiceTest {
     }
 
     private String browserSession(EmailVerificationPurpose purpose) {
-        return purpose == EmailVerificationPurpose.PASSWORD_CHANGE ? null : SESSION;
+        return SESSION;
     }
 
     private String challenge(EmailVerificationPurpose purpose, String code) {

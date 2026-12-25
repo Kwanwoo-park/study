@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import spring.study.jwt.component.AdminLogin;
+import spring.study.jwt.component.JwtAuthenticationFilter;
+import org.springframework.web.server.ResponseStatusException;
 import spring.study.member.entity.Role;
 import spring.study.common.component.BusinessResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -253,9 +255,15 @@ public class MemberFacade {
         return updatePassword(password, member);
     }
 
-    public ResponseEntity<?> sendPasswordCode(Member member) {
+    private String passwordSession(HttpServletRequest request) {
+        Object id = request.getAttribute(JwtAuthenticationFilter.SESSION_ID);
+        if (id instanceof String session && !session.isBlank()) return session;
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "다시 로그인해 주세요.");
+    }
+
+    public ResponseEntity<?> sendPasswordCode(Member member, HttpServletRequest request) {
         limits.check(RateLimit.SEND_CODE, RateLimit.email(member.getEmail()));
-        emailVerification.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), null);
+        emailVerification.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), passwordSession(request));
 
         return ResponseEntity.ok(Map.of(
                 "result", member.getId(),
@@ -263,9 +271,9 @@ public class MemberFacade {
         ));
     }
 
-    public ResponseEntity<?> verifyPasswordChange(String code, Member member) {
+    public ResponseEntity<?> verifyPasswordChange(String code, Member member, HttpServletRequest request) {
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(member.getEmail()));
-        emailVerification.verifyPasswordChange(member.getId().toString(), member.getEmail(), code);
+        emailVerification.verifyPasswordChange(member.getId().toString(), member.getEmail(), code, passwordSession(request));
 
         return ResponseEntity.ok(Map.of(
                 "result", member.getId(),
@@ -276,7 +284,7 @@ public class MemberFacade {
     public ResponseEntity<?> changeOwnPassword(String password, Member member, HttpServletRequest request, HttpServletResponse response) {
         String problem = PasswordPolicy.problem(password, member.getEmail());
         if (problem != null) return invalidInput(problem);
-        if (!emailVerification.consumePasswordChange(member.getId().toString(), member.getEmail())) {
+        if (!emailVerification.consumePasswordChange(member.getId().toString(), member.getEmail(), passwordSession(request))) {
             return failure(HttpStatus.FORBIDDEN, -10L, "이메일 인증 후 비밀번호를 변경할 수 있습니다");
         }
 
