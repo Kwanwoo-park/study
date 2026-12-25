@@ -76,6 +76,8 @@ Spring Boot Application
 | 회원 메뉴 | `MemberNavigation.addTo(model, viewer)` | 현재 로그인한 회원의 이메일과 프로필을 메뉴에 전달합니다. 조회 대상은 별도 모델 속성으로 전달합니다. |
 | 게시글·댓글·답글·채팅 입력 | `ModerationFacade.validate`, `ModeratedContent` | 수정 권한을 먼저 확인하고, 금칙어 검사 결과를 각 API의 응답 코드와 문구로 변환합니다. |
 | 화면 리소스 | `fragments/common` | Bootstrap을 사용하는 화면은 `bootstrapStyles`, jQuery와 Bootstrap 스크립트가 모두 필요한 화면은 `bootstrapScripts`를 포함합니다. 공통 CSS만 필요하면 `commonStyles`를 씁니다. |
+| 게시글 피드·상세·프로필 | `fragments/board-feed`, `fragments/board-modal` | `styles`와 `interactions`에서 댓글·반응·공유에 필요한 리소스를 함께 관리합니다. 프로필만 `withFollow=true`로 팔로우 모달을 추가합니다. |
+| 모바일 로그인 | `MobileAuthFacade`, `LoginSessions` | 비밀번호와 OAuth 인증 후 같은 절차로 세션을 시작합니다. 관리자는 추가 인증을 마쳐야 로그인 시각과 접속 상태를 갱신합니다. |
 | 팔로워·팔로잉·게시글 반응 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
 
 ## 채팅 및 알림 처리 흐름
