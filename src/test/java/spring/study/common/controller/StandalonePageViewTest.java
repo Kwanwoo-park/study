@@ -541,11 +541,13 @@ class StandalonePageViewTest {
                 .doesNotContain("/js/admin/main.js", "/js/admin/system-status.js");
     }
 
-    @Test
-    void incidentHistoryShowsCachedLocationsAndOnlyOffersLookupsForUncachedAddresses() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void incidentHistoryShowsCachedLocationsAndOnlyOffersLookupsForUncachedAddresses(boolean externalLookup) throws Exception {
         var cached = incident(11L, "192.0.2.10");
         var uncached = incident(12L, "192.0.2.11");
         var unknown = incident(13L, "UNKNOWN");
+        when(ipLocations.externalEnabled()).thenReturn(externalLookup);
         when(incidents.findHistory(0, null)).thenReturn(new PageImpl<>(List.of(cached, uncached, unknown),
                 PageRequest.of(0, 30), 3_000));
         when(ipLocations.cachedLocations(List.of("192.0.2.10", "192.0.2.11", "UNKNOWN"))).thenReturn(Map.of(
@@ -555,9 +557,16 @@ class StandalonePageViewTest {
         var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         String html = mvc.perform(get("/admin/system/incidents")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("기록 3000건", "· 대한민국", "· 지역 확인 불가", "1 / 100 페이지",
-                        "data-incident-id=\"12\"", "data-request-ip=\"192.0.2.11\"", ">지역 조회</button>")
-                .doesNotContain("data-incident-id=\"11\"", "data-incident-id=\"13\"");
+        assertThat(html).contains("기록 3000건", "· 대한민국", "· 지역 확인 불가", "1 / 100 페이지", "IP 192.0.2.*")
+                .doesNotContain("data-request-ip", cached.getRequestIp(), uncached.getRequestIp());
+        if (externalLookup) {
+            assertThat(html).contains("data-incident-id=\"12\"")
+                    .containsPattern("data-request-group=\"[0-9]+\"")
+                    .containsOnlyOnce(">지역 조회</button>")
+                    .doesNotContain("data-incident-id=\"11\"", "data-incident-id=\"13\"");
+        } else {
+            assertThat(html).doesNotContain("data-incident-id", "data-request-group", ">지역 조회</button>");
+        }
     }
 
     private static SystemIncident incident(long id, String ip) {
