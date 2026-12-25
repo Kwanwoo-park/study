@@ -18,7 +18,7 @@ import spring.study.chat.entity.ChatMessageImg;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
-import java.io.InputStream;
+import spring.study.common.component.PhotoPrivacy;
 import java.net.URI;
 import java.util.HashSet;
 import java.util.List;
@@ -56,9 +56,7 @@ public class ImageS3Service {
         if (ext == null || ext.isBlank()) throw new IOException("image extension is empty");
         String type = "jpg".equalsIgnoreCase(ext) ? "jpeg" : ext.toLowerCase(Locale.ROOT);
         var request = PutObjectRequest.builder().bucket(bucketName).key(objectKey).contentType("image/" + type).build();
-        try (InputStream stream = image.getInputStream()) {
-            s3.putObject(request, RequestBody.fromInputStream(stream, image.getSize()));
-        }
+        s3.putObject(request, RequestBody.fromBytes(PhotoPrivacy.clean(image)));
         return imageUrl(objectKey);
     }
 
@@ -69,7 +67,7 @@ public class ImageS3Service {
     // The ordinary image bucket can be public. Only the encrypted bytes go to S3.
     public BoardImg uploadPaidPhoto(MultipartFile image, String objectKey) throws IOException {
         byte[] key = KeyGenerators.secureRandom(32).generateKey();
-        byte[] encrypted = photoCipher(key).encrypt(image.getBytes());
+        byte[] encrypted = photoCipher(key).encrypt(PhotoPrivacy.clean(image));
         s3.putObject(PutObjectRequest.builder().bucket(bucketName).key(objectKey)
                 .contentType("application/octet-stream").cacheControl("no-store").build(), RequestBody.fromBytes(encrypted));
         BoardImg photo = BoardImg.builder().imgSrc(objectKey).build();

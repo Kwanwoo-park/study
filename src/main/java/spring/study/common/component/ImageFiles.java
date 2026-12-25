@@ -17,7 +17,7 @@ public final class ImageFiles {
     private static final Set<String> EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif");
     private static final int MAX_FILES = 10;
 
-    private static final long MAX_BYTES = 20L * 1024 * 1024;
+    static final long MAX_BYTES = 20L * 1024 * 1024;
     private static final long MAX_PIXELS = 48_000_000L;
     private static final long MAX_ANIMATED_PIXELS = 100_000_000L;
     private static final int MAX_FRAMES = 300;

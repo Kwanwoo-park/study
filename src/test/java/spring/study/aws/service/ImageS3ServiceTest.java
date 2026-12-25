@@ -30,7 +30,7 @@ class ImageS3ServiceTest {
     @Test
     void paidPhotosOnlyStoreEncryptedBytesInTheImageBucket() throws Exception {
         ReflectionTestUtils.setField(service, "bucketName", "test-images");
-        var file = new MockMultipartFile("file", "photo.jpg", "image/jpeg", "fixture-photo".getBytes());
+        var file = file("photo.jpg");
         var key = BoardImg.paidObjectKey(file.getOriginalFilename());
         var photo = service.uploadPaidPhoto(file, key);
         var put = ArgumentCaptor.forClass(PutObjectRequest.class);
@@ -42,9 +42,30 @@ class ImageS3ServiceTest {
         assertThat(photo.getPhotoKey()).hasSize(32);
         when(s3.getObjectAsBytes(any(GetObjectRequest.class))).thenAnswer(call ->
                 ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), encrypted));
-        assertThat(service.readPaidPhoto(photo)).isEqualTo(file.getBytes());
+        assertThat(service.readPaidPhoto(photo)).isEqualTo(spring.study.common.component.PhotoPrivacy.clean(file));
         encrypted[encrypted.length - 1] ^= 1;
         assertThatThrownBy(() -> service.readPaidPhoto(photo)).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void removesLocationMetadataWhileKeepingOrientationAndDecodablePixels() throws IOException {
+        for (String type : List.of("jpg", "png", "gif")) {
+            byte[] data = file("photo." + type).getBytes();
+            int offset = switch (type) { case "jpg" -> 2; case "png" -> 33; default -> data.length - 1; };
+            var out = new java.io.ByteArrayOutputStream();
+            out.write(data, 0, offset);
+            switch (type) {
+                case "jpg" -> out.writeBytes(new byte[]{-1,-31,0,37,69,120,105,102,0,0,
+                        77,77,0,42,0,0,0,8,0,1,1,18,0,3,0,0,0,1,0,6,0,0,0,0,0,0,'G','P','S'});
+                case "png" -> out.writeBytes(new byte[]{0,0,0,3,'t','E','X','t','G','P','S',0,0,0,0});
+                case "gif" -> out.writeBytes(new byte[]{33,-2,3,'G','P','S',0});
+            }
+            out.write(data, offset, data.length - offset);
+            var clean = spring.study.common.component.PhotoPrivacy.clean(new MockMultipartFile("file", out.toByteArray()));
+            assertThat(new String(clean, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain("GPS");
+            if (type.equals("jpg")) assertThat(clean).containsSubsequence(new byte[]{1,18,0,3,0,0,0,1,0,6});
+            assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(clean)).getWidth()).isEqualTo(3);
+        }
     }
 
     @Test
