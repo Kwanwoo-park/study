@@ -33,7 +33,7 @@ sourceSets {
 dependencies {
     migrationImplementation 'org.flywaydb:flyway-core:11.14.1'
     migrationRuntimeOnly 'org.flywaydb:flyway-mysql:11.14.1'
-    migrationRuntimeOnly 'com.mysql:mysql-connector-j:8.0.33'
+    migrationRuntimeOnly 'com.mysql:mysql-connector-j'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
@@ -54,7 +54,7 @@ dependencies {
 	annotationProcessor 'org.projectlombok:lombok:1.18.32'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'javax.xml.bind:jaxb-api:2.4.0-b180830.0359'
-	runtimeOnly 'com.mysql:mysql-connector-j:8.0.33'
+	runtimeOnly 'com.mysql:mysql-connector-j'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	// H2 2.4.240 can fail CHECK constraints across connections.
