@@ -109,9 +109,9 @@ class RefreshTokenServiceTest {
         JwtTokenProvider provider = tokenProvider();
         Member member = member(1L);
         ReflectionTestUtils.setField(provider, "refreshTokenDays", 1L);
-        IssuedToken refresh = provider.createRefreshToken(member);
+        IssuedToken refresh = provider.createRefreshToken(member, "browser");
         ReflectionTestUtils.setField(provider, "refreshTokenDays", 14L);
-        refreshTokenService.save(refresh.jti(), member, provider.refreshTokenDuration());
+        refreshTokenService.saveSession(refresh.jti(), member, provider.refreshTokenDuration(), null, "browser", "WEB");
         when(memberTokenCacheService.findOrLoad(eq(member.getId()), any(Duration.class)))
                 .thenReturn(Optional.of(member));
         JwtCookieService cookies = new JwtCookieService();
@@ -213,6 +213,30 @@ class RefreshTokenServiceTest {
                 SecurityContextHolder.clearContext();
             }
         }
+    }
+
+    @Test
+    void aReplayedMobileRefreshRevokesOnlyItsDeviceAfterTheConcurrencyWindow() {
+        var provider = tokenProvider();
+        var owner = member(41L);
+        var old = provider.createRefreshToken(owner, "device");
+        var claims = provider.parse(old.value(), TokenName.REFRESH.getValue());
+        var ttl = provider.refreshTokenDuration();
+        refreshTokenService.saveSession(old.jti(), owner, ttl, null, "device", "MOBILE");
+        refreshTokenService.saveSession("other-token", owner, ttl, null, "browser", "WEB");
+        var renewal = new spring.study.jwt.component.SessionRenewal(provider, memberService,
+                refreshTokenService, memberTokenCacheService, rotation);
+        var next = renewal.rotateTokens(owner, claims, null).orElseThrow();
+        assertThat(next.refreshToken()).isNotEqualTo(old.value());
+        assertThat(refreshTokenService.isValid(old.jti(), owner.getId())).isFalse();
+        refreshTokenService.rejectReuse(claims);
+        assertThat(refreshTokenService.isSessionValid("device", owner.getId())).isTrue();
+        var current = refreshTokenRepository.findByMemberIdAndSessionId(owner.getId(), "device").orElseThrow();
+        ReflectionTestUtils.setField(current, "lastSeenAt", java.time.Instant.now().minusSeconds(61));
+        refreshTokenRepository.flush();
+        refreshTokenService.rejectReuse(claims);
+        assertThat(refreshTokenService.isSessionValid("device", owner.getId())).isFalse();
+        assertThat(refreshTokenService.isSessionValid("browser", owner.getId())).isTrue();
     }
 
     private JwtTokenProvider tokenProvider() {

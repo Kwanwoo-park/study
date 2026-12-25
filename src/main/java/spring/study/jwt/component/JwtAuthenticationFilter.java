@@ -86,7 +86,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             TokenClaims claims = tokenProvider.parse(token, TokenName.ACCESS.getValue());
             Member member = loadActiveMember(claims);
-            if (member == null || claims.sessionId() != null && !refreshTokenService.isSessionValid(claims.sessionId(), member.getId())) return null;
+            if (member == null || !refreshTokenService.isSessionValid(claims.sessionId(), member.getId())) return null;
             request.setAttribute(SESSION_ID, claims.sessionId());
             return member;
         } catch (JwtValidationException ignored) {
@@ -106,8 +106,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             TokenClaims claims = tokenProvider.parse(token, TokenName.REFRESH.getValue());
 
-            if (!refreshTokenService.isValid(claims.jti(), claims.memberId()))
+            if (claims.sessionId() == null) return null;
+            if (!refreshTokenService.isValid(claims.jti(), claims.memberId())) {
+                refreshTokenService.rejectReuse(claims);
                 return null;
+            }
 
             Member member = loadActiveMember(claims);
 

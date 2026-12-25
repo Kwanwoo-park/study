@@ -59,7 +59,8 @@ class JwtAuthenticationLifecycleTest {
 
     @Test
     void validAccessCookieDoesNotIssueOrRotateAnyToken() throws Exception {
-        String access = provider.createAccessToken(member).value();
+        when(refreshTokens.isSessionValid("browser", member.getId())).thenReturn(true);
+        String access = provider.createAccessToken(member, "browser").value();
         clearInvocations(provider);
         when(cache.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/board/main");
@@ -70,9 +71,9 @@ class JwtAuthenticationLifecycleTest {
 
         assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isSameAs(member);
         assertThat(response.getHeaders("Set-Cookie")).isEmpty();
-        verify(provider, never()).createAccessToken(any());
-        verify(provider, never()).createRefreshToken(any());
-        verifyNoInteractions(refreshTokens);
+        verify(provider, never()).createAccessToken(any(), any());
+        verify(provider, never()).createRefreshToken(any(), any());
+        verify(refreshTokens).isSessionValid("browser", member.getId());
     }
 
     @ParameterizedTest
@@ -82,10 +83,10 @@ class JwtAuthenticationLifecycleTest {
                 .role(member.getRole()).lastLoginTime(LocalDateTime.now()).build();
         when(memberService.updateLastLoginTime(member.getId())).thenReturn(updated);
         ReflectionTestUtils.setField(provider, "accessTokenMinutes", -1L);
-        String expiredAccess = provider.createAccessToken(member).value();
+        String expiredAccess = provider.createAccessToken(member, "browser").value();
         ReflectionTestUtils.setField(provider, "accessTokenMinutes", 15L);
         ReflectionTestUtils.setField(provider, "refreshTokenDays", remainingDays);
-        IssuedToken refresh = provider.createRefreshToken(member);
+        IssuedToken refresh = provider.createRefreshToken(member, "browser");
         ReflectionTestUtils.setField(provider, "refreshTokenDays", 14L);
         clearInvocations(provider);
         when(refreshTokens.isValid(refresh.jti(), member.getId())).thenReturn(true);
@@ -101,26 +102,26 @@ class JwtAuthenticationLifecycleTest {
 
         filter.doFilter(request, response, mock(FilterChain.class));
 
-        verify(provider).createAccessToken(member);
+        verify(provider).createAccessToken(member, "browser");
         assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isSameAs(member);
         if (remainingDays == 1) {
             assertThat(response.getHeaders("Set-Cookie")).hasSize(2);
             assertThat(cookies.currentRefreshToken(request)).isEqualTo(response.getCookie(JwtCookieService.REFRESH_COOKIE).getValue());
             assertThat(cookies.currentRefreshToken(request)).isNotEqualTo(refresh.value());
-            verify(provider).createRefreshToken(member);
+            verify(provider).createRefreshToken(member, "browser");
         } else {
             assertThat(response.getHeaders("Set-Cookie")).hasSize(1);
             assertThat(response.getCookie(JwtCookieService.REFRESH_COOKIE)).isNull();
             assertThat(cookies.currentRefreshToken(request)).isEqualTo(refresh.value());
             verify(cache).save(same(updated), any(Duration.class));
-            verify(provider, never()).createRefreshToken(any());
+            verify(provider, never()).createRefreshToken(any(), any());
         }
     }
 
     @Test
     void concurrentRotationKeepsWinningCookies() throws Exception {
         ReflectionTestUtils.setField(provider, "refreshTokenDays", 1L);
-        IssuedToken refresh = provider.createRefreshToken(member);
+        IssuedToken refresh = provider.createRefreshToken(member, "browser");
         when(refreshTokens.isValid(refresh.jti(), member.getId())).thenReturn(true);
         when(cache.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/board/main");
@@ -136,7 +137,7 @@ class JwtAuthenticationLifecycleTest {
 
     @Test
     void revokedRefreshCookieCannotAuthenticateEvenOnLogout() throws Exception {
-        IssuedToken refresh = provider.createRefreshToken(member);
+        IssuedToken refresh = provider.createRefreshToken(member, "browser");
         clearInvocations(provider);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/member/logout");
         request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
@@ -145,6 +146,6 @@ class JwtAuthenticationLifecycleTest {
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verifyNoInteractions(cache);
-        verify(provider, never()).createRefreshToken(any());
+        verify(provider, never()).createRefreshToken(any(), any());
     }
 }

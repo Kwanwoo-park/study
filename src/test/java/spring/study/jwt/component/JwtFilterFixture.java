@@ -18,8 +18,11 @@ public final class JwtFilterFixture {
     }
 
     public static JwtAuthenticationFilter bearer(JwtTokenProvider provider, MemberTokenCacheService cache) {
+        var tokens = mock(RefreshTokenService.class);
+        org.mockito.Mockito.when(tokens.isSessionValid(org.mockito.ArgumentMatchers.eq("test-session"),
+                org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         return create(provider, mock(MemberService.class), new JwtCookieService(),
-                mock(RefreshTokenService.class), cache, mock(OnlineUserService.class), mock(RefreshTokenRotation.class));
+                tokens, cache, mock(OnlineUserService.class), mock(RefreshTokenRotation.class));
     }
 
     public static JwtAuthenticationFilter create(

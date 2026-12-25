@@ -26,18 +26,18 @@ public class SessionRenewal {
 
     /** Called after authentication. An empty result means a concurrent request won rotation. */
     public Optional<AuthenticationTokens> renew(Member member, TokenClaims claims, String currentToken, String ip) {
+        if (provider.shouldRotateRefresh(claims.expiresAt())) return rotateTokens(member, claims, ip);
         String sessionId = claims.sessionId();
-        IssuedToken access = sessionId == null ? provider.createAccessToken(member)
-                : provider.createAccessToken(member, sessionId);
-        if (!provider.shouldRotateRefresh(claims.expiresAt())) {
-            refreshTokens.touchSession(sessionId, member.getId());
-            updateLoginIfDue(member, claims.expiresAt());
-            return Optional.of(new AuthenticationTokens(access.value(), currentToken,
-                    access.expiresAt(), claims.expiresAt()));
-        }
+        IssuedToken access = provider.createAccessToken(member, sessionId);
+        refreshTokens.touchSession(sessionId, member.getId());
+        updateLoginIfDue(member, claims.expiresAt());
+        return Optional.of(new AuthenticationTokens(access.value(), currentToken,
+                access.expiresAt(), claims.expiresAt()));
+    }
 
-        IssuedToken refresh = sessionId == null ? provider.createRefreshToken(member)
-                : provider.createRefreshToken(member, sessionId);
+    public Optional<AuthenticationTokens> rotateTokens(Member member, TokenClaims claims, String ip) {
+        IssuedToken access = provider.createAccessToken(member, claims.sessionId());
+        IssuedToken refresh = provider.createRefreshToken(member, claims.sessionId());
         if (!rotation.rotate(claims.jti(), refresh.jti(), member, provider.refreshTokenDuration(), ip)) {
             return Optional.empty();
         }

@@ -92,7 +92,9 @@ public class MobileAuthFacade {
 
     private AuthenticationTokens refresh(String refreshTokenValue, String ipAddress) {
         TokenClaims claims = tokenProvider.parse(refreshTokenValue, TokenName.REFRESH.getValue());
+        if (claims.sessionId() == null) throw new JwtValidationException("Session required");
         if (!refreshTokenService.isValid(claims.jti(), claims.memberId())) {
+            refreshTokenService.rejectReuse(claims);
             throw new JwtValidationException("Revoked refresh token");
         }
 
@@ -104,7 +106,7 @@ public class MobileAuthFacade {
             throw new JwtValidationException("Member access blocked");
         }
 
-        return renewal.renew(member, claims, refreshTokenValue, ipAddress)
+        return renewal.rotateTokens(member, claims, ipAddress)
                 .orElseThrow(() -> new JwtValidationException("Could not rotate refresh token"));
     }
 }

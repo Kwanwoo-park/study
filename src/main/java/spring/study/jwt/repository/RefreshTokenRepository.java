@@ -44,5 +44,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
     @Transactional(readOnly = true)
     List<RefreshTokenMemberIdProjection> findDistinctBy();
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<RefreshToken> findByMemberIdAndSessionId(Long memberId, String sessionId);
+
     void deleteByMemberId(Long memberId);
 }

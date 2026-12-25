@@ -51,8 +51,10 @@ class JwtAuthenticationFilterBearerTest {
         cookieService = mock(JwtCookieService.class);
         tokenCache = mock(MemberTokenCacheService.class);
         onlineUserService = mock(OnlineUserService.class);
+        var sessions = mock(RefreshTokenService.class);
+        when(sessions.isSessionValid("device", 9L)).thenReturn(true);
         filter = JwtFilterFixture.create(tokenProvider, memberService, cookieService,
-                mock(RefreshTokenService.class), tokenCache, onlineUserService, mock(RefreshTokenRotation.class));
+                sessions, tokenCache, onlineUserService, mock(RefreshTokenRotation.class));
     }
 
     @AfterEach
@@ -62,7 +64,7 @@ class JwtAuthenticationFilterBearerTest {
 
     @Test
     void bearerAccessTokenAuthenticatesWithoutCookies() throws Exception {
-        String accessToken = tokenProvider.createAccessToken(member).value();
+        String accessToken = tokenProvider.createAccessToken(member, "device").value();
         when(tokenCache.findOrLoad(eq(9L), any(Duration.class)))
                 .thenReturn(Optional.of(member));
         MockHttpServletRequest request = new MockHttpServletRequest();

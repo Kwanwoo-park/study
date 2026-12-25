@@ -9,6 +9,7 @@ import spring.study.jwt.entity.RefreshToken;
 import spring.study.jwt.repository.RefreshTokenRepository;
 import spring.study.jwt.dto.RefreshTokenMemberIdProjection;
 import spring.study.jwt.dto.DeviceSessionRevoked;
+import spring.study.jwt.dto.TokenClaims;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +37,7 @@ public class RefreshTokenService {
 
     @Transactional(readOnly = true)
     public boolean isSessionValid(String sessionId, Long memberId) {
-        return sessionId == null || refreshTokenRepository.existsBySessionIdAndMemberIdAndExpiresAtAfter(sessionId, memberId, Instant.now());
+        return sessionId != null && refreshTokenRepository.existsBySessionIdAndMemberIdAndExpiresAtAfter(sessionId, memberId, Instant.now());
     }
 
     @Transactional(readOnly = true)
@@ -74,6 +75,15 @@ public class RefreshTokenService {
     @Transactional(readOnly = true)
     public boolean isValid(String jti, Long memberId) {
         return refreshTokenRepository.existsByJtiAndMemberIdAndExpiresAtAfter(jti, memberId, Instant.now());
+    }
+
+    /** The signed predecessor never authenticates. Spare a concurrent successful rotation for 15 seconds. */
+    public void rejectReuse(TokenClaims claims) {
+        if (claims.sessionId() == null) return;
+        refreshTokenRepository.findByMemberIdAndSessionId(claims.memberId(), claims.sessionId())
+                .filter(token -> !token.getJti().equals(claims.jti()))
+                .filter(token -> token.getLastSeenAt() == null || token.getLastSeenAt().isBefore(Instant.now().minusSeconds(15)))
+                .ifPresent(this::deleteOldToken);
     }
 
     public boolean replace(String oldJti, String newJti, Member member, Duration ttl, String ipAddress) {

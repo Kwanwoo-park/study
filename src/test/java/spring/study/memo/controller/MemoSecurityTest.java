@@ -126,7 +126,7 @@ class MemoSecurityTest {
     void jwtAutosavesAndReadsKeepCsrfCookie() throws Exception {
         Member member = Member.builder().id(1L).email("memo@example.test").role(Role.USER).build();
         when(members.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
-        Cookie auth = new Cookie(JwtCookieService.ACCESS_COOKIE, tokenProvider.createAccessToken(member).value());
+        Cookie auth = new Cookie(JwtCookieService.ACCESS_COOKIE, tokenProvider.createAccessToken(member, "test-session").value());
         AtomicReference<MemoDraft> draft = new AtomicReference<>(MemoDraft.persisted(new MemoResponseDto(5L, "메모", "원본", MemoColor.MINT, false, 0L, null, null), member.getId()));
         when(drafts.find(5L)).thenAnswer(invocation -> Optional.of(draft.get()));
         doAnswer(invocation -> { draft.set(invocation.getArgument(0)); return null; }).when(drafts).store(any(), anyString());
@@ -149,7 +149,7 @@ class MemoSecurityTest {
     void csrfErrorsStopValidJwtBeforeStorage() throws Exception {
         Member member = Member.builder().id(1L).email("memo@example.test").role(Role.USER).build();
         when(members.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
-        Cookie auth = new Cookie(JwtCookieService.ACCESS_COOKIE, tokenProvider.createAccessToken(member).value());
+        Cookie auth = new Cookie(JwtCookieService.ACCESS_COOKIE, tokenProvider.createAccessToken(member, "test-session").value());
         MockHttpServletResponse csrfResponse = mvc.perform(get("/api/memos/csrf").cookie(auth)).andExpect(status().isOk()).andReturn().getResponse();
         JsonNode token = new ObjectMapper().readTree(csrfResponse.getContentAsString());
         for (Cookie invalid : new Cookie[]{new Cookie("MEMOS-CSRF", UUID.randomUUID().toString()), new Cookie("unrelated", "no-csrf-cookie")}) {
