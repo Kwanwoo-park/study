@@ -183,11 +183,6 @@ function deactivateChatPresence() {
     clearTimeout(readTimer);
 
     const url = `/api/chat/presence/inactive?roomId=${encodeURIComponent(roomId)}`;
-    if (navigator.sendBeacon) {
-        navigator.sendBeacon(url);
-        return;
-    }
-
     fetch(url, {
         method: 'POST',
         credentials: "include",

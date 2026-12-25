@@ -55,12 +55,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 request.setAttribute(VERIFIED_ROLE, member.getRole());
 
                 if (readBearerToken(request) != null) {
+                    request.setAttribute(BEARER, Boolean.TRUE);
                     onlineUserService.markMobileActive(member.getId());
                 }
             }
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static final String BEARER = JwtAuthenticationFilter.class.getName() + ".verifiedBearer";
+
+    public static boolean verifiedBearer(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(BEARER));
     }
 
     public static Role verifiedRole(HttpServletRequest request) {

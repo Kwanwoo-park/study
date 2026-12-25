@@ -71,6 +71,7 @@ class JwtAuthenticationFilterBearerTest {
 
         filter.doFilter(request, new MockHttpServletResponse(), chain);
 
+        org.junit.jupiter.api.Assertions.assertTrue(JwtAuthenticationFilter.verifiedBearer(request));
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals("mobile@test.com", SecurityContextHolder.getContext().getAuthentication().getName());
         verifyNoInteractions(cookieService);

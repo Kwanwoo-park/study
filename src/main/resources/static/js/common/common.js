@@ -486,6 +486,7 @@ async function fnSetMemberVisibility(event) {
 
 function fnNavigationLogout() {
     fetch('/api/member/logout', {
+        method: 'POST',
         credentials: 'include',
     })
     .then((response) => response.json())

@@ -35,7 +35,13 @@ public class MemberApiController {
         return memberFacade.login(dto, request, response, ClientIpResolver.resolve(request));
     }
 
-    @GetMapping("/logout")
+    @GetMapping("/csrf")
+    public ResponseEntity<?> csrf(org.springframework.security.web.csrf.CsrfToken csrf) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(java.util.Map.of("token", csrf.getToken()));
+    }
+
+    @PostMapping("/logout")
     public ResponseEntity<?> logoutAction(HttpServletRequest request, HttpServletResponse response) {
         return memberFacade.logout(jwtManager.getLoginMember(), request, response);
     }
