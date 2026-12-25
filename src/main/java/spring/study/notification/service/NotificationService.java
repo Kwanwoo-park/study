@@ -1,6 +1,7 @@
 package spring.study.notification.service;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,6 @@ import spring.study.common.exception.ResourceNotFoundException;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import org.springframework.data.domain.PageRequest;
 
 @Slf4j
 @Service
@@ -153,18 +153,18 @@ public class NotificationService {
         if (asOf == null)
             asOf = LocalDateTime.now();
 
-        List<Notification> notifications = notificationRepository.findHistory(member, group, period.since(asOf), asOf,
-                beforeTime, beforeId, PageRequest.of(0, 31));
-        boolean hasMore = notifications.size() > 30;
-        List<NotificationRealtimeEvent> list = notifications.stream().limit(30).map(NotificationRealtimeEvent::from).toList();
+        var page = notificationRepository.findHistory(member, group, period.since(asOf), asOf,
+                beforeTime, beforeId, PageRequest.of(0, 30)).map(NotificationRealtimeEvent::from);
+        var list = page.getContent();
 
+        // Clients can extend the period from the last row even when this period is exhausted.
         if (!list.isEmpty()) {
             NotificationRealtimeEvent last = list.get(list.size() - 1);
             beforeTime = last.updateTime();
             beforeId = last.id();
         }
 
-        return new NotificationHistoryResponse(10L, list, hasMore, asOf, beforeTime, beforeId,
+        return new NotificationHistoryResponse(10L, list, page.hasNext(), asOf, beforeTime, beforeId,
                 notificationRepository.countUnreadByGroup(member, Status.UNREAD));
     }
 

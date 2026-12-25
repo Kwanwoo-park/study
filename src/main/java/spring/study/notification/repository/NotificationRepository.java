@@ -1,5 +1,7 @@
 package spring.study.notification.repository;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -17,7 +19,6 @@ import spring.study.notification.dto.NotificationGroupCount;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -30,7 +31,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
                  or (n.updateTime = :beforeTime and n.id < :beforeId))
             order by n.updateTime desc, n.id desc
             """)
-    List<Notification> findHistory(@Param("member") Member member, @Param("group") Group group,
+    Slice<Notification> findHistory(@Param("member") Member member, @Param("group") Group group,
                                    @Param("since") LocalDateTime since, @Param("asOf") LocalDateTime asOf,
                                    @Param("beforeTime") LocalDateTime beforeTime, @Param("beforeId") Long beforeId,
                                    Pageable pageable);

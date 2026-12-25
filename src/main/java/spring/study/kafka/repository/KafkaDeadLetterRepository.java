@@ -2,6 +2,7 @@ package spring.study.kafka.repository;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +25,7 @@ public interface KafkaDeadLetterRepository extends JpaRepository<KafkaDeadLetter
               and (:before is null or e.id < :before)
             order by e.id desc
             """)
-    List<KafkaDeadLetterMetadataDto> findRecent(@Param("status") KafkaDeadLetterStatus status, @Param("before") Long before, Pageable page);
+    Slice<KafkaDeadLetterMetadataDto> findRecent(@Param("status") KafkaDeadLetterStatus status, @Param("before") Long before, Pageable page);
 
     @Modifying
     @Query("delete from KafkaDeadLetter e where e.status = :status and e.replayedAt < :cutoff")

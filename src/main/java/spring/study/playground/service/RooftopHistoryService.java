@@ -14,8 +14,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class RooftopHistoryService {
-    private static final int PAGE_SIZE = 100;
-    private static final PageRequest WITH_LOOKAHEAD = PageRequest.of(0, PAGE_SIZE + 1);
+    private static final PageRequest HISTORY_PAGE = PageRequest.of(0, 100);
     private final PlaygroundMessageRepository messages;
 
     public record Line(String id, String name, String text, boolean mine) {}
@@ -29,15 +28,15 @@ public class RooftopHistoryService {
 
     @Transactional(readOnly = true)
     public Page page(long viewer, String before) {
-        var rows = before == null ? messages.findAllByOrderByIdDesc(WITH_LOOKAHEAD)
-                : messages.findByIdLessThanOrderByIdDesc(messageId(before), WITH_LOOKAHEAD);
-        int count = Math.min(rows.size(), PAGE_SIZE);
-        List<Line> lines = new ArrayList<>(count);
-        for (int i = count - 1; i >= 0; i--) {
+        var page = before == null ? messages.findAllByOrderByIdDesc(HISTORY_PAGE)
+                : messages.findByIdLessThanOrderByIdDesc(messageId(before), HISTORY_PAGE);
+        var rows = page.getContent();
+        List<Line> lines = new ArrayList<>(rows.size());
+        for (int i = rows.size() - 1; i >= 0; i--) {
             var row = rows.get(i);
             lines.add(new Line(row.getId().toString(), row.getDisplayName(), row.getBody(), row.getMember().getId() == viewer));
         }
-        String nextBefore = rows.size() > PAGE_SIZE ? lines.get(0).id() : null;
+        String nextBefore = page.hasNext() ? lines.get(0).id() : null;
         return new Page(lines, nextBefore);
     }
 

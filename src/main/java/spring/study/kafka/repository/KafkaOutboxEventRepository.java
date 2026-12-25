@@ -3,6 +3,7 @@ package spring.study.kafka.repository;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -44,7 +45,7 @@ public interface KafkaOutboxEventRepository extends JpaRepository<KafkaOutboxEve
             where event.deadLettered = true and (:beforeId is null or event.id < :beforeId)
             order by event.id desc
             """)
-    List<KafkaOutboxFailure> findFailures(@Param("beforeId") Long beforeId, Pageable pageable);
+    Slice<KafkaOutboxFailure> findFailures(@Param("beforeId") Long beforeId, Pageable pageable);
 
     @Transactional(readOnly = true)
     long countByDeadLetteredTrue();

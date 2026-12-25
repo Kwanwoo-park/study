@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.common.dto.PageView;
 import spring.study.kafka.dto.KafkaQueueCounts;
 import spring.study.kafka.dto.KafkaOutboxClaim;
 import spring.study.kafka.dto.KafkaOutboxDispatchRequestedEvent;
@@ -67,10 +68,8 @@ public class KafkaOutboxEventService {
 
     @Transactional(readOnly = true)
     public KafkaOutboxFailure.Listing failures(Long beforeId) {
-        List<KafkaOutboxFailure> result = outboxEventRepository.findFailures(beforeId, PageRequest.of(0, FAILURE_PAGE_SIZE + 1));
-        List<KafkaOutboxFailure> entries = List.copyOf(result.subList(0, Math.min(result.size(), FAILURE_PAGE_SIZE)));
-        Long next = result.size() > FAILURE_PAGE_SIZE ? entries.get(entries.size() - 1).id() : null;
-        return new KafkaOutboxFailure.Listing(entries, next);
+        var page = outboxEventRepository.findFailures(beforeId, PageRequest.of(0, FAILURE_PAGE_SIZE));
+        return new KafkaOutboxFailure.Listing(page.getContent(), PageView.nextBeforeId(page, KafkaOutboxFailure::id));
     }
 
     @Transactional

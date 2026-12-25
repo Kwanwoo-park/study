@@ -24,6 +24,7 @@ import spring.study.admin.dto.IntegrationEventLogDiagnostics;
 import spring.study.admin.dto.IntegrationEventLogEntry;
 import spring.study.admin.repository.IntegrationEventLogRepository;
 import spring.study.common.dto.EntityIdProjection;
+import spring.study.common.dto.PageView;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -158,11 +159,10 @@ public class IntegrationEventLogService {
         }
 
         LocalDateTime since = LocalDateTime.now().minusHours(Math.min(hours, retentionDays * 24L));
-        List<IntegrationEventLog> logs = integrationEventLogRepository.search(since, broker, operation, outcome, beforeId, PageRequest.of(0, 51));
-        List<IntegrationEventLogItem> entries = logs.stream().limit(50).map(IntegrationEventLogItem::new).toList();
-        Long next = logs.size() > 50 ? entries.get(entries.size() - 1).id() : null;
-
-        return new IntegrationEventLogResponse(entries, next, retentionDays, diagnostics());
+        var page = integrationEventLogRepository.search(since, broker, operation, outcome, beforeId, PageRequest.of(0, 50))
+                .map(IntegrationEventLogItem::new);
+        return new IntegrationEventLogResponse(page.getContent(), PageView.nextBeforeId(page, IntegrationEventLogItem::id),
+                retentionDays, diagnostics());
     }
 
     private IntegrationEventLogDiagnostics diagnostics() {

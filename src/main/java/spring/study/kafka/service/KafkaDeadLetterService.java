@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import spring.study.common.dto.PageView;
 import spring.study.kafka.config.KafkaOperationsProperties;
 import spring.study.kafka.config.KafkaTopics;
 import spring.study.kafka.entity.KafkaDeadLetter;
@@ -16,7 +17,6 @@ import spring.study.kafka.entity.KafkaDeadLetterStatus;
 import spring.study.kafka.repository.KafkaDeadLetterRepository;
 import spring.study.kafka.dto.KafkaDeadLetterEntry;
 import spring.study.kafka.dto.KafkaDeadLetterListing;
-import spring.study.kafka.dto.KafkaDeadLetterMetadataDto;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -59,10 +59,8 @@ public class KafkaDeadLetterService {
         if (before != null && before < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 
-        List<KafkaDeadLetterMetadataDto> rows = repository.findRecent(status, before, PageRequest.of(0, 31));
-        List<KafkaDeadLetterEntry> entries = rows.stream().limit(30).map(KafkaDeadLetterEntry::from).toList();
-
-        return new KafkaDeadLetterListing(entries, rows.size() > 30 ? entries.get(entries.size() - 1).id() : null);
+        var page = repository.findRecent(status, before, PageRequest.of(0, 30)).map(KafkaDeadLetterEntry::from);
+        return new KafkaDeadLetterListing(page.getContent(), PageView.nextBeforeId(page, KafkaDeadLetterEntry::id));
     }
 
     @Transactional
