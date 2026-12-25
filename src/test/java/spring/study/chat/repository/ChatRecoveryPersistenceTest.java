@@ -13,16 +13,20 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.AdminChatRoom;
+import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.ChatPollResponse;
 import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageHidden;
+import spring.study.chat.entity.ChatMessageImg;
 import spring.study.chat.entity.ChatMessageStatus;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.facade.ChatPollFacade;
+import spring.study.chat.service.ChatMessageImgService;
+import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatPollService;
 import spring.study.chat.service.ChatPollVoteService;
 import spring.study.chat.service.ChatRoomMemberService;
@@ -41,7 +45,8 @@ import static org.mockito.Mockito.mock;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({ChatPollService.class, ChatPollVoteService.class, ChatRoomService.class, ChatRoomMemberService.class})
+@Import({ChatPollService.class, ChatPollVoteService.class, ChatRoomService.class, ChatRoomMemberService.class,
+        ChatMessageService.class, ChatMessageImgService.class})
 class ChatRecoveryPersistenceTest {
     @Test
     void adminRoomsReturnNewestFirstWithParticipantCounts() {
@@ -59,6 +64,8 @@ class ChatRecoveryPersistenceTest {
 
     @Autowired private TestEntityManager em;
     @Autowired private ChatMessageRepository messages;
+    @Autowired private ChatMessageService history;
+    @Autowired private ChatMessageImgService images;
     @Autowired private ChatRoomRepository rooms;
     @Autowired private ChatRoomService roomService;
     @Autowired private ChatRoomMemberService roomMembers;
@@ -99,17 +106,67 @@ class ChatRecoveryPersistenceTest {
         em.flush();
         em.clear();
 
-        var stats = em.getEntityManager().unwrap(Session.class).getSessionFactory().getStatistics();
-        boolean enabled = stats.isStatisticsEnabled();
-        stats.setStatisticsEnabled(true);
-        try {
-            long before = stats.getPrepareStatementCount();
+        assertStatements(3, () -> {
             var rows = roomMembers.directory(viewer);
             assertThat(rows).extracting(row -> row.room().getId())
                     .containsExactly(second.getId(), first.getId(), alone.getId());
             assertThat(rows).extracting(ChatRoomRow::unreadCount).containsExactly(2L, 1L, 0L);
             assertThat(rows).extracting(ChatRoomRow::previewName).containsExactly("friend", "friend", "");
-            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(3);
+        });
+    }
+
+    @Test
+    void historyLoadsSendersAndOrderedPhotosInTwoQueriesAndSkipsEmptyLookups() {
+        var reader = chatMember("reader", "01090100001");
+        var sender = chatMember("sender", "01090100002");
+        var room = roomService.createRoom("photos", 2L);
+        var at = LocalDateTime.of(2026, 12, 1, 12, 30);
+        save("first", room, reader, at).setType(MessageType.IMAGE);
+        save("second", room, sender, at.plusSeconds(1)).setType(MessageType.IMAGE);
+        save("missing", room, sender, at.plusSeconds(2)).setType(MessageType.IMAGE);
+        var hidden = save("hidden", room, sender, at.plusSeconds(3));
+        hidden.setType(MessageType.IMAGE);
+        em.persist(ChatMessageHidden.builder().message(hidden).member(reader).hiddenAt(at).build());
+        var deleted = save("deleted", room, sender, at.minusSeconds(1));
+        deleted.setType(MessageType.IMAGE);
+        deleted.deleteForAll();
+        var text = save("text", room, sender, at.minusSeconds(2));
+        photo("first", "z.jpg");
+        photo("hidden", "hidden.jpg");
+        photo("deleted", "deleted.jpg");
+        photo("second", "other.jpg");
+        photo("first", "a.jpg");
+        em.flush();
+        em.clear();
+
+        assertStatements(2, () -> {
+            var page = history.loadChatting(0, 3, room, reader);
+            assertThat(page).extracting(ChatMessageResponseDto::getId).containsExactly("missing", "second", "first");
+            assertThat(page).extracting(row -> row.getMember().getName()).containsExactly("sender", "sender", "reader");
+            var attachments = images.imagesByMessage(page);
+            assertThat(attachments).containsOnlyKeys("first", "second", "missing");
+            assertThat(attachments.get("first")).extracting(ChatMessageImg::getImgSrc).containsExactly("z.jpg", "a.jpg");
+            assertThat(attachments.get("second")).extracting(ChatMessageImg::getImgSrc).containsExactly("other.jpg");
+            assertThat(attachments.get("missing")).isEmpty();
+        });
+        var withoutPhotos = List.of(new ChatMessageResponseDto(text), new ChatMessageResponseDto(deleted));
+        assertStatements(0, () -> assertThat(images.imagesByMessage(withoutPhotos)).isEmpty());
+        assertThat(images.images(room, reader, null).images()).extracting(row -> row.imgSrc())
+                .containsExactly("a.jpg", "other.jpg", "z.jpg");
+    }
+
+    private void photo(String messageId, String src) {
+        em.persist(ChatMessageImg.builder().messageId(messageId).imgSrc(src).build());
+    }
+
+    private void assertStatements(long expected, Runnable read) {
+        var stats = em.getEntityManager().unwrap(Session.class).getSessionFactory().getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            read.run();
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(expected);
         } finally {
             stats.setStatisticsEnabled(enabled);
         }
@@ -137,8 +194,14 @@ class ChatRecoveryPersistenceTest {
         em.clear();
 
         assertThat(rooms.findForUpdateByRoomId(room.getRoomId()).getId()).isEqualTo(room.getId());
-        assertThat(messages.findVisibleAfter(room, member, at, "a", PageRequest.of(0, 10)))
-                .extracting(ChatMessage::getId).containsExactly("c", "d");
+        var first = messages.findVisibleAfter(room, member, at, "a", PageRequest.of(0, 1));
+        assertThat(first.getContent()).extracting(ChatMessage::getId).containsExactly("c");
+        assertThat(first.hasNext()).isTrue();
+        assertThat(messages.existsVisibleAfter(room, member, at, "c")).isTrue();
+        var last = history.loadAfter(room, member, first.getContent().get(0), 1);
+        assertThat(last.getContent()).extracting(ChatMessageResponseDto::getId).containsExactly("d");
+        assertThat(last.hasNext()).isFalse();
+        assertThat(messages.existsVisibleAfter(room, member, at.plusSeconds(1), "d")).isFalse();
         assertThat(messages.findVisibleReference(room, member, "a")).isPresent();
         assertThat(messages.findVisibleReference(room, member, "b")).isEmpty();
         assertThat(messages.findVisibleReference(room, member, "e")).isEmpty();

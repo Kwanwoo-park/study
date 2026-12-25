@@ -12,9 +12,11 @@ import spring.study.chat.dto.ChatRoomImagesResponse;
 import spring.study.chat.entity.ChatMessageImg;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.repository.ChatMessageImgRepository;
+import spring.study.common.dto.PageView;
 import spring.study.member.entity.Member;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,18 +37,21 @@ public class ChatMessageImgService {
 
     @Transactional(readOnly = true)
     public List<ChatMessageImg> findMessage(String messageId) {
-        return messageImgRepository.findByMessageId(messageId);
+        return messageImgRepository.findByMessageIdInOrderByIdAsc(List.of(messageId));
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> findMessageImg(List<ChatMessageResponseDto> list) {
-        Map<String, Object> map = new HashMap<>();
-
-        for (ChatMessageResponseDto message : list) {
-            map.put(message.getId(), messageImgRepository.findByMessageId(message.getId()));
+    public Map<String, List<ChatMessageImg>> imagesByMessage(List<ChatMessageResponseDto> messages) {
+        // Preserve empty lists for image messages whose attachments are no longer available.
+        Map<String, List<ChatMessageImg>> images = new LinkedHashMap<>();
+        for (var message : messages) {
+            if (message.hasVisibleImages()) images.put(message.getId(), new ArrayList<>());
         }
-
-        return map;
+        if (images.isEmpty()) return images;
+        for (var image : messageImgRepository.findByMessageIdInOrderByIdAsc(images.keySet())) {
+            images.get(image.getMessageId()).add(image);
+        }
+        return images;
     }
 
     @Transactional(readOnly = true)
@@ -55,11 +60,8 @@ public class ChatMessageImgService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "올바른 사진 조회 위치를 입력해 주세요");
         }
 
-        List<ChatRoomImageResponse> found = messageImgRepository.findVisibleRoomImages(room, viewer, cursor, PageRequest.of(0, 25));
-        boolean hasNext = found.size() > 24;
-        List<ChatRoomImageResponse> page = List.copyOf(found.subList(0, Math.min(24, found.size())));
-
-        return new ChatRoomImagesResponse(page, hasNext ? page.get(page.size() - 1).id() : null);
+        var page = messageImgRepository.findVisibleRoomImages(room, viewer, cursor, PageRequest.of(0, 24));
+        return new ChatRoomImagesResponse(page.getContent(), PageView.nextBeforeId(page, ChatRoomImageResponse::id));
     }
 
     public void deleteMessage(String messageId) {

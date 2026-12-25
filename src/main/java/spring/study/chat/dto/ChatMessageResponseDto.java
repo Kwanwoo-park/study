@@ -50,6 +50,10 @@ public class ChatMessageResponseDto {
         this.deletedByAdmin = entity.isDeletedByAdmin();
     }
 
+    public boolean hasVisibleImages() {
+        return type == MessageType.IMAGE && status != ChatMessageStatus.DELETED_FOR_ALL;
+    }
+
     @Override
     public String toString() {
         return "ChatMessageResponseDto{" +

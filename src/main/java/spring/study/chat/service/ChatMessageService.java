@@ -169,14 +169,13 @@ public class ChatMessageService {
 
     @Transactional(readOnly = true)
     public boolean hasNewer(ChatRoom room, Member member, ChatMessage cursor) {
-        return !chatMessageRepository.findVisibleAfter(room, member, cursor.getRegisterTime(),
-                cursor.getId(), PageRequest.of(0, 1)).isEmpty();
+        return chatMessageRepository.existsVisibleAfter(room, member, cursor.getRegisterTime(), cursor.getId());
     }
 
     @Transactional(readOnly = true)
-    public List<ChatMessageResponseDto> loadAfter(ChatRoom room, Member member, ChatMessage cursor, int limit) {
+    public Slice<ChatMessageResponseDto> loadAfter(ChatRoom room, Member member, ChatMessage cursor, int limit) {
         return chatMessageRepository.findVisibleAfter(room, member, cursor.getRegisterTime(), cursor.getId(), PageRequest.of(0, limit))
-                .stream().map(ChatMessageResponseDto::new).toList();
+                .map(ChatMessageResponseDto::new);
     }
 
     @Transactional

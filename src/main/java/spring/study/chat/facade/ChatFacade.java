@@ -17,7 +17,6 @@ import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageDeleteScope;
 import spring.study.chat.entity.ChatMessageImg;
-import spring.study.chat.entity.ChatMessageStatus;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.service.*;
@@ -105,7 +104,7 @@ public class ChatFacade {
             result.put("lastReadId", membership == null ? null : membership.getLastReadId());
             result.put("serverTime", LocalDateTime.now().toString());
         }
-        result.put("img", messageImgService.findMessageImg(visibleImageMessages(messages)));
+        result.put("img", messageImgService.imagesByMessage(messages));
         return ResponseEntity.ok(result);
     }
 
@@ -115,13 +114,11 @@ public class ChatFacade {
         if (!room.getId().equals(cursor.getRoom().getId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "채팅 기록을 찾을 수 없습니다");
         }
-        List<ChatMessageResponseDto> messages = messageService.loadAfter(room, member, cursor, CHAT_RECOVERY_PAGE_SIZE + 1);
-        boolean hasMore = messages.size() > CHAT_RECOVERY_PAGE_SIZE;
-        if (hasMore) messages = messages.subList(0, CHAT_RECOVERY_PAGE_SIZE);
+        var page = messageService.loadAfter(room, member, cursor, CHAT_RECOVERY_PAGE_SIZE);
         return ResponseEntity.ok(Map.of(
-                "message", messages,
-                "img", messageImgService.findMessageImg(visibleImageMessages(messages)),
-                "hasMore", hasMore
+                "message", page.getContent(),
+                "img", messageImgService.imagesByMessage(page.getContent()),
+                "hasMore", page.hasNext()
         ));
     }
 
@@ -137,7 +134,7 @@ public class ChatFacade {
             return ResponseEntity.notFound().build();
         }
         ChatMessageResponseDto message = new ChatMessageResponseDto(saved);
-        if (!visibleImageMessages(List.of(message)).isEmpty()) {
+        if (message.hasVisibleImages()) {
             message.setList(messageImgService.findMessage(id).stream().map(ChatMessageImg::getImgSrc).toList());
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(message);
@@ -149,7 +146,7 @@ public class ChatFacade {
         if (source == null) return ResponseEntity.notFound().build();
         ChatMessageResponseDto message = new ChatMessageResponseDto(source);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
-                "message", message, "img", messageImgService.findMessageImg(visibleImageMessages(List.of(message)))));
+                "message", message, "img", messageImgService.imagesByMessage(List.of(message))));
     }
 
     private ChatRoom requireAccessibleRoom(String roomId, Member member) {
@@ -326,13 +323,6 @@ public class ChatFacade {
         if (!roomMemberService.exist(member, room)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "참여 중인 채팅방만 조회할 수 있습니다");
         }
-    }
-
-    private List<ChatMessageResponseDto> visibleImageMessages(List<ChatMessageResponseDto> messages) {
-        return messages.stream()
-                .filter(item -> item.getType().equals(MessageType.IMAGE))
-                .filter(item -> item.getStatus() != ChatMessageStatus.DELETED_FOR_ALL)
-                .toList();
     }
 
     private void validateParticipant(ChatMessage message, Member member) {

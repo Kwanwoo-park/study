@@ -3,6 +3,7 @@ package spring.study.chat.repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -11,6 +12,7 @@ import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.dto.ChatRoomImageResponse;
 import spring.study.member.entity.Member;
 
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -30,10 +32,10 @@ public interface ChatMessageImgRepository extends JpaRepository<ChatMessageImg, 
             order by i.id desc
             """)
     @Transactional(readOnly = true)
-    List<ChatRoomImageResponse> findVisibleRoomImages(@Param("room") ChatRoom room, @Param("viewer") Member viewer, @Param("cursor") Long cursor, Pageable pageable);
+    Slice<ChatRoomImageResponse> findVisibleRoomImages(@Param("room") ChatRoom room, @Param("viewer") Member viewer, @Param("cursor") Long cursor, Pageable pageable);
 
     @Transactional(readOnly = true)
-    List<ChatMessageImg> findByMessageId(String messageId);
+    List<ChatMessageImg> findByMessageIdInOrderByIdAsc(Collection<String> messageIds);
 
     @Transactional
     void deleteByMessageId(String messageId);
