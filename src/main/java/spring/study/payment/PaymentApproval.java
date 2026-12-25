@@ -9,7 +9,8 @@ import org.springframework.web.server.ResponseStatusException;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.jwt.component.JwtAuthenticationFilter;
-import spring.study.mail.service.EmailVerificationService;
+import spring.study.mail.component.EmailCodeVerifier;
+import spring.study.mail.entity.EmailVerificationPurpose;
 import spring.study.member.entity.Member;
 
 import java.util.Objects;
@@ -19,14 +20,14 @@ import java.util.Objects;
 public class PaymentApproval {
     public static final String HEADER = "X-Study-Payment-Code";
     private final long threshold;
-    private final EmailVerificationService mail;
+    private final EmailCodeVerifier codes;
     private final RequestRateLimiter limits;
 
     public PaymentApproval(@Value("${security.payment.approval-amount:100000}") long threshold,
-                           EmailVerificationService mail, RequestRateLimiter limits) {
+                           EmailCodeVerifier codes, RequestRateLimiter limits) {
         if (threshold <= 0) throw new IllegalArgumentException("Invalid payment approval threshold");
         this.threshold = threshold;
-        this.mail = mail;
+        this.codes = codes;
         this.limits = limits;
     }
 
@@ -77,7 +78,7 @@ public class PaymentApproval {
         if (code == null) throw new Required(owner.getId(), owner.getEmail(), key, details);
         limits.check(RateLimit.PAYMENT_VERIFY, RateLimit.member(owner.getId()));
         if (!code.matches("[0-9]{6}")) throw new IllegalArgumentException("거래 승인번호 6자리를 확인해 주세요.");
-        mail.verifyPayment(owner.getId().toString(), owner.getEmail(), code, key);
+        codes.verifyCode(EmailVerificationPurpose.PAYMENT, owner.getId().toString(), owner.getEmail(), code, key);
     }
 
     static final class Required extends RuntimeException {

@@ -2,7 +2,6 @@ package spring.study.mail.service;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
-import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +15,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.mail.component.EmailCodeVerifier;
 import spring.study.mail.component.EmailVerificationGuard;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.component.RateLimit;
@@ -26,33 +26,24 @@ import spring.study.mail.entity.EmailVerificationPurpose;
 
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+
+import static spring.study.mail.component.EmailCodeVerifier.*;
 
 @Service
 @RequiredArgsConstructor
 public class EmailVerificationService {
     public static final Duration CODE_TTL = Duration.ofMinutes(5);
     public static final Duration RESEND_COOLDOWN = Duration.ofMinutes(1);
-    private static final Duration PASSWORD_VERIFIED_TTL = Duration.ofMinutes(10);
-    private static final int MAX_ATTEMPTS = 5;
     private static final Duration BOUNCE_PAUSE = Duration.ofHours(24);
     private static final String EMAIL_CODE_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    private static final DefaultRedisScript<Long> DELETE_MATCHING_VALUE = new DefaultRedisScript<>("""
-            if redis.call('GET', KEYS[1]) == ARGV[1] then
-                return redis.call('DEL', KEYS[1])
-            end
-            return 0
-            """, Long.class);
     private static final DefaultRedisScript<Long> MARK_REGISTRATION_VERIFIED = new DefaultRedisScript<>("""
             if redis.call('GET', KEYS[1]) == ARGV[1] then
                 redis.call('PSETEX', KEYS[1], ARGV[3], ARGV[2])
@@ -60,40 +51,12 @@ public class EmailVerificationService {
             end
             return 0
             """, Long.class);
-    private static final DefaultRedisScript<Long> GRANT_PASSWORD_CHANGE = new DefaultRedisScript<>("""
-            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-            redis.call('DEL', KEYS[1])
-            redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
-            return 1
-            """, Long.class);
-    private static final DefaultRedisScript<Long> RECORD_CODE_FAILURE = new DefaultRedisScript<>("""
-            if redis.call('GET', KEYS[1]) ~= ARGV[1] then
-                return 0
-            end
-            local remaining = redis.call('PTTL', KEYS[1])
-            if remaining <= 0 then
-                return 0
-            end
-            local failures = redis.call('INCR', KEYS[2])
-            if failures >= tonumber(ARGV[2]) then
-                redis.call('DEL', KEYS[1], KEYS[2])
-                if #KEYS == 2 then return 0 end
-                local stage = redis.call('INCR', KEYS[3])
-                redis.call('EXPIRE', KEYS[3], 86400)
-                local delays = {300, 900, 3600}
-                local seconds = delays[math.min(stage, #delays)]
-                redis.call('SET', KEYS[4], '1', 'EX', seconds)
-                return seconds
-            end
-            redis.call('PEXPIRE', KEYS[2], remaining)
-            return 0
-            """, Long.class);
-
     private final RedisTemplate<String, String> redisTemplate;
     private final JavaMailSender emailSender;
     private final Pop3BounceMailbox bounceMailbox;
     private final EmailVerificationGuard verificationGuard;
     private final RequestRateLimiter limits;
+    private final EmailCodeVerifier codes;
     private final SecureRandom random = new SecureRandom();
 
     @Value("${naver.id}")
@@ -178,10 +141,10 @@ public class EmailVerificationService {
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(registration.address()));
         if (code == null || code.isBlank()) throw invalidCode();
         verificationGuard.requireAllowed(emailDigest(registration.address()));
-        checkPause(purpose, registration.address());
+        codes.checkPause(purpose, registration.address());
 
         if (!matchesCode(registration.codeDigest(), code.trim())) {
-            throw recordWrongCode(purpose, registration.address(), codeKey, key(purpose, attemptId, "attempt"), saved);
+            throw codes.recordWrongCode(purpose, registration.address(), codeKey, key(purpose, attemptId, "attempt"), saved);
         }
 
         rejectBouncedMail(attemptId, registration.address(), codeKey, saved);
@@ -220,7 +183,7 @@ public class EmailVerificationService {
         verificationGuard.requireAllowed(emailDigest(registration.address()));
 
         rejectBouncedMail(attemptId, registration.address(), codeKey, saved);
-        return deleteMatchingValue(codeKey, saved);
+        return codes.deleteMatchingValue(codeKey, saved);
     }
 
     public void clearRegistration(String attemptId) {
@@ -232,7 +195,7 @@ public class EmailVerificationService {
     private void rejectBouncedMail(String attemptId, String address, String codeKey, String saved) {
         if (bounceMailbox.hasBounced(address, registrationMessageId(attemptId))) {
             pauseDelivery(address);
-            deleteMatchingValue(codeKey, saved);
+            codes.deleteMatchingValue(codeKey, saved);
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "메일이 반송되어 이 주소로 24시간 동안 발송을 중지합니다.");
         }
@@ -252,7 +215,7 @@ public class EmailVerificationService {
     public String verify(EmailVerificationPurpose purpose, String subject, String email, String code,
                          String browserSessionId) {
         if (browserSessionId == null) throw invalidCode();
-        verifyCode(purpose, subject, email, code, browserSessionId);
+        codes.verifyCode(purpose, subject, email, code, browserSessionId);
 
         byte[] bytes = new byte[32];
 
@@ -278,10 +241,10 @@ public class EmailVerificationService {
         }
         requireAllowedAddress(email);
         if (purpose == EmailVerificationPurpose.EMAIL)
-            return deleteMatchingValue(key(purpose, subject.trim(), "recovery"), digest(token));
+            return codes.deleteMatchingValue(key(purpose, subject.trim(), "recovery"), digest(token));
 
         if (purpose == EmailVerificationPurpose.APPEAL) {
-            return deleteMatchingValue(key(purpose, subject.trim(), "verified"), digest(token));
+            return codes.deleteMatchingValue(key(purpose, subject.trim(), "verified"), digest(token));
         }
         return subject.trim().equals(redisTemplate.opsForValue().getAndDelete(tokenKey(purpose, token)));
     }
@@ -297,82 +260,19 @@ public class EmailVerificationService {
                 key(EmailVerificationPurpose.EMAIL, email, "recovery")));
     }
 
-    private void requirePasswordSession(String session) {
-        if (session == null || session.isBlank()) throw invalidCode();
-    }
-
     public void verifyPasswordChange(String memberId, String email, String code, String session) {
         requirePasswordSession(session);
-        verifyCode(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, email, code, session);
+        codes.verifyCode(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, email, code, session);
     }
 
     public boolean consumePasswordChange(String memberId, String email, String session) {
         requirePasswordSession(session);
         requireAllowedAddress(email);
-        return deleteMatchingValue(key(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, "verified"), digest(session));
+        return codes.deleteMatchingValue(key(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, "verified"), digest(session));
     }
 
     public void verifyAdminLogin(String subject, String email, String code, String challenge) {
-        verifyCode(EmailVerificationPurpose.ADMIN_LOGIN, subject, email, code, challenge);
-    }
-
-    public void verifyPayment(String subject, String email, String code, String binding) {
-        verifyCode(EmailVerificationPurpose.PAYMENT, subject, email, code, binding);
-    }
-
-    private void verifyCode(EmailVerificationPurpose purpose, String subject, String email, String code,
-                            String browserSessionId) {
-        String address = recipientAddress(email).getAddress();
-        verificationGuard.requireAllowed(emailDigest(address));
-        String codeKey = key(purpose, subject, "code");
-        String savedCode = redisTemplate.opsForValue().get(codeKey);
-        String prefix = sessionPrefix(browserSessionId);
-        if (savedCode == null || code == null || code.isBlank() || !savedCode.startsWith(prefix)) {
-            throw invalidCode();
-        }
-        checkPause(purpose, address);
-
-        String suppliedCode = purpose == EmailVerificationPurpose.EMAIL ? code.trim() : code;
-        if (!matchesCode(savedCode.substring(prefix.length()), suppliedCode)) {
-            throw recordWrongCode(purpose, address, codeKey, key(purpose, subject, "attempt"), savedCode);
-        }
-
-        if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
-            requirePasswordSession(browserSessionId);
-            Long granted = redisTemplate.execute(GRANT_PASSWORD_CHANGE, List.of(codeKey, key(purpose, subject, "verified")),
-                    savedCode, digest(browserSessionId), Long.toString(PASSWORD_VERIFIED_TTL.toSeconds()));
-            if (!Long.valueOf(1).equals(granted)) throw invalidCode();
-            return;
-        }
-        if (!deleteMatchingValue(codeKey, savedCode)) throw invalidCode();
-    }
-
-    // Keep login and transaction challenges independent of account recovery throttles.
-    private String pauseKey(EmailVerificationPurpose purpose, String address) {
-        return switch (purpose) {
-            case ADMIN_LOGIN, PAYMENT -> null;
-            default -> purpose.getKeyPrefix() + "pause:" + emailDigest(address);
-        };
-    }
-
-    private RuntimeException recordWrongCode(EmailVerificationPurpose purpose, String address, String codeKey,
-                                             String attemptKey, String savedCode) {
-        String pause = pauseKey(purpose, address);
-        var keys = pause == null ? List.of(codeKey, attemptKey) : List.of(codeKey, attemptKey, pause + ":stage", pause);
-        Long seconds = redisTemplate.execute(RECORD_CODE_FAILURE, keys, savedCode, Integer.toString(MAX_ATTEMPTS));
-        return seconds != null && seconds > 0 ? paused(seconds) : invalidCode();
-    }
-
-    private RateLimitExceeded paused(long seconds) {
-        return new RateLimitExceeded(seconds, "이메일 인증번호 5회 오류",
-                "인증번호를 5회 잘못 입력했습니다. " + ((seconds + 59) / 60) + "분 후 새 번호를 요청해 주세요.");
-    }
-
-    private void checkPause(EmailVerificationPurpose purpose, String address) {
-        String key = pauseKey(purpose, address);
-        if (key == null) return;
-        Long seconds = redisTemplate.getExpire(key, TimeUnit.SECONDS);
-        if (seconds != null && seconds > 0) throw paused(seconds);
+        codes.verifyCode(EmailVerificationPurpose.ADMIN_LOGIN, subject, email, code, challenge);
     }
 
     private void checkSend(EmailVerificationPurpose purpose, String address) {
@@ -380,7 +280,7 @@ public class EmailVerificationService {
         verificationGuard.requireAllowedForSend(hash, address);
         if (Boolean.TRUE.equals(redisTemplate.hasKey("verification:bounce:" + hash)))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "반송된 주소로의 인증 메일 발송이 일시 중지되었습니다.");
-        checkPause(purpose, address);
+        codes.checkPause(purpose, address);
     }
 
     private void pauseDelivery(String address) {
@@ -389,19 +289,6 @@ public class EmailVerificationService {
 
     private void blockAddress(String address) {
         verificationGuard.block(emailDigest(address), address);
-    }
-
-    private String sessionPrefix(String browserSessionId) {
-        return browserSessionId == null ? "" : digest(browserSessionId) + "\n";
-    }
-
-    private boolean matchesCode(String savedDigest, String code) {
-        return MessageDigest.isEqual(savedDigest.getBytes(StandardCharsets.UTF_8), digest(code).getBytes(StandardCharsets.UTF_8));
-    }
-
-    private boolean deleteMatchingValue(String key, String expectedValue) {
-        Long deleted = redisTemplate.execute(DELETE_MATCHING_VALUE, List.of(key), expectedValue);
-        return Long.valueOf(1).equals(deleted);
     }
 
     private String createCode(EmailVerificationPurpose purpose) {
@@ -467,56 +354,13 @@ public class EmailVerificationService {
         return false;
     }
 
-    private String key(EmailVerificationPurpose purpose, String subject, String part) {
-        if (purpose == EmailVerificationPurpose.EMAIL) {
-            String suffix = part.equals("attempt") ? "attempts" : part;
-            return purpose.getKeyPrefix() + emailDigest(recipientAddress(subject).getAddress()) + ":" + suffix;
-        }
-
-        return purpose.getKeyPrefix() + part + ":" + subject;
-    }
-
     private String tokenKey(EmailVerificationPurpose purpose, String token) {
         String part = purpose == EmailVerificationPurpose.EMAIL ? "token:" : "verified:";
         return purpose.getKeyPrefix() + part + digest(token);
     }
 
-    private InternetAddress recipientAddress(String email) {
-        if (email == null || email.isBlank() || email.length() > 254 || !email.contains("@")
-                || email.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("이메일을 확인해 주세요");
-        }
-        String address = email.trim();
-        try {
-            InternetAddress recipient = new InternetAddress(address, true);
-            recipient.validate();
-            if (!address.equals(recipient.getAddress()) || recipient.getPersonal() != null || recipient.isGroup()) {
-                throw new AddressException();
-            }
-            return recipient;
-        } catch (AddressException invalidAddress) {
-            throw new IllegalArgumentException("이메일을 확인해 주세요");
-        }
-    }
-
     private void requireAllowedAddress(String email) {
         verificationGuard.requireAllowed(emailDigest(recipientAddress(email).getAddress()));
-    }
-
-    private String emailDigest(String address) {
-        return digest(address.toLowerCase(Locale.ROOT));
-    }
-
-    private String digest(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256을 사용할 수 없습니다", exception);
-        }
-    }
-
-    private ResponseStatusException invalidCode() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "인증번호가 만료되었거나 올바르지 않습니다");
     }
 
     private record RegistrationEmail(String address, String codeDigest) {

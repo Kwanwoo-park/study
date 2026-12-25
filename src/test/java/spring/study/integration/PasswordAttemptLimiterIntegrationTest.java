@@ -14,6 +14,7 @@ import spring.study.member.service.MemberService;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.LoginMonitor;
 import spring.study.mail.service.SecurityMailQueue;
+import spring.study.mail.component.EmailCodeVerifier;
 import spring.study.mail.component.EmailVerificationGuard;
 import spring.study.mail.component.Pop3BounceMailbox;
 import spring.study.mail.service.EmailVerificationService;
@@ -82,7 +83,7 @@ class PasswordAttemptLimiterIntegrationTest {
             var sender = mock(JavaMailSender.class);
             var guard = mock(EmailVerificationGuard.class);
             var mail = new EmailVerificationService(redis, sender, mock(Pop3BounceMailbox.class),
-                    guard, mock(RequestRateLimiter.class));
+                    guard, mock(RequestRateLimiter.class), new EmailCodeVerifier(redis, guard));
             String email = "owner@example.test";
             var purpose = EmailVerificationPurpose.PASSWORD_CHANGE;
             String key = purpose.getKeyPrefix() + "code:7";

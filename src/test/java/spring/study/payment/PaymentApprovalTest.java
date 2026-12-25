@@ -13,6 +13,8 @@ import spring.study.account.service.AccountService;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.component.RateLimit;
 import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.mail.component.EmailCodeVerifier;
+import spring.study.mail.entity.EmailVerificationPurpose;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.entity.Member;
 
@@ -23,9 +25,10 @@ import static org.mockito.Mockito.*;
 class PaymentApprovalTest {
     private final Member user = Member.builder().id(1L).email("buyer@example.test").build();
     private final Member seller = Member.builder().id(2L).name("판매자").build();
+    private final EmailCodeVerifier codes = mock(EmailCodeVerifier.class);
     private final EmailVerificationService mail = mock(EmailVerificationService.class);
     private final RequestRateLimiter limits = mock(RequestRateLimiter.class);
-    private final PaymentApproval approval = new PaymentApproval(100_000, mail, limits);
+    private final PaymentApproval approval = new PaymentApproval(100_000, codes, limits);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
     @AfterEach
@@ -42,7 +45,7 @@ class PaymentApprovalTest {
         assertThatThrownBy(() -> pay("222", 100_000)).isInstanceOf(ResponseStatusException.class);
         request.setAttribute(JwtAuthenticationFilter.SESSION_ID, "current");
         var pending = assertThrows(PaymentApproval.Required.class, () -> pay("222", 100_000));
-        verifyNoInteractions(mail);
+        verifyNoInteractions(mail, codes);
         verify(limits).check(RateLimit.TRANSFER, RateLimit.member(1L));
         var response = new PaymentApprovalAdvice(mail, limits).challenge(pending, request);
         assertThat(response.getStatusCode().value()).isEqualTo(428);
@@ -61,7 +64,7 @@ class PaymentApprovalTest {
         assertThatThrownBy(() -> pay("222", 99_999)).isInstanceOf(ResponseStatusException.class);
         pay("222", 100_000);
         verify(limits, times(2)).check(RateLimit.TRANSFER, RateLimit.member(1L));
-        verify(mail).verifyPayment("1", user.getEmail(), "012345", pending.binding);
+        verify(codes).verifyCode(EmailVerificationPurpose.PAYMENT, "1", user.getEmail(), "012345", pending.binding);
     }
 
     @Test
@@ -79,7 +82,7 @@ class PaymentApprovalTest {
         assertThrows(PaymentApproval.Required.class, () -> accounts.pay(source, user, target, seller, 100_000, "구매", "1"));
         assertThat(source.getAmount()).isEqualTo(100_000L);
         assertThat(target.getAmount()).isZero();
-        verifyNoInteractions(mail, limits);
+        verifyNoInteractions(mail, codes, limits);
     }
 
     @Test

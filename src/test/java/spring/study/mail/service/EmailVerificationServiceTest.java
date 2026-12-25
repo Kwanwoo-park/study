@@ -21,6 +21,7 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.mail.component.EmailCodeVerifier;
 import spring.study.mail.component.EmailVerificationGuard;
 import spring.study.mail.component.Pop3BounceMailbox;
 import spring.study.mail.entity.EmailVerificationPurpose;
@@ -46,7 +47,9 @@ class EmailVerificationServiceTest {
     private final JavaMailSender sender = mock(JavaMailSender.class);
     private final Pop3BounceMailbox bounce = mock(Pop3BounceMailbox.class);
     private final EmailVerificationGuard guard = mock(EmailVerificationGuard.class);
-    private final EmailVerificationService service = new EmailVerificationService(redis, sender, bounce, guard, mock(RequestRateLimiter.class));
+    private final EmailCodeVerifier codes = new EmailCodeVerifier(redis, guard);
+    private final EmailVerificationService service = new EmailVerificationService(redis, sender, bounce, guard,
+            mock(RequestRateLimiter.class), codes);
     private MimeMessage message;
 
     @BeforeEach
@@ -99,8 +102,8 @@ class EmailVerificationServiceTest {
             assertThat(service.consumePasswordChange(subject, EMAIL, SESSION)).isFalse();
             assertThatThrownBy(() -> service.verifyPasswordChange(subject, EMAIL, code, SESSION)).isInstanceOf(ResponseStatusException.class);
         } else if (purpose == EmailVerificationPurpose.PAYMENT) {
-            service.verifyPayment(subject, EMAIL, code, SESSION);
-            assertThatThrownBy(() -> service.verifyPayment(subject, EMAIL, code, SESSION))
+            codes.verifyCode(EmailVerificationPurpose.PAYMENT, subject, EMAIL, code, SESSION);
+            assertThatThrownBy(() -> codes.verifyCode(EmailVerificationPurpose.PAYMENT, subject, EMAIL, code, SESSION))
                     .isInstanceOf(ResponseStatusException.class);
         } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
             service.verifyAdminLogin(subject, EMAIL, code, SESSION);
@@ -373,7 +376,7 @@ class EmailVerificationServiceTest {
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
             service.verifyPasswordChange(subject(purpose), EMAIL, code, SESSION);
         } else if (purpose == EmailVerificationPurpose.PAYMENT) {
-            service.verifyPayment(subject(purpose), EMAIL, code, SESSION);
+            codes.verifyCode(EmailVerificationPurpose.PAYMENT, subject(purpose), EMAIL, code, SESSION);
         } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
             service.verifyAdminLogin(subject(purpose), EMAIL, code, SESSION);
         } else {
