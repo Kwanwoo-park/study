@@ -29,8 +29,10 @@
         return link;
     }
     function entryRow(entry) {
+        const text = node('span', 'cal-text', entry.title || '제목 없음');
+        if (entry.startDate) text.append(node('small', 'cal-period', entry.startDate + ' ~ ' + entry.endDate));
         const item = node(entry.link ? 'a' : 'div', 'cal-entry cal-' + kind(entry),
-            node('span', 'cal-kind', entry.kind), node('span', 'cal-text', entry.title || '제목 없음'));
+            node('span', 'cal-kind', entry.kind), text);
         if (entry.link) item.href = entry.link;
         return item;
     }
@@ -67,7 +69,11 @@
         let lastDay = initial;
         const all = action('전체', '한 달 전체 보기', () => select(null));
         function select(day) {
-            cells.forEach((cell, key) => cell.setAttribute('aria-pressed', String(key === day)));
+            const periods = (byDay.get(day) || []).filter(e => e.startDate);
+            cells.forEach((cell, key) => {
+                cell.setAttribute('aria-pressed', String(key === day));
+                cell.dataset.inPeriod = String(periods.some(e => e.startDate <= key && key <= e.endDate));
+            });
             const switching = details.contains(document.activeElement);
             const heading = node('h2', '', day ? dayLabel(day) : '한 달 전체');
             const bar = node('div', 'cal-heading', heading);
@@ -82,12 +88,15 @@
                 details.append(agenda(byDay.get(day) || []));
             } else if (byDay.size) {
                 for (const [date, list] of byDay) {
+                    // Show each period only on its first visible day in the overview.
+                    const visible = list.filter(e => !e.startDate || date === first || date === e.startDate);
+                    if (!visible.length) continue;
                     const jump = action(dayLabel(date), dayLabel(date) + ' 일정 보기', () => {
                         select(date);
                         cells.get(date).focus();
                     });
                     jump.className = 'cal-jump';
-                    details.append(jump, agenda(list, {expanded:true}));
+                    details.append(jump, agenda(visible, {expanded:true}));
                 }
             } else details.append(agenda([]));
         }

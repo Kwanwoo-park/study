@@ -1,5 +1,6 @@
 package spring.study.organizer;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,13 @@ import java.util.List;
 public class CalendarService {
     private final EntityManager em;
 
-    public record Entry(LocalDate day, String kind, String title, String link) {}
+    public record Entry(LocalDate day, String kind, String title, String link,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate startDate,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate endDate) {
+        public Entry(LocalDate day, String kind, String title, String link) {
+            this(day, kind, title, link, null, null);
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<Entry> month(Member owner, YearMonth month) {
@@ -29,10 +36,20 @@ public class CalendarService {
         LocalDate end = start.plusMonths(1);
         var entries = new ArrayList<Entry>();
         for (var todo : em.createQuery("""
-                select t from todo t where t.member=:member and t.dueDate>=:start and t.dueDate<:end
+                select t from todo t where t.member=:member and t.dueDate>=:start
+                    and coalesce(t.startDate,t.dueDate)<:end
                 """, Todo.class).setParameter("member", owner).setParameter("start", start).setParameter("end", end).getResultList()) {
-            entries.add(new Entry(todo.getDueDate(), todo.isCompleted() ? "완료" : "할 일",
-                    todo.getContent(), "/todo?task=" + todo.getId()));
+            String kind = todo.isCompleted() ? "완료" : "할 일";
+            String link = "/todo?task=" + todo.getId();
+            if (todo.getStartDate() == null) {
+                entries.add(new Entry(todo.getDueDate(), kind, todo.getContent(), link));
+                continue;
+            }
+            // Only expand the visible month. All days lead to the same task and completion state.
+            LocalDate first = todo.getStartDate().isBefore(start) ? start : todo.getStartDate();
+            for (LocalDate day = first; day.isBefore(end) && !day.isAfter(todo.getDueDate()); day = day.plusDays(1)) {
+                entries.add(new Entry(day, kind, todo.getContent(), link, todo.getStartDate(), todo.getDueDate()));
+            }
         }
         for (var series : em.createQuery("select s from TodoSeries s where s.member=:member and s.nextDue<:end", TodoSeries.class)
                 .setParameter("member", owner).setParameter("end", end).getResultList()) {

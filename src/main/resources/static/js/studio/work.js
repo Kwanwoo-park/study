@@ -82,14 +82,17 @@
             el('button',{type:'button',class:'cal-step','aria-label':'지난주',onclick:()=>move(shift(selectedDay,-7))},'‹'),
             el('button',{type:'button',class:'cal-step','aria-label':'다음 주',onclick:()=>move(shift(selectedDay,7))},'›'),
             button('이번 주',()=>move(current)));
+        const periods = list.filter(e => e.startDate && e.day >= start && e.day <= end &&
+            (e.day === start || e.day === e.startDate));
         const days = Array.from({length:7},(_,i)=>{
             const date = shift(start,i);
-            const entries = list.filter(e=>e.day===date);
+            const entries = list.filter(e=>!e.startDate && e.day===date);
             const heading = el('h3',{},el('time',{datetime:date,'aria-current':date===current && 'date'},dayLabel(date)));
             const body = entries.length ? agenda(entries) : null;
             return el('section',{class:'cal-day'},heading,body,addTask(date,true));
         });
-        return [el('div',{class:'cal-week'},controls,...days),
+        return [el('div',{class:'cal-week'},controls,
+            periods.length > 0 && el('section',{class:'cal-day'},el('h3',{},'기간 일정'),agenda(periods)),...days),
             weeksAgo>=0 && weeksAgo<=52 && link('주간 회고','/todo/week?weeksAgo='+weeksAgo)].filter(Boolean);
     }
 
@@ -495,5 +498,8 @@
         }
     }
     window.addEventListener('hashchange',render);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted && ['', '#today', '#week', '#month'].includes(location.hash)) render();
+    });
     render();
 })();

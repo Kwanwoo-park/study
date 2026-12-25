@@ -20,6 +20,7 @@ import spring.study.diary.service.DiaryService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
+import spring.study.organizer.CalendarService;
 import spring.study.todo.entity.Todo;
 import spring.study.todo.entity.TodoDueFilter;
 import spring.study.todo.controller.TodoApiController;
@@ -29,6 +30,7 @@ import spring.study.todo.service.TodoService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.spy;
@@ -47,6 +49,58 @@ class TodoPersistenceTest {
     @Autowired private DiaryRepository diaries;
     @Autowired private DiaryService diaryService;
     @Autowired private EntityManager entityManager;
+
+    @Test
+    void oneTaskSpansLeapDayAndMonthEndWithOneCompletionAndReview() throws Exception {
+        var owner = members.saveAndFlush(member("period-owner@example.test", "01052525252"));
+        var other = members.saveAndFlush(member("period-other@example.test", "01053535353"));
+        var calendar = new CalendarService(entityManager);
+        var feb = YearMonth.of(2028, 2);
+        var auth = spy(JwtManager.class);
+        when(auth.getLoginMember()).thenReturn(owner);
+        var facade = new TodoFacade(service, series, null, null, null, null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc.perform(post("/api/todo").contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"자료 준비","startDate":"2028-02-28","dueDate":"2028-03-01"}
+                """)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.todo.startDate").value("2028-02-28"))
+                .andExpect(jsonPath("$.todo.dueDate").value("2028-03-01"));
+        entityManager.flush();
+        entityManager.clear();
+        var tasks = service.findByMember(owner, false, 0, 10);
+        assertThat(tasks.getTotalElements()).isOne();
+        var id = tasks.getContent().get(0).id();
+        var path = "/api/todo/" + id;
+        assertThat(calendar.month(owner, feb)).extracting(CalendarService.Entry::day)
+                .containsExactly(feb.atDay(28), feb.atDay(29));
+        assertThat(calendar.month(owner, feb.plusMonths(1))).containsExactly(new CalendarService.Entry(
+                LocalDate.of(2028, 3, 1), "할 일", "자료 준비", "/todo?task=" + id, feb.atDay(28), LocalDate.of(2028, 3, 1)));
+        assertThat(calendar.month(other, feb)).isEmpty();
+        mvc.perform(patch(path + "/completion").contentType(MediaType.APPLICATION_JSON).content("""
+                {"completed":true}
+                """)).andExpect(status().isOk());
+        assertThat(calendar.month(owner, feb)).hasSize(2)
+                .allMatch(entry -> entry.kind().equals("완료") && entry.link().equals("/todo?task=" + id));
+        assertThat(calendar.month(owner, feb.plusMonths(1))).extracting(CalendarService.Entry::kind).containsExactly("완료");
+        var today = ServiceTime.today();
+        assertThat(service.findCompletedForWeek(owner, today, today.plusDays(1))).extracting(t -> t.id()).containsExactly(id);
+
+        when(auth.getLoginMember()).thenReturn(other);
+        mvc.perform(patch(path + "/due-date").contentType(MediaType.APPLICATION_JSON).content("""
+                {"dueDate":"2028-03-03"}
+                """)).andExpect(status().isNotFound());
+        when(auth.getLoginMember()).thenReturn(owner);
+        mvc.perform(patch(path + "/due-date").contentType(MediaType.APPLICATION_JSON).content("""
+                {"startDate":"2028-01-31","dueDate":"2028-03-02"}
+                """)).andExpect(status().isOk());
+        assertThat(calendar.month(owner, feb)).hasSize(29);
+        mvc.perform(patch(path + "/due-date").contentType(MediaType.APPLICATION_JSON).content("""
+                {"dueDate":"2028-03-02"}
+                """)).andExpect(status().isOk());
+        assertThat(calendar.month(owner, feb)).isEmpty();
+        assertThat(service.findById(id, owner).startDate()).isNull();
+    }
 
     @Test
     void periodsRequireAnOrderedEndAndCannotBeRecurring() throws Exception {

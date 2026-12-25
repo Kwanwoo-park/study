@@ -80,6 +80,29 @@ test('monthly and weekly views keep the selected date across a month boundary', 
     assert.equal(page.root.all().find(n => n['aria-pressed'] === 'true').dataset.day, '2028-02-29');
 });
 
+test('one period opens on each covered day and appears once in week and month overviews', async () => {
+    const period = {kind:'할 일', title:'자료 준비', link:'/todo?task=7', startDate:'2028-02-27', endDate:'2028-03-02'};
+    const dates = ['2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02'];
+    const page = workspace('#month', '?date=2028-03-01', url => ({
+        month:url.slice(-7), entries:dates.filter(d => d.startsWith(url.slice(-7))).map(day => ({day, ...period}))
+    }));
+    await settle();
+    const links = () => page.root.all().filter(e => e.href === period.link);
+    const pick = day => page.root.all().find(e => e.dataset.day === day).onclick();
+    assert.equal(links().length, 1);
+    assert.match(links()[0].textContent, /2028-02-27 ~ 2028-03-02/);
+    assert.deepEqual(page.root.all().filter(e => e.dataset.inPeriod === 'true').map(e => e.dataset.day), dates.slice(-2));
+    pick('2028-03-03');
+    assert.equal(links().length, 0);
+    pick('2028-03-02');
+    assert.equal(links().length, 1);
+    page.root.all().find(e => e['aria-label'] === '한 달 전체 보기').onclick();
+    assert.equal(links().length, 1);
+    await page.go('#week');
+    assert.equal(links().length, 1);
+    assert.match(page.root.textContent, /기간 일정/);
+});
+
 test('archive filters locally, removes the selected bookmark and groups memo trash under notes', async () => {
     const posts = [{id: 1, folder: '공부', text: '강의', thumbnailUrl:'/img/first.webp'}, {id: 2, folder: '', text: '여행'}];
     const page = workspace('#folders', '', (url, options) => {
