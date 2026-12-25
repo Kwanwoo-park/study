@@ -8,6 +8,12 @@ import org.springframework.data.redis.connection.Message;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.context.event.EventListener;
+import org.springframework.transaction.event.TransactionalEventListener;
+import spring.study.chat.component.SessionRevocationRelay;
+import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.jwt.dto.DeviceSessionRevoked;
+import spring.study.jwt.service.RefreshTokenService;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import spring.study.admin.entity.IntegrationEventLogOperation;
 import spring.study.admin.entity.IntegrationEventLogOutcome;
@@ -45,19 +51,39 @@ public class NotificationFacade {
     private final OnlineUserService onlineUserService;
     private final IpBlockClientAddress clientAddress;
     private final IpBlockService blocks;
+    private final RefreshTokenService sessions;
+    private final Map<String, LiveStream> streams = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record LiveStream(String session, SseEmitter emitter) {}
+
+    @TransactionalEventListener
+    public void revoked(DeviceSessionRevoked event) {
+        streams.values().stream().filter(s -> s.session.equals(event.sessionId())).forEach(s -> s.emitter.complete());
+    }
+
+    @EventListener
+    public void remote(SessionRevocationRelay.RemoteClose event) {
+        revoked(new DeviceSessionRevoked(event.sessionId()));
+    }
 
     public SseEmitter stream(Member member, HttpServletRequest request) {
         String id = member.getId().toString();
-        String emitterId = id + "_" + System.currentTimeMillis();
+        String emitterId = id + "_" + java.util.UUID.randomUUID();
 
         String address = clientAddress.resolve(request);
-        SseEmitter emitter = emitterService.addEmitter(emitterId, () -> blocks.permits(address));
+        String session = (String) request.getAttribute(JwtAuthenticationFilter.SESSION_ID);
+        if (session == null || session.isBlank())
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
+        Long owner = member.getId();
+        SseEmitter emitter = emitterService.addEmitter(emitterId,
+                () -> blocks.permits(address) && sessions.isSessionValid(session, owner));
 
         onlineUserService.connectWeb(id);
 
         emitter.onCompletion(() -> disconnect(id, emitterId));
         emitter.onTimeout(() -> disconnect(id, emitterId));
         emitter.onError(e -> disconnect(id, emitterId));
+        streams.put(emitterId, new LiveStream(session, emitter));
 
         Map<String, Object> events = emitterService.findCachedEvents(id);
 
@@ -206,6 +232,7 @@ public class NotificationFacade {
     }
 
     private void disconnect(String id, String emitterId) {
+        streams.remove(emitterId);
         emitterService.deleteById(emitterId);
 
         if (!emitterService.findMemberEmitters(id).isEmpty())

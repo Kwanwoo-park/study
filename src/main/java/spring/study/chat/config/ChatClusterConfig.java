@@ -10,6 +10,7 @@ import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.support.AbstractMessageChannel;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import spring.study.chat.component.ChatClusterRelay;
+import spring.study.chat.component.SessionRevocationRelay;
 
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="study.chat.cluster.enabled",havingValue="true")
@@ -26,6 +27,7 @@ public class ChatClusterConfig {
 
     @Bean
     RedisMessageListenerContainer chatClusterListener(RedisConnectionFactory connection,StringRedisTemplate redis,
+            SessionRevocationRelay revocations,
             @Qualifier("brokerChannel") AbstractMessageChannel broker,SimpUserRegistry users,
             @Qualifier("chatRelayExecutor") ThreadPoolTaskExecutor executor,
             @Value("${study.chat.cluster.topic:study:chat:cluster:v1}") String topic) {
@@ -36,6 +38,7 @@ public class ChatClusterConfig {
         listener.setTaskExecutor(executor);
         listener.setSubscriptionExecutor(new org.springframework.core.task.SimpleAsyncTaskExecutor("chat-subscription-"));
         listener.addMessageListener(relay,new ChannelTopic(topic));
+        listener.addMessageListener(revocations,new ChannelTopic(revocations.topic()));
         return listener;
     }
 }

@@ -84,7 +84,7 @@ class WebSocketConfigTest {
 
         @Bean
         spring.study.chat.component.DeviceChatSessions deviceSessions() {
-            return new spring.study.chat.component.DeviceChatSessions();
+            return new spring.study.chat.component.DeviceChatSessions(mock(spring.study.jwt.repository.RefreshTokenRepository.class));
         }
 
         @Bean

@@ -362,6 +362,11 @@ public class RooftopSocket extends TextWebSocketHandler {
         clients.values().stream().filter(c -> c.login.ip().equals(event.address())).forEach(c -> close(c, IP_BLOCKED));
     }
 
+    @org.springframework.context.event.EventListener
+    public void remoteClose(spring.study.chat.component.SessionRevocationRelay.RemoteClose event) {
+        revoked(new DeviceSessionRevoked(event.sessionId()));
+    }
+
     @TransactionalEventListener(fallbackExecution = true)
     public void revoked(DeviceSessionRevoked event) {
         clients.values().stream().filter(c -> c.login.device().equals(event.sessionId())).forEach(c -> close(c, SIGN_IN));

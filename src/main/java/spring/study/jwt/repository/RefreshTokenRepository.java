@@ -14,6 +14,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, String> {
+    @Query("select t.sessionId from RefreshToken t where t.sessionId in :ids and t.expiresAt > :now")
+    java.util.Set<String> liveSessions(List<String> ids, Instant now);
+
     boolean existsBySessionIdAndMemberIdAndExpiresAtAfter(String sessionId, Long memberId, Instant now);
 
     List<RefreshToken> findTop50ByMemberIdAndSessionIdIsNotNullAndExpiresAtAfterOrderByLastSeenAtDesc(Long memberId, Instant now);

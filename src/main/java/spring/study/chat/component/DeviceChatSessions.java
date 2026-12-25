@@ -1,6 +1,11 @@
 package spring.study.chat.component;
 
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import spring.study.jwt.repository.RefreshTokenRepository;
+import java.time.Instant;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.socket.CloseStatus;
@@ -16,7 +21,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class DeviceChatSessions {
+    private final RefreshTokenRepository tokens;
     private final Map<String, WebSocketSession> connections = new ConcurrentHashMap<>();
 
     public WebSocketHandler track(WebSocketHandler handler) {
@@ -42,16 +49,40 @@ public class DeviceChatSessions {
         };
     }
 
+    @EventListener
+    public void remote(SessionRevocationRelay.RemoteClose event) {
+        close(new DeviceSessionRevoked(event.sessionId()));
+    }
+
+    // Reconcile a snapshot, never connections established after the query started.
+    @Scheduled(fixedDelay = 30000)
+    public void reconcile() {
+        var snapshot = java.util.List.copyOf(connections.values());
+        for (int start = 0; start < snapshot.size(); start += 256) {
+            var batch = snapshot.subList(start, Math.min(start + 256, snapshot.size()));
+            var ids = batch.stream().map(this::sessionId).distinct().toList();
+            var active = tokens.liveSessions(ids, Instant.now());
+            for (var session : batch) if (!active.contains(sessionId(session))) disconnect(session);
+        }
+    }
+
+    private String sessionId(WebSocketSession session) {
+        return (String) session.getAttributes().get(JwtAuthenticationFilter.SESSION_ID);
+    }
+
     @TransactionalEventListener
     public void close(DeviceSessionRevoked revoked) {
         for (var session : connections.values()) {
-            if (!revoked.sessionId().equals(session.getAttributes().get(JwtAuthenticationFilter.SESSION_ID))) continue;
+            if (revoked.sessionId().equals(sessionId(session))) disconnect(session);
+        }
+    }
+
+    private void disconnect(WebSocketSession session) {
+        try {
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("Login session revoked"));
             connections.remove(session.getId(), session);
-            try {
-                session.close(CloseStatus.POLICY_VIOLATION.withReason("Login session revoked"));
-            } catch (IOException failure) {
-                log.debug("Could not close revoked chat connection");
-            }
+        } catch (IOException failure) {
+            log.debug("Could not close revoked chat connection");
         }
     }
 }

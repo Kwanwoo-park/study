@@ -8,6 +8,8 @@ import org.springframework.messaging.simp.*;
 import org.springframework.messaging.simp.user.*;
 import org.springframework.messaging.support.*;
 import spring.study.chat.component.ChatClusterRelay;
+import spring.study.chat.component.SessionRevocationRelay;
+import spring.study.jwt.dto.DeviceSessionRevoked;
 import java.nio.file.Path;
 import java.util.concurrent.LinkedBlockingQueue;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -21,14 +23,20 @@ class RedisChatClusterIntegrationTest {
         final RedisMessageListenerContainer listener=new RedisMessageListenerContainer();
         final LinkedBlockingQueue<String> received=new LinkedBlockingQueue<>();
         final SimpUserRegistry users=mock(SimpUserRegistry.class);
+        final LinkedBlockingQueue<String> revoked = new LinkedBlockingQueue<>();
+        final SessionRevocationRelay sessions;
 
         Node(RedisTestServer server) throws Exception {
             var redis=new StringRedisTemplate(server.connection());
+            sessions = new SessionRevocationRelay(redis, event -> {
+                if (event instanceof SessionRevocationRelay.RemoteClose remote) revoked.add(remote.sessionId());
+            }, "cluster-test");
             var relay=new ChatClusterRelay(redis,broker,users,"cluster-test");
             broker.addInterceptor(relay);
             broker.subscribe(m->received.add(new String((byte[])m.getPayload())+"/"+SimpMessageHeaderAccessor.getSessionId(m.getHeaders())));
             listener.setConnectionFactory(server.connection());
             listener.addMessageListener(relay,new ChannelTopic("cluster-test"));
+            listener.addMessageListener(sessions,new ChannelTopic(sessions.topic()));
             listener.afterPropertiesSet();
             listener.start();
         }
@@ -40,6 +48,17 @@ class RedisChatClusterIntegrationTest {
             broker.send(MessageBuilder.createMessage(data.getBytes(),headers.getMessageHeaders()));
         }
         public void close() throws Exception { listener.destroy(); }
+    }
+
+    @Test void forwardsOnlyTheRevokedSessionWithoutEcho(@TempDir Path path) throws Exception {
+        try (var redis = RedisTestServer.start(path, RedisTestServer.availablePort(), "no");
+             var left = new Node(redis); var right = new Node(redis)) {
+            String id = java.util.UUID.randomUUID().toString();
+            left.sessions.publish(new DeviceSessionRevoked(id));
+            assertThat(right.revoked.poll(3, SECONDS)).isEqualTo(id);
+            assertThat(left.revoked.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS)).isNull();
+            assertThat(right.received).isEmpty();
+        }
     }
 
     @Test void forwardsRoomChangesOnceAndRestrictsCallsToTargetDevice(@TempDir Path path) throws Exception {
