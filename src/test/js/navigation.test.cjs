@@ -220,6 +220,20 @@ test('bottom navigation replaces history while profile menus and notification ta
     assert.deepEqual(navigated, ['/chat/chatRoom?roomId=room-1', '/board/view?id=12', '/account/transactions?account=9191000']);
 });
 
+test('post details initialize the shared reaction control from the rendered attributes', () => {
+    const {context} = environment();
+    const placeholder = {
+        dataset: {id: '43', mine: '👍', author: '8'},
+        replaceWith(control) { this.control = control; },
+    };
+    context.document.getElementById = id => id === 'detailReaction' ? placeholder : null;
+    context.boardReactionControl = (...args) => args;
+    context.initBoardContent = context.initCommentModal = context.initFavoriteModal = () => {};
+    vm.runInContext(source('board/editor.js'), context);
+    vm.runInContext(source('board/view.js'), context);
+    assert.deepEqual(placeholder.control, ['43', '👍', '8']);
+});
+
 test('a successful detail-page deletion replaces the deleted post in history', async () => {
     const {context, replaced, navigated} = environment();
     const messages = [];

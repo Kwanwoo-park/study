@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<th:block th:fragment="boardModal">
+<th:block th:fragment="profileStyles">
+  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+  <link rel="stylesheet" href="/css/follow/modal.css?v=20261218">
+  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261221-grove">
+  <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
+  <link rel="stylesheet" href="/css/studio/activity.css?v=20261224-studio">
+</th:block>
+<th:block th:fragment="profilePosts(ownerId)">
+  <div class="studio" id="studio-profile-card" th:attr="data-owner=${ownerId}"></div>
+  <h2 class="gallery-heading">게시글</h2>
+  <div class="imgGrid"></div>
+  <p class="gallery-empty" th:if="${board_count == 0}">아직 게시글이 없어요.</p>
+</th:block>
+<th:block th:fragment="profileGallery">
   <div id="boardModal" class="board-modal hidden">
     <div id="boardModalOverlay" class="board-modal-overlay"></div>
 
@@ -13,29 +26,10 @@
       <div id="boardModalBody"></div>
     </div>
   </div>
-  <th:block th:replace="~{fragments/board-share :: picker}"></th:block>
-</th:block>
-<th:block th:fragment="profileGallery">
-  <th:block th:replace="~{fragments/board-modal :: boardModal}"></th:block>
-  <th:block th:replace="~{fragments/comment-modal :: commentModal}"></th:block>
-  <th:block th:replace="~{fragments/favorite-modal :: favoriteModal}"></th:block>
-  <th:block th:replace="~{fragments/member-list :: followModal('follower', '팔로워')}"></th:block>
-  <th:block th:replace="~{fragments/member-list :: followModal('following', '팔로잉')}"></th:block>
-  <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-  <th:block th:replace="~{fragments/member-list :: scripts}"></th:block>
-  <script src="/js/follow/modal.js?v=20261218-list"></script>
-  <script src="/js/comment/panel.js?v=20261216-format"></script>
-  <script src="/js/comment/modal.js?v=20261206-modal-history"></script>
-  <script src="/js/favorite/modal.js?v=20261218-list"></script>
-  <script src="/js/common/image-swipe.js"></script>
-  <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
-  <script src="/js/common/blocks.js?v=20261224-studio"></script>
-  <script src="/js/board/content.js?v=20261223"></script>
-  <script src="/js/board/bookmarks.js?v=20261208-icon"></script>
-  <th:block th:replace="~{fragments/board-feed :: reactionScripts}"></th:block>
-  <script src="/js/board/editor.js?v=20261223"></script>
+  <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=true)}"></th:block>
+  <script th:replace="~{fragments/board-feed :: editor}"></script>
   <script src="/js/member/boardModal.js?v=20261222-reactions"></script>
-  <script src="/js/board/pager.js?v=20261217"></script>
+  <script th:replace="~{fragments/board-feed :: pager}"></script>
   <script src="/js/member/profile.js?v=20261223-menu"></script>
 </th:block>
 </html>

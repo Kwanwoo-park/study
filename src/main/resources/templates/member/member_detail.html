@@ -4,15 +4,7 @@
   <title>회원 프로필 · Kwanwoo Study</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <!--부트스트랩 css 추가-->
-  <link rel="stylesheet" href="/css/lib/bootstrap.min.css">
-  <link rel="stylesheet" href="/css/follow/modal.css?v=20261218">
-  <link th:replace="~{fragments/common :: commonStyles}">
-  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261221-grove">
-  <link rel="stylesheet" href="/css/board/content.css?v=20261224-reactions">
-  <link rel="stylesheet" href="/css/comment/modal.css?v=20261217-theme">
-  <link rel="stylesheet" href="/css/favorite/modal.css?v=20261224">
-  <link rel="stylesheet" href="/css/studio/activity.css?v=20261224-studio">
+  <th:block th:replace="~{fragments/board-modal :: profileStyles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:unless="${chatEntry}">
@@ -52,10 +44,7 @@
            th:href="@{/account/payments(support=${member.id})}">후원하기</a>
       </div>
     </div>
-    <div class="studio" id="studio-profile-card" th:attr="data-owner=${member.id}"></div>
-    <h2 class="gallery-heading">게시글</h2>
-    <div class="imgGrid"></div>
-    <p class="gallery-empty" th:if="${board_count == 0}">아직 게시글이 없어요.</p>
+    <th:block th:replace="~{fragments/board-modal :: profilePosts(${member.id})}"></th:block>
 </div>
 <th:block th:replace="~{fragments/board-modal :: profileGallery}"></th:block>
 <script src="/js/studio/activity.js?v=20261224-studio"></script>

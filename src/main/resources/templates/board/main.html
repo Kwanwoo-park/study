@@ -4,6 +4,8 @@
     <title>게시글 · Kwanwoo Study</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <link rel="stylesheet" href="/css/board/main.css?v=20261222-menu">
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -48,6 +50,9 @@
         <script src="/js/search/sections.js?v=20261222" defer></script>
         <script src="/js/board/personal-hub.js?v=20261222-compact" defer></script>
     </main>
-    <th:block th:replace="~{fragments/board-feed :: interactions}"></th:block>
+    <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=false)}"></th:block>
+    <script th:replace="~{fragments/board-feed :: pager}"></script>
+    <script src="/js/board/main.js?v=20261222-reactions"></script>
+    <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

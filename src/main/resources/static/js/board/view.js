@@ -1,3 +1,9 @@
+const detailReaction = document.getElementById('detailReaction');
+if (detailReaction) {
+    const {id, mine, author} = detailReaction.dataset;
+    detailReaction.replaceWith(boardReactionControl(id, mine, author));
+}
+
 initBoardContent(document.getElementById('content'));
 initCommentModal();
 initFavoriteModal();
