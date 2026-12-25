@@ -45,6 +45,7 @@ public class EmailVerificationService {
     public static final Duration RESEND_COOLDOWN = Duration.ofMinutes(1);
     private static final Duration PASSWORD_VERIFIED_TTL = Duration.ofMinutes(10);
     private static final int MAX_ATTEMPTS = 5;
+    private static final Duration BOUNCE_PAUSE = Duration.ofHours(24);
     private static final String EMAIL_CODE_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final DefaultRedisScript<Long> DELETE_MATCHING_VALUE = new DefaultRedisScript<>("""
             if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -76,7 +77,13 @@ public class EmailVerificationService {
             local failures = redis.call('INCR', KEYS[2])
             if failures >= tonumber(ARGV[2]) then
                 redis.call('DEL', KEYS[1], KEYS[2])
-                return 1
+                if #KEYS == 2 then return 0 end
+                local stage = redis.call('INCR', KEYS[3])
+                redis.call('EXPIRE', KEYS[3], 86400)
+                local delays = {300, 900, 3600}
+                local seconds = delays[math.min(stage, #delays)]
+                redis.call('SET', KEYS[4], '1', 'EX', seconds)
+                return seconds
             end
             redis.call('PEXPIRE', KEYS[2], remaining)
             return 0
@@ -115,7 +122,7 @@ public class EmailVerificationService {
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) requirePasswordSession(browserSessionId);
         InternetAddress recipient = recipientAddress(email);
         String address = recipient.getAddress();
-        verificationGuard.requireAllowedForSend(emailDigest(address), address);
+        checkSend(purpose, address);
         String codeKey = key(purpose, subject, "code");
         String cooldownKey = key(purpose, subject, "cooldown");
 
@@ -142,7 +149,7 @@ public class EmailVerificationService {
     public String sendRegistrationCode(String email) {
         InternetAddress recipient = recipientAddress(email);
         String address = recipient.getAddress();
-        verificationGuard.requireAllowedForSend(emailDigest(address), address);
+        checkSend(EmailVerificationPurpose.REGISTRATION, address);
         String cooldownKey = key(EmailVerificationPurpose.EMAIL, address, "cooldown");
         reserveCooldown(cooldownKey);
 
@@ -171,9 +178,10 @@ public class EmailVerificationService {
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(registration.address()));
         if (code == null || code.isBlank()) throw invalidCode();
         verificationGuard.requireAllowed(emailDigest(registration.address()));
+        checkPause(purpose, registration.address());
 
         if (!matchesCode(registration.codeDigest(), code.trim())) {
-            throw recordWrongCode(registration.address(), codeKey, key(purpose, attemptId, "attempt"), saved);
+            throw recordWrongCode(purpose, registration.address(), codeKey, key(purpose, attemptId, "attempt"), saved);
         }
 
         rejectBouncedMail(attemptId, registration.address(), codeKey, saved);
@@ -223,10 +231,10 @@ public class EmailVerificationService {
 
     private void rejectBouncedMail(String attemptId, String address, String codeKey, String saved) {
         if (bounceMailbox.hasBounced(address, registrationMessageId(attemptId))) {
-            blockAddress(address);
+            pauseDelivery(address);
             deleteMatchingValue(codeKey, saved);
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
-                    "인증 메일이 반송되어 이 주소의 이메일 인증이 영구 차단되었습니다.");
+                    "메일이 반송되어 이 주소로 24시간 동안 발송을 중지합니다.");
         }
     }
 
@@ -322,16 +330,11 @@ public class EmailVerificationService {
         if (savedCode == null || code == null || code.isBlank() || !savedCode.startsWith(prefix)) {
             throw invalidCode();
         }
+        checkPause(purpose, address);
 
         String suppliedCode = purpose == EmailVerificationPurpose.EMAIL ? code.trim() : code;
         if (!matchesCode(savedCode.substring(prefix.length()), suppliedCode)) {
-            if (purpose == EmailVerificationPurpose.ADMIN_LOGIN || purpose == EmailVerificationPurpose.PAYMENT) {
-                // Exhaust the challenge, never permanently lock out an administrator.
-                redisTemplate.execute(RECORD_CODE_FAILURE, List.of(codeKey, key(purpose, subject, "attempt")),
-                        savedCode, Integer.toString(MAX_ATTEMPTS));
-                throw invalidCode();
-            }
-            throw recordWrongCode(address, codeKey, key(purpose, subject, "attempt"), savedCode);
+            throw recordWrongCode(purpose, address, codeKey, key(purpose, subject, "attempt"), savedCode);
         }
 
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
@@ -344,15 +347,44 @@ public class EmailVerificationService {
         if (!deleteMatchingValue(codeKey, savedCode)) throw invalidCode();
     }
 
-    private ResponseStatusException recordWrongCode(String address, String codeKey, String attemptKey, String savedCode) {
-        Long invalidated = redisTemplate.execute(RECORD_CODE_FAILURE, List.of(codeKey, attemptKey),
-                savedCode, Integer.toString(MAX_ATTEMPTS));
-        if (Long.valueOf(1).equals(invalidated)) {
-            blockAddress(address);
-            return new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "인증번호를 " + MAX_ATTEMPTS + "회 잘못 입력하여 이 주소의 이메일 인증이 영구 차단되었습니다.");
-        }
-        return invalidCode();
+    // Keep login and transaction challenges independent of account recovery throttles.
+    private String pauseKey(EmailVerificationPurpose purpose, String address) {
+        return switch (purpose) {
+            case ADMIN_LOGIN, PAYMENT -> null;
+            default -> purpose.getKeyPrefix() + "pause:" + emailDigest(address);
+        };
+    }
+
+    private RuntimeException recordWrongCode(EmailVerificationPurpose purpose, String address, String codeKey,
+                                             String attemptKey, String savedCode) {
+        String pause = pauseKey(purpose, address);
+        var keys = pause == null ? List.of(codeKey, attemptKey) : List.of(codeKey, attemptKey, pause + ":stage", pause);
+        Long seconds = redisTemplate.execute(RECORD_CODE_FAILURE, keys, savedCode, Integer.toString(MAX_ATTEMPTS));
+        return seconds != null && seconds > 0 ? paused(seconds) : invalidCode();
+    }
+
+    private RateLimitExceeded paused(long seconds) {
+        return new RateLimitExceeded(seconds, "이메일 인증번호 5회 오류",
+                "인증번호를 5회 잘못 입력했습니다. " + ((seconds + 59) / 60) + "분 후 새 번호를 요청해 주세요.");
+    }
+
+    private void checkPause(EmailVerificationPurpose purpose, String address) {
+        String key = pauseKey(purpose, address);
+        if (key == null) return;
+        Long seconds = redisTemplate.getExpire(key, TimeUnit.SECONDS);
+        if (seconds != null && seconds > 0) throw paused(seconds);
+    }
+
+    private void checkSend(EmailVerificationPurpose purpose, String address) {
+        String hash = emailDigest(address);
+        verificationGuard.requireAllowedForSend(hash, address);
+        if (Boolean.TRUE.equals(redisTemplate.hasKey("verification:bounce:" + hash)))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "반송된 주소로의 인증 메일 발송이 일시 중지되었습니다.");
+        checkPause(purpose, address);
+    }
+
+    private void pauseDelivery(String address) {
+        redisTemplate.opsForValue().set("verification:bounce:" + emailDigest(address), "1", BOUNCE_PAUSE);
     }
 
     private void blockAddress(String address) {
@@ -411,9 +443,9 @@ public class EmailVerificationService {
             if (exception instanceof MailSendException failure
                     && (rejectsRecipient(failure.getCause(), recipient)
                     || Arrays.stream(failure.getMessageExceptions()).anyMatch(cause -> rejectsRecipient(cause, recipient)))) {
-                blockAddress(recipient.getAddress());
+                pauseDelivery(recipient.getAddress());
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
-                        "수신 주소가 인증 메일을 거절하여 이메일 인증이 영구 차단되었습니다.");
+                        "수신 주소가 인증 메일을 거절하여 24시간 동안 발송을 중지합니다.");
             }
             throw new DeliveryFailure(exception);
         }

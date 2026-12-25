@@ -14,6 +14,13 @@ import spring.study.member.service.MemberService;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.LoginMonitor;
 import spring.study.mail.service.SecurityMailQueue;
+import spring.study.mail.component.EmailVerificationGuard;
+import spring.study.mail.component.Pop3BounceMailbox;
+import spring.study.mail.service.EmailVerificationService;
+import spring.study.mail.entity.EmailVerificationPurpose;
+import spring.study.common.component.RateLimit;
+import spring.study.common.component.RequestRateLimiter;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
@@ -65,6 +72,43 @@ class PasswordAttemptLimiterIntegrationTest {
             assertThatThrownBy(() -> web.reserve(ip, account)).isInstanceOf(RateLimitExceeded.class);
             app.release(replacement);
             assertThat(web.failed(web.reserve(ip, account))).isEqualTo(4);
+        }
+    }
+
+    @Test
+    void passwordApprovalIsSessionBoundAndRepeatedMistakesPauseOnlyThatPurpose() throws Exception {
+        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            var redis = new StringRedisTemplate(server.connection());
+            var sender = mock(JavaMailSender.class);
+            var guard = mock(EmailVerificationGuard.class);
+            var mail = new EmailVerificationService(redis, sender, mock(Pop3BounceMailbox.class),
+                    guard, mock(RequestRateLimiter.class));
+            String email = "owner@example.test";
+            var purpose = EmailVerificationPurpose.PASSWORD_CHANGE;
+            String key = purpose.getKeyPrefix() + "code:7";
+            String pause = purpose.getKeyPrefix() + "pause:" + RateLimit.digest(email);
+            String saved = RateLimit.digest("first") + "\n" + RateLimit.digest("123456");
+            redis.opsForValue().set(key, saved, Duration.ofMinutes(5));
+            assertThatThrownBy(() -> mail.verifyPasswordChange("7", email, "123456", "other"))
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+            mail.verifyPasswordChange("7", email, "123456", "first");
+            assertThat(mail.consumePasswordChange("7", email, "other")).isFalse();
+            assertThat(mail.consumePasswordChange("7", email, "first")).isTrue();
+            assertThat(mail.consumePasswordChange("7", email, "first")).isFalse();
+            for (long seconds : new long[]{300, 900, 3600}) {
+                redis.opsForValue().set(key, saved, Duration.ofMinutes(5));
+                for (int i = 0; i < 4; i++)
+                    assertThatThrownBy(() -> mail.verifyPasswordChange("7", email, "wrong", "first"))
+                            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                assertThatThrownBy(() -> mail.verifyPasswordChange("7", email, "wrong", "first"))
+                        .isInstanceOfSatisfying(RateLimitExceeded.class, error ->
+                                assertThat(error.retryAfter()).isEqualTo(Long.toString(seconds)));
+                assertThat(redis.hasKey(key)).isFalse();
+                assertThatThrownBy(() -> mail.send(purpose, "7", email, "first")).isInstanceOf(RateLimitExceeded.class);
+                redis.delete(pause);
+            }
+            verifyNoInteractions(sender);
+            verify(guard, never()).block(anyString(), anyString());
         }
     }
 

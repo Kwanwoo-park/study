@@ -1,6 +1,7 @@
 package spring.study.mail.service;
 
 import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.RateLimitExceeded;
 import jakarta.mail.Address;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.Session;
@@ -76,7 +77,7 @@ class EmailVerificationServiceTest {
         order.verify(values).set(codeKey(purpose), challenge, Duration.ofMinutes(5));
         when(values.get(codeKey(purpose))).thenReturn(challenge);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
-                eq(List.of(codeKey(purpose), key(purpose, "attempt"))), eq(challenge), eq("5"))).thenReturn(0L);
+                eq(failureKeys(purpose, codeKey(purpose), key(purpose, "attempt"))), eq(challenge), eq("5"))).thenReturn(0L);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(codeKey(purpose))), eq(challenge)))
                 .thenReturn(1L, 0L);
 
@@ -135,8 +136,9 @@ class EmailVerificationServiceTest {
         String challenge = challenge(purpose, "123456");
         when(values.get(codeKey(purpose))).thenReturn(challenge, challenge, challenge, challenge, challenge, null);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
-                eq(List.of(codeKey(purpose), key(purpose, "attempt"))), eq(challenge), eq("5")))
-                .thenReturn(0L, 0L, 0L, 0L, 1L);
+                eq(failureKeys(purpose, codeKey(purpose), key(purpose, "attempt"))), eq(challenge), eq("5")))
+                .thenReturn(0L, 0L, 0L, 0L,
+                        purpose == EmailVerificationPurpose.PAYMENT || purpose == EmailVerificationPurpose.ADMIN_LOGIN ? 0L : 300L);
 
         for (int failure = 0; failure < 4; failure++) {
             assertThatThrownBy(() -> verifyCode(purpose, "654321"))
@@ -150,12 +152,11 @@ class EmailVerificationServiceTest {
             return;
         }
         assertThatThrownBy(() -> verifyCode(purpose, "654321"))
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                        assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+                .isInstanceOfSatisfying(RateLimitExceeded.class, e -> assertThat(e.retryAfter()).isEqualTo("300"));
         assertThatThrownBy(() -> verifyCode(purpose, "123456"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        verify(guard).block(digest(EMAIL), EMAIL);
+        verify(guard, never()).block(anyString(), anyString());
         verify(values, never()).set(anyString(), anyString(), any(Duration.class));
         verify(values, never()).set(anyString(), anyString());
     }
@@ -213,8 +214,8 @@ class EmailVerificationServiceTest {
             else service.send(purpose, subject(purpose), EMAIL, browserSession(purpose));
         }).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
                 assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
-        verify(guard).block(digest(EMAIL), EMAIL);
-        verify(values, never()).set(anyString(), anyString(), any(Duration.class));
+        verify(guard, never()).block(anyString(), anyString());
+        verify(values).set("verification:bounce:" + digest(EMAIL), "1", Duration.ofHours(24));
     }
 
     @Test
@@ -277,7 +278,7 @@ class EmailVerificationServiceTest {
         String verified = EMAIL + "\n";
         when(values.get(key)).thenReturn(pending, pending, verified, verified, verified, null);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
-                eq(List.of(key, "verification:registration:attempt:" + attempt)), eq(pending), eq("5"))).thenReturn(0L);
+                eq(failureKeys(EmailVerificationPurpose.REGISTRATION, key, "verification:registration:attempt:" + attempt)), eq(pending), eq("5"))).thenReturn(0L);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(key)), eq(pending),
                 eq(verified), eq("300000"))).thenReturn(1L);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(key)), eq(verified))).thenReturn(1L);
@@ -296,15 +297,15 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void fifthWrongCodePermanentlyBlocksEmail() {
+    void fifthWrongCodeTemporarilyPausesSignup() {
         String attempt = "attempt";
         String key = registrationKey(attempt);
         String code = "a123A567";
         String pending = EMAIL + "\n" + digest(code);
         when(values.get(key)).thenReturn(pending, pending, pending, pending, pending, null);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
-                eq(List.of(key, "verification:registration:attempt:" + attempt)), eq(pending), eq("5")))
-                .thenReturn(0L, 0L, 0L, 0L, 1L);
+                eq(failureKeys(EmailVerificationPurpose.REGISTRATION, key, "verification:registration:attempt:" + attempt)), eq(pending), eq("5")))
+                .thenReturn(0L, 0L, 0L, 0L, 300L);
 
         for (int failure = 0; failure < 4; failure++) {
             assertThatThrownBy(() -> service.verifyRegistrationCode(attempt, "b123B567"))
@@ -313,12 +314,11 @@ class EmailVerificationServiceTest {
         }
         verify(guard, never()).block(anyString(), anyString());
         assertThatThrownBy(() -> service.verifyRegistrationCode(attempt, "b123B567"))
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                        assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+                .isInstanceOfSatisfying(RateLimitExceeded.class, e -> assertThat(e.retryAfter()).isEqualTo("300"));
         assertThatThrownBy(() -> service.verifyRegistrationCode(attempt, code))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(service.consumeRegistration(attempt, EMAIL)).isFalse();
-        verify(guard).block(digest(EMAIL), EMAIL);
+        verify(guard, never()).block(anyString(), anyString());
         verifyNoInteractions(bounce);
     }
 
@@ -336,7 +336,7 @@ class EmailVerificationServiceTest {
             else service.verifyRegistrationCode("attempt", code);
         }).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
                 assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
-        verify(guard).block(digest(EMAIL), EMAIL);
+        verify(guard, never()).block(anyString(), anyString());
         verify(redis).execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(key)), eq(value));
     }
 
@@ -356,6 +356,13 @@ class EmailVerificationServiceTest {
         verify(redis, never()).execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(key)), eq(value));
         verify(guard, never()).block(anyString(), anyString());
         assertThat(service.consumeRegistration("attempt", EMAIL)).isTrue();
+    }
+
+    private List<String> failureKeys(EmailVerificationPurpose purpose, String code, String attempts) {
+        if (purpose == EmailVerificationPurpose.PAYMENT || purpose == EmailVerificationPurpose.ADMIN_LOGIN)
+            return List.of(code, attempts);
+        String pause = purpose.getKeyPrefix() + "pause:" + digest(EMAIL);
+        return List.of(code, attempts, pause + ":stage", pause);
     }
 
     private String registrationKey(String attempt) {
