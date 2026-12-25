@@ -16,6 +16,7 @@ for i, key in ipairs(KEYS) do
         waitFor(key, tonumber(ARGV[n + 2]), tonumber(ARGV[n + 3])))
 end
 if wait > 0 then return math.ceil(wait / 1000) end
+if ARGV[#KEYS * 3 + 1] == 'peek' then return 0 end
 
 for i, key in ipairs(KEYS) do
     local n = (i - 1) * 3

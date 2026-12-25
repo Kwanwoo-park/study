@@ -11,10 +11,10 @@
 <main class="container py-5">
   <form class="card col-lg-5 mx-auto p-4 shadow-sm" id="admin-code" method="post" th:with="primary=${emailSent or authenticator == true}">
     <h1 class="fs-4">관리자 로그인 인증</h1>
-    <p th:unless="${primary}" class="text-danger">인증 메일을 보낼 수 없습니다. 미리 발급한 복구 코드를 사용해 주세요.</p>
+    <p th:unless="${primary}" class="text-danger">지금은 인증 메일을 보낼 수 없습니다. 미리 발급한 복구 코드를 사용하거나 잠시 후 다시 로그인해 주세요.</p>
     <div id="email-method" th:if="${primary}">
       <p th:if="${emailSent}">가입 이메일로 보낸 인증번호를 5분 안에 입력해 주세요.</p>
-      <p th:if="${authenticator == true}">인증 앱에서 Kwanwoo Study의 현재 번호를 입력하세요. 이미 사용한 번호는 다음 번호로 바뀔 때까지 기다려 주세요.</p>
+      <p th:if="${authenticator == true}">인증 앱에서 Kwanwoo Study의 6자리 번호를 입력하세요. 등록이나 로그인에 쓴 번호가 보이면 이 화면에서 기다렸다가 새 번호를 입력하세요.</p>
       <label class="form-label" for="digits">인증번호 6자리</label>
       <input class="form-control form-control-lg" id="digits" autocomplete="one-time-code"
              inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autofocus>

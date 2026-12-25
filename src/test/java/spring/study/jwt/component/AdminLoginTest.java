@@ -67,6 +67,7 @@ class AdminLoginTest {
         var ticket = response.getCookie("study_admin_challenge");
         assertThat(ticket.isHttpOnly()).isTrue();
         var controller = new AdminLoginController(login);
+        verify(limits).check(RateLimit.SEND_CODE, RateLimit.email(admin.getEmail()));
         verify(mail).send(EmailVerificationPurpose.ADMIN_LOGIN, "9", admin.getEmail(), ticket.getValue());
         var model = new ExtendedModelMap();
         assertThat(controller.page(ticket.getValue(), response, model)).isEqualTo("member/admin-code");
@@ -81,6 +82,22 @@ class AdminLoginTest {
         assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(ResponseStatusException.class);
         verify(sessions).completeWeb(eq(admin), eq(request), eq(response), any());
         verifyNoMoreInteractions(sessions);
+    }
+
+    @Test
+    void onlyWrongEmailProofsCountTowardsTheAdminLimit() {
+        login.web(admin, response);
+        request.setCookies(response.getCookie("study_admin_challenge"));
+        var wrong = new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        doThrow(wrong).when(mail).verifyAdminLogin(eq("9"), eq(admin.getEmail()), eq("123456"), anyString());
+        assertThatThrownBy(() -> login.finishWeb(new AdminLogin.Proof(null, "123456"), request, response))
+                .isSameAs(wrong);
+        verifyNoInteractions(sessions);
+        assertThat(login.finishWeb(new AdminLogin.Proof(null, "234567"), request, response).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        verify(limits, times(2)).requireAvailable(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
+        verify(limits).check(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
+        verify(limits, never()).check(eq(RateLimit.VERIFY_CODE), anyString());
     }
 
     @Test
@@ -104,13 +121,35 @@ class AdminLoginTest {
         verify(mail, never()).verifyAdminLogin(any(), any(), any(), any());
         assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(ResponseStatusException.class);
         when(recovery.recover(admin, code)).thenReturn(true);
-        doThrow(new RateLimitExceeded(30)).doNothing().when(limits).check(RateLimit.VERIFY_CODE, RateLimit.email(admin.getEmail()));
+        verify(limits, times(2)).check(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
+        doThrow(new RateLimitExceeded(30)).doNothing().when(limits).requireAvailable(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
         assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(RateLimitExceeded.class);
         verifyNoInteractions(sessions);
         assertThat(login.finishWeb(proof, request, response).getBody()).isEqualTo(Map.of("result", 1, "recovered", true));
         assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(ResponseStatusException.class);
         verify(sessions).completeWeb(eq(admin), eq(request), eq(response), any());
         verifyNoMoreInteractions(sessions);
+    }
+
+    @Test
+    void mailLimitsAllowOnlyPreissuedRecoveryAndNeverSkipProof() {
+        var limited = new RateLimitExceeded(30);
+        doThrow(limited).doThrow(limited).doNothing().when(limits)
+                .check(RateLimit.SEND_CODE, RateLimit.email(admin.getEmail()));
+        assertThatThrownBy(() -> login.mobile(admin)).isSameAs(limited);
+        assertThat(store).isEmpty();
+        when(recovery.available(9L)).thenReturn(true);
+        assertThat(mobileChallenge()).containsEntry("emailSent", false).containsEntry("recoveryAvailable", true);
+        verifyNoInteractions(mail);
+        doThrow(limited).when(mail).send(any(), any(), any(), any());
+        login.web(admin, response);
+        var ticket = response.getCookie("study_admin_challenge");
+        assertThat(login.webOptions(ticket.getValue())).isEqualTo(AdminLogin.Options.RECOVERY);
+        request.setCookies(ticket);
+        var digits = new AdminLogin.Proof(null, "012345");
+        assertThatThrownBy(() -> login.finishWeb(digits, request, response)).isInstanceOf(ResponseStatusException.class);
+        verify(mail, never()).verifyAdminLogin(any(), any(), any(), any());
+        verifyNoInteractions(sessions);
     }
 
     @Test
@@ -121,17 +160,43 @@ class AdminLoginTest {
         var proof = new AdminLogin.Proof(null, "012345");
         assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(ResponseStatusException.class);
         verify(mail, never()).verifyAdminLogin(any(), any(), any(), any());
-        clearInvocations(mail);
+        clearInvocations(mail, limits);
         when(recovery.available(9L)).thenReturn(true);
         var ticket = login.mobile(admin);
         assertThat(((Map<?, ?>) ticket.getBody()).get("authenticator")).isEqualTo(true);
         var browser = new MockHttpServletResponse();
         login.web(admin, browser);
         request.setCookies(browser.getCookie("study_admin_challenge"));
+        when(totp.verify(9L, "012345")).thenReturn(AdminTotp.Verification.INVALID);
         assertThatThrownBy(() -> login.finishWeb(proof, request, browser)).isInstanceOf(ResponseStatusException.class);
-        when(totp.verify(9L, "012345")).thenReturn(true);
+        verify(limits).check(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
+        when(totp.verify(9L, "012345")).thenReturn(AdminTotp.Verification.ACCEPTED);
         login.finishWeb(proof, request, browser);
         verify(sessions).completeWeb(eq(admin), eq(request), eq(browser), any());
+        verifyNoInteractions(mail);
+        verify(limits, times(2)).requireAvailable(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
+        verifyNoMoreInteractions(limits);
+    }
+
+    @Test
+    void registrationCodeCannotLogInOrUseUpAttemptsAndNextCodeWorksOnSameChallenge() {
+        when(totp.enabled(9L)).thenReturn(true);
+        when(totp.verify(9L, "123456")).thenReturn(AdminTotp.Verification.ALREADY_USED);
+        when(totp.verify(9L, "234567")).thenReturn(AdminTotp.Verification.ACCEPTED);
+        login.web(admin, response);
+        request.setCookies(response.getCookie("study_admin_challenge"));
+        var enrolled = new AdminLogin.Proof(null, "123456");
+        assertThatThrownBy(() -> login.finishWeb(enrolled, request, response))
+                .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
+                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getReason()).contains("번호가 바뀌면");
+                });
+        verifyNoInteractions(sessions);
+        var next = new AdminLogin.Proof(null, "234567");
+        assertThat(login.finishWeb(next, request, response).getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(sessions).completeWeb(eq(admin), eq(request), eq(response), any());
+        verify(limits, times(2)).requireAvailable(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
+        verifyNoMoreInteractions(limits);
         verifyNoInteractions(mail);
     }
 

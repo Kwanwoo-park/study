@@ -15,6 +15,7 @@ import spring.study.admin.service.AdminTotp;
 import spring.study.common.component.ClientIpResolver;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.dto.MobileAuthResponse;
 import spring.study.jwt.service.JwtCookieService;
@@ -72,7 +73,6 @@ public class AdminLogin {
 
     private Ticket begin(Member member, String channel) {
         if (member.getRole() != Role.ADMIN || member.isAccessBlocked()) throw invalid();
-        limits.check(RateLimit.SEND_CODE, RateLimit.email(member.getEmail()));
         String id = UUID.randomUUID().toString();
         String subject = member.getId().toString();
         boolean available = recovery.available(member.getId());
@@ -88,8 +88,12 @@ public class AdminLogin {
 
     private Options emailOptions(Member member, String subject, String id, boolean available) {
         try {
+            limits.check(RateLimit.SEND_CODE, RateLimit.email(member.getEmail()));
             mail.send(EmailVerificationPurpose.ADMIN_LOGIN, subject, member.getEmail(), id);
             return available ? Options.BOTH : Options.EMAIL;
+        } catch (RateLimitExceeded throttled) {
+            if (!available) throw throttled;
+            return Options.RECOVERY;
         } catch (EmailVerificationService.DeliveryFailure unavailable) {
             if (!available) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "인증 메일을 보낼 수 없습니다. 잠시 후 다시 로그인해 주세요.");
@@ -141,18 +145,38 @@ public class AdminLogin {
         if (member.getRole() != Role.ADMIN || member.isAccessBlocked()
                 || options.authenticator() != totp.enabled(member.getId())
                 || !binding(id, member).equals(values.get(key("current", subject)))) throw invalid();
-        limits.check(RateLimit.VERIFY_CODE, RateLimit.email(member.getEmail()));
+        // The member row stays locked across the check and any failure recorded below, on both channels.
+        String account = RateLimit.member(member.getId());
+        limits.requireAvailable(RateLimit.ADMIN_VERIFY, account);
         boolean recovered = !code.matches("[0-9]{6}");
-        if (recovered) {
-            if (!options.recoveryAvailable() || !recovery.recover(member, code)) throw invalid();
-        } else if (options.authenticator()) {
-            if (!totp.verify(member.getId(), code)) throw invalid();
-        } else {
-            if (!options.emailSent()) throw invalid();
-            mail.verifyAdminLogin(subject, member.getEmail(), code, id);
+        try {
+            verifyCode(member, options, id, code, recovered);
+        } catch (ResponseStatusException error) {
+            if (error.getStatusCode() == HttpStatus.BAD_REQUEST) limits.check(RateLimit.ADMIN_VERIFY, account);
+            throw error;
         }
         if (!saved.equals(values.getAndDelete(key))) throw invalid();
         return new Verified(members.updateLastLoginTime(member.getId()), recovered);
+    }
+
+    private void verifyCode(Member member, Options options, String id, String code, boolean recovered) {
+        if (recovered) {
+            if (!options.recoveryAvailable() || !recovery.recover(member, code)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사용하지 않은 복구 코드를 확인해 주세요.");
+            }
+        } else if (options.authenticator()) {
+            var result = totp.verify(member.getId(), code);
+            if (result == AdminTotp.Verification.ALREADY_USED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "이미 사용했거나 지난 번호입니다. 이 화면에서 인증 앱의 번호가 바뀌면 새 6자리를 입력해 주세요.");
+            }
+            if (result != AdminTotp.Verification.ACCEPTED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "인증 앱에 표시된 현재 번호 6자리를 확인해 주세요.");
+            }
+        } else {
+            if (!options.emailSent()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "복구 코드를 입력해 주세요.");
+            mail.verifyAdminLogin(member.getId().toString(), member.getEmail(), code, id);
+        }
     }
 
     private String key(String channel, String id) { return "auth:admin:" + channel + ":" + id; }

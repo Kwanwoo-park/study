@@ -23,6 +23,15 @@ public class RequestRateLimiter {
     }
 
     public void check(List<RateLimit.Bucket> buckets) {
+        check(buckets, true);
+    }
+
+    // For failure-only budgets. The caller must serialize verification and recording for this subject.
+    public void requireAvailable(RateLimit rule, String subject) {
+        check(List.of(rule.forSubject(subject)), false);
+    }
+
+    private void check(List<RateLimit.Bucket> buckets, boolean record) {
         var keys = new ArrayList<String>(buckets.size());
         var arguments = new ArrayList<String>(buckets.size() * 3);
         for (var bucket : buckets) {
@@ -32,6 +41,7 @@ public class RequestRateLimiter {
             arguments.add(Integer.toString(rule.perPeriod));
             arguments.add(Integer.toString(rule.periodSeconds));
         }
+        if (!record) arguments.add("peek");
         Long retry;
         try {
             retry = redis.execute(ACQUIRE, keys, arguments.toArray());
@@ -42,6 +52,10 @@ public class RequestRateLimiter {
         if (retry > 0) {
             if (buckets.size() == 1 && buckets.get(0).limit() == RateLimit.UNKNOWN_ROUTE) {
                 throw new RateLimitExceeded(retry, "비회원의 미등록 경로 반복 요청");
+            }
+            if (buckets.size() == 1 && buckets.get(0).limit() == RateLimit.ADMIN_VERIFY) {
+                throw new RateLimitExceeded(retry, "관리자 추가 인증 5회 실패",
+                        "관리자 인증 코드를 5회 잘못 입력했습니다. " + retry + "초 후 다시 시도해 주세요.");
             }
             throw new RateLimitExceeded(retry);
         }

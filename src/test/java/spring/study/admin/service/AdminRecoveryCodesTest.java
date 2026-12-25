@@ -98,11 +98,11 @@ class AdminRecoveryCodesTest {
         settings.confirm(id, "authenticator", code);
         assertThat(totp.enabled(id)).isTrue();
         assertThat(sessions.isSessionValid("second", id)).isFalse();
-        assertThat(totp.verify(id, code)).isFalse();
+        assertThat(totp.verify(id, code)).isEqualTo(AdminTotp.Verification.ALREADY_USED);
         String next = Totp.code(secret, now + 1);
-        assertThat(totp.verify(id, next)).isTrue();
-        assertThat(totp.verify(id, next)).isFalse();
-        assertThat(totp.verify(id, code)).isFalse();
+        assertThat(totp.verify(id, next)).isEqualTo(AdminTotp.Verification.ACCEPTED);
+        assertThat(totp.verify(id, next)).isEqualTo(AdminTotp.Verification.ALREADY_USED);
+        assertThat(totp.verify(id, code)).isEqualTo(AdminTotp.Verification.ALREADY_USED);
         events.publishEvent(new PasswordChangedEvent(id, owner.getEmail()));
         assertThat(totp.enabled(id)).isTrue();
         sessions.saveSession("new", owner, Duration.ofMinutes(5), "127.0.0.1", "fresh", "WEB");

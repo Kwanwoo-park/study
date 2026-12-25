@@ -106,6 +106,38 @@ class RedisRateLimitIntegrationTest {
         }
     }
 
+    @Test
+    void adminFailuresAreSharedAcrossChannelsAndIndependentOfMailAndEnrollment() throws Exception {
+        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            var redis = new StringRedisTemplate(server.connection());
+            var web = new RequestRateLimiter(redis);
+            var mobile = new RequestRateLimiter(new StringRedisTemplate(server.connection()));
+            String address = email("admin@example.test");
+            String account = member(9);
+            for (int i = 0; i < 3; i++) web.check(SEND_CODE, address);
+            for (int i = 0; i < 5; i++) {
+                web.check(VERIFY_CODE, address);
+                web.check(RECOVERY_MANAGEMENT, account);
+            }
+            String key = ADMIN_VERIFY.forSubject(account).key();
+            for (int i = 0; i < 6; i++) mobile.requireAvailable(ADMIN_VERIFY, account);
+            assertThat(redis.hasKey(key)).isFalse();
+            for (int i = 0; i < 5; i++) {
+                var channel = i % 2 == 0 ? web : mobile;
+                channel.requireAvailable(ADMIN_VERIFY, account);
+                channel.check(ADMIN_VERIFY, account);
+            }
+            assertThatThrownBy(() -> mobile.requireAvailable(ADMIN_VERIFY, account))
+                    .isInstanceOfSatisfying(RateLimitExceeded.class,
+                            error -> assertThat(Long.parseLong(error.retryAfter())).isBetween(298L, 300L));
+            web.requireAvailable(ADMIN_VERIFY, member(10));
+            redis.opsForList().set(key, -1, "0");
+            web.requireAvailable(ADMIN_VERIFY, account);
+            assertThat(allowed(web, SEND_CODE.forSubject(address))).isFalse();
+            assertThat(allowed(web, VERIFY_CODE.forSubject(address))).isFalse();
+        }
+    }
+
     private boolean allowed(RequestRateLimiter limiter, Bucket... buckets) {
         try {
             limiter.check(List.of(buckets));

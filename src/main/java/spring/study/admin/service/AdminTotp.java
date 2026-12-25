@@ -62,14 +62,17 @@ public class AdminTotp {
         clearChallenges(id);
     }
 
+    public enum Verification { ACCEPTED, INVALID, ALREADY_USED }
+
     // The caller holds the member lock. A failed login rolls the counter back with the session.
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean verify(Long id, String input) {
+    public Verification verify(Long id, String input) {
         var device = devices.findById(id).orElse(null);
-        if (device == null) return false;
+        if (device == null) return Verification.INVALID;
         String encrypted = device.getCiphertext();
         long step = totp.match(id, encrypted, input, Instant.now());
-        return step >= 0 && devices.advance(id, encrypted, step) == 1;
+        if (step < 0) return Verification.INVALID;
+        return devices.advance(id, encrypted, step) == 1 ? Verification.ACCEPTED : Verification.ALREADY_USED;
     }
 
     private void clearChallenges(Long id) {
