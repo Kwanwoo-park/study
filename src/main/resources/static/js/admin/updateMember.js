@@ -38,7 +38,7 @@ change.addEventListener('click', (event) => {
             window.location.reload();
         }
         else
-            alert("다시 시도하여주십시오");
+            alert(json.message || "다시 시도하여주십시오");
     })
     .catch((error) => {
         alert("다시 시도하여주십시오");
@@ -48,7 +48,7 @@ change.addEventListener('click', (event) => {
 del.addEventListener('click', (event) => {
     event.preventDefault();
 
-    fetch(`/api/admin/member/withdrawal?email=` + email.innerText, {
+    fetch('/api/admin/member/withdrawal?' + new URLSearchParams({email: email.innerText}), {
         method: 'DELETE',
         headers: {
             "Content-Type": "application/json; charset=utf-8",
@@ -61,7 +61,7 @@ del.addEventListener('click', (event) => {
             alert("삭제되었습니다");
         }
         else {
-            alert("다시 시도하여주십시오");
+            alert(json.message || "다시 시도하여주십시오");
         }
     })
     .catch((error) => {

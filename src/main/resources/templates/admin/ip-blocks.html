@@ -11,6 +11,7 @@
 <main class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <h1 class="simple-page-title mb-0">IP·이메일 영구 차단</h1>
+  <p>새 차단은 관리자 로그인 후 10분 이내에만 등록할 수 있습니다.</p>
   <section th:if="${connection != null}" class="admin-token-dashboard" aria-labelledby="connection-title">
     <h2 id="connection-title" class="h4">현재 접속 경로</h2>
     <p><strong th:text="${connection.route}"></strong> · <span th:text="${connection.policy}"></span></p>

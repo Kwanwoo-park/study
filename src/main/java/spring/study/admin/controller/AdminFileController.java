@@ -36,7 +36,7 @@ public class AdminFileController {
         return adminFileFacade.upload(file, member);
     }
 
-    @AdminSessionCheck.Required
+    @AdminSessionCheck.Required(recent = true)
     @GetMapping("/{id}/download")
     public ResponseEntity<?> download(@PathVariable String id) {
         return adminFileFacade.download(id);

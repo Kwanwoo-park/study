@@ -31,14 +31,14 @@ public class IpBlockController {
         return facade.list(model, response);
     }
 
-    @AdminSessionCheck.Required
+    @AdminSessionCheck.Required(recent = true)
     @PostMapping
     public String block(@RequestParam String ipAddress, @AuthenticationPrincipal Member admin,
                         HttpServletRequest request, HttpServletResponse response, Model model) {
         return facade.block(ipAddress, admin, request, response, model);
     }
 
-    @AdminSessionCheck.Required
+    @AdminSessionCheck.Required(recent = true)
     @PostMapping("/email")
     public String blockEmail(@RequestParam String email, @AuthenticationPrincipal Member admin,
                              HttpServletResponse response, Model model) {

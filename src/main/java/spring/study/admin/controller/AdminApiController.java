@@ -2,6 +2,7 @@ package spring.study.admin.controller;
 
 import spring.study.admin.config.AdminSessionCheck;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.facade.MemberWithdrawalFacade;
 import spring.study.report.dto.ReportProcessRequestDto;
+import spring.study.report.entity.ReportAction;
 import spring.study.report.entity.ReportStatus;
 import spring.study.report.facade.ReportFacade;
 
@@ -49,13 +51,13 @@ public class AdminApiController {
         return asAdmin(member -> adminFacade.memberPermit(requestDto));
     }
 
-    @AdminSessionCheck.Required
+    @AdminSessionCheck.Required(recent = true)
     @PatchMapping("/member/deny")
     public ResponseEntity<?> memberDeny(@RequestBody MemberRequestDto requestDto) {
         return asAdmin(member -> adminFacade.memberDeny(requestDto));
     }
 
-    @AdminSessionCheck.Required
+    @AdminSessionCheck.Required(recent = true)
     @DeleteMapping("/member/withdrawal")
     public ResponseEntity<?> memberWithdrawal(@RequestParam String email) {
         return asAdmin(member -> withdrawal.deleteMember(email));
@@ -103,9 +105,18 @@ public class AdminApiController {
         return asAdmin(member -> reportFacade.findById(id));
     }
 
+    @AdminSessionCheck.Required
     @PatchMapping("/report/{id}")
-    public ResponseEntity<?> processReport(@PathVariable Long id, @Valid @RequestBody ReportProcessRequestDto requestDto) {
-        return asAdmin(member -> reportFacade.process(id, requestDto, member));
+    public ResponseEntity<?> processReport(@PathVariable Long id, @Valid @RequestBody ReportProcessRequestDto requestDto,
+                                           HttpServletRequest request) {
+        return asAdmin(member -> {
+            var action = requestDto.getAction();
+            if ((action == ReportAction.TEMPORARY_SUSPEND || action == ReportAction.PERMANENT_BAN)
+                    && !AdminSessionCheck.recent(request)) {
+                return AdminSessionCheck.reloginRequired();
+            }
+            return reportFacade.process(id, requestDto, member);
+        });
     }
 
     @GetMapping("/appeal")

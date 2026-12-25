@@ -123,8 +123,8 @@ class JwtAuthenticationLifecycleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {60, 1900})
-    void adminVerificationLastsThroughSessionRenewalRegardlessOfLoginAge(long secondsAgo) throws Exception {
+    @ValueSource(longs = {60, 600, 1900})
+    void renewalDoesNotExtendTheAdminDownloadWindow(long secondsAgo) throws Exception {
         var admin = Member.builder().id(17L).email("admin@example.test").role(Role.ADMIN)
                 .lastLoginTime(LocalDateTime.now()).build();
         var then = Instant.now().minusSeconds(secondsAgo).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
@@ -137,11 +137,12 @@ class JwtAuthenticationLifecycleTest {
         var method = new HandlerMethod(mock(AdminFileController.class),
                 AdminFileController.class.getMethod("download", String.class));
         filter.doFilter(request, result, (req, res) -> {
-            assertThat(new AdminSessionCheck().preHandle(request, result, method)).isTrue();
+            assertThat(new AdminSessionCheck().preHandle(request, result, method)).isEqualTo(secondsAgo < 600);
         });
         var token = result.getCookie(JwtCookieService.ACCESS_COOKIE).getValue();
         assertThat(provider.parse(token, "access").adminVerifiedAt()).isEqualTo(then);
-        assertThat(result.getStatus()).isEqualTo(200);
+        assertThat(result.getStatus()).isEqualTo(secondsAgo < 600 ? 200 : 403);
+        if (secondsAgo >= 600) assertThat(result.getContentAsString()).contains("ADMIN_RELOGIN_REQUIRED");
     }
 
     @Test
