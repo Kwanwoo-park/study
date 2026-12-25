@@ -57,13 +57,13 @@ class TodoDueNotificationSchedulerTest {
     void notifiesEachOwnerOncePerIncompleteTodoOnItsDueDate() {
         Member owner = createMember("due-owner@example.test", "01011112222");
         Member other = createMember("due-other@example.test", "01022223333");
-        Long dueId = todos.create("오늘 제출", TODAY, owner).id();
+        Long dueId = todos.create("오늘 제출", TODAY.minusDays(2), TODAY, owner, null).id();
         String preview = "🌱".repeat(100);
         todos.create(preview + "🌱", TODAY, owner);
         todos.create("다른 회원의 할 일", TODAY, other);
         todos.create("날짜 없는 할 일", owner);
         todos.create("지난 마감일", TODAY.minusDays(1), owner);
-        Long futureId = todos.create("마감일 변경", TODAY.plusDays(1), owner).id();
+        Long futureId = todos.create("마감일 변경", TODAY, TODAY.plusDays(1), owner, null).id();
         Long completedId = todos.create("이미 완료한 일", TODAY, owner).id();
         todos.updateCompletion(completedId, true, owner);
 

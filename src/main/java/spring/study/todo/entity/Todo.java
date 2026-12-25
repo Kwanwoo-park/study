@@ -45,6 +45,9 @@ public class Todo extends BasetimeEntity {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    @Column(name = "start_date")
+    private LocalDate startDate;
+
     @Column(name = "due_date")
     private LocalDate dueDate;
 
@@ -63,9 +66,9 @@ public class Todo extends BasetimeEntity {
     private LocalDate scheduledFor;
 
     public void schedule(TodoSeries series, LocalDate date) {
+        changeDates(null, date);
         this.series = series;
         this.scheduledFor = date;
-        this.dueDate = date;
     }
 
     public static String validateContent(String content) {
@@ -88,8 +91,25 @@ public class Todo extends BasetimeEntity {
     }
 
     public void changeDueDate(LocalDate dueDate) {
+        changeDates(dueDate == null ? null : startDate, dueDate);
+    }
+
+    public void changeDates(LocalDate startDate, LocalDate dueDate) {
+        if (startDate != null && dueDate == null) throw new IllegalArgumentException("종료일을 선택해주세요");
+        if (startDate != null && startDate.isAfter(dueDate)) {
+            throw new IllegalArgumentException("종료일은 시작일보다 빠를 수 없습니다");
+        }
+        if (outsideDateRange(startDate) || outsideDateRange(dueDate)) {
+            throw new IllegalArgumentException("날짜는 1000년부터 9999년까지 선택해주세요");
+        }
+        if (series != null && startDate != null) throw new IllegalArgumentException("반복 할 일에는 기간을 지정할 수 없습니다");
+        this.startDate = startDate;
         remindAt = null;
         this.dueDate = dueDate;
+    }
+
+    private static boolean outsideDateRange(LocalDate date) {
+        return date != null && (date.getYear() < 1000 || date.getYear() > 9999);
     }
 
     public void attachSource(String url) {

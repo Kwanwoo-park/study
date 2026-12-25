@@ -12,6 +12,7 @@ public record TodoRequestDto(
         Long boardId,
         @Size(max = 80) String roomId,
         @Size(max = 80) String messageId,
-        TodoFrequency frequency
+        TodoFrequency frequency,
+        LocalDate startDate
 ) {
 }

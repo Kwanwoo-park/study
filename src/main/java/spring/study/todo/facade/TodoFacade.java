@@ -74,10 +74,11 @@ public class TodoFacade {
             if (source.length() > 500) throw new IllegalArgumentException("원문 주소가 너무 깁니다");
         }
         if (request.frequency() != null) {
+            if (request.startDate() != null) throw new IllegalArgumentException("반복 할 일에는 기간을 지정할 수 없습니다");
             var series = seriesService.start(member, request.content(), source, request.frequency(), request.dueDate());
             return todoResponse(todoService.createOccurrence(series, request.dueDate()));
         }
-        return todoResponse(todoService.create(request.content(), request.dueDate(), member, source));
+        return todoResponse(todoService.create(request.content(), request.startDate(), request.dueDate(), member, source));
     }
 
     public ResponseEntity<?> stopSeries(long id, Member member) {
@@ -85,8 +86,8 @@ public class TodoFacade {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", id));
     }
 
-    public ResponseEntity<?> updateDueDate(Long id, LocalDate dueDate, Member member) {
-        return todoResponse(todoService.updateDueDate(id, dueDate, member));
+    public ResponseEntity<?> updateDates(Long id, LocalDate startDate, LocalDate dueDate, Member member) {
+        return todoResponse(todoService.updateDates(id, startDate, dueDate, member));
     }
 
     public ResponseEntity<?> update(Long id, String content, Member member) {

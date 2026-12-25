@@ -339,6 +339,28 @@ class MySqlSchemaIntegrationTest {
     }
 
     @Test
+    void todoStartDateMigrationPreservesExistingDeadlinesAndPeriodsOnRerun() throws Exception {
+        withSchema(connection -> {
+            try (var sql = connection.createStatement()) {
+                sql.execute("CREATE TABLE todo (id BIGINT PRIMARY KEY, due_date DATE)");
+                sql.execute("INSERT INTO todo VALUES (1, '2028-02-29')");
+                var migration = new ClassPathResource("db/mysql/V20261225_04__todo_start_date.sql");
+                ScriptUtils.executeSqlScript(connection, migration);
+                sql.execute("INSERT INTO todo (id, start_date, due_date) VALUES (2, '2028-02-28', '2028-03-01')");
+                ScriptUtils.executeSqlScript(connection, migration);
+                try (var rows = sql.executeQuery("SELECT start_date, due_date FROM todo ORDER BY id")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getObject("start_date")).isNull();
+                    assertThat(rows.getString("due_date")).isEqualTo("2028-02-29");
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString("start_date")).isEqualTo("2028-02-28");
+                    assertThat(rows.getString("due_date")).isEqualTo("2028-03-01");
+                }
+            }
+        });
+    }
+
+    @Test
     void avatarColorMigrationPreservesPresetsAndExistingCustomColors() throws Exception {
         withSchema(connection -> {
             try (var sql = connection.createStatement()) {

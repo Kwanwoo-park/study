@@ -82,9 +82,14 @@ public class TodoService {
 
     @Transactional
     public TodoResponseDto create(String content, LocalDate dueDate, Member member, String sourceUrl) {
+        return create(content, null, dueDate, member, sourceUrl);
+    }
+
+    @Transactional
+    public TodoResponseDto create(String content, LocalDate startDate, LocalDate dueDate, Member member, String sourceUrl) {
         requireMember(member);
         Todo todo = Todo.builder().member(member).content(Todo.validateContent(content)).completed(false).build();
-        todo.changeDueDate(dueDate);
+        todo.changeDates(startDate, dueDate);
         todo.attachSource(sourceUrl);
 
         return new TodoResponseDto(todoRepository.save(todo));
@@ -100,8 +105,13 @@ public class TodoService {
 
     @Transactional
     public TodoResponseDto updateDueDate(Long id, LocalDate dueDate, Member member) {
+        return updateDates(id, null, dueDate, member);
+    }
+
+    @Transactional
+    public TodoResponseDto updateDates(Long id, LocalDate startDate, LocalDate dueDate, Member member) {
         Todo todo = findOwnedTodo(id, member);
-        todo.changeDueDate(dueDate);
+        todo.changeDates(startDate, dueDate);
         return new TodoResponseDto(todo);
     }
 

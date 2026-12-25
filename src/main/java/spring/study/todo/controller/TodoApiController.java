@@ -60,7 +60,7 @@ public class TodoApiController {
     @PatchMapping("/{id}/due-date")
     public ResponseEntity<?> updateDueDate(@PathVariable Long id, @RequestBody TodoDueDateRequestDto dto) {
         Member member = jwtManager.requireMember();
-        return todoFacade.updateDueDate(id, dto.dueDate(), member);
+        return todoFacade.updateDates(id, dto.startDate(), dto.dueDate(), member);
     }
 
     @PatchMapping("/{id}")

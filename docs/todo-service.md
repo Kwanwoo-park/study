@@ -12,13 +12,19 @@
 - `GET /api/todo/{id}`: 본인의 할 일 한 건 조회.
 - `POST /api/todo`에 `{ "content": "할 일", "dueDate": "2026-11-30" }`를 보내 작성합니다. 마감일은 선택 항목입니다.
 - `PATCH /api/todo/{id}`: `{ "content": "수정 내용" }`로 내용만 변경.
-- `PATCH /api/todo/{id}/due-date`에 `{ "dueDate": "2026-11-30" }`를 보내 마감일을 변경합니다. `null`을 보내면 마감일을 지웁니다.
+- `PATCH /api/todo/{id}/due-date`에 `{ "dueDate": "2026-11-30" }`를 보내 하루 일정으로 변경합니다. `{ "dueDate": null }`을 보내면 시작일과 마감일을 모두 지웁니다.
 - `PATCH /api/todo/{id}/completion`: `{ "completed": true }`로 완료 여부만 변경. `false`로 되돌릴 수 있습니다.
 - `DELETE /api/todo/{id}`: 본인 항목 삭제.
 
 내용은 공백만 입력할 수 없고 최대 255자입니다. 로그인 회원을 서버에서 결정하며, 다른 회원의 항목은 관리자라도 이 API로 조회·변경할 수 없습니다. 일기 삭제에는 영향을 받지 않고, 회원 탈퇴 시에는 해당 회원의 할 일을 삭제합니다.
 
 완료로 바뀔 때 `completedAt`을 기록하고, 미완료로 되돌리면 지웁니다. 내용 수정이나 이미 완료된 항목에 대한 중복 완료 요청은 완료 시각을 바꾸지 않습니다. 다시 완료하면 새 완료 시각을 기록합니다.
+
+## 여러 날에 걸친 할 일
+
+- 생성 예시 `POST /api/todo`에 `{"content":"자료 준비","startDate":"2028-02-28","dueDate":"2028-03-01"}`을 보냅니다. 수정 시에는 `PATCH /api/todo/{id}/due-date`에 두 날짜를 함께 보냅니다. 종료일은 시작일과 같거나 늦어야 하며 반복과 함께 지정할 수 없습니다.
+
+MySQL 스키마를 수동으로 관리하는 환경은 배포 전에 [시작일 마이그레이션](../src/main/resources/db/mysql/V20261225_04__todo_start_date.sql)을 적용합니다. 기존 행은 `start_date`가 `NULL`로 유지됩니다.
 
 ## 반복 할 일
 

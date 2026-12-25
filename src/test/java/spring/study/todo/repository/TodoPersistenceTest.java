@@ -49,6 +49,26 @@ class TodoPersistenceTest {
     @Autowired private EntityManager entityManager;
 
     @Test
+    void periodsRequireAnOrderedEndAndCannotBeRecurring() throws Exception {
+        var owner = members.saveAndFlush(member("invalid-period@example.test", "01051515151"));
+        var auth = spy(JwtManager.class);
+        when(auth.getLoginMember()).thenReturn(owner);
+        var facade = new TodoFacade(service, series, null, null, null, null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc.perform(post("/api/todo").contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"누락","startDate":"2028-03-01"}
+                """)).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/todo").contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"역순","startDate":"2028-03-01","dueDate":"2028-02-29"}
+                """)).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/todo/series").contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"반복","startDate":"2028-03-01","dueDate":"2028-03-02","frequency":"DAILY"}
+                """)).andExpect(status().isBadRequest());
+        assertThat(service.findByMember(owner, null, 0, 10)).isEmpty();
+    }
+
+    @Test
     void seriesEndpointsRequireBothOptionsAndOnlyTheOwnerCanStop() throws Exception {
         var owner = members.saveAndFlush(member("series-owner@example.test", "01077778888"));
         var other = members.saveAndFlush(member("series-other@example.test", "01088889999"));
@@ -65,6 +85,9 @@ class TodoPersistenceTest {
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.todo.frequency").value("WEEKLY")).andExpect(jsonPath("$.todo.repeatActive").value(true));
         var first = service.findByMember(owner, null, 0, 10).getContent().get(0);
+        mvc.perform(patch("/api/todo/" + first.id() + "/due-date").contentType(MediaType.APPLICATION_JSON).content("""
+                {"startDate":"2027-01-01","dueDate":"2027-01-03"}
+                """)).andExpect(status().isBadRequest());
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
                 {"content":"누락","dueDate":"2027-01-03"}
                 """)).andExpect(status().isBadRequest());

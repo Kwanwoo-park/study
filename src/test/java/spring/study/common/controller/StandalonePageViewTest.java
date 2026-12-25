@@ -478,7 +478,7 @@ class StandalonePageViewTest {
         when(todos.findCompletedForWeek(eq(viewer), any(), any())).thenReturn(new PageImpl<>(List.of(
                 new TodoResponseDto(1L, "이번 주 완료", true, today, today, null),
                 new TodoResponseDto(2L, "일요일 독서", true, today, today, today.toLocalDate(),
-                        null, 4L, TodoFrequency.WEEKLY, true))));
+                        null, 4L, TodoFrequency.WEEKLY, true, null))));
         when(diaries.findForWeek(eq(viewer), any(), any())).thenReturn(Page.empty());
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
