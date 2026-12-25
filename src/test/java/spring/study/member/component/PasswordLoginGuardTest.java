@@ -27,7 +27,7 @@ class PasswordLoginGuardTest {
 
     @Test
     void onlyWrongCredentialsCountAndCorrectCredentialsResetTheAccount() {
-        var attempt = new PasswordAttemptLimiter.Attempt("request", List.of());
+        var attempt = new PasswordAttemptLimiter.Attempt("request", List.of(), "account", "source");
         when(limits.reserve(IP, EMAIL)).thenReturn(attempt);
         when(limits.failed(attempt)).thenReturn(4, 3);
         var member = Member.builder().email(EMAIL).role(Role.USER).pwd(encoder.encode("fixture")).build();

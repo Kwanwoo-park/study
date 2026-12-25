@@ -32,12 +32,16 @@ public class IpBlockFilter extends OncePerRequestFilter {
     private final IpBlockService blocks;
     private final ObjectMapper objectMapper;
     private final BlockedIpMessage blockedMessage;
+    private final spring.study.admin.service.LoginMonitor monitor;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         var origin = clientAddress.origin(request);
         request.setAttribute(ClientIpResolver.RESOLVED_ADDRESS, origin);
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (path.equals("/api/member/login") || path.equals("/api/mobile/auth/login"))
+            monitor.record(origin.route().name(), "", "");
         if (origin.route() == IpBlockClientAddress.Route.DIRECT_DENIED) {
             reject(response, HttpServletResponse.SC_FORBIDDEN, "허용되지 않은 접속 경로입니다.");
             return;

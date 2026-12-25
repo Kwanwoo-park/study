@@ -62,7 +62,7 @@ class AlbHealthCheckFilterTest {
         login.setRequestURI("/api/member/login");
         var addresses = new IpBlockClientAddress(SUBNETS, true, "X-Forwarded-For");
         var blocks = mock(IpBlockService.class);
-        var ipFilter = new IpBlockFilter(addresses, blocks, new ObjectMapper(), mock(BlockedIpMessage.class));
+        var ipFilter = new IpBlockFilter(addresses, blocks, new ObjectMapper(), mock(BlockedIpMessage.class), mock(spring.study.admin.service.LoginMonitor.class));
         assertThat(AnnotationAwareOrderComparator.INSTANCE.compare(health, ipFilter)).isNegative();
         var response = new MockHttpServletResponse();
         health.doFilter(login, response, new MockFilterChain(new HttpServlet() {}, ipFilter));

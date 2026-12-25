@@ -23,12 +23,12 @@ class IpBlockFilterTest {
     private final IpLocationService locations = mock(IpLocationService.class);
     private final ObjectMapper mapper = new ObjectMapper();
     private final IpBlockFilter filter = new IpBlockFilter(new IpBlockClientAddress(List.of()), blocks,
-            mapper, new BlockedIpMessage(locations));
+            mapper, new BlockedIpMessage(locations), mock(spring.study.admin.service.LoginMonitor.class));
 
     @Test
     void proxyOnlyRejectsDirectAndMissingAddressesAndSharesTheValidatedIp() throws Exception {
         var strict = new IpBlockFilter(new IpBlockClientAddress(List.of("192.0.2.7"), true, "X-Forwarded-For"),
-                blocks, mapper, new BlockedIpMessage(locations));
+                blocks, mapper, new BlockedIpMessage(locations), mock(spring.study.admin.service.LoginMonitor.class));
         var direct = request("/api/member/login", "application/json", null);
         direct.addHeader("X-Forwarded-For", "203.0.113.9");
         var forbidden = new MockHttpServletResponse();

@@ -63,6 +63,14 @@ class AdminRecoveryCodesTest {
         var batch = codes.issue(owner.getId(), "page");
         context.setVariable("status", codes.status(owner.getId()));
         context.setVariable("isMobile", false);
+        var totals = java.util.Map.of("failure", 39L);
+        var top = new LoginMonitor.Activity("example", 39, 0, 3);
+        context.setVariable("stats", new LoginMonitor.Snapshot(totals, java.util.List.of(top),
+                java.util.List.of(), java.util.List.of(), 30));
+        context.setVariable("totals", totals);
+        context.setVariable("failedMail", 1L);
+        assertThat(engine.process("admin/login-security", context))
+                .contains("비밀번호 불일치", "example", "39", "보안 메일 1건", "접속 IP별 실패");
         assertThat(engine.process("admin/recovery-codes", context))
                 .contains("10개", "모두 폐기").doesNotContain(batch.codes().get(0));
         context.setVariable("emailSent", false);

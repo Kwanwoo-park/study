@@ -8,6 +8,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 import spring.study.member.dto.PasswordChangedEvent;
+import spring.study.admin.service.LoginMonitor;
 import spring.study.common.component.RateLimit;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.exception.RateLimitUnavailable;
@@ -23,8 +24,9 @@ public class PasswordAttemptLimiter {
             RedisScript.of(new ClassPathResource("redis/password-attempt.lua"), List.class);
     private static final String PREFIX = "rate:{requests}:password:";
     private final RedisTemplate<String, String> redis;
+    private final LoginMonitor monitor;
 
-    public record Attempt(String id, List<String> keys) {}
+    public record Attempt(String id, List<String> keys, String account, String source) {}
 
     public Attempt reserve(String address, String email) {
         String account = RateLimit.email(email);
@@ -32,7 +34,7 @@ public class PasswordAttemptLimiter {
         var attempt = new Attempt(UUID.randomUUID().toString(), List.of(
                 PREFIX + "fail:" + account, PREFIX + "pending:" + account,
                 PREFIX + "fail:" + source, PREFIX + "total:" + source,
-                PREFIX + "lock:" + account));
+                PREFIX + "lock:" + account), LoginMonitor.account(email), LoginMonitor.source(address));
         execute(attempt, "reserve");
         return attempt;
     }
@@ -49,6 +51,7 @@ public class PasswordAttemptLimiter {
     public void passwordChanged(PasswordChangedEvent event) {
         String account = RateLimit.email(event.email());
         redis.delete(List.of(PREFIX + "fail:" + account, PREFIX + "pending:" + account, PREFIX + "lock:" + account));
+        monitor.record("reset", LoginMonitor.account(event.email()), "");
     }
 
     public void release(Attempt attempt) {
@@ -65,7 +68,17 @@ public class PasswordAttemptLimiter {
         if (result == null || result.size() != 2) throw new RateLimitUnavailable(null);
         long seconds = ((Number) result.get(0)).longValue();
         int detail = ((Number) result.get(1)).intValue();
-        if (seconds == 0) return detail;
+        if (seconds == 0) {
+            if (action.equals("success") || action.equals("failure"))
+                monitor.record(action, attempt.account, attempt.source);
+            return detail;
+        }
+        String metric = switch (detail) {
+            case 1 -> action.equals("failure") ? "locked" : "accountLimit";
+            case 2, 3 -> "ipLimit";
+            default -> "busy";
+        };
+        monitor.record(metric, attempt.account, attempt.source);
         if (detail == 1) {
             String wait = seconds < 60 ? seconds + "초" : seconds / 60 + "분";
             if (seconds > 60 && seconds % 60 != 0) wait += " " + seconds % 60 + "초";
