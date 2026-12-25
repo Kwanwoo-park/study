@@ -26,6 +26,7 @@ class SecurityNoticeListenerTest {
         ValueOperations<String, String> values = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(values);
         var markers = new HashSet<String>();
+        when(redis.hasKey(anyString())).thenAnswer(call -> markers.contains(call.getArgument(0)));
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofDays(180))))
                 .thenAnswer(call -> markers.add(call.getArgument(0)));
         var sender = mock(SecurityMailQueue.class);

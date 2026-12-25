@@ -42,7 +42,7 @@ public class SecurityMailQueue {
     private String from;
 
     // No OTP, recovery code, address, message content or login credential in the durable queue.
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void enqueue(Long memberId, SecurityMail.Kind kind) {
         jobs.save(new SecurityMail(memberId, kind));
     }

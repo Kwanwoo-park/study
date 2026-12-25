@@ -35,11 +35,19 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.verify;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
+import spring.study.jwt.service.JwtCookieService;
+import spring.study.mail.component.SecurityNoticeListener;
+import spring.study.mail.service.SecurityMailQueue;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
+@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "naver.id=unit", "security.jwt.secure-cookie=true"}, showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class})
+@Import({AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class,
+        SecurityNoticeListener.class, SecurityMailQueue.class, JwtCookieService.class})
 class AdminRecoveryCodesTest {
+    @MockitoBean StringRedisTemplate redis;
+    @MockitoBean JavaMailSender sender;
     @Autowired AdminRecoveryCodes codes;
     @Autowired MemberRepository members;
     @Autowired MemberService memberService;
@@ -49,6 +57,24 @@ class AdminRecoveryCodesTest {
     @Autowired PlatformTransactionManager transactions;
     @MockitoBean RequestRateLimiter limits;
     @MockitoBean EmailVerificationService mail;
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void securityMailAndAccountChangesRollBackTogether() {
+        var tx = new TransactionTemplate(transactions);
+        Long id = tx.execute(status -> {
+            var owner = login("rollback", Role.ADMIN);
+            codes.issue(owner.getId(), "rollback");
+            assertThat(countJobs(owner.getId())).isEqualTo(2);
+            status.setRollbackOnly();
+            return owner.getId();
+        });
+        assertThat(countJobs(id)).isZero();
+    }
+
+    private int countJobs(Long id) {
+        return database.queryForObject("select count(*) from security_mail where member_id = ?", Integer.class, id);
+    }
 
     @Test
     void pagesShowOnlyAvailableFormsAndNeverRenderIssuedCodesOnReload() {
