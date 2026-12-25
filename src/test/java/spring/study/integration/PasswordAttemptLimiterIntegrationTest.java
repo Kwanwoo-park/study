@@ -119,6 +119,8 @@ class PasswordAttemptLimiterIntegrationTest {
             var members = mock(MemberService.class);
             var mail = mock(SecurityMailQueue.class);
             when(members.findAdministrators()).thenReturn(java.util.List.of(Member.builder().id(99L).role(Role.ADMIN).build()));
+            doThrow(new IllegalStateException("queue unavailable")).doNothing()
+                    .when(mail).enqueueSpike(java.util.List.of(99L));
             var monitor = new LoginMonitor(redis, members, mail, 4);
             var web = new PasswordAttemptLimiter(redis, monitor);
             var app = new PasswordAttemptLimiter(new StringRedisTemplate(server.connection()), monitor);
@@ -145,7 +147,12 @@ class PasswordAttemptLimiterIntegrationTest {
             assertThat(stats.accounts().get(0).sources()).isEqualTo(5);
             assertThat(stats.locks()).hasSize(1);
             assertThat(stats.toString()).doesNotContain(email, "192.0.2.1");
-            verify(mail).enqueue(99L, spring.study.mail.entity.SecurityMail.Kind.SPIKE);
+            assertThat(redis.hasKey("security:{login}:pending-alert")).isTrue();
+            redis.delete("security:{login}:alert-lease");
+            monitor.retrySpike();
+            monitor.retrySpike();
+            verify(mail, times(2)).enqueueSpike(java.util.List.of(99L));
+            assertThat(redis.hasKey("security:{login}:pending-alert")).isFalse();
             redis.expire(lock, Duration.ofSeconds(57));
             assertThatThrownBy(() -> app.reserve("192.0.2.6", email))
                     .isInstanceOfSatisfying(RateLimitExceeded.class, e ->

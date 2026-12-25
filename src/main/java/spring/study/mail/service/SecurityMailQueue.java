@@ -47,6 +47,11 @@ public class SecurityMailQueue {
         jobs.save(new SecurityMail(memberId, kind));
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void enqueueSpike(java.util.List<Long> administrators) {
+        jobs.saveAll(administrators.stream().map(id -> new SecurityMail(id, SecurityMail.Kind.SPIKE)).toList());
+    }
+
     @Scheduled(fixedDelay = 5000)
     public void dispatch() {
         if (!active.compareAndSet(false, true)) return;

@@ -8,7 +8,8 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import spring.study.common.component.PrivacyMask;
 import spring.study.common.component.RateLimit;
-import spring.study.mail.entity.SecurityMail;
+import org.springframework.scheduling.annotation.Scheduled;
+import java.time.Duration;
 import spring.study.mail.service.SecurityMailQueue;
 import spring.study.member.service.MemberService;
 
@@ -20,6 +21,11 @@ import java.util.*;
 public class LoginMonitor {
     private static final RedisScript<Long> COUNT = RedisScript.of(new ClassPathResource("redis/login-security.lua"), Long.class);
     private static final String KEY = "security:{login}:";
+    private static final String PENDING = KEY + "pending-alert";
+    private static final RedisScript<Long> CLEAR = RedisScript.of("""
+            if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+            return 0
+            """, Long.class);
     private final StringRedisTemplate redis;
     private final MemberService members;
     private final SecurityMailQueue notices;
@@ -45,16 +51,32 @@ public class LoginMonitor {
     public void record(String action, String account, String source) {
         try {
             long hour = Instant.now().getEpochSecond() / 3600;
-            var keys = List.of(KEY + hour, KEY + "locks", KEY + "failures", KEY + "notified");
+            var keys = List.of(KEY + hour, KEY + "locks", KEY + "failures", KEY + "notified", PENDING);
             Long alert = redis.execute(COUNT, keys, action, account, source, Integer.toString(threshold), UUID.randomUUID().toString());
             if (Long.valueOf(1).equals(alert)) {
                 log.warn("Password failure threshold reached in five minutes, threshold={}", threshold);
-                for (var admin : members.findAdministrators()) {
-                    if (!admin.isAccessBlocked()) notices.enqueue(admin.getId(), SecurityMail.Kind.SPIKE);
-                }
+                retrySpike();
             }
         } catch (RuntimeException unavailable) {
             log.warn("Login monitoring unavailable");
+        }
+    }
+
+    // Keep a pending summary until the whole recipient batch has committed.
+    @Scheduled(fixedDelay = 30000)
+    public void retrySpike() {
+        try {
+            var values = redis.opsForValue();
+            String alert = values.get(PENDING);
+            if (alert == null || !Boolean.TRUE.equals(values.setIfAbsent(
+                    KEY + "alert-lease", alert, Duration.ofSeconds(30)))) return;
+            if (!alert.equals(values.get(PENDING))) return;
+            var recipients = members.findAdministrators().stream()
+                    .filter(member -> !member.isAccessBlocked()).map(member -> member.getId()).toList();
+            notices.enqueueSpike(recipients);
+            redis.execute(CLEAR, List.of(PENDING), alert);
+        } catch (RuntimeException unavailable) {
+            log.warn("Login alert queue unavailable, will retry");
         }
     }
 

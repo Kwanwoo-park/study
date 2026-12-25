@@ -1,5 +1,5 @@
 -- Only opaque account labels and masked source labels are retained. Never gate a login here.
-local bucket, locks, failures, notified = unpack(KEYS)
+local bucket, locks, failures, notified, pending = unpack(KEYS)
 local action, account, source, threshold = unpack(ARGV)
 local now = tonumber(redis.call('TIME')[1])
 if action == 'reset' then
@@ -33,6 +33,7 @@ if action == 'failure' or action == 'locked' then
     redis.call('EXPIRE',failures,300)
     if redis.call('ZCARD', failures) >= tonumber(threshold)
         and redis.call('SET', notified, '1', 'EX', 900, 'NX') then
+        redis.call('SET', pending, ARGV[5], 'EX', 86400, 'NX')
         count('alerts')
         return 1
     end
