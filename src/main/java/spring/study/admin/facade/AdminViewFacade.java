@@ -72,6 +72,17 @@ public class AdminViewFacade {
     private String incidentPage(Model model, String status, Page<SystemIncident> page) {
         model.addAttribute("incidentStatus", status);
         model.addAttribute("incidents", page);
+        var groups = new java.util.HashMap<String, Integer>();
+        var masked = new java.util.HashMap<String, String>();
+        for (var incident : page) {
+            String ip = incident.getRequestIp();
+            if (ip == null) continue;
+            groups.putIfAbsent(ip, groups.size());
+            masked.put(ip, spring.study.common.component.PrivacyMask.ip(ip));
+        }
+        model.addAttribute("incidentLookup", ipLocations.externalEnabled());
+        model.addAttribute("incidentGroups", groups);
+        model.addAttribute("maskedAddresses", masked);
         model.addAttribute("incidentLocations", ipLocations.cachedLocations(
                 page.stream().map(SystemIncident::getRequestIp).toList()));
         model.addAttribute("pendingCount", incidents.countUnacknowledged());

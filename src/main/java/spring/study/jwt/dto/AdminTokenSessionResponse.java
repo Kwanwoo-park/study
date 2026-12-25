@@ -1,6 +1,7 @@
 package spring.study.jwt.dto;
 
 import spring.study.common.dto.IpLocationResponse;
+import spring.study.common.component.PrivacyMask;
 import spring.study.jwt.entity.RefreshToken;
 
 import java.time.Instant;
@@ -10,11 +11,9 @@ public record AdminTokenSessionResponse(Long memberId, String memberEmail, Strin
     public AdminTokenSessionResponse(RefreshToken token, String memberEmail, IpLocationResponse ipLocation) {
         this(
                 token.getMemberId(),
-                memberEmail,
+                memberEmail == null ? "탈퇴한 회원" : PrivacyMask.email(memberEmail),
                 token.getClient(),
-                token.getIpAddress() == null || token.getIpAddress().isBlank()
-                        ? "UNKNOWN"
-                        : token.getIpAddress(),
+                PrivacyMask.ip(token.getIpAddress()),
                 ipLocation,
                 token.getExpiresAt()
         );

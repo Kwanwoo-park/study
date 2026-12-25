@@ -106,15 +106,17 @@ public class AdminFacade {
         List<RefreshToken> tokens = refreshTokenService.findAllMemberIds();
         Map<Long, Member> members = memberService.findAllById(tokens.stream().map(RefreshToken::getMemberId).distinct().toList());
 
+        var locations = ipLocationService.cachedLocations(tokens.stream().map(RefreshToken::getIpAddress).toList());
         List<AdminTokenSessionResponse> sessions = tokens.stream()
                 .map(token -> {
                     Member member = members.get(token.getMemberId());
-                    String email = member == null ? "탈퇴한 회원" : member.getEmail();
+                    String email = member == null ? null : member.getEmail();
 
-                    return new AdminTokenSessionResponse(token, email, ipLocationService.find(token.getIpAddress()));
+                    return new AdminTokenSessionResponse(token, email,
+                            locations.getOrDefault(token.getIpAddress(), IpLocationResponse.unknown()));
                 })
                 .toList();
-        return ResponseEntity.ok(Map.of(
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
                 "result", 1L,
                 "count", sessions.size(),
                 "list", sessions

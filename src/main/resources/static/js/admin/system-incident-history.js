@@ -2,8 +2,8 @@
 
 function bindIncidentLocations() {
     const byIp = new Map();
-    for (const button of document.querySelectorAll('.admin-incident-ip button[data-request-ip]')) {
-        const ip = button.dataset.requestIp.trim();
+    for (const button of document.querySelectorAll('.admin-incident-ip button[data-request-group]')) {
+        const ip = button.dataset.requestGroup.trim();
         if (!byIp.has(ip)) byIp.set(ip, []);
         const buttons = byIp.get(ip);
         buttons.push(button);

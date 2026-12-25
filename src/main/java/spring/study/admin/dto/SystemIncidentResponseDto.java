@@ -15,7 +15,7 @@ public record SystemIncidentResponseDto(Long id, LocalDateTime occurredAt, Strin
                 incident.getOccurredAt(),
                 incident.getRequestMethod(),
                 incident.getRequestPath(),
-                incident.getRequestIp(),
+                incident.getRequestIp() == null ? null : spring.study.common.component.PrivacyMask.ip(incident.getRequestIp()),
                 requestLocation,
                 incident.getHttpStatus(),
                 incident.getExceptionType(),

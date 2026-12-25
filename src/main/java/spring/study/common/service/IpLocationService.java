@@ -47,18 +47,25 @@ public class IpLocationService {
     private final ObjectMapper objectMapper;
     private final String baseUrl;
     private final String apiToken;
+    private final boolean externalEnabled;
 
     public IpLocationService(
             RedisTemplate<String, String> redisTemplate,
             @Qualifier("ipLocationRestTemplate") RestTemplate restTemplate,
             ObjectMapper objectMapper,
             @Value("${ip-location.base-url:${IP_LOCATION_BASE_URL:https://ipinfo.io}}") String baseUrl,
-            @Value("${ip-location.api-token:${IPINFO_TOKEN:}}") String apiToken) {
+            @Value("${ip-location.api-token:${IPINFO_TOKEN:}}") String apiToken,
+            @Value("${ip-location.external-enabled:${IP_LOCATION_EXTERNAL_ENABLED:false}}") boolean externalEnabled) {
+        this.externalEnabled = externalEnabled;
         this.redisTemplate = redisTemplate;
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
         this.baseUrl = baseUrl;
         this.apiToken = apiToken;
+    }
+
+    public boolean externalEnabled() {
+        return externalEnabled;
     }
 
     public IpLocationResponse find(String ipAddress) {
@@ -107,7 +114,7 @@ public class IpLocationService {
 
         IpLocationResponse cached = readCache(normalizedIp);
         if (cached != null) return cached;
-        if (System.currentTimeMillis() < rateLimitedUntil.get()) return UNKNOWN;
+        if (!externalEnabled || System.currentTimeMillis() < rateLimitedUntil.get()) return UNKNOWN;
         if (limitBlockedLookups && !reserveBlockedLookup(normalizedIp)) return UNKNOWN;
 
         try {

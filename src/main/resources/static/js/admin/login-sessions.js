@@ -50,11 +50,11 @@ function renderTokenSessions(sessions) {
         client.className = 'admin-token-client';
         switch (session.client) {
             case 'WEB': client.textContent = '웹 브라우저'; break;
-            case 'MOBILE': client.textContent = '모바일 앱'; break;
+            case 'ANDROID': case 'IOS': case 'MACOS': case 'MOBILE': client.textContent = '모바일 앱'; break;
             default: client.textContent = '접속 환경 미상';
         }
         member.innerText = session.memberEmail || `회원 ${session.memberId || '-'}`;
-        ip.innerText = `IP ${session.ipAddress || 'UNKNOWN'} · ${location}`;
+        ip.innerText = `로그인·갱신 시 기록된 IP ${session.ipAddress || 'UNKNOWN'} · ${location}`;
         if (session.expiresAt) expiry.dateTime = session.expiresAt;
         expiry.innerText = `만료 ${localDateTime(session.expiresAt)}`;
         identity.append(client, member);

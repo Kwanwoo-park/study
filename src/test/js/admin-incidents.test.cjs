@@ -15,13 +15,13 @@ class Element {
 }
 
 function historyPage(ips, fetch) {
-    const rows = ips.map((requestIp, i) => {
+    const rows = ips.map((requestGroup, i) => {
         const button = new Element();
-        button.dataset = {incidentId: String(i + 1), requestIp};
+        button.dataset = {incidentId: String(i + 1), requestGroup};
         return button;
     });
     const context = vm.createContext({
-        document: {querySelectorAll: selector => selector.includes('[data-request-ip]') ? rows : []},
+        document: {querySelectorAll: selector => selector.includes('[data-request-group]') ? rows : []},
         fetch,
     });
     vm.runInContext(readScript, context);
