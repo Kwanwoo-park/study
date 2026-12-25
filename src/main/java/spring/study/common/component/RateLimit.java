@@ -44,10 +44,13 @@ public enum RateLimit {
     }
 
     public static String email(String address) {
-        String normalized = address == null ? "" : address.strip().toLowerCase(Locale.ROOT);
+        return "email:" + digest(address == null ? "" : address.strip().toLowerCase(Locale.ROOT));
+    }
+
+    public static String digest(String normalized) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(normalized.getBytes(StandardCharsets.UTF_8));
-            return "email:" + HexFormat.of().formatHex(hash);
+            return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException unavailable) {
             throw new IllegalStateException(unavailable);
         }

@@ -65,6 +65,10 @@ public class JwtCookieService {
         write(response, "study_admin_challenge", value, value.isEmpty() ? Duration.ZERO : Duration.ofMinutes(5), true);
     }
 
+    public void rememberDevice(HttpServletResponse response, String value) {
+        write(response, "study_browser", value, Duration.ofDays(180), true);
+    }
+
     public void clearAuthCookies(HttpServletResponse response) {
         clear(response, ACCESS_COOKIE);
         clear(response, REFRESH_COOKIE);

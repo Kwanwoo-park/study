@@ -9,6 +9,7 @@ import spring.study.jwt.entity.RefreshToken;
 import spring.study.jwt.repository.RefreshTokenRepository;
 import spring.study.jwt.dto.RefreshTokenMemberIdProjection;
 import spring.study.jwt.dto.DeviceSessionRevoked;
+import spring.study.jwt.dto.SecurityNotice;
 import spring.study.jwt.dto.TokenClaims;
 
 import java.time.Duration;
@@ -33,6 +34,7 @@ public class RefreshTokenService {
 
     public void saveSession(String jti, Member member, Duration ttl, String ipAddress, String sessionId, String client) {
         refreshTokenRepository.save(new RefreshToken(jti, member.getId(), ttl, ipAddress, sessionId, client));
+        events.publishEvent(new SecurityNotice(member.getId(), member.getEmail(), client));
     }
 
     @Transactional(readOnly = true)
