@@ -3,11 +3,10 @@ package spring.study.mail.component;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
+import spring.study.mail.entity.SecurityMail.Kind;
+import spring.study.mail.service.SecurityMailQueue;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import spring.study.jwt.dto.SecurityNotice;
@@ -29,9 +28,8 @@ class SecurityNoticeListenerTest {
         var markers = new HashSet<String>();
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofDays(180))))
                 .thenAnswer(call -> markers.add(call.getArgument(0)));
-        var sender = mock(JavaMailSender.class);
+        var sender = mock(SecurityMailQueue.class);
         var listener = new SecurityNoticeListener(sender, redis, new JwtCookieService());
-        ReflectionTestUtils.setField(listener, "from", "sender@example.test");
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
         var event = new SecurityNotice(11L, "member@example.test", "WEB");
@@ -44,9 +42,10 @@ class SecurityNoticeListenerTest {
             listener.onNotice(event);
             listener.onNotice(new SecurityNotice(11L, event.email(), null));
             assertThat(markers).hasSize(1).allMatch(k -> !k.contains(cookie.getValue()) && !k.contains(event.email()));
-            verify(sender, timeout(2000).times(2)).send(any(SimpleMailMessage.class));
+            verify(sender).enqueue(11L, Kind.NEW_BROWSER);
+            verify(sender).enqueue(11L, Kind.PASSWORD);
+            verifyNoMoreInteractions(sender);
         } finally {
-            listener.shutdown();
             RequestContextHolder.resetRequestAttributes();
         }
     }
