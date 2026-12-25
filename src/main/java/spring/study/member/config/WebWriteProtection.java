@@ -1,6 +1,9 @@
 package spring.study.member.config;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import spring.study.jwt.component.JwtAuthenticationFilter;
@@ -8,6 +11,12 @@ import spring.study.jwt.service.JwtCookieService;
 
 final class WebWriteProtection {
     private WebWriteProtection() {}
+
+    static void configure(CsrfConfigurer<HttpSecurity> csrf, boolean secure) {
+        csrf.csrfTokenRepository(repository(secure))
+                .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
+                .requireCsrfProtectionMatcher(WebWriteProtection::required);
+    }
 
     static CookieCsrfTokenRepository repository(boolean secure) {
         var tokens = new CookieCsrfTokenRepository();

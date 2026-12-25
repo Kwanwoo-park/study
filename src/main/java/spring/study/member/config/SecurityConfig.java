@@ -1,7 +1,6 @@
 package spring.study.member.config;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -44,10 +43,9 @@ public class SecurityConfig{
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,
             @Value("${security.jwt.secure-cookie:true}") boolean secure) throws Exception {
+        // The API chain runs first. Page controllers keep their own login and return URLs.
         filters.apply(http)
-                .csrf(csrf -> csrf.csrfTokenRepository(WebWriteProtection.repository(secure))
-                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
-                        .requireCsrfProtectionMatcher(WebWriteProtection::required))
+                .csrf(csrf -> WebWriteProtection.configure(csrf, secure))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/js/**", "/css/**").permitAll()
                         .requestMatchers("/admin/access-denied").permitAll()
