@@ -13,6 +13,10 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import spring.study.common.service.OnlineUserService;
+import spring.study.admin.config.AdminSessionCheck;
+import spring.study.admin.controller.AdminFileController;
+import org.springframework.web.method.HandlerMethod;
+import java.time.Instant;
 import spring.study.jwt.dto.IssuedToken;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
@@ -71,8 +75,8 @@ class JwtAuthenticationLifecycleTest {
 
         assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isSameAs(member);
         assertThat(response.getHeaders("Set-Cookie")).isEmpty();
-        verify(provider, never()).createAccessToken(any(), any());
-        verify(provider, never()).createRefreshToken(any(), any());
+        verify(provider, never()).createAccessToken(any(), any(), any());
+        verify(provider, never()).createRefreshToken(any(), any(), any());
         verify(refreshTokens).isSessionValid("browser", member.getId());
     }
 
@@ -102,20 +106,42 @@ class JwtAuthenticationLifecycleTest {
 
         filter.doFilter(request, response, mock(FilterChain.class));
 
-        verify(provider).createAccessToken(member, "browser");
+        verify(provider).createAccessToken(member, "browser", null);
         assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isSameAs(member);
         if (remainingDays == 1) {
             assertThat(response.getHeaders("Set-Cookie")).hasSize(2);
             assertThat(cookies.currentRefreshToken(request)).isEqualTo(response.getCookie(JwtCookieService.REFRESH_COOKIE).getValue());
             assertThat(cookies.currentRefreshToken(request)).isNotEqualTo(refresh.value());
-            verify(provider).createRefreshToken(member, "browser");
+            verify(provider).createRefreshToken(member, "browser", null);
         } else {
             assertThat(response.getHeaders("Set-Cookie")).hasSize(1);
             assertThat(response.getCookie(JwtCookieService.REFRESH_COOKIE)).isNull();
             assertThat(cookies.currentRefreshToken(request)).isEqualTo(refresh.value());
             verify(cache).save(same(updated), any(Duration.class));
-            verify(provider, never()).createRefreshToken(any(), any());
+            verify(provider, never()).createRefreshToken(any(), any(), any());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {60, 1900})
+    void adminVerificationLastsThroughSessionRenewalRegardlessOfLoginAge(long secondsAgo) throws Exception {
+        var admin = Member.builder().id(17L).email("admin@example.test").role(Role.ADMIN)
+                .lastLoginTime(LocalDateTime.now()).build();
+        var then = Instant.now().minusSeconds(secondsAgo).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var refresh = provider.createRefreshToken(admin, "browser", then);
+        when(refreshTokens.isValid(refresh.jti(), admin.getId())).thenReturn(true);
+        when(cache.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
+        var request = new MockHttpServletRequest("GET", "/api/admin/files/fixture/download");
+        request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
+        var result = new MockHttpServletResponse();
+        var method = new HandlerMethod(mock(AdminFileController.class),
+                AdminFileController.class.getMethod("download", String.class));
+        filter.doFilter(request, result, (req, res) -> {
+            assertThat(new AdminSessionCheck().preHandle(request, result, method)).isTrue();
+        });
+        var token = result.getCookie(JwtCookieService.ACCESS_COOKIE).getValue();
+        assertThat(provider.parse(token, "access").adminVerifiedAt()).isEqualTo(then);
+        assertThat(result.getStatus()).isEqualTo(200);
     }
 
     @Test
@@ -146,6 +172,6 @@ class JwtAuthenticationLifecycleTest {
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verifyNoInteractions(cache);
-        verify(provider, never()).createRefreshToken(any(), any());
+        verify(provider, never()).createRefreshToken(any(), any(), any());
     }
 }

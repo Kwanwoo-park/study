@@ -48,7 +48,10 @@ class PlaygroundLoginTest {
         assertThat(saved.getAuthorizationRequestUri()).isEqualTo(oauth.getAuthorizationRequestUri());
         assertThat(saved.getState()).isEqualTo(oauth.getState());
 
-        var handler = new AuthSuccessHandler(mock(MemberService.class), mock(JwtAuthenticationFacade.class),
+        var members = mock(MemberService.class);
+        org.mockito.Mockito.when(members.findMember("user"))
+                .thenReturn(spring.study.member.entity.Member.builder().role(spring.study.member.entity.Role.USER).build());
+        var handler = new AuthSuccessHandler(mock(AdminLogin.class), members, mock(JwtAuthenticationFacade.class),
                 cookies, mock(MobileOAuthCodeService.class));
         handler.onAuthenticationSuccess(callback, result, new TestingAuthenticationToken("user", null));
         assertThat(result.getRedirectedUrl()).isEqualTo(destination);

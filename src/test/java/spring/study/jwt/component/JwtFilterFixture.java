@@ -17,6 +17,10 @@ public final class JwtFilterFixture {
                 mock(OnlineUserService.class), mock(RefreshTokenRotation.class));
     }
 
+    public static String verifiedAdminAccess(JwtTokenProvider provider, spring.study.member.entity.Member admin) {
+        return provider.createAccessToken(admin, "test-session", java.time.Instant.now()).value();
+    }
+
     public static JwtAuthenticationFilter bearer(JwtTokenProvider provider, MemberTokenCacheService cache) {
         var tokens = mock(RefreshTokenService.class);
         org.mockito.Mockito.when(tokens.isSessionValid(org.mockito.ArgumentMatchers.eq("test-session"),

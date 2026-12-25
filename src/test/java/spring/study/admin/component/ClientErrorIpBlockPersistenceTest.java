@@ -168,7 +168,7 @@ class ClientErrorIpBlockPersistenceTest {
         var members = mock(MemberTokenCacheService.class);
         when(members.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
         var auth = JwtFilterFixture.bearer(tokens, members);
-        String accessToken = tokens.createAccessToken(admin, "test-session").value();
+        String accessToken = JwtFilterFixture.verifiedAdminAccess(tokens, admin);
         String address = "203.0.113.33";
         String path = "/missing-admin-fixture";
 

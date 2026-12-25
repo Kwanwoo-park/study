@@ -28,7 +28,7 @@ public class SessionRenewal {
     public Optional<AuthenticationTokens> renew(Member member, TokenClaims claims, String currentToken, String ip) {
         if (provider.shouldRotateRefresh(claims.expiresAt())) return rotateTokens(member, claims, ip);
         String sessionId = claims.sessionId();
-        IssuedToken access = provider.createAccessToken(member, sessionId);
+        IssuedToken access = provider.createAccessToken(member, sessionId, claims.adminVerifiedAt());
         refreshTokens.touchSession(sessionId, member.getId());
         updateLoginIfDue(member, claims.expiresAt());
         return Optional.of(new AuthenticationTokens(access.value(), currentToken,
@@ -36,8 +36,8 @@ public class SessionRenewal {
     }
 
     public Optional<AuthenticationTokens> rotateTokens(Member member, TokenClaims claims, String ip) {
-        IssuedToken access = provider.createAccessToken(member, claims.sessionId());
-        IssuedToken refresh = provider.createRefreshToken(member, claims.sessionId());
+        IssuedToken access = provider.createAccessToken(member, claims.sessionId(), claims.adminVerifiedAt());
+        IssuedToken refresh = provider.createRefreshToken(member, claims.sessionId(), claims.adminVerifiedAt());
         if (!rotation.rotate(claims.jti(), refresh.jti(), member, provider.refreshTokenDuration(), ip)) {
             return Optional.empty();
         }

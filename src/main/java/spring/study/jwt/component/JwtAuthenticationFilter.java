@@ -27,9 +27,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String SESSION_ID = JwtAuthenticationFilter.class.getName() + ".sessionId";
+    public static final String ADMIN_VERIFIED_AT = JwtAuthenticationFilter.class.getName() + ".adminVerifiedAt";
     private static final String VERIFIED_ROLE = JwtAuthenticationFilter.class.getName() + ".verifiedRole";
     private static final Set<String> TOKEN_MANAGEMENT_PATHS = Set.of(
-            "/api/member/login", "/api/member/logout",
+            "/api/member/login", "/api/member/logout", "/api/member/admin-login", "/api/mobile/auth/admin-login",
             "/api/mobile/auth/login", "/api/mobile/auth/refresh", "/api/mobile/auth/logout",
             "/api/mobile/auth/oauth/exchange"
     );
@@ -88,6 +89,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Member member = loadActiveMember(claims);
             if (member == null || !refreshTokenService.isSessionValid(claims.sessionId(), member.getId())) return null;
             request.setAttribute(SESSION_ID, claims.sessionId());
+            request.setAttribute(ADMIN_VERIFIED_AT, claims.adminVerifiedAt());
             return member;
         } catch (JwtValidationException ignored) {
             return null;
@@ -124,6 +126,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // These endpoints issue or revoke tokens themselves. Do not rotate immediately before them.
             String path = request.getRequestURI().substring(request.getContextPath().length());
             request.setAttribute(SESSION_ID, claims.sessionId());
+            request.setAttribute(ADMIN_VERIFIED_AT, claims.adminVerifiedAt());
 
             if (TOKEN_MANAGEMENT_PATHS.contains(path) || path.startsWith("/login/oauth2/code/"))
                 return member;
@@ -151,7 +154,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .findOrLoad(claims.memberId(), tokenProvider.refreshTokenDuration())
                 .orElse(null);
 
-        if (member == null || member.isAccessBlocked() || !member.getEmail().equals(claims.email()))
+        if (member == null || member.isAccessBlocked() || !member.getEmail().equals(claims.email())
+                || !member.getRole().getValue().equals(claims.role()))
             return null;
 
         return member;

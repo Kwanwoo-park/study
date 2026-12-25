@@ -91,6 +91,10 @@ class EmailVerificationServiceTest {
             assertThat(service.consumePasswordChange(subject, EMAIL)).isTrue();
             assertThat(service.consumePasswordChange(subject, EMAIL)).isFalse();
             assertThatThrownBy(() -> service.verifyPasswordChange(subject, EMAIL, code)).isInstanceOf(ResponseStatusException.class);
+        } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
+            service.verifyAdminLogin(subject, EMAIL, code, SESSION);
+            assertThatThrownBy(() -> service.verifyAdminLogin(subject, EMAIL, code, SESSION))
+                    .isInstanceOf(ResponseStatusException.class);
         } else {
             String token = service.verify(purpose, subject, EMAIL, code, SESSION);
             assertThat(token).hasSize(43);
@@ -116,7 +120,7 @@ class EmailVerificationServiceTest {
 
     @ParameterizedTest
     @EnumSource(value = EmailVerificationPurpose.class, names = "REGISTRATION", mode = EnumSource.Mode.EXCLUDE)
-    void fifthWrongCodePermanentlyBlocksTheAddress(EmailVerificationPurpose purpose) {
+    void fifthWrongCodeInvalidatesChallengeWithoutPermanentlyLockingOutAdmins(EmailVerificationPurpose purpose) {
         String challenge = challenge(purpose, "123456");
         when(values.get(codeKey(purpose))).thenReturn(challenge, challenge, challenge, challenge, challenge, null);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
@@ -129,6 +133,11 @@ class EmailVerificationServiceTest {
                             assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
         verify(guard, never()).block(anyString(), anyString());
+        if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
+            assertThatThrownBy(() -> verifyCode(purpose, "654321")).isInstanceOf(ResponseStatusException.class);
+            verify(guard, never()).block(anyString(), anyString());
+            return;
+        }
         assertThatThrownBy(() -> verifyCode(purpose, "654321"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
@@ -345,6 +354,8 @@ class EmailVerificationServiceTest {
     private void verifyCode(EmailVerificationPurpose purpose, String code) {
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
             service.verifyPasswordChange(subject(purpose), EMAIL, code);
+        } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
+            service.verifyAdminLogin(subject(purpose), EMAIL, code, SESSION);
         } else {
             service.verify(purpose, subject(purpose), EMAIL, code, SESSION);
         }

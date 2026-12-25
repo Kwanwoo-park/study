@@ -15,6 +15,7 @@ import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +31,11 @@ public class LoginSessions {
     private final JwtCookieService cookies;
 
     public void startWeb(Member member, HttpServletRequest request, HttpServletResponse response, String ip) {
+        if (member.getRole() == Role.ADMIN) throw new IllegalStateException("Admin verification required");
+        completeWeb(member, request, response, ip);
+    }
+
+    void completeWeb(Member member, HttpServletRequest request, HttpServletResponse response, String ip) {
         // Register the new session before revoking the previous browser token.
         AuthenticationTokens tokens = issue(member, ip, "WEB");
         if (request != null) {
@@ -47,13 +53,19 @@ public class LoginSessions {
     }
 
     public AuthenticationTokens startMobile(Member member, String ip) {
+        if (member.getRole() == Role.ADMIN) throw new IllegalStateException("Admin verification required");
+        return completeMobile(member, ip);
+    }
+
+    AuthenticationTokens completeMobile(Member member, String ip) {
         return issue(member, ip, spring.study.chat.client.DeviceIdentity.platform());
     }
 
     private AuthenticationTokens issue(Member member, String ip, String client) {
         String sessionId = UUID.randomUUID().toString();
-        IssuedToken access = provider.createAccessToken(member, sessionId);
-        IssuedToken refresh = provider.createRefreshToken(member, sessionId);
+        Instant verified = member.getRole() == Role.ADMIN ? Instant.now() : null;
+        IssuedToken access = provider.createAccessToken(member, sessionId, verified);
+        IssuedToken refresh = provider.createRefreshToken(member, sessionId, verified);
         Duration ttl = provider.refreshTokenDuration();
         refreshTokens.saveSession(refresh.jti(), member, ttl, ip, sessionId, client);
         cache.save(member, ttl);

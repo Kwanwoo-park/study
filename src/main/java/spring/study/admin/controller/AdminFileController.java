@@ -1,5 +1,7 @@
 package spring.study.admin.controller;
 
+import spring.study.admin.config.AdminSessionCheck;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,11 +30,13 @@ public class AdminFileController {
         return adminFileFacade.list(page);
     }
 
+    @AdminSessionCheck.Required
     @PostMapping(value = {"", "/"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> upload(@RequestParam("file") MultipartFile file, @AuthenticationPrincipal Member member) {
         return adminFileFacade.upload(file, member);
     }
 
+    @AdminSessionCheck.Required
     @GetMapping("/{id}/download")
     public ResponseEntity<?> download(@PathVariable String id) {
         return adminFileFacade.download(id);

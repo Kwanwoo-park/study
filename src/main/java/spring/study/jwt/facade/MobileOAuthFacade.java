@@ -2,6 +2,8 @@ package spring.study.jwt.facade;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import spring.study.jwt.component.AdminLogin;
+import spring.study.member.entity.Role;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,7 @@ import java.util.Set;
 public class MobileOAuthFacade {
     private static final Set<String> SUPPORTED_PROVIDERS = Set.of("google", "naver");
 
+    private final AdminLogin adminLogin;
     private final JwtCookieService cookieService;
     private final MobileOAuthCodeService codeService;
     private final MemberService memberService;
@@ -41,8 +44,11 @@ public class MobileOAuthFacade {
 
     public ResponseEntity<?> exchange(MobileOAuthExchangeRequest request, String ipAddress) {
         return codeService.consume(request.code())
-                .map(memberService::updateLastLoginTime)
+                .map(memberService::findById)
+                .filter(member -> !member.isAccessBlocked())
                 .<ResponseEntity<?>>map(member -> {
+                    if (member.getRole() == Role.ADMIN) return adminLogin.mobile(member);
+                    member = memberService.updateLastLoginTime(member.getId());
                     AuthenticationTokens tokens = sessions.startMobile(member, ipAddress);
                     onlineUserService.markMobileActive(member.getId());
                     return ResponseEntity.ok(new MobileAuthResponse(member, tokens));

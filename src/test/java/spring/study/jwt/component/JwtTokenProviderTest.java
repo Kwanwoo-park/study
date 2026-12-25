@@ -33,6 +33,16 @@ class JwtTokenProviderTest {
     }
 
     @Test
+    void onlyAdminSessionsWithARecordedEmailCheckCanAuthenticate() {
+        String unverified = tokenProvider.createAccessToken(member, "admin-session").value();
+        assertThrows(JwtValidationException.class, () -> tokenProvider.parse(unverified, TokenName.ACCESS.getValue()));
+        var verified = java.time.Instant.now().minusSeconds(1900).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var refresh = tokenProvider.createRefreshToken(member, "admin-session", verified);
+        var claims = tokenProvider.parse(refresh.value(), TokenName.REFRESH.getValue());
+        org.junit.jupiter.api.Assertions.assertEquals(verified, claims.adminVerifiedAt());
+    }
+
+    @Test
     void modifiedTokenShouldBeRejected() {
         String token = tokenProvider.createAccessToken(member).value();
         String[] parts = token.split("\\.");

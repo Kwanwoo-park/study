@@ -267,6 +267,10 @@ public class EmailVerificationService {
         return redisTemplate.delete(key(EmailVerificationPurpose.PASSWORD_CHANGE, memberId, "verified"));
     }
 
+    public void verifyAdminLogin(String subject, String email, String code, String challenge) {
+        verifyCode(EmailVerificationPurpose.ADMIN_LOGIN, subject, email, code, challenge);
+    }
+
     private void verifyCode(EmailVerificationPurpose purpose, String subject, String email, String code,
                             String browserSessionId) {
         String address = recipientAddress(email).getAddress();
@@ -280,6 +284,12 @@ public class EmailVerificationService {
 
         String suppliedCode = purpose == EmailVerificationPurpose.EMAIL ? code.trim() : code;
         if (!matchesCode(savedCode.substring(prefix.length()), suppliedCode)) {
+            if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
+                // Exhaust the challenge, never permanently lock out an administrator.
+                redisTemplate.execute(RECORD_CODE_FAILURE, List.of(codeKey, key(purpose, subject, "attempt")),
+                        savedCode, Integer.toString(MAX_ATTEMPTS));
+                throw invalidCode();
+            }
             throw recordWrongCode(address, codeKey, key(purpose, subject, "attempt"), savedCode);
         }
 
@@ -315,7 +325,7 @@ public class EmailVerificationService {
     }
 
     private String createCode(EmailVerificationPurpose purpose) {
-        if (purpose == EmailVerificationPurpose.APPEAL || purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
+        if (purpose == EmailVerificationPurpose.ADMIN_LOGIN || purpose == EmailVerificationPurpose.APPEAL || purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
             return String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         }
 

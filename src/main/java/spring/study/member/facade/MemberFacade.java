@@ -3,6 +3,8 @@ package spring.study.member.facade;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import spring.study.jwt.component.AdminLogin;
+import spring.study.member.entity.Role;
 import spring.study.common.component.BusinessResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -41,6 +43,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class MemberFacade {
+    private final AdminLogin adminLogin;
     private final LoginSessions sessions;
     private final RequestRateLimiter limits;
     private final MemberService memberService;
@@ -66,6 +69,7 @@ public class MemberFacade {
             return failure(HttpStatus.BAD_REQUEST, -2L, failure.getMessage());
         }
 
+        if (member.getRole() == Role.ADMIN) return adminLogin.web(member, response);
         member = memberService.updateLastLoginTime(member.getId());
         sessions.startWeb(member, request, response, ipAddress);
         return memberResponse(member);

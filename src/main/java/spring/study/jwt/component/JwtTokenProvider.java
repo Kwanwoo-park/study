@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import spring.study.common.exception.JwtValidationException;
 import spring.study.jwt.entity.TokenName;
 import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 import spring.study.jwt.dto.IssuedToken;
 import spring.study.jwt.dto.TokenClaims;
 
@@ -72,11 +73,19 @@ public class JwtTokenProvider {
     }
 
     public IssuedToken createAccessToken(Member member, String sessionId) {
-        return createToken(member, TokenName.ACCESS.getValue(), accessTokenDuration(), sessionId);
+        return createAccessToken(member, sessionId, null);
+    }
+
+    IssuedToken createAccessToken(Member member, String sessionId, Instant adminVerifiedAt) {
+        return createToken(member, TokenName.ACCESS.getValue(), accessTokenDuration(), sessionId, adminVerifiedAt);
     }
 
     public IssuedToken createRefreshToken(Member member, String sessionId) {
-        return createToken(member, TokenName.REFRESH.getValue(), refreshTokenDuration(), sessionId);
+        return createRefreshToken(member, sessionId, null);
+    }
+
+    IssuedToken createRefreshToken(Member member, String sessionId, Instant adminVerifiedAt) {
+        return createToken(member, TokenName.REFRESH.getValue(), refreshTokenDuration(), sessionId, adminVerifiedAt);
     }
 
     public TokenClaims parse(String token, String expectedType) {
@@ -111,8 +120,14 @@ public class JwtTokenProvider {
             if (!expiresAt.isAfter(Instant.now()))
                 throw new JwtValidationException("JWT expired");
 
+            Instant verified = null;
+            if (Role.ADMIN.getValue().equals(payload.get("role"))) {
+                verified = Instant.ofEpochSecond(longClaim(payload, "adminVerifiedAt"));
+                if (verified.isAfter(Instant.now()) || payload.get("sid") == null)
+                    throw new JwtValidationException("Administrator must sign in again");
+            }
             return new TokenClaims(longClaim(payload, "uid"), stringClaim(payload, "sub"), stringClaim(payload, "role"),
-                    type, stringClaim(payload, "jti"), expiresAt, (String) payload.get("sid"));
+                    type, stringClaim(payload, "jti"), expiresAt, (String) payload.get("sid"), verified);
         } catch (JwtValidationException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -166,7 +181,7 @@ public class JwtTokenProvider {
         return !expiresAt.isAfter(Instant.now().plus(Duration.ofDays(1)));
     }
 
-    private IssuedToken createToken(Member member, String type, Duration duration, String sessionId) {
+    private IssuedToken createToken(Member member, String type, Duration duration, String sessionId, Instant adminVerifiedAt) {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(duration);
         String jti = UUID.randomUUID().toString();
@@ -177,6 +192,8 @@ public class JwtTokenProvider {
         payload.put("sub", member.getEmail());
         payload.put("uid", member.getId());
         payload.put("role", member.getRole().getValue());
+        if (member.getRole() == Role.ADMIN && adminVerifiedAt != null && sessionId != null)
+            payload.put("adminVerifiedAt", adminVerifiedAt.getEpochSecond());
         payload.put("type", type);
         payload.put("jti", jti);
         if (sessionId != null) payload.put("sid", sessionId);

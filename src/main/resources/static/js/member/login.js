@@ -42,6 +42,11 @@ loginForm.addEventListener('submit', async event => {
             body: JSON.stringify({email: email.value, password: password.value}),
         });
         const result = await response.json();
+        if (response.status === 202 && result.verificationRequired) {
+            password.value = '';
+            location.assign('/member/login/verify');
+            return;
+        }
         if (response.ok && result.result > 0) {
             if (!requestedUrl) alert(result.member.name + '님 환영합니다!');
             window.location.href = loginDestination();

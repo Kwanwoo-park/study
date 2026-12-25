@@ -51,6 +51,7 @@ class MobileLoginTest {
 
     @Test
     void oauthExchangeIssuesTokensForTheUpdatedMemberOnce() {
+        when(members.findById(1L)).thenReturn(Member.builder().id(1L).email(EMAIL).build());
         when(codes.consume("single-use")).thenReturn(Optional.of(1L));
         var expected = expectSession();
 

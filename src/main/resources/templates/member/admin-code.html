@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>관리자 이메일 인증 · Kwanwoo Study</title>
+  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+</head>
+<body>
+<script th:replace="~{fragments/common :: themeScript}"></script>
+<main class="container py-5">
+  <form class="card col-lg-5 mx-auto p-4 shadow-sm" id="admin-code" method="post">
+    <h1 class="fs-4">관리자 이메일 인증</h1>
+    <p>가입 이메일로 보낸 인증번호를 5분 안에 입력해 주세요.</p>
+    <label class="form-label" for="digits">인증번호 6자리</label>
+    <input class="form-control form-control-lg" id="digits" autocomplete="one-time-code"
+           inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autofocus>
+    <p class="mt-2 text-danger" role="alert" id="code-error"></p>
+    <button class="btn btn-primary" type="submit">인증하고 로그인</button>
+    <a class="text-center mt-3" href="/member/login">다시 로그인</a>
+  </form>
+</main>
+<script defer src="/js/member/admin-code.js?v=20261225-login"></script>
+</body>
+</html>

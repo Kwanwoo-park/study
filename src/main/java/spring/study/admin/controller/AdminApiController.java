@@ -1,5 +1,7 @@
 package spring.study.admin.controller;
 
+import spring.study.admin.config.AdminSessionCheck;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -46,11 +48,13 @@ public class AdminApiController {
         return asAdmin(member -> adminFacade.memberPermit(requestDto));
     }
 
+    @AdminSessionCheck.Required
     @PatchMapping("/member/deny")
     public ResponseEntity<?> memberDeny(@RequestBody MemberRequestDto requestDto) {
         return asAdmin(member -> adminFacade.memberDeny(requestDto));
     }
 
+    @AdminSessionCheck.Required
     @DeleteMapping("/member/withdrawal")
     public ResponseEntity<?> memberWithdrawal(@RequestParam String email) {
         return asAdmin(member -> withdrawal.deleteMember(email));

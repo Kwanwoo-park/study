@@ -1,6 +1,8 @@
 package spring.study.jwt.facade;
 
 import lombok.RequiredArgsConstructor;
+import spring.study.jwt.component.AdminLogin;
+import spring.study.member.entity.Role;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -29,6 +31,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class MobileAuthFacade {
+    private final AdminLogin adminLogin;
     private final LoginSessions sessions;
     private final JwtTokenProvider tokenProvider;
     private final MemberService memberService;
@@ -51,6 +54,7 @@ public class MobileAuthFacade {
 
         try {
             Member member = passwordLoginGuard.authenticate(request.getEmail(), request.getPassword(), ipAddress);
+            if (member.getRole() == Role.ADMIN) return adminLogin.mobile(member);
             member = memberService.updateLastLoginTime(member.getId());
             AuthenticationTokens tokens = sessions.startMobile(member, ipAddress);
             onlineUserService.markMobileActive(member.getId());
@@ -101,7 +105,8 @@ public class MobileAuthFacade {
         Member member = tokenCache
                 .findOrLoad(claims.memberId(), tokenProvider.refreshTokenDuration())
                 .orElseThrow(() -> new JwtValidationException("Member not found"));
-        if (member.isAccessBlocked() || !member.getEmail().equals(claims.email())) {
+        if (member.isAccessBlocked() || !member.getEmail().equals(claims.email())
+                || !member.getRole().getValue().equals(claims.role())) {
             sessions.revokeById(claims.jti());
             throw new JwtValidationException("Member access blocked");
         }
