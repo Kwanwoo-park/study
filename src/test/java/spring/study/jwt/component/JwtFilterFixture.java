@@ -32,7 +32,7 @@ public final class JwtFilterFixture {
     public static JwtAuthenticationFilter create(
             JwtTokenProvider provider, MemberService members, JwtCookieService cookies, RefreshTokenService tokens,
             MemberTokenCacheService cache, OnlineUserService online, RefreshTokenRotation rotation) {
-        return new JwtAuthenticationFilter(provider, cookies, tokens, cache, online,
+        return new JwtAuthenticationFilter(provider, cookies, tokens, online,
                 new LoginSessions(provider, cache, tokens, cookies),
                 new SessionRenewal(provider, members, tokens, cache, rotation));
     }

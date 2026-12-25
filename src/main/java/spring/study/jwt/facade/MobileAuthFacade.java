@@ -1,8 +1,7 @@
 package spring.study.jwt.facade;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import spring.study.jwt.component.AdminLogin;
-import spring.study.member.entity.Role;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -10,35 +9,39 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.stereotype.Service;
 import spring.study.common.exception.JwtValidationException;
 import spring.study.common.service.OnlineUserService;
-import spring.study.jwt.component.JwtTokenProvider;
+import spring.study.jwt.component.AdminLogin;
 import spring.study.jwt.component.LoginSessions;
 import spring.study.jwt.component.SessionRenewal;
 import spring.study.jwt.dto.AuthenticationTokens;
 import spring.study.jwt.dto.MobileAuthRequest;
 import spring.study.jwt.dto.MobileAuthResponse;
 import spring.study.jwt.dto.MobileMemberResponse;
+import spring.study.jwt.dto.MobileOAuthExchangeRequest;
 import spring.study.jwt.dto.TokenClaims;
-import spring.study.jwt.entity.TokenName;
-import spring.study.jwt.service.MemberTokenCacheService;
-import spring.study.jwt.service.RefreshTokenService;
+import spring.study.jwt.service.JwtCookieService;
+import spring.study.jwt.service.MobileOAuthCodeService;
 import spring.study.member.component.PasswordLoginGuard;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
+import java.net.URI;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class MobileAuthFacade {
+    private static final Set<String> SUPPORTED_PROVIDERS = Set.of("google", "naver");
+
     private final AdminLogin adminLogin;
     private final LoginSessions sessions;
-    private final JwtTokenProvider tokenProvider;
     private final MemberService memberService;
     private final PasswordLoginGuard passwordLoginGuard;
-    private final MemberTokenCacheService tokenCache;
+    private final JwtCookieService cookieService;
+    private final MobileOAuthCodeService codeService;
     private final OnlineUserService onlineUserService;
-    private final RefreshTokenService refreshTokenService;
     private final SessionRenewal renewal;
 
     public ResponseEntity<?> me(Member member) {
@@ -54,16 +57,38 @@ public class MobileAuthFacade {
 
         try {
             Member member = passwordLoginGuard.authenticate(request.getEmail(), request.getPassword(), ipAddress);
-            if (member.getRole() == Role.ADMIN) return adminLogin.mobile(member);
-            member = memberService.updateLastLoginTime(member.getId());
-            AuthenticationTokens tokens = sessions.startMobile(member, ipAddress);
-            onlineUserService.markMobileActive(member.getId());
-            return ResponseEntity.ok(new MobileAuthResponse(member, tokens));
+            return completeLogin(member, ipAddress);
         } catch (BadCredentialsException exception) {
             return error(HttpStatus.UNAUTHORIZED, exception.getMessage());
         } catch (DisabledException exception) {
             return error(HttpStatus.FORBIDDEN, exception.getMessage());
         }
+    }
+
+    public ResponseEntity<?> startOAuth(String provider, HttpServletResponse response) {
+        if (!SUPPORTED_PROVIDERS.contains(provider)) {
+            return error(HttpStatus.BAD_REQUEST, "지원하지 않는 로그인 방식입니다");
+        }
+        cookieService.writeMobileOAuthMarker(response);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(URI.create("/oauth2/authorization/" + provider))
+                .build();
+    }
+
+    public ResponseEntity<?> exchange(MobileOAuthExchangeRequest request, String ipAddress) {
+        var member = codeService.consume(request.code()).map(memberService::findById).orElse(null);
+        if (member == null || member.isAccessBlocked()) {
+            return error(HttpStatus.UNAUTHORIZED, "OAuth 로그인이 만료되었거나 유효하지 않습니다");
+        }
+        return completeLogin(member, ipAddress);
+    }
+
+    private ResponseEntity<?> completeLogin(Member member, String ipAddress) {
+        if (member.getRole() == Role.ADMIN) return adminLogin.mobile(member);
+        Member updated = memberService.updateLastLoginTime(member.getId());
+        AuthenticationTokens tokens = sessions.startMobile(updated, ipAddress);
+        onlineUserService.markMobileActive(updated.getId());
+        return ResponseEntity.ok(new MobileAuthResponse(updated, tokens));
     }
 
     public ResponseEntity<?> refresh(MobileAuthRequest request, String ipAddress) {
@@ -95,18 +120,11 @@ public class MobileAuthFacade {
     }
 
     private AuthenticationTokens refresh(String refreshTokenValue, String ipAddress) {
-        TokenClaims claims = tokenProvider.parse(refreshTokenValue, TokenName.REFRESH.getValue());
-        if (claims.sessionId() == null) throw new JwtValidationException("Session required");
-        if (!refreshTokenService.isValid(claims.jti(), claims.memberId())) {
-            refreshTokenService.rejectReuse(claims);
-            throw new JwtValidationException("Revoked refresh token");
-        }
-
-        Member member = tokenCache
-                .findOrLoad(claims.memberId(), tokenProvider.refreshTokenDuration())
+        TokenClaims claims = sessions.currentRefresh(refreshTokenValue)
+                .orElseThrow(() -> new JwtValidationException("Inactive refresh token"));
+        Member member = sessions.findMember(claims)
                 .orElseThrow(() -> new JwtValidationException("Member not found"));
-        if (member.isAccessBlocked() || !member.getEmail().equals(claims.email())
-                || !member.getRole().getValue().equals(claims.role())) {
+        if (!claims.matchesActiveMember(member)) {
             sessions.revokeById(claims.jti());
             throw new JwtValidationException("Member access blocked");
         }

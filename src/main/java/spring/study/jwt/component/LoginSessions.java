@@ -19,6 +19,7 @@ import spring.study.member.entity.Role;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 
@@ -70,6 +71,19 @@ public class LoginSessions {
         refreshTokens.saveSession(refresh.jti(), member, ttl, ip, sessionId, client);
         cache.save(member, ttl);
         return AuthenticationTokens.of(access, refresh);
+    }
+
+    /** A superseded token must not trigger a member lookup or overwrite newer browser cookies. */
+    public Optional<TokenClaims> currentRefresh(String token) {
+        TokenClaims claims = provider.parse(token, TokenName.REFRESH.getValue());
+        if (claims.sessionId() == null) return Optional.empty();
+        if (refreshTokens.isValid(claims.jti(), claims.memberId())) return Optional.of(claims);
+        refreshTokens.rejectReuse(claims);
+        return Optional.empty();
+    }
+
+    public Optional<Member> findMember(TokenClaims claims) {
+        return cache.findOrLoad(claims.memberId(), provider.refreshTokenDuration());
     }
 
     public OptionalLong revoke(String value) {

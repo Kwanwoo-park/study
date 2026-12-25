@@ -15,7 +15,6 @@ import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.dto.TokenClaims;
 import spring.study.jwt.entity.TokenName;
 import spring.study.jwt.service.JwtCookieService;
-import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -37,7 +36,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider tokenProvider;
     private final JwtCookieService cookieService;
     private final RefreshTokenService refreshTokenService;
-    private final MemberTokenCacheService tokenCache;
     private final OnlineUserService onlineUserService;
     private final LoginSessions sessions;
     private final SessionRenewal renewal;
@@ -88,8 +86,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             TokenClaims claims = tokenProvider.parse(token, TokenName.ACCESS.getValue());
             Member member = loadActiveMember(claims);
             if (member == null || !refreshTokenService.isSessionValid(claims.sessionId(), member.getId())) return null;
-            request.setAttribute(SESSION_ID, claims.sessionId());
-            request.setAttribute(ADMIN_VERIFIED_AT, claims.adminVerifiedAt());
+            bindSession(request, claims);
             return member;
         } catch (JwtValidationException ignored) {
             return null;
@@ -106,13 +103,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return null;
 
         try {
-            TokenClaims claims = tokenProvider.parse(token, TokenName.REFRESH.getValue());
-
-            if (claims.sessionId() == null) return null;
-            if (!refreshTokenService.isValid(claims.jti(), claims.memberId())) {
-                refreshTokenService.rejectReuse(claims);
-                return null;
-            }
+            TokenClaims claims = sessions.currentRefresh(token).orElse(null);
+            if (claims == null) return null;
 
             Member member = loadActiveMember(claims);
 
@@ -125,8 +117,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             // These endpoints issue or revoke tokens themselves. Do not rotate immediately before them.
             String path = request.getRequestURI().substring(request.getContextPath().length());
-            request.setAttribute(SESSION_ID, claims.sessionId());
-            request.setAttribute(ADMIN_VERIFIED_AT, claims.adminVerifiedAt());
+            bindSession(request, claims);
 
             if (TOKEN_MANAGEMENT_PATHS.contains(path) || path.startsWith("/login/oauth2/code/"))
                 return member;
@@ -150,15 +141,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private Member loadActiveMember(TokenClaims claims) {
-        Member member = tokenCache
-                .findOrLoad(claims.memberId(), tokenProvider.refreshTokenDuration())
-                .orElse(null);
+        return sessions.findMember(claims).filter(claims::matchesActiveMember).orElse(null);
+    }
 
-        if (member == null || member.isAccessBlocked() || !member.getEmail().equals(claims.email())
-                || !member.getRole().getValue().equals(claims.role()))
-            return null;
-
-        return member;
+    private void bindSession(HttpServletRequest request, TokenClaims claims) {
+        request.setAttribute(SESSION_ID, claims.sessionId());
+        request.setAttribute(ADMIN_VERIFIED_AT, claims.adminVerifiedAt());
     }
 
     private void setAuthentication(Member member) {

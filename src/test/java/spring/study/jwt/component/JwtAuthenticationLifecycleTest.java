@@ -168,9 +168,12 @@ class JwtAuthenticationLifecycleTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/member/logout");
         request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
 
-        filter.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, mock(FilterChain.class));
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(response.getHeaders("Set-Cookie")).isEmpty();
+        verify(refreshTokens).rejectReuse(argThat(claims -> claims.jti().equals(refresh.jti())));
         verifyNoInteractions(cache);
         verify(provider, never()).createRefreshToken(any(), any(), any());
     }
