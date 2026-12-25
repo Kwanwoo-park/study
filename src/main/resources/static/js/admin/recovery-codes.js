@@ -70,7 +70,7 @@
                 return;
             }
             clearSetup();
-            location.replace('/member/login');
+            location.assign('/member/login');
         } catch {
             error.textContent = '결과를 확인할 수 없습니다. 다시 로그인해 설정 상태를 확인하세요.';
         } finally {
