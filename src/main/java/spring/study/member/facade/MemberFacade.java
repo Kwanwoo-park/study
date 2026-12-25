@@ -10,6 +10,7 @@ import spring.study.member.entity.Role;
 import spring.study.common.component.BusinessResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -157,7 +158,8 @@ public class MemberFacade {
         if (member == null) {
             return failure(HttpStatus.NOT_FOUND, -10L, "존재하지 않는 회원 정보입니다");
         }
-        return memberResponse(member);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Map.of("result", 10L, "member", Map.of("email", member.getEmail())));
     }
 
     public ResponseEntity<?> updatePassword(String password, Member member) {
@@ -180,8 +182,11 @@ public class MemberFacade {
         ));
     }
 
-    public ResponseEntity<?> updatePhone(MemberRequestDto dto) {
+    public ResponseEntity<?> updatePhone(MemberRequestDto dto, Member member) {
         if (!StringUtils.hasText(dto.getEmail())) return invalidInput("이메일이 입력되지 않았습니다");
+        if (!member.getEmail().equals(dto.getEmail())) {
+            return failure(HttpStatus.FORBIDDEN, -1L, "본인의 회원 정보만 변경할 수 있습니다.");
+        }
         if (!StringUtils.hasText(dto.getPhone())) return invalidInput("전화번호가 입력되지 않았습니다");
         if (!StringUtils.hasText(dto.getBirth())) return invalidInput("생년월일이 입력되지 않았습니다");
 
@@ -189,7 +194,6 @@ public class MemberFacade {
             return failure(HttpStatus.BAD_REQUEST, -2L, "유효하지 않은 생년월일 입니다");
         }
 
-        Member member = memberService.findMember(dto.getEmail());
         int result = memberService.updatePhoneAndBirth(member.getId(), dto.getPhone(), dto.getBirth());
 
         if (result == -2) {

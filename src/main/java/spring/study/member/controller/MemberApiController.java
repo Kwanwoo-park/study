@@ -109,7 +109,7 @@ public class MemberApiController {
 
     @PatchMapping("/updatePhone")
     public ResponseEntity<?> updatePhone(@RequestBody @Valid MemberRequestDto memberUpdateDto) {
-        return memberFacade.updatePhone(memberUpdateDto);
+        return memberFacade.updatePhone(memberUpdateDto, jwtManager.requireMember());
     }
 
     @PatchMapping("/visibility")

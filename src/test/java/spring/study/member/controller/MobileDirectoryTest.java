@@ -22,6 +22,7 @@ import spring.study.board.service.BoardService;
 import spring.study.member.facade.MemberFacade;
 import spring.study.member.facade.MobileReadFacade;
 import spring.study.member.service.MemberService;
+import spring.study.member.service.UserService;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.follow.service.FollowService;
 import spring.study.playground.component.RooftopRoom;
@@ -57,6 +58,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -71,6 +73,7 @@ class MobileDirectoryTest {
     @InjectMocks private ChatFacade chat;
     @Mock private FollowService follows;
     @Mock private MemberService members;
+    @Mock private UserService users;
     @InjectMocks private MemberFacade memberFacade;
     @Mock private VisibilityAccessPolicy visibility;
     @Mock private BoardService boards;
@@ -108,6 +111,34 @@ class MobileDirectoryTest {
                           {"id":9,"email":"friend@example.test","name":"소연","profile":"/img/friend.png"}
                         ]}
                         """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void accountRecoveryReturnsOnlyTheEmailNeededForVerification() throws Exception {
+        when(users.replacePhoneNumber("01000000000")).thenReturn("normalized");
+        when(members.findMember("normalized", "2000-01-01")).thenReturn(Member.builder()
+                .id(37L).email("recover@example.test").name("private").phone("01000000000").birth("2000-01-01").build());
+        mvc.perform(get("/api/member/find/info").param("birth", "2000-01-01").param("phone", "01000000000"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().json("""
+                        {"result":10,"member":{"email":"recover@example.test"}}
+                        """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void phoneChangesAreBoundToTheAuthenticatedMember() throws Exception {
+        String body = """
+                {"email":"owner@example.test","phone":"01000000000","birth":"2000-01-01"}
+                """;
+        String path = "/api/member/updatePhone";
+        mvc.perform(patch(path).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        when(auth.getLoginMember()).thenReturn(Member.builder().id(3L).email("owner@example.test").role(Role.USER).build());
+        mvc.perform(patch(path).contentType("application/json").content(body.replace("owner@", "other@")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(members);
+        mvc.perform(patch(path).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result").value(3));
+        verify(members).updatePhoneAndBirth(3L, "01000000000", "2000-01-01");
     }
 
     @Test
