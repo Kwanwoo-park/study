@@ -11,6 +11,7 @@ import spring.study.account.entity.AccountType;
 import spring.study.account.repository.AccountRepository;
 import spring.study.account.service.AccountService;
 import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.component.RateLimit;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.entity.Member;
@@ -42,6 +43,7 @@ class PaymentApprovalTest {
         request.setAttribute(JwtAuthenticationFilter.SESSION_ID, "current");
         var pending = assertThrows(PaymentApproval.Required.class, () -> pay("222", 100_000));
         verifyNoInteractions(mail);
+        verify(limits).check(RateLimit.TRANSFER, RateLimit.member(1L));
         var response = new PaymentApprovalAdvice(mail, limits).challenge(pending, request);
         assertThat(response.getStatusCode().value()).isEqualTo(428);
         assertThat(response.getBody().toString()).contains("PAYMENT_APPROVAL", "6789", "판매자")
@@ -58,6 +60,7 @@ class PaymentApprovalTest {
         request.addHeader(PaymentApproval.HEADER, "012345");
         assertThatThrownBy(() -> pay("222", 99_999)).isInstanceOf(ResponseStatusException.class);
         pay("222", 100_000);
+        verify(limits, times(2)).check(RateLimit.TRANSFER, RateLimit.member(1L));
         verify(mail).verifyPayment("1", user.getEmail(), "012345", pending.binding);
     }
 
@@ -76,7 +79,7 @@ class PaymentApprovalTest {
         assertThrows(PaymentApproval.Required.class, () -> accounts.pay(source, user, target, seller, 100_000, "구매", "1"));
         assertThat(source.getAmount()).isEqualTo(100_000L);
         assertThat(target.getAmount()).isZero();
-        verifyNoInteractions(mail);
+        verifyNoInteractions(mail, limits);
     }
 
     @Test

@@ -153,6 +153,11 @@ class RequestRateLimitFilterTest {
         board.setContentType("multipart/form-data; boundary=fixture");
         assertThat(HttpRatePolicy.buckets(board, null, "192.0.2.10"))
                 .containsExactly(GUEST.forSubject(ip), WRITE.forSubject(ip), POST.forSubject(ip), UPLOAD.forSubject(ip));
+        var auth = UsernamePasswordAuthenticationToken.authenticated(Member.builder().id(9L).build(), null, List.of());
+        assertThat(HttpRatePolicy.buckets(request("PATCH", "/api/account/tran", "192.0.2.10"), auth, "192.0.2.10"))
+                .contains(WRITE.forSubject(member(9))).doesNotContain(TRANSFER.forSubject(member(9)));
+        assertThat(HttpRatePolicy.buckets(request("POST", "/api/payments/splits", "192.0.2.10"), auth, "192.0.2.10"))
+                .contains(TRANSFER.forSubject(member(9)));
         assertThat(HttpRatePolicy.buckets(request("PATCH", "/api/account/tran", "192.0.2.10"), null, "192.0.2.10"))
                 .contains(TRANSFER.forSubject(ip));
         assertThat(HttpRatePolicy.buckets(request("POST", "/api/board/purchase", "192.0.2.10"), null, "192.0.2.10"))

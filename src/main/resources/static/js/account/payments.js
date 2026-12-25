@@ -65,7 +65,7 @@
                 : '화면을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
         }
         if (!response.ok) {
-            if (response.status === 429) throw new Error('잠시 후 다시 시도해 주세요. 결제와 이체는 합산 분당 3회까지 가능해요.');
+            if (response.status === 429) throw new Error(data.message || '요청이 많습니다. 잠시 후 다시 시도해 주세요.');
             throw new Error(data.message || '요청을 처리하지 못했어요. 새로고침 후 다시 확인해 주세요.');
         }
         return data;

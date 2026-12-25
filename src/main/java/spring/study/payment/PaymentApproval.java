@@ -34,13 +34,14 @@ public class PaymentApproval {
                         String description, String reference) {
         if (amount < threshold) {
             rejectUnexpectedCode();
-            return;
+        } else {
+            String destination = description.equals("계좌 이체") ? target
+                    : Objects.toString(recipient.getName(), "회원").replaceAll("[\\p{Cc}\\p{Cf}]", "") + " (계좌 끝 " + tail(target) + ")";
+            String details = description + " · 출금 계좌 끝 " + tail(source)
+                    + " · 받는 곳 " + destination + " · " + PaymentTransfer.won(amount);
+            require(owner, details, "payment", source, recipient.getId(), target, amount, description, reference);
         }
-        String destination = description.equals("계좌 이체") ? target
-                : Objects.toString(recipient.getName(), "회원").replaceAll("[\\p{Cc}\\p{Cf}]", "") + " (계좌 끝 " + tail(target) + ")";
-        String details = description + " · 출금 계좌 끝 " + tail(source)
-                + " · 받는 곳 " + destination + " · " + PaymentTransfer.won(amount);
-        require(owner, details, "payment", source, recipient.getId(), target, amount, description, reference);
+        limits.check(RateLimit.TRANSFER, RateLimit.member(owner.getId()));
     }
 
     public void payout(Member owner, String description, String previous, String account, long revision) {

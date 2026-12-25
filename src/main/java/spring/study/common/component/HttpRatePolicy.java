@@ -64,7 +64,11 @@ final class HttpRatePolicy {
             case "POST /api/board/write" -> buckets.add(POST.forSubject(subject));
             case "POST /api/comment", "POST /api/reply" -> buckets.add(COMMENT.forSubject(subject));
             case "PATCH /api/account/tran", "POST /api/board/purchase", "POST /api/payments/support",
-                 "POST /api/payments/pay", "POST /api/payments/splits" -> buckets.add(TRANSFER.forSubject(subject));
+                 "POST /api/payments/pay" -> {
+                // Member debits are counted by PaymentApproval after any challenge succeeds.
+                if (subject.equals(ip)) buckets.add(TRANSFER.forSubject(subject));
+            }
+            case "POST /api/payments/splits" -> buckets.add(TRANSFER.forSubject(subject));
             case "POST /api/member/register" -> buckets.add(SIGNUP.forSubject(ip));
         }
         if ("POST".equals(request.getMethod()) && MAIL_SEND_PATHS.contains(path)) buckets.add(SEND_CODE.forSubject(ip));
