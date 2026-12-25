@@ -1,4 +1,4 @@
-FROM bellsoft/liberica-openjdk-alpine:17 AS builder
+FROM bellsoft/liberica-openjdk-alpine:27 AS builder
 WORKDIR /app
 COPY . .
 ARG GIT_COMMIT
