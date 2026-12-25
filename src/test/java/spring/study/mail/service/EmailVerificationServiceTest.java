@@ -91,6 +91,10 @@ class EmailVerificationServiceTest {
             assertThat(service.consumePasswordChange(subject, EMAIL)).isTrue();
             assertThat(service.consumePasswordChange(subject, EMAIL)).isFalse();
             assertThatThrownBy(() -> service.verifyPasswordChange(subject, EMAIL, code)).isInstanceOf(ResponseStatusException.class);
+        } else if (purpose == EmailVerificationPurpose.PAYMENT) {
+            service.verifyPayment(subject, EMAIL, code, SESSION);
+            assertThatThrownBy(() -> service.verifyPayment(subject, EMAIL, code, SESSION))
+                    .isInstanceOf(ResponseStatusException.class);
         } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
             service.verifyAdminLogin(subject, EMAIL, code, SESSION);
             assertThatThrownBy(() -> service.verifyAdminLogin(subject, EMAIL, code, SESSION))
@@ -134,7 +138,7 @@ class EmailVerificationServiceTest {
                             assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
         verify(guard, never()).block(anyString(), anyString());
-        if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
+        if (purpose == EmailVerificationPurpose.ADMIN_LOGIN || purpose == EmailVerificationPurpose.PAYMENT) {
             assertThatThrownBy(() -> verifyCode(purpose, "654321")).isInstanceOf(ResponseStatusException.class);
             verify(guard, never()).block(anyString(), anyString());
             return;
@@ -355,6 +359,8 @@ class EmailVerificationServiceTest {
     private void verifyCode(EmailVerificationPurpose purpose, String code) {
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
             service.verifyPasswordChange(subject(purpose), EMAIL, code);
+        } else if (purpose == EmailVerificationPurpose.PAYMENT) {
+            service.verifyPayment(subject(purpose), EMAIL, code, SESSION);
         } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
             service.verifyAdminLogin(subject(purpose), EMAIL, code, SESSION);
         } else {

@@ -70,6 +70,7 @@ class MobileContractTest {
                 mock(MobileReadController.class), mock(MobileAuthController.class), mock(AdminApiController.class),
                 mock(TodoApiController.class), mock(BugReportController.class), mock(MemoApiController.class),
                 mock(spring.study.account.controller.AccountApiController.class),
+                mock(spring.study.board.controller.BoardPaymentController.class),
                 mock(spring.study.studio.social.MeetingActions.class),
                 mock(spring.study.notification.controller.NotificationApiController.class),
                 mock(spring.study.studio.activity.ActivityController.class),

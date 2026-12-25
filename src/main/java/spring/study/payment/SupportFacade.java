@@ -33,6 +33,7 @@ public class SupportFacade {
     private final BoardService boards;
     private final VisibilityAccessPolicy visibility;
     private final PaymentTransfer transfer;
+    private final PaymentApproval approval;
     private final ApplicationEventPublisher events;
 
     public record AccountOption(String account, String name, long amount) {}
@@ -53,6 +54,7 @@ public class SupportFacade {
     public void configure(Member me, String account) {
         var owner = found(em.find(Member.class, me.getId(), LockModeType.PESSIMISTIC_WRITE));
         if (account != null) accounts.requirePayoutAccount(owner, account);
+        approval.payout(owner, "후원 계좌 설정", owner.getSupportAccount(), account, 0);
         owner.receiveSupportIn(account);
         events.publishEvent(new MemberChangedEvent(owner.getId()));
     }
@@ -107,7 +109,7 @@ public class SupportFacade {
         item.requestKey = request.requestKey();
         item.message = message;
         item.payment = transfer.send(me, request.account(), recipient, recipient.getSupportAccount(),
-                amount, PaymentPurpose.SUPPORT, "작성자 후원");
+                amount, PaymentPurpose.SUPPORT, "작성자 후원", request.requestKey() + ":" + request.board() + ":" + message);
         em.persist(item);
         transfer.alert(recipient, me.getName() + "님이 " + won(amount) + "을 후원했어요.", "support-received");
         transfer.alert(me, recipient.getName() + "님에게 " + won(amount) + "을 후원했어요.", "support-sent");

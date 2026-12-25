@@ -27,6 +27,7 @@ public class TemplateStoreFacade {
     private final AccountService accounts;
     private final PaymentTransfer payments;
     private final TransactionAlerts alerts;
+    private final spring.study.payment.PaymentApproval approval;
 
     public record Sale(BigDecimal price, String preview, String payoutAccount, long revision) {}
     public record Buy(String account, BigDecimal expectedPrice) {}
@@ -50,6 +51,7 @@ public class TemplateStoreFacade {
         require(t.price > 0, "판매 중인 템플릿을 선택해 주세요.");
         if (!change.pause) {
             accounts.requirePayoutAccount(me, change.account);
+            approval.payout(me, "템플릿 정산 #" + id, t.payoutAccount, change.account, change.revision);
             t.payoutAccount = change.account;
         }
         t.paused = change.pause;
@@ -64,6 +66,7 @@ public class TemplateStoreFacade {
         long price = PaymentTransfer.wholeWon(input.price);
         PaymentTransfer.checkAmount(price);
         accounts.requirePayoutAccount(me, input.payoutAccount);
+        approval.payout(me, "템플릿 판매 #" + id + " · " + price + "원", t.payoutAccount, input.payoutAccount, input.revision);
         t.preview = text(input.preview, 120);
         t.price = price;
         t.payoutAccount = input.payoutAccount;
@@ -90,7 +93,7 @@ public class TemplateStoreFacade {
         require(!t.paused, "판매가 일시 정지됐어요.");
         require(t.price > 0 && t.price == PaymentTransfer.wholeWon(input.expectedPrice), "가격이 변경됐어요. 다시 확인해 주세요.");
         var payment = payments.send(me, input.account, t.owner, t.payoutAccount, t.price,
-                PaymentPurpose.TEMPLATE, "템플릿 구매 #" + t.id);
+                PaymentPurpose.TEMPLATE, "템플릿 구매 #" + t.id, t.shareKey);
         var order = new TemplatePurchase();
         order.transactionId = payment.getId();
         order.sellerId = t.owner.getId();
@@ -198,7 +201,7 @@ public class TemplateStoreFacade {
         if ("APPROVE".equals(request.action)) {
             allowed(seller);
             var transfer = payments.send(me, request.account, p.buyer, p.refundAccount, p.price,
-                    PaymentPurpose.TEMPLATE_REFUND, "템플릿 환불 #" + id);
+                    PaymentPurpose.TEMPLATE_REFUND, "템플릿 환불 #" + id, String.valueOf(id));
             p.refundId = transfer.getId();
             p.rating = null;
             p.review = null;

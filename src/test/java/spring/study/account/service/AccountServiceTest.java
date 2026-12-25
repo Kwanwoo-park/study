@@ -18,7 +18,7 @@ import static org.mockito.Mockito.verify;
 
 class AccountServiceTest {
     private final AccountRepository accountRepository = mock(AccountRepository.class);
-    private final AccountService accountService = new AccountService(accountRepository);
+    private final AccountService accountService = new AccountService(accountRepository, mock(spring.study.payment.PaymentApproval.class));
 
     @Test
     void maturitySkipsAnAccountTerminatedAfterTheBatchWasRead() {

@@ -95,6 +95,17 @@ public class EmailVerificationService {
     }
 
     public void send(EmailVerificationPurpose purpose, String subject, String email, String browserSessionId) {
+        send(purpose, subject, email, browserSessionId, "");
+    }
+
+    public void sendPayment(String subject, String email, String binding, String details) {
+        String saved = redisTemplate.opsForValue().get(key(EmailVerificationPurpose.PAYMENT, subject, "code"));
+        if (saved != null && saved.startsWith(sessionPrefix(binding))
+                && Boolean.TRUE.equals(redisTemplate.hasKey(key(EmailVerificationPurpose.PAYMENT, subject, "cooldown")))) return;
+        send(EmailVerificationPurpose.PAYMENT, subject, email, binding, details);
+    }
+
+    private void send(EmailVerificationPurpose purpose, String subject, String email, String browserSessionId, String details) {
         InternetAddress recipient = recipientAddress(email);
         String address = recipient.getAddress();
         verificationGuard.requireAllowedForSend(emailDigest(address), address);
@@ -111,7 +122,7 @@ public class EmailVerificationService {
             }
 
             String code = createCode(purpose);
-            sendMessage(purpose, recipient, code, null);
+            sendMessage(purpose, recipient, code, null, details);
             redisTemplate.opsForValue().set(codeKey, sessionPrefix(browserSessionId) + digest(code), CODE_TTL);
         } catch (RuntimeException exception) {
             redisTemplate.delete(codeKey);
@@ -131,7 +142,7 @@ public class EmailVerificationService {
         String attemptId = UUID.randomUUID().toString();
         String code = createCode(EmailVerificationPurpose.REGISTRATION);
         try {
-            sendMessage(EmailVerificationPurpose.REGISTRATION, recipient, code, registrationMessageId(attemptId));
+            sendMessage(EmailVerificationPurpose.REGISTRATION, recipient, code, registrationMessageId(attemptId), "");
             redisTemplate.opsForValue().set(
                     key(EmailVerificationPurpose.REGISTRATION, attemptId, "code"),
                     new RegistrationEmail(address, digest(code)).encode(), CODE_TTL);
@@ -264,6 +275,7 @@ public class EmailVerificationService {
         String subject = id.toString();
         redisTemplate.delete(List.of(
                 key(EmailVerificationPurpose.ADMIN_LOGIN, subject, "code"),
+                key(EmailVerificationPurpose.PAYMENT, subject, "code"),
                 key(EmailVerificationPurpose.PASSWORD_CHANGE, subject, "verified"),
                 key(EmailVerificationPurpose.PASSWORD_CHANGE, subject, "code"),
                 key(EmailVerificationPurpose.EMAIL, email, "code"),
@@ -285,6 +297,10 @@ public class EmailVerificationService {
         verifyCode(EmailVerificationPurpose.ADMIN_LOGIN, subject, email, code, challenge);
     }
 
+    public void verifyPayment(String subject, String email, String code, String binding) {
+        verifyCode(EmailVerificationPurpose.PAYMENT, subject, email, code, binding);
+    }
+
     private void verifyCode(EmailVerificationPurpose purpose, String subject, String email, String code,
                             String browserSessionId) {
         String address = recipientAddress(email).getAddress();
@@ -298,7 +314,7 @@ public class EmailVerificationService {
 
         String suppliedCode = purpose == EmailVerificationPurpose.EMAIL ? code.trim() : code;
         if (!matchesCode(savedCode.substring(prefix.length()), suppliedCode)) {
-            if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
+            if (purpose == EmailVerificationPurpose.ADMIN_LOGIN || purpose == EmailVerificationPurpose.PAYMENT) {
                 // Exhaust the challenge, never permanently lock out an administrator.
                 redisTemplate.execute(RECORD_CODE_FAILURE, List.of(codeKey, key(purpose, subject, "attempt")),
                         savedCode, Integer.toString(MAX_ATTEMPTS));
@@ -339,7 +355,8 @@ public class EmailVerificationService {
     }
 
     private String createCode(EmailVerificationPurpose purpose) {
-        if (purpose == EmailVerificationPurpose.ADMIN_LOGIN || purpose == EmailVerificationPurpose.APPEAL || purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
+        if (purpose == EmailVerificationPurpose.ADMIN_LOGIN || purpose == EmailVerificationPurpose.PAYMENT
+                || purpose == EmailVerificationPurpose.APPEAL || purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
             return String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         }
 
@@ -352,7 +369,7 @@ public class EmailVerificationService {
         return code.toString();
     }
 
-    private void sendMessage(EmailVerificationPurpose purpose, InternetAddress recipient, String code, String messageId) {
+    private void sendMessage(EmailVerificationPurpose purpose, InternetAddress recipient, String code, String messageId, String details) {
         try {
             MimeMessage message = emailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
@@ -364,11 +381,12 @@ public class EmailVerificationService {
             helper.setText("""
                     <div style="font-family:Arial,sans-serif;line-height:1.6">
                       <h2>%s</h2>
+                      <p>%s</p>
                       <p>아래 인증번호를 인증을 요청한 화면에 입력해주세요.</p>
                       <p class="verification-code" style="font-size:24px;font-weight:700;letter-spacing:4px">%s</p>
                       <p>인증번호는 5분 동안 유효합니다. 본인이 요청하지 않았다면 이 메일을 무시해주세요.</p>
                     </div>
-                    """.formatted(purpose.getTitle(), code), true);
+                    """.formatted(purpose.getTitle(), org.springframework.web.util.HtmlUtils.htmlEscape(details), code), true);
             if (messageId != null) message.setHeader("Message-ID", messageId);
             emailSender.send(message);
         } catch (MessagingException | UnsupportedEncodingException | MailException exception) {

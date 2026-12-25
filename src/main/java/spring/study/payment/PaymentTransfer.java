@@ -49,12 +49,12 @@ public class PaymentTransfer {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public AccountTransaction send(Member sender, String debit, Member recipient, String payout,
-                                   long amount, PaymentPurpose purpose, String memo) {
+                                   long amount, PaymentPurpose purpose, String memo, String reference) {
         checkAmount(amount);
         require(debit != null && debit.matches("[0-9]{1,32}"), "결제 계좌를 선택해 주세요.");
         require(!recipient.isAccessBlocked(), "상대방이 지금 결제를 받을 수 없습니다.");
         var pair = accounts.lockPair(debit, payout);
-        accounts.pay(pair[0], sender, pair[1], recipient, amount);
+        accounts.pay(pair[0], sender, pair[1], recipient, amount, memo, purpose + ":" + reference);
         return ledger.recordPayment(pair[0], pair[1], amount, memo, purpose);
     }
 

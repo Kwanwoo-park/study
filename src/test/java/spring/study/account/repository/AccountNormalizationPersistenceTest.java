@@ -37,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 )
 @Import({AccountService.class, AccountFlowService.class})
 class AccountNormalizationPersistenceTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    spring.study.payment.PaymentApproval approval;
     @Autowired private AccountService accountService;
     @Autowired private AccountTransactionRepository transactions;
     @Autowired

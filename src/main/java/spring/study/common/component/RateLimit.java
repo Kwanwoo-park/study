@@ -13,6 +13,7 @@ public enum RateLimit {
     CHAT_CHUNK(12, 220, 60), UPLOAD(0, 5, 60), TRANSFER(0, 3, 60),
     LOGIN(0, 5, 60), SIGNUP(0, 5, 3600),
     SEND_CODE(0, 3, 300), VERIFY_CODE(0, 5, 300), RECOVERY_MANAGEMENT(0, 5, 300),
+    PAYMENT_SEND(0, 5, 300), PAYMENT_VERIFY(0, 5, 300),
     SSE_CONNECT(0, 10, 60), WS_CONNECT(0, 10, 60), WS_MESSAGE(5, 120, 60);
 
     final int perSecond;

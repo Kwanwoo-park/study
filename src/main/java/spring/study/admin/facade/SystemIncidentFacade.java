@@ -31,6 +31,7 @@ public class SystemIncidentFacade {
     private final IpBlockClientAddress clientAddress;
 
     public void record(HttpServletRequest request, int status, Throwable error) {
+        if (status == 428 && request != null && BusinessResponse.reason(request, status) != null) return;
         IncidentRequestContext context = context(request, status);
         try {
             incidents.record(context, status, error);

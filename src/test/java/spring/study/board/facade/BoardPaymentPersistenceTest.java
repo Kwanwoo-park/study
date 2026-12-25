@@ -64,6 +64,7 @@ import static org.mockito.Mockito.*;
         BoardBookmarkService.class, BoardImgService.class, BoardImgFacade.class, BoardPublisher.class, PersonalOrganizer.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BoardPaymentPersistenceTest {
+    @MockitoBean spring.study.payment.PaymentApproval approval;
     @Autowired MemberRepository members;
     @Autowired AccountRepository accounts;
     @Autowired AccountTransactionService ledger;

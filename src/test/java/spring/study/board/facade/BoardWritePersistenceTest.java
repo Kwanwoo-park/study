@@ -70,6 +70,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({BoardService.class, BoardPurchases.class, BoardImgService.class, TransactionRunner.class, AccountService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BoardWritePersistenceTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    spring.study.payment.PaymentApproval approval;
     @Autowired AccountService accounts;
     @Autowired BoardRepository boards;
     @Autowired CommentRepository comments;

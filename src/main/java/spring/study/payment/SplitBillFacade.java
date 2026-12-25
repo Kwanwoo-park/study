@@ -183,7 +183,7 @@ public class SplitBillFacade {
             throw new BusinessStateException("종료된 정산입니다.");
         if (bill.each() != wholeWon(request.expectedAmount())) throw new BusinessStateException("정산 금액을 다시 확인해 주세요.");
         share.payment = transfer.send(me, request.account(), bill.owner, bill.payoutAccount,
-                bill.each(), PaymentPurpose.SPLIT, "더치페이 #" + bill.id);
+                bill.each(), PaymentPurpose.SPLIT, "더치페이 #" + bill.id, String.valueOf(bill.id));
         transfer.alert(me, bill.owner.getName() + "님에게 " + won(bill.each()) + "을 정산했어요.", link(bill));
         transfer.alert(bill.owner, me.getName() + "님이 " + won(bill.each()) + "을 납부했어요.", link(bill));
         return new Receipt(share.payment.getId(), false);

@@ -100,7 +100,7 @@ public class AccountFacade {
             LocalDateTime time = LocalDateTime.now();
             AccountTransaction entry;
             if (transfer) {
-                accountService.tranAccount(source, target, dto.getAmount(), time);
+                accountService.tranAccount(source, target, dto.getAmount(), time, key);
                 entry = accountTransactions.recordTransfer(source, target, dto.getAmount(), time);
             } else {
                 accountService.deposit(source, dto.getAmount(), time);

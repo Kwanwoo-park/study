@@ -34,7 +34,8 @@ class AccountMoneySafetyTest {
     private final AccountTransactionService transactionService = mock(AccountTransactionService.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final TransactionRunner transactions = mock(TransactionRunner.class);
-    private final AccountFacade facade = new AccountFacade(new AccountService(repository), transactionService,
+    private final spring.study.payment.PaymentApproval approval = mock(spring.study.payment.PaymentApproval.class);
+    private final AccountFacade facade = new AccountFacade(new AccountService(repository, approval), transactionService,
             new TransactionAlerts(notifications), transactions);
 
     @BeforeEach
@@ -96,7 +97,7 @@ class AccountMoneySafetyTest {
         source.setLastInterestCalculatedAt(opened);
         when(repository.findById("100")).thenReturn(Optional.of(source));
         when(repository.findById("200")).thenReturn(Optional.of(target));
-        AccountService service = new AccountService(repository);
+        AccountService service = new AccountService(repository, approval);
 
         AccountSettlementResult preview = service.previewTermination("100", "200", owner, at);
         assertThat(source.getAmount()).isEqualTo(1_000_000L);

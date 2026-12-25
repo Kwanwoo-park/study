@@ -15,6 +15,7 @@ import spring.study.account.entity.AccountType;
 import spring.study.account.repository.AccountRepository;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.member.entity.Member;
+import spring.study.payment.PaymentApproval;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -26,6 +27,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 public class AccountService {
     private final AccountRepository accountRepository;
+    private final PaymentApproval approval;
 
     @Transactional
     public Account createAccount(Member member, AccountCreateRequestDto requestDto, Account source) {
@@ -122,12 +124,14 @@ public class AccountService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void pay(Account source, Member buyer, Account target, Member seller, long price) {
+    public void pay(Account source, Member buyer, Account target, Member seller, long price,
+                    String description, String reference) {
         if (price <= 0 || buyer.getId().equals(seller.getId())) throw new IllegalArgumentException("결제할 수 없는 거래입니다.");
         if (!isOwnActiveChecking(source, buyer)) throw new IllegalArgumentException("본인의 활성 입출금 계좌로만 결제할 수 있습니다.");
         if (!isOwnActiveChecking(target, seller)) throw new BusinessStateException("받는 분의 입출금 계좌를 사용할 수 없습니다.");
         if (source.getAmount() < price) throw new BusinessStateException("결제 계좌의 잔액이 부족합니다.");
         if (target.getAmount() > Long.MAX_VALUE - price) throw new BusinessStateException("정산 계좌의 잔액 한도를 초과합니다.");
+        approval.payment(buyer, source.getAccount(), seller, target.getAccount(), price, description, reference);
         source.subAmount(price);
         target.addAmount(price);
     }
@@ -174,7 +178,8 @@ public class AccountService {
     }
 
     @Transactional
-    public void tranAccount (Account account, Account tranAccount, Long amount, LocalDateTime transactionTime) {
+    public void tranAccount(Account account, Account tranAccount, Long amount, LocalDateTime transactionTime,
+                            String operationKey) {
         validateAmount(amount);
         validateWithdrawal(account);
         validateDeposit(tranAccount);
@@ -184,6 +189,11 @@ public class AccountService {
 
         if (account.getAmount() - amount < 0)
             throw new IllegalArgumentException("이체 금액이 계좌 잔액보다 큽니다");
+        if (tranAccount.getMember() == null) throw new IllegalArgumentException("받는 계좌를 확인해 주세요.");
+        if (tranAccount.getAmount() > Long.MAX_VALUE - amount)
+            throw new IllegalArgumentException("받는 계좌의 잔액 한도를 초과합니다.");
+        approval.payment(account.getMember(), account.getAccount(), tranAccount.getMember(), tranAccount.getAccount(),
+                amount, "계좌 이체", operationKey);
 
         account.subAmount(amount);
         tranAccount.addAmount(amount);

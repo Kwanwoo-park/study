@@ -54,7 +54,8 @@ public class BoardPaymentFacade {
             throw new BusinessStateException("결제 금액이 다릅니다. 글을 새로 열어 가격을 확인해 주세요.");
 
         var pair = accounts.lockPair(request.account(), board.getPayoutAccount());
-        accounts.pay(pair[0], buyer, pair[1], board.getMember(), board.getPrice());
+        accounts.pay(pair[0], buyer, pair[1], board.getMember(), board.getPrice(),
+                "유료 게시글 #" + board.getId(), board.getId().toString());
         var payment = ledger.recordPayment(pair[0], pair[1], board.getPrice(), "유료 게시글 #" + board.getId());
         purchases.record(board, buyer, payment);
         alerts.send(payment);

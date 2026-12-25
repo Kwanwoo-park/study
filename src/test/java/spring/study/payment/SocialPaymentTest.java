@@ -54,6 +54,7 @@ import static org.mockito.Mockito.*;
         TemplateStoreFacade.class, TransactionAlerts.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SocialPaymentTest {
+    @MockitoBean PaymentApproval approval;
     @Autowired MemberRepository members;
     @Autowired TemplateLibrary templates;
     @Autowired TemplateStoreFacade store;
