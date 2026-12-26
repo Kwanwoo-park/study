@@ -465,7 +465,9 @@ WebSocket은 기본적으로 동일 출처에서 연결합니다. 외부 웹 출
 
 비회원이 컨트롤러나 배포된 정적 파일에 해당하지 않는 경로를 요청하면 별도로 IP당 분당 20회까지 허용합니다. 이 한도는 등록된 경로와 기존 회원 세션에 적용되지 않습니다. HTTP 요청 한도를 넘으면 `429`와 남은 초를 나타내는 `Retry-After` 헤더를 반환합니다. Redis에서 한도를 확인할 수 없으면 `503`으로 응답합니다.
 
-AWS SDK 2.x는 이미지 버킷 `cloud.aws.s3.bucketName`과 리전 `cloud.aws.region.static`을 사용합니다. 운영 Compose에서는 `STUDY_S3_INSTANCE_PROFILE_ONLY=true`로 EC2 IAM 역할만 사용합니다. 로컬 개발은 AWS 기본 자격 증명 체인과 개발용 프로필을 사용합니다. 애플리케이션 설정에서 장기 액세스 키를 읽지 않습니다. Google/Naver OAuth2는 활성 프로필의 `spring.security.oauth2.client` 설정을 사용하고 메일에는 `naver.id`와 `naver.password`가 필요합니다. HTTPS 운영에서는 `security.jwt.secure-cookie=true`를 사용합니다. HTTP 로컬 개발에서는 해당 값을 `false`로 설정할 수 있습니다.
+AWS SDK 2.x는 이미지 버킷 `cloud.aws.s3.bucketName`과 리전 `cloud.aws.region.static`을 사용합니다. 운영 Compose에서는 `STUDY_S3_INSTANCE_PROFILE_ONLY=true`로 EC2 IAM 역할만 사용합니다. 역할 전용 모드가 꺼져 있으면 AWS 기본 자격 증명 체인을 먼저 확인합니다. SDK가 자격 증명을 찾지 못한 경우에만 기존 외부 설정의 `cloud.aws.credentials.accessKey`와 `cloud.aws.credentials.secretKey`를 함께 사용합니다. S3가 접근을 거부하면 다른 키로 재시도하지 않습니다. [운영 배포 전 S3 점검](docs/security-hardening.md#배포-순서)
+
+Google/Naver OAuth2는 활성 프로필의 `spring.security.oauth2.client` 설정을 사용하고 메일에는 `naver.id`와 `naver.password`가 필요합니다. HTTPS 운영에서는 `security.jwt.secure-cookie=true`를 사용합니다. HTTP 로컬 개발에서는 해당 값을 `false`로 설정할 수 있습니다.
 
 가입 메일의 반송을 확인하려면 발신 계정에서 POP3/SMTP를 사용하도록 설정하고 `naver.password`에 애플리케이션 비밀번호를 넣습니다. 가입 인증은 `pop.naver.com:995`에 TLS로 연결해 받은편지함을 읽습니다. [네이버 POP3/SMTP 설정](https://help.naver.com/service/30029/contents/21340?osType=PC)
 
