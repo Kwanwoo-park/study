@@ -9,6 +9,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import spring.study.board.component.BoardCleanup;
 import spring.study.board.component.BoardDetailReader;
 import spring.study.board.component.BoardPublisher;
@@ -137,6 +139,16 @@ public class BoardFacade {
             return ResponseEntity.ok(Map.of("result", publisher.publish(dto, files, member)));
         } catch (BusinessStateException invalid) {
             return inputError(invalid.getMessage());
+        } catch (SdkException failure) {
+            if (failure instanceof S3Exception s3) {
+                log.error("게시글 사진 S3 저장 실패 (HTTP {}, {})", s3.statusCode(),
+                        s3.awsErrorDetails() == null ? "S3Exception" : s3.awsErrorDetails().errorCode());
+            } else {
+                log.error("게시글 사진 S3 요청 실패 ({})", failure.getClass().getSimpleName());
+            }
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                    "result", -500, "message", "게시글 사진을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
+            ));
         } catch (IOException | RuntimeException failure) {
             log.error("게시글과 사진을 저장하지 못했습니다", failure);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(

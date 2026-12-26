@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import spring.study.account.service.AccountService;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.board.component.BoardPublisher;
@@ -260,6 +261,19 @@ class BoardWritePersistenceTest {
                 .containsExactlyInAnyOrder(visible.getId(), bodyHit.getId());
         assertThat(boardService.searchCards(member, "", true, null, 0)).extracting(BoardSearchCard::group)
                 .containsExactly(BoardSearchGroup.CONTENT);
+    }
+
+    @Test
+    void storageUnavailableDoesNotSaveThePostOrExposeSdkDetails() throws Exception {
+        long before = boards.count();
+        doThrow(SdkClientException.create("fixture SDK details")).when(storage).uploadImageToS3(any(), anyString());
+
+        mvc(boardImgs).perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.result").value(-500))
+                .andExpect(jsonPath("$.message").value("게시글 사진을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."));
+        assertThat(boards.count()).isEqualTo(before);
+        verify(storage).deleteImage(anyString());
     }
 
     @Test
