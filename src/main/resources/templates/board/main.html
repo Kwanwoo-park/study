@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/board/main.css?v=20261222-menu">
+    <link rel="stylesheet" href="/css/board/main.css?v=20261228-days">
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -43,12 +43,33 @@
                     </summary>
                     <div aria-live="polite" class="row g-3 mt-1"></div>
                 </details>
+                <details class="feed-hub" id="feed-discover">
+                    <summary>인기 · 추천 게시글</summary>
+                    <div class="feed-ranges" role="group" aria-label="게시글 정렬">
+                        <button type="button" data-range="HOUR" aria-pressed="true">최근 1시간</button>
+                        <button type="button" data-range="TODAY" aria-pressed="false">오늘</button>
+                        <button type="button" data-range="WEEK" aria-pressed="false">7일</button>
+                        <button type="button" data-range="PERSONAL" aria-pressed="false">내 추천</button>
+                        <button type="button" data-range="PEOPLE" aria-pressed="false">팔로우 추천</button>
+                    </div>
+                    <div class="feed-discovery" aria-live="polite"></div>
+                </details>
+                <details class="feed-hub" id="feed-activity">
+                    <summary>내 활동</summary>
+                    <div class="feed-ranges" role="group" aria-label="내 활동 기간">
+                        <button type="button" data-range="MONTH" aria-pressed="true">이번 달</button>
+                        <button type="button" data-range="WEEK" aria-pressed="false">이번 주</button>
+                        <button type="button" data-range="DAYS" aria-pressed="false">활동 달력</button>
+                    </div>
+                    <div class="feed-discovery" aria-live="polite"></div>
+                </details>
                 <section id="feed-posts" aria-label="최신 게시글"></section>
             </div>
         </div>
         <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
         <script src="/js/search/sections.js?v=20261222" defer></script>
         <script src="/js/board/personal-hub.js?v=20261225-period" defer></script>
+        <script src="/js/board/discover.js?v=20261228-days" defer></script>
     </main>
     <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=false)}"></th:block>
     <script th:replace="~{fragments/board-feed :: pager}"></script>

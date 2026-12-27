@@ -153,6 +153,16 @@ body:has(> .navi):not(.standalone-page) > .container.board-home {
 .board-page-actions a[href="/board/purchases"] svg { background: #dfedff; color: #38689d; }
 .feed-hub { margin: 0 0 16px; padding: 0 20px; overflow-wrap: anywhere; }
 .feed-hub > nav { gap: 8px; }
+.feed-ranges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+.feed-ranges button { border: 0; border-radius: 6px; padding: 7px 10px; color: var(--text-secondary); background: transparent; cursor: pointer; font-size: 14px; }
+.feed-ranges button[aria-pressed="true"] { background: var(--action-bg); color: white; }
+.feed-discovery { max-height: 24rem; overflow: auto; font-size: 14px; color: var(--text-secondary); }
+.feed-discovery a, .feed-discovery p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0; margin: 0; color: var(--text-primary); border-top: 1px solid var(--border-color); }
+.feed-discovery a span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.feed-discovery a strong { flex: none; max-width: 35%; }
+.feed-days { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 4px; margin-top: 8px; text-align: center; }
+.feed-days span { border-radius: 5px; padding: 6px 0; }
+.feed-days .active { color: var(--text-primary); font-weight: 700; background: var(--accent-soft); box-shadow: inset 0 -3px var(--accent); }
 .feed-hub[open] { padding-bottom: 18px; }
 .feed-hub summary { display: flex; gap: 9px; align-items: center; min-height: 60px; list-style: none; cursor: pointer; font-size: .98rem; font-weight: 700; }
 .feed-hub summary::-webkit-details-marker { display: none; }
