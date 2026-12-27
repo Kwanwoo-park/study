@@ -2,7 +2,6 @@ package spring.study.admin.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -22,6 +21,7 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.function.Function;
 
 @Service
@@ -61,30 +61,22 @@ public class AdminViewFacade {
     }
 
     public String systemIncidentHistory(Model model, int page, String status) {
-        HttpStatus.Series series = switch (status) {
-            case "4xx" -> HttpStatus.Series.CLIENT_ERROR;
-            case "5xx" -> HttpStatus.Series.SERVER_ERROR;
-            default -> null;
-        };
+        var series = SystemIncidentService.statusSeries(status);
         return incidentPage(model, series == null ? "all" : status, incidents.findHistory(page, series));
     }
 
     private String incidentPage(Model model, String status, Page<SystemIncident> page) {
         model.addAttribute("incidentStatus", status);
         model.addAttribute("incidents", page);
-        var groups = new java.util.HashMap<String, Integer>();
-        var masked = new java.util.HashMap<String, String>();
+        var groups = new LinkedHashMap<String, Integer>();
         for (var incident : page) {
             String ip = incident.getRequestIp();
             if (ip == null) continue;
             groups.putIfAbsent(ip, groups.size());
-            masked.put(ip, spring.study.common.component.PrivacyMask.ip(ip));
         }
-        model.addAttribute("incidentLookup", ipLocations.externalEnabled());
+        model.addAttribute("incidentLookup", ipLocations.incidentLookupEnabled());
         model.addAttribute("incidentGroups", groups);
-        model.addAttribute("maskedAddresses", masked);
-        model.addAttribute("incidentLocations", ipLocations.cachedLocations(
-                page.stream().map(SystemIncident::getRequestIp).toList()));
+        model.addAttribute("incidentLocations", ipLocations.cachedLocations(groups.keySet()));
         model.addAttribute("pendingCount", incidents.countUnacknowledged());
         model.addAttribute("startedAt", deploymentMetadata.snapshot().startedAt());
         return "admin/system_incidents";

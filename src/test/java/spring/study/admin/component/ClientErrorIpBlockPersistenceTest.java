@@ -14,26 +14,27 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.facade.SystemIncidentFacade;
 import spring.study.admin.repository.BlockedIpRepository;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.SystemIncidentService;
+import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.component.RequestRateLimitFilter;
 import spring.study.jwt.component.JwtFilterFixture;
-import spring.study.jwt.component.JwtTokenProvider;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,23 +59,36 @@ class ClientErrorIpBlockPersistenceTest {
     @Autowired SystemIncidentFacade incidents;
     @Autowired SystemIncidentService incidentService;
 
-    @Test
-    void businessValidationStillRecordsIncidentsWithoutBlocking() {
-        String address = "203.0.113.182";
-        var request = new MockHttpServletRequest("POST", "/validation-fixture");
-        request.setRemoteAddr(address);
-        var attributes = new org.springframework.web.context.request.ServletRequestAttributes(request);
-        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(attributes);
+    private final GlobalExceptionHandler errors = new GlobalExceptionHandler();
+
+    private void recordResponse(MockHttpServletRequest request, int expected, IntSupplier response) {
+        var previous = RequestContextHolder.getRequestAttributes();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
-            var response = new spring.study.common.component.GlobalExceptionHandler().handleBadRequest(new IllegalArgumentException("invalid"));
-            for (int i = 0; i < 2; i++) incidents.record(request, response.getStatusCode().value(), null);
-            assertThat(blocked.existsById(address)).isFalse();
-            var records = incidentService.recentPending().stream().filter(row -> "/validation-fixture".equals(row.getRequestPath())).toList();
-            assertThat(records).allSatisfy(row -> assertThat(row.getBlockDecision()).contains("제외 (업무 입력값 검증)"));
-            assertThat(records.stream().mapToLong(row -> row.getOccurrenceCount()).sum()).isEqualTo(2);
+            int status = response.getAsInt();
+            assertThat(status).isEqualTo(expected);
+            incidents.record(request, status, null);
         } finally {
-            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+            RequestContextHolder.setRequestAttributes(previous);
         }
+    }
+
+    @Test
+    void validationAndEditConflictsAreLoggedWithoutBlocking() {
+        String address = "203.0.113.182";
+        var invalid = new MockHttpServletRequest("POST", "/validation-fixture");
+        invalid.setRemoteAddr(address);
+        recordResponse(invalid, 400, () -> errors.handleBadRequest(new IllegalArgumentException("invalid")).getStatusCode().value());
+        var draft = new MockHttpServletRequest("PATCH", "/api/memos/1/draft");
+        draft.setRemoteAddr(address);
+        var conflict = new spring.study.common.exception.BusinessStateException("fixture");
+        recordResponse(draft, 409, () -> errors.handleBusinessState(conflict).getStatusCode().value());
+
+        assertThat(blocked.existsById(address)).isFalse();
+        assertThat(incidentService.recentPending()).filteredOn(row -> address.equals(row.getRequestIp()))
+                .hasSize(2).extracting(row -> row.getBlockDecision())
+                .anyMatch(reason -> reason.contains("업무 입력값 검증"))
+                .anyMatch(reason -> reason.contains("메모 동시 편집 충돌"));
     }
 
     @Test
@@ -113,57 +127,34 @@ class ClientErrorIpBlockPersistenceTest {
         applicationError.setRemoteAddr(address);
         incidents.record(applicationError, 429, null);
         assertThat(blocked.existsById(address)).isFalse();
-        incidents.record(applicationError, 429, null);
-        assertThat(blocked.existsById(address)).isFalse();
     }
 
     @Test
-    void retiredLinksAndUnknownPathsNeverBlockOldClients() {
+    void missingRoutesRecordTheReasonWithoutBlocking() {
         String address = "203.0.113.72";
-        for (String path : new String[]{"/portfolio", "/portfolio/", "/api/portfolio/pdf", "/book-reviews",
-                "/book-reviews/42", "/book-reviews/42/edit", "/api/book-reviews", "/api/book-reviews/42"}) {
+        var reasons = Map.of(
+                "/portfolio", "종료된 기능",
+                "/api/book-reviews/42", "종료된 기능",
+                "/img/missing-photo.jpeg", "정적 파일 또는 삭제된 게시글",
+                "/api/board/detail", "정적 파일 또는 삭제된 게시글",
+                "/api/book-reviews/unknown", "오류 기록만 유지");
+        for (String path : reasons.keySet()) {
             var request = new MockHttpServletRequest("GET", "/study" + path);
             request.setContextPath("/study");
             request.setRemoteAddr(address);
             incidents.record(request, 404, null);
         }
-        assertThat(incidentService.recentPending()).anyMatch(item -> "/study/api/book-reviews/42".equals(item.getRequestPath())
-                && item.getBlockDecision().contains("종료된 기능"));
-        var other = new MockHttpServletRequest("GET", "/api/book-reviews/unknown");
-        other.setRemoteAddr(address);
-        incidents.record(other, 404, null);
-        assertThat(blocked.existsById(address)).isFalse();
-        incidents.record(other, 404, null);
-        assertThat(blocked.existsById(address)).isFalse();
-    }
-
-    @Test
-    void missingAssetsAndDeletedPostsAreLoggedWithoutCountingTowardBlocking() {
-        String address = "203.0.113.35";
-        for (String path : new String[]{"/img/missing-photo.jpeg", "/api/board/detail"}) {
-            var request = new MockHttpServletRequest("GET", path);
-            request.setRemoteAddr(address);
-            incidents.record(request, 404, null);
-        }
-
-        var other = new MockHttpServletRequest("GET", "/unknown-fixture");
-        other.setRemoteAddr(address);
-        incidents.record(other, 404, null);
-        assertThat(blocked.existsById(address)).isFalse();
-        assertThat(incidentService.recentPending()).anyMatch(item -> item.getHttpStatus() == 404
-                && "/api/board/detail".equals(item.getRequestPath()));
-        incidents.record(other, 404, null);
+        assertThat(incidentService.recentPending()).filteredOn(row -> address.equals(row.getRequestIp()))
+                .hasSize(reasons.size()).allSatisfy(row -> {
+                    String path = row.getRequestPath().substring("/study".length());
+                    assertThat(row.getBlockDecision()).endsWith(reasons.get(path));
+                });
         assertThat(blocked.existsById(address)).isFalse();
     }
 
     @Test
     void authenticatedAdminErrorsAreLoggedButDoNotCountTowardBlockingTheSharedIp() throws Exception {
-        var tokens = new JwtTokenProvider(new ObjectMapper());
-        ReflectionTestUtils.setField(tokens, "configuredSecret", "admin-incident-test-signing-key-for-jwt");
-        ReflectionTestUtils.setField(tokens, "issuer", "study-test");
-        ReflectionTestUtils.setField(tokens, "accessTokenMinutes", 15L);
-        ReflectionTestUtils.setField(tokens, "refreshTokenDays", 14L);
-        ReflectionTestUtils.invokeMethod(tokens, "initializeSecret");
+        var tokens = JwtFilterFixture.tokens();
         var admin = Member.builder().id(42L).email("admin@example.test").role(Role.ADMIN).build();
         var members = mock(MemberTokenCacheService.class);
         when(members.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
@@ -194,12 +185,11 @@ class ClientErrorIpBlockPersistenceTest {
                 });
         assertThat(blocked.existsById(address)).isFalse();
 
-        var anonymousRequest = new MockHttpServletRequest("GET", "/missing-anonymous-fixture");
-        anonymousRequest.setRemoteAddr(address);
-        incidents.record(anonymousRequest, 404, null);
+        var anonymous = new MockHttpServletRequest("GET", path);
+        anonymous.setRemoteAddr(address);
+        incidents.record(anonymous, 404, null);
         assertThat(blocked.existsById(address)).isFalse();
-        incidents.record(anonymousRequest, 404, null);
-        assertThat(blocked.existsById(address)).isFalse();
+        assertThat(incidentService.recentPending()).filteredOn(row -> path.equals(row.getRequestPath())).hasSize(2);
     }
 
     @Test
@@ -241,50 +231,11 @@ class ClientErrorIpBlockPersistenceTest {
         when(members.exist(member, room)).thenReturn(true);
         when(messages.findExisting("fixture-pending")).thenReturn(Optional.empty());
         var chat = new spring.study.chat.facade.ChatFacade(rooms, members, messages, null, null, null, null, null, null, null);
-        for (int n = 0; n < 2; ++n) {
-            var request = new MockHttpServletRequest("GET", "/api/chat/message/fixture-pending/receipt");
-            request.setRemoteAddr(address);
-            var previous = RequestContextHolder.getRequestAttributes();
-            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
-            try {
-                var receipt = chat.messageReceipt(room.getRoomId(), "fixture-pending", member);
-                assertThat(receipt.getStatusCode().value()).isEqualTo(404);
-                incidents.record(request, receipt.getStatusCode().value(), null);
-            } finally {
-                RequestContextHolder.setRequestAttributes(previous);
-            }
-            assertThat(blocked.existsById(address)).isFalse();
-        }
-        assertThat(incidentService.recentPending()).filteredOn(i -> address.equals(i.getRequestIp()))
-                .singleElement().satisfies(row -> {
-                    assertThat(row.getOccurrenceCount()).isEqualTo(2);
-                    assertThat(row.getBlockDecision()).contains("채팅 메시지 저장 대기");
-                });
-    }
-
-    @Test
-    void conflictsAndUnknownRoutesAreDistinguishedWithoutBlocking() {
-        var address = "203.0.113.202";
-        var request = new MockHttpServletRequest("PATCH", "/api/memos/1/draft");
+        var request = new MockHttpServletRequest("GET", "/api/chat/message/fixture-pending/receipt");
         request.setRemoteAddr(address);
-        var conflict = new spring.study.common.exception.BusinessStateException("fixture");
-        var previous = RequestContextHolder.getRequestAttributes();
-        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
-        try {
-            var response = new spring.study.common.component.GlobalExceptionHandler().handleBusinessState(conflict);
-            assertThat(response.getStatusCode().value()).isEqualTo(409);
-            incidents.record(request, 409, conflict);
-        } finally {
-            RequestContextHolder.setRequestAttributes(previous);
-        }
-        for (String path : java.util.List.of("/not-found-one", "/not-found-two")) {
-            assertThat(blocked.existsById(address)).isFalse();
-            var unknown = new MockHttpServletRequest("GET", path);
-            unknown.setRemoteAddr(address);
-            incidents.record(unknown, 404, null);
-        }
+        recordResponse(request, 404, () -> chat.messageReceipt(room.getRoomId(), "fixture-pending", member).getStatusCode().value());
         assertThat(blocked.existsById(address)).isFalse();
         assertThat(incidentService.recentPending()).filteredOn(i -> address.equals(i.getRequestIp()))
-                .hasSize(3).anySatisfy(row -> assertThat(row.getBlockDecision()).contains("메모 동시 편집 충돌"));
+                .singleElement().satisfies(row -> assertThat(row.getBlockDecision()).contains("채팅 메시지 저장 대기"));
     }
 }

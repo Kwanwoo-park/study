@@ -53,11 +53,13 @@
         </div>
         <strong class="admin-incident-route" th:text="|${incident.requestMethod} ${incident.requestPath}|"></strong>
         <div class="admin-incident-ip" th:with="location=${incident.requestIp == null ? null : incidentLocations[incident.requestIp]}">
-          <span th:text="|IP ${incident.requestIp == null ? '미기록' : maskedAddresses[incident.requestIp]}|"></span>
+          <span th:text="|IP ${incident.requestIp ?: '미기록'}|"></span>
           <span th:if="${location != null}" th:text="|· ${location.displayName}|"></span>
-          <span th:if="${incidentLookup and location == null and incident.requestIp != null}" aria-live="polite">
-            <button type="button" class="btn btn-outline-secondary btn-sm"
+          <span th:if="${location == null and incident.requestIp != null}" aria-live="polite">
+            <button th:if="${incidentLookup}" type="button" class="btn btn-outline-secondary btn-sm"
+                    title="외부 서비스에 IP를 보내 대략적인 접속 지역을 조회합니다"
                     th:attr="data-incident-id=${incident.id}, data-request-group=${incidentGroups[incident.requestIp]}">지역 조회</button>
+            <span th:unless="${incidentLookup}">· 외부 지역 조회 꺼짐</span>
           </span>
           <span th:text="|· 장애 #${incident.id}|"></span>
         </div>

@@ -73,6 +73,12 @@ public class SystemIncidentService {
         return new org.springframework.data.domain.PageImpl<>(systemIncidentRepository.findById(id).stream().toList());
     }
 
+    public static HttpStatus.Series statusSeries(String status) {
+        if ("4xx".equals(status)) return HttpStatus.Series.CLIENT_ERROR;
+        if ("5xx".equals(status)) return HttpStatus.Series.SERVER_ERROR;
+        return null;
+    }
+
     @Transactional(readOnly = true)
     public Page<SystemIncident> findHistory(int page, HttpStatus.Series series) {
         int pageNumber = page < 0 || page > Integer.MAX_VALUE / HISTORY_PAGE_SIZE ? 0 : page;

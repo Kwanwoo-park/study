@@ -47,7 +47,8 @@ public class IpLocationService {
     private final ObjectMapper objectMapper;
     private final String baseUrl;
     private final String apiToken;
-    private final boolean externalEnabled;
+    private final boolean blockedLookupEnabled;
+    private final boolean incidentLookupEnabled;
 
     public IpLocationService(
             RedisTemplate<String, String> redisTemplate,
@@ -55,8 +56,11 @@ public class IpLocationService {
             ObjectMapper objectMapper,
             @Value("${ip-location.base-url:${IP_LOCATION_BASE_URL:https://ipinfo.io}}") String baseUrl,
             @Value("${ip-location.api-token:${IPINFO_TOKEN:}}") String apiToken,
-            @Value("${ip-location.external-enabled:${IP_LOCATION_EXTERNAL_ENABLED:false}}") boolean externalEnabled) {
-        this.externalEnabled = externalEnabled;
+            @Value("${ip-location.external-enabled:${IP_LOCATION_EXTERNAL_ENABLED:}}") Boolean externalEnabled,
+            @Value("${ip-location.incident-lookup-enabled:${IP_LOCATION_INCIDENT_LOOKUP_ENABLED:}}") Boolean incidentLookupEnabled) {
+        // Honor an explicit global opt-out. By default only an administrator's manual lookup may call the provider.
+        this.blockedLookupEnabled = Boolean.TRUE.equals(externalEnabled);
+        this.incidentLookupEnabled = incidentLookupEnabled != null ? incidentLookupEnabled : !Boolean.FALSE.equals(externalEnabled);
         this.redisTemplate = redisTemplate;
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
@@ -64,8 +68,8 @@ public class IpLocationService {
         this.apiToken = apiToken;
     }
 
-    public boolean externalEnabled() {
-        return externalEnabled;
+    public boolean incidentLookupEnabled() {
+        return incidentLookupEnabled;
     }
 
     public IpLocationResponse find(String ipAddress) {
@@ -104,7 +108,7 @@ public class IpLocationService {
         return locations;
     }
 
-    private IpLocationResponse find(String ipAddress, boolean limitBlockedLookups) {
+    private IpLocationResponse find(String ipAddress, boolean blockedClient) {
         String normalizedIp = normalize(ipAddress);
 
         if (normalizedIp == null)
@@ -114,8 +118,9 @@ public class IpLocationService {
 
         IpLocationResponse cached = readCache(normalizedIp);
         if (cached != null) return cached;
-        if (!externalEnabled || System.currentTimeMillis() < rateLimitedUntil.get()) return UNKNOWN;
-        if (limitBlockedLookups && !reserveBlockedLookup(normalizedIp)) return UNKNOWN;
+        boolean enabled = blockedClient ? blockedLookupEnabled : incidentLookupEnabled;
+        if (!enabled || System.currentTimeMillis() < rateLimitedUntil.get()) return UNKNOWN;
+        if (blockedClient && !reserveBlockedLookup(normalizedIp)) return UNKNOWN;
 
         try {
             String responseBody = restTemplate.exchange(buildRequest(normalizedIp), String.class).getBody();
@@ -278,7 +283,12 @@ public class IpLocationService {
         try {
             InetAddress address = InetAddress.getByName(ipAddress);
 
-            return address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress() || address.isMulticastAddress();
+            byte[] bytes = address.getAddress();
+            // Shared IPv4 (100.64.0.0/10) and unique local IPv6 (fc00::/7) have no public location.
+            boolean sharedV4 = bytes.length == 4 && bytes[0] == 100 && (bytes[1] & 0xc0) == 0x40;
+            boolean localV6 = bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
+            return sharedV4 || localV6 || address.isAnyLocalAddress() || address.isLoopbackAddress()
+                    || address.isLinkLocalAddress() || address.isSiteLocalAddress() || address.isMulticastAddress();
         } catch (Exception exception) {
             return true;
         }

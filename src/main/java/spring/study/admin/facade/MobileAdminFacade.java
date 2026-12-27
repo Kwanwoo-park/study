@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import spring.study.account.entity.AccountTransactionType;
 import java.time.Instant;
-import org.springframework.http.HttpStatus;
 import spring.study.admin.dto.SystemIncidentResponseDto;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.admin.service.IpBlockService;
@@ -35,11 +34,7 @@ public class MobileAdminFacade {
     }
 
     public Map<String, ?> history(Long id, int page, String status) {
-        HttpStatus.Series series = switch (status) {
-            case "4xx" -> HttpStatus.Series.CLIENT_ERROR;
-            case "5xx" -> HttpStatus.Series.SERVER_ERROR;
-            default -> null;
-        };
+        var series = SystemIncidentService.statusSeries(status);
         var rows = id == null ? incidents.findHistory(page, series) : incidents.findOne(id);
         return Map.of("totalPages", rows.getTotalPages(), "list",
                 rows.map(row -> new SystemIncidentResponseDto(row, null)).getContent());

@@ -39,9 +39,11 @@ class AdminIncidentLocationTest {
 
         var response = admin.systemIncidents();
         assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
-        assertThat(((Map<?, ?>) response.getBody()).get("list")).isEqualTo(List.of(
+        var pending = (List<?>) ((Map<?, ?>) response.getBody()).get("list");
+        assertThat(pending).isEqualTo(List.of(
                 new SystemIncidentResponseDto(first, cached),
                 new SystemIncidentResponseDto(second, IpLocationResponse.unknown())));
+        assertThat(((SystemIncidentResponseDto) pending.get(0)).requestIp()).isEqualTo("192.0.2.*");
         verify(locations).cachedLocations(ips);
         verifyNoMoreInteractions(locations);
 
