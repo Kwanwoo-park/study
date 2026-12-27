@@ -1,12 +1,10 @@
 package spring.study.todo.component;
 
+import spring.study.H2JpaTest;
 import spring.study.common.time.ServiceTime;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,8 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({TodoDueNotificationScheduler.class, TodoService.class, TodoSeriesService.class, NotificationService.class, TransactionRunner.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class TodoDueNotificationSchedulerTest {

@@ -2,18 +2,15 @@ package spring.study.studio.ops;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import spring.study.H2JpaTest;
 import spring.study.common.trace.TraceFlow;
 
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({TraceFlow.class, ResourceHistory.class, TraceTimeline.class})
 class DiagnosticsPersistenceTest {
     @Autowired ResourceHistory history;

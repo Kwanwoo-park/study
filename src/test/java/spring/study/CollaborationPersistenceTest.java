@@ -6,9 +6,6 @@ import jakarta.persistence.*;
 import org.junit.jupiter.api.*;
 import org.hibernate.SessionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.*;
 import org.springframework.transaction.annotation.*;
@@ -27,8 +24,7 @@ import spring.study.studio.Marks;
 import spring.study.studio.social.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-@DataJpaTest(showSql=false,properties={"spring.jpa.hibernate.ddl-auto=create-drop"})
-@AutoConfigureTestDatabase(replace=AutoConfigureTestDatabase.Replace.ANY,connection=EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({ChatRoomService.class,ChatRoomMemberService.class,MemberService.class,NotificationService.class,TransactionRunner.class,
        RoomAccess.class,Marks.class,Meetings.class,RoomCollaboration.class,CollaborationFacade.class,ChatFacade.class})
 @Transactional(propagation=Propagation.NOT_SUPPORTED)

@@ -4,13 +4,11 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.H2JpaTest;
 import spring.study.board.entity.Board;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
@@ -41,8 +39,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({TraceFlow.class, Marks.class, RoomAccess.class, RoomCollaboration.class,
         TemplateLibrary.class, ProjectFacade.class, CalendarService.class, ActivityHistory.class,
         ChallengeFacade.class, spring.study.studio.activity.ChallengeReminders.class, ProfileFacade.class})
@@ -107,11 +104,15 @@ class ProjectPersistenceTest {
         assertThatThrownBy(() -> templates.shared(other, key)).isInstanceOf(ResponseStatusException.class);
     }
 
-    @Test void projectTasksUseRoomParticipantsAndRealTaskStatus() {
-        var chat = ChatRoom.builder().roomId("planning").name("모임").count(2L).build();
+    private long roomProject(String room, String title) {
+        var chat = ChatRoom.builder().roomId(room).name("모임").count(2L).build();
         em.persist(chat);
-        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
-        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "여행", "", "planning", null, null, null));
+        for (var member : List.of(me, other)) em.persist(new ChatRoomMember(member, chat));
+        return projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), title, "", room, null, null, null));
+    }
+
+    @Test void projectTasksUseRoomParticipantsAndRealTaskStatus() {
+        long id = roomProject("planning", "여행");
         projects.add(me, id, new ProjectFacade.NewCard("기차표", null, other.getId()));
         em.flush();
         em.clear();
@@ -146,10 +147,7 @@ class ProjectPersistenceTest {
     }
 
     @Test void roomProjectCanOnlyLinkTasksFromThatRoom() {
-        var chat = ChatRoom.builder().roomId("kt").name("독서").count(2L).build();
-        em.persist(chat);
-        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
-        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "모임", "", "kt", null, null, null));
+        long id = roomProject("kt", "모임");
         tasks.create(me, "kt", new TaskEdit("책",me.getId(),null));
         var list = projects.available(other, id, 0);
         assertThat(list).hasSize(1);
@@ -182,15 +180,12 @@ class ProjectPersistenceTest {
         assertThatThrownBy(() -> projects.detail(other,id)).isInstanceOf(ResponseStatusException.class);
     }
 
-    @Test void privateTemplateIdCannotBeUsedByOtherMembers() {
-        long id = templates.save(me, null, new TemplateLibrary.Document("개인", "내용", 0));
-        var input = new ProjectFacade.Create(UUID.randomUUID(), null, null, null, id, null, null);
-        assertThatThrownBy(() -> projects.create(other, input)).isInstanceOfSatisfying(ResponseStatusException.class,
-                error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-    }
-
-    @Test void disablingSharingPreventsCloningFromAStalePreview() {
+    @Test void otherMembersCannotClonePrivateTemplatesOrRevokedLinks() {
         long id = templates.save(me, null, new TemplateLibrary.Document("할 일", "- [ ] 공부", 0));
+        var direct = new ProjectFacade.Create(UUID.randomUUID(), null, null, null, id, null, null);
+        assertThatThrownBy(() -> projects.create(other, direct)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+
         templates.share(me, id, new TemplateLibrary.Share(true, 0));
         var summary = templates.list(me).get(0);
         UUID token = UUID.fromString(summary.shareKey());
@@ -202,10 +197,7 @@ class ProjectPersistenceTest {
     }
 
     @Test void roomParticipantsCannotLinkPrivateMemos() {
-        var chat = ChatRoom.builder().roomId("meeting").name("팀").count(2L).build();
-        em.persist(chat);
-        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
-        long id = projects.create(me, new ProjectFacade.Create(UUID.randomUUID(), "팀", "", "meeting", null, null, null));
+        long id = roomProject("meeting", "팀");
         var memo = Memo.builder().owner(me).title("개인").content("내용").color(MemoColor.AMBER).build();
         em.persist(memo);
         assertThatThrownBy(() -> projects.attach(me, id, new ProjectFacade.Attach("MEMO", memo.getId())))
@@ -261,10 +253,7 @@ class ProjectPersistenceTest {
     }
 
     @Test void projectDraftBelongsToItsWriterAndRestoresAfterConflict() {
-        var room=ChatRoom.builder().roomId("draft").name("초안").count(2L).build();
-        em.persist(room);
-        for(var m:List.of(me,other)) em.persist(ChatRoomMember.builder().room(room).member(m).build());
-        long id=projects.create(me,new ProjectFacade.Create(UUID.randomUUID(),"처음","","draft",null,null,null));
+        long id = roomProject("draft", "처음");
         var key=UUID.randomUUID();
         projects.draft(other,id,new ProjectFacade.Draft(key,"처음","내 초안",0,null));
         projects.update(me,id,new ProjectFacade.Note("처음","다른 사용자 변경",0));
@@ -376,7 +365,7 @@ class ProjectPersistenceTest {
         assertThat(result.challenge().days()).isOne();
         assertThat(result.streak().current()).isOne();
         assertThat(result.people().get(0).streak()).isOne();
-        assertThat(challenges.detail(me, code).challenge().ended()).isTrue();
+        assertThat(result.challenge().ended()).isTrue();
         assertThatThrownBy(() -> challenges.check(me, code, new ChallengeFacade.Check(true,"새 기록",null)))
                 .isInstanceOf(ResponseStatusException.class);
     }
@@ -428,8 +417,9 @@ class ProjectPersistenceTest {
         assertThat(profile.activity().days().get(0).tasks()).isNull();
         when(visibility.canPreviewBoard(any(), any())).thenReturn(false);
         templates.share(me, template, new TemplateLibrary.Share(false,summary.revision()));
-        assertThat(profiles.view(other,me.getId()).template()).isNull();
-        assertThat(profiles.view(other,me.getId()).board()).isNull();
+        var revoked = profiles.view(other, me.getId());
+        assertThat(revoked.template()).isNull();
+        assertThat(revoked.board()).isNull();
     }
 
     @Test void projectSummaryCannotBePinnedByAnotherMember() {

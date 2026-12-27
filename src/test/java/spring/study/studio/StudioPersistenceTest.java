@@ -4,12 +4,10 @@ import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.H2JpaTest;
 import spring.study.admin.component.*;
 import spring.study.board.entity.*;
 import spring.study.board.repository.BoardRepository;
@@ -52,8 +50,7 @@ import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest(showSql=false,properties="spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(connection=EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({TraceFlow.class, Marks.class, VideoLibrary.class, VideoCatalog.class, VideoNotes.class, VideoNoteFacade.class,
         PostShelf.class, Workspace.class, WorkspaceService.class, Discovery.class, CalendarService.class,
         DiscoveryFacade.class, WorkspaceFacade.class, CommunityActions.class, ReactionFacade.class,
@@ -260,15 +257,24 @@ class StudioPersistenceTest {
         }
     }
 
-    @Test void collaborativeWorkflow() {
-        var chat=ChatRoom.builder().roomId("collab").name("모임").count(2L).build();
-        chat.setHostId(me.getId());
+    private ChatRoom groupRoom(String id, Member host) {
+        var chat = ChatRoom.builder().roomId(id).name("모임").count(2L).build();
+        if (host != null) chat.setHostId(host.getId());
         em.persist(chat);
-        for(var m:List.of(me,other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
-        var poll=new ChatPoll(chat,"스터디",ServiceTime.now().minusDays(1),List.of("토","일"));
+        for (var member : List.of(me, other)) em.persist(new ChatRoomMember(member, chat));
+        return chat;
+    }
+
+    private ChatPoll meeting(ChatRoom room, LocalDateTime start) {
+        var poll = new ChatPoll(room, "스터디", ServiceTime.now().minusDays(1), List.of("토", "일"));
         poll.createdBy(me.getId());
-        poll.confirm(0,ServiceTime.now().plusDays(1));
+        poll.confirm(0, start);
         em.persist(poll);
+        return poll;
+    }
+
+    @Test void collaborativeWorkflow() {
+        var poll = meeting(groupRoom("collab", me), ServiceTime.now().plusDays(1));
         collaboration.repeatMeeting(me,"collab",poll.getId(),2);
         collaboration.repeatMeeting(me,"collab",poll.getId(),2);
         assertThat(meetings.list(me,"collab",0)).hasSize(3);
@@ -299,10 +305,7 @@ class StudioPersistenceTest {
     }
 
     @Test void roomAccessAndAssignedTasks() {
-        var chat=ChatRoom.builder().roomId("team").name("모임").count(2L).build();
-        chat.setHostId(me.getId());
-        em.persist(chat);
-        for(var m:List.of(me,other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
+        var chat = groupRoom("team", me);
         em.persist(ChatMessage.builder().id("test").room(chat).member(me).type(MessageType.TALK).message("모여요").build());
         em.flush();em.clear();
         community.notice(me,"team",new CommunityActions.Note("공지"));
@@ -345,9 +348,7 @@ class StudioPersistenceTest {
         String key = board.getId().toString();
         when(boardSearch.findById(board.getId())).thenReturn(board);
         when(visibility.canViewBoard(board, me)).thenReturn(true);
-        var chat = ChatRoom.builder().roomId("shared").name("모임").count(2L).build();
-        em.persist(chat);
-        for (var member : List.of(me, other)) em.persist(ChatRoomMember.builder().member(member).room(chat).build());
+        var chat = groupRoom("shared", null);
         var message = ChatMessage.builder().id(key).room(chat).member(me).type(MessageType.TALK).message("공유 https://example.test/item.pdf").build();
         em.persist(message);
 
@@ -375,14 +376,8 @@ class StudioPersistenceTest {
     }
 
     @Test void onlyUnansweredMembersArePromptedOnceBeforeTheFinalReminder() {
-        var team = ChatRoom.builder().roomId("rsvp").name("친구").count(2L).build();
-        em.persist(team);
-        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(team).build());
         var now = ServiceTime.now();
-        var poll = new ChatPoll(team, "산책", now.minusDays(1), List.of("숲", "호수"));
-        poll.createdBy(me.getId());
-        poll.confirm(0, now.plusDays(2));
-        em.persist(poll);
+        var poll = meeting(groupRoom("rsvp", null), now.plusDays(2));
         meetings.reply(other, "rsvp", poll.getId(), "YES");
         em.flush();
         collaboration.requestReplies(poll.getId());
@@ -399,13 +394,7 @@ class StudioPersistenceTest {
     }
 
     @Test void meetingRepliesAndNotesStayInTheRoom() {
-        var room = ChatRoom.builder().roomId("plan").name("친구").count(2L).build();
-        em.persist(room);
-        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(room).build());
-        var poll = new ChatPoll(room, "산책", ServiceTime.now().minusDays(1), List.of("숲", "호수"));
-        poll.createdBy(me.getId());
-        poll.confirm(0, ServiceTime.now().plusMinutes(15));
-        em.persist(poll);
+        var poll = meeting(groupRoom("plan", null), ServiceTime.now().plusMinutes(15));
         meetings.reply(other, "plan", poll.getId(), "YES");
         meetings.reply(other, "plan", poll.getId(), "NO");
         collaboration.editMeeting(other, "plan", poll.getId(), 0L, "물 준비", null);

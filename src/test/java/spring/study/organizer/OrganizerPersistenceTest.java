@@ -3,12 +3,10 @@ package spring.study.organizer;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.H2JpaTest;
 import spring.study.account.entity.*;
 import spring.study.admin.service.LedgerCheck;
 import spring.study.aws.service.ImageS3Service;
@@ -47,8 +45,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({PersonalOrganizer.class, CalendarService.class, RoomPlanner.class, RoomPlannerFacade.class,
         ReminderFacade.class, MemoService.class, ChatRoomService.class, ChatRoomMemberService.class,
         ChatPollService.class, ChatPollVoteService.class, ChatMessageService.class, MemberService.class,

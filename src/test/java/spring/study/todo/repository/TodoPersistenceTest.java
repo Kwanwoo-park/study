@@ -1,15 +1,17 @@
 package spring.study.todo.repository;
 
+import spring.study.H2JpaTest;
 import spring.study.common.time.ServiceTime;
 
 import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.facade.CommonFacade;
@@ -38,8 +40,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({TodoService.class, TodoSeriesService.class, DiaryService.class})
 class TodoPersistenceTest {
     @Autowired private TodoRepository repository;
@@ -49,25 +50,34 @@ class TodoPersistenceTest {
     @Autowired private DiaryRepository diaries;
     @Autowired private DiaryService diaryService;
     @Autowired private EntityManager entityManager;
+    private final JwtManager auth = spy(JwtManager.class);
+    private Member owner;
+    private Member other;
+
+    @BeforeEach
+    void createMembers() {
+        owner = members.save(member("owner@example.test", "01022223333"));
+        other = members.save(member("other@example.test", "01033334444"));
+    }
+
+    private MockMvc todoApi() {
+        var facade = new TodoFacade(service, series, null, null, null, null, null);
+        return MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
 
     @Test
     void oneTaskSpansLeapDayAndMonthEndWithOneCompletionAndReview() throws Exception {
-        var owner = members.saveAndFlush(member("period-owner@example.test", "01052525252"));
-        var other = members.saveAndFlush(member("period-other@example.test", "01053535353"));
         var calendar = new CalendarService(entityManager);
         var feb = YearMonth.of(2028, 2);
-        var auth = spy(JwtManager.class);
         when(auth.getLoginMember()).thenReturn(owner);
-        var facade = new TodoFacade(service, series, null, null, null, null, null);
-        var mvc = MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        var mvc = todoApi();
         mvc.perform(post("/api/todo").contentType(MediaType.APPLICATION_JSON).content("""
                 {"content":"자료 준비","startDate":"2028-02-28","dueDate":"2028-03-01"}
                 """)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.todo.startDate").value("2028-02-28"))
                 .andExpect(jsonPath("$.todo.dueDate").value("2028-03-01"));
-        entityManager.flush();
-        entityManager.clear();
+        reloadFromDatabase();
         var tasks = service.findByMember(owner, false, 0, 10);
         assertThat(tasks.getTotalElements()).isOne();
         var id = tasks.getContent().get(0).id();
@@ -102,34 +112,24 @@ class TodoPersistenceTest {
         assertThat(service.findById(id, owner).startDate()).isNull();
     }
 
-    @Test
-    void periodsRequireAnOrderedEndAndCannotBeRecurring() throws Exception {
-        var owner = members.saveAndFlush(member("invalid-period@example.test", "01051515151"));
-        var auth = spy(JwtManager.class);
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            /api/todo        | {"content":"누락","startDate":"2028-03-01"}
+            /api/todo        | {"content":"역순","startDate":"2028-03-01","dueDate":"2028-02-29"}
+            /api/todo/series | {"content":"반복","startDate":"2028-03-01","dueDate":"2028-03-02","frequency":"DAILY"}
+            /api/todo/series | {"content":"주기 누락","dueDate":"2027-01-03"}
+            /api/todo/series | {"content":"날짜 누락","frequency":"DAILY"}
+            """)
+    void invalidPeriodOrSeriesDoesNotCreateATask(String path, String payload) throws Exception {
         when(auth.getLoginMember()).thenReturn(owner);
-        var facade = new TodoFacade(service, series, null, null, null, null, null);
-        var mvc = MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
-        mvc.perform(post("/api/todo").contentType(MediaType.APPLICATION_JSON).content("""
-                {"content":"누락","startDate":"2028-03-01"}
-                """)).andExpect(status().isBadRequest());
-        mvc.perform(post("/api/todo").contentType(MediaType.APPLICATION_JSON).content("""
-                {"content":"역순","startDate":"2028-03-01","dueDate":"2028-02-29"}
-                """)).andExpect(status().isBadRequest());
-        mvc.perform(post("/api/todo/series").contentType(MediaType.APPLICATION_JSON).content("""
-                {"content":"반복","startDate":"2028-03-01","dueDate":"2028-03-02","frequency":"DAILY"}
-                """)).andExpect(status().isBadRequest());
+        todoApi().perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isBadRequest());
         assertThat(service.findByMember(owner, null, 0, 10)).isEmpty();
     }
 
     @Test
-    void seriesEndpointsRequireBothOptionsAndOnlyTheOwnerCanStop() throws Exception {
-        var owner = members.saveAndFlush(member("series-owner@example.test", "01077778888"));
-        var other = members.saveAndFlush(member("series-other@example.test", "01088889999"));
-        var auth = spy(JwtManager.class);
-        var facade = new TodoFacade(service, series, null, null, null, null, null);
-        var mvc = MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    void onlyTheOwnerCanStopARecurringTask() throws Exception {
+        var mvc = todoApi();
         var path = "/api/todo/series";
         var payload = """
                 {"content":"독서 회고","dueDate":"2027-01-03","frequency":"WEEKLY"}
@@ -142,12 +142,6 @@ class TodoPersistenceTest {
         mvc.perform(patch("/api/todo/" + first.id() + "/due-date").contentType(MediaType.APPLICATION_JSON).content("""
                 {"startDate":"2027-01-01","dueDate":"2027-01-03"}
                 """)).andExpect(status().isBadRequest());
-        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
-                {"content":"누락","dueDate":"2027-01-03"}
-                """)).andExpect(status().isBadRequest());
-        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
-                {"content":"누락","frequency":"DAILY"}
-                """)).andExpect(status().isBadRequest());
         when(auth.getLoginMember()).thenReturn(other);
         mvc.perform(delete(path + "/" + first.seriesId())).andExpect(status().isNotFound());
         when(auth.getLoginMember()).thenReturn(owner);
@@ -159,24 +153,21 @@ class TodoPersistenceTest {
 
     @Test
     void todosSurviveDiaryDeletionAndContentAndCompletionArePersisted() {
-        Member member = members.save(member("owner@example.test", "01011112222"));
-        Diary diary = diaries.save(Diary.builder().member(member).title("일기").content("본문").build());
-        Long id = service.create("일기와 별개의 할 일", member).id();
-        entityManager.flush();
-        entityManager.clear();
+        Diary diary = diaries.save(Diary.builder().member(owner).title("일기").content("본문").build());
+        Long id = service.create("일기와 별개의 할 일", owner).id();
+        reloadFromDatabase();
 
-        service.update(id, "수정한 내용", member);
-        LocalDateTime completedAt = service.updateCompletion(id, true, member).completedAt();
+        service.update(id, "수정한 내용", owner);
+        LocalDateTime completedAt = service.updateCompletion(id, true, owner).completedAt();
         assertThat(completedAt).isNotNull();
-        assertThat(service.updateCompletion(id, true, member).completedAt()).isEqualTo(completedAt);
-        assertThat(service.updateCompletion(id, false, member).completedAt()).isNull();
-        assertThat(service.updateCompletion(id, true, member).completedAt()).isAfterOrEqualTo(completedAt);
+        assertThat(service.updateCompletion(id, true, owner).completedAt()).isEqualTo(completedAt);
+        assertThat(service.updateCompletion(id, false, owner).completedAt()).isNull();
+        assertThat(service.updateCompletion(id, true, owner).completedAt()).isAfterOrEqualTo(completedAt);
         diaries.deleteById(diary.getId());
-        entityManager.flush();
-        entityManager.clear();
+        reloadFromDatabase();
 
         Todo saved = repository.findById(id).orElseThrow();
-        assertThat(saved.getMember().getId()).isEqualTo(member.getId());
+        assertThat(saved.getMember().getId()).isEqualTo(owner.getId());
         assertThat(saved.getContent()).isEqualTo("수정한 내용");
         assertThat(saved.isCompleted()).isTrue();
         assertThat(saved.getCompletedAt()).isNotNull();
@@ -185,8 +176,6 @@ class TodoPersistenceTest {
 
     @Test
     void eachSectionSortsAndPagesByItsOwnTimestampWithoutIncludingAnotherMember() {
-        Member owner = members.saveAndFlush(member("sort-owner@example.test", "01022223333"));
-        Member other = members.saveAndFlush(member("sort-other@example.test", "01033334444"));
         LocalDateTime time = LocalDateTime.of(2026, 11, 17, 12, 0);
         Todo pendingNew = create(owner, "최근 생성", time, null);
         Todo pendingOld = create(owner, "이전 생성", time.minusDays(1), null);
@@ -194,8 +183,7 @@ class TodoPersistenceTest {
         Todo completedOld = create(owner, "이전 완료", time.minusDays(2), time.minusHours(1));
         create(other, "다른 회원", time.plusDays(1), time.plusDays(1));
         service.update(completedOld.getId(), "완료 후 내용 수정", owner);
-        entityManager.flush();
-        entityManager.clear();
+        reloadFromDatabase();
 
         assertThat(service.findByMember(owner, false, 0, 20).getContent())
                 .extracting(todo -> todo.id()).containsExactly(pendingNew.getId(), pendingOld.getId());
@@ -208,8 +196,6 @@ class TodoPersistenceTest {
 
     @Test
     void dueFiltersAndWeeklyReviewShowOnlyTheOwnersMatchingRecords() {
-        Member owner = members.saveAndFlush(member("week-owner@example.test", "01022223333"));
-        Member other = members.saveAndFlush(member("week-other@example.test", "01033334444"));
         LocalDate today = ServiceTime.today();
         Long dueToday = service.create("오늘 할 일", today, owner).id();
         Long overdue = service.create("지난 일", today.minusDays(1), owner).id();
@@ -219,8 +205,7 @@ class TodoPersistenceTest {
         service.updateCompletion(completed, true, owner);
         Diary diary = diaries.saveAndFlush(Diary.builder().member(owner).title("이번 주 기록").content("본문").build());
         diaries.saveAndFlush(Diary.builder().member(other).title("다른 기록").content("본문").build());
-        entityManager.flush();
-        entityManager.clear();
+        reloadFromDatabase();
 
         assertThat(service.findByDueDate(owner, TodoDueFilter.TODAY, 0, 20).getContent())
                 .extracting(item -> item.id()).containsExactly(dueToday);
@@ -237,8 +222,6 @@ class TodoPersistenceTest {
 
     @Test
     void dueFiltersIncludeBothEndsOfAPeriodAndExcludeOtherMembersAndCompletedTasks() {
-        var owner = members.saveAndFlush(member("dates-owner@example.test", "01054545454"));
-        var other = members.saveAndFlush(member("dates-other@example.test", "01055555555"));
         var today = ServiceTime.today();
         var yesterday = today.minusDays(1);
         var tomorrow = today.plusDays(1);
@@ -259,11 +242,14 @@ class TodoPersistenceTest {
 
     @Test
     void personalSearchHandlesKeyboardLayoutWithoutIncludingOtherMembers() {
-        Member owner = members.saveAndFlush(member("search-owner@example.test", "01022223335"));
-        Member other = members.saveAndFlush(member("search-other@example.test", "01033334446"));
         Long task = service.create("test plan", ServiceTime.today(), owner).id();
         service.create("test plan", ServiceTime.today(), other);
         assertThat(service.searchOwn(owner, "ㅅㄷㄴㅅ")).extracting(item -> item.id()).containsExactly(task);
+    }
+
+    private void reloadFromDatabase() {
+        entityManager.flush();
+        entityManager.clear();
     }
 
     private Todo create(Member member, String content, LocalDateTime createdAt, LocalDateTime completedAt) {
