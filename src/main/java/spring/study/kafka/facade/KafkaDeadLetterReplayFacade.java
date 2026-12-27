@@ -40,6 +40,8 @@ public class KafkaDeadLetterReplayFacade {
 
                 record.headers().add("__TypeId__", KafkaTopics.payloadClass(entry.getSourceTopic()).getBytes(StandardCharsets.UTF_8));
 
+                if (!"ALL".equals(entry.getChannel()))
+                    record.headers().add(KafkaTopics.REPLAY_CHANNEL, entry.getChannel().getBytes(StandardCharsets.UTF_8));
                 if (entry.getEventId() != null)
                     record.headers().add(KafkaTopics.EVENT_ID_HEADER, entry.getEventId().getBytes(StandardCharsets.UTF_8));
 

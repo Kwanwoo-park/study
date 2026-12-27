@@ -9,23 +9,31 @@ public final class KafkaTopics {
     public static final String NOTIFICATION = "topic2";
     public static final String CHAT_DLT = "topic.DLT";
     public static final String NOTIFICATION_DLT = "topic2.DLT";
+    public static final String PUSH_DLT = "topic2.push.DLT";
+    public static final String REPLAY_CHANNEL = "study-replay-channel";
+    public static final String SPLIT_DELIVERY = "study-notification-v2";
+    public static final String ACTIVITY = "study.activity.v1";
+    public static final String ACTIVITY_DLT = ACTIVITY + ".DLT";
+    public static final String STREAM_GROUP = ".activity-v1";
     public static final String TRACE_HEADER = "study-trace-id";
     public static final String EVENT_ID_HEADER = "kwanwoo-event-id";
-    public static final List<String> SOURCES = List.of(CHAT, NOTIFICATION);
-    public static final List<String> ALL = List.of(CHAT, NOTIFICATION, CHAT_DLT, NOTIFICATION_DLT);
+    public static final List<String> SOURCES = List.of(CHAT, NOTIFICATION, ACTIVITY);
+    public static final List<String> ALL = List.of(CHAT, NOTIFICATION, ACTIVITY, CHAT_DLT, NOTIFICATION_DLT, PUSH_DLT, ACTIVITY_DLT);
 
 
     public static String sourceForDlt(String topic) {
         if (CHAT_DLT.equals(topic))
             return CHAT;
 
-        if (NOTIFICATION_DLT.equals(topic))
+        if (ACTIVITY_DLT.equals(topic)) return ACTIVITY;
+        if (NOTIFICATION_DLT.equals(topic) || PUSH_DLT.equals(topic))
             return NOTIFICATION;
 
         throw new IllegalArgumentException("Unknown dead-letter topic");
     }
 
     public static String payloadClass(String topic) {
+        if (ACTIVITY.equals(topic)) return spring.study.activity.Activity.class.getName();
         if (CHAT.equals(topic))
             return ChatMessageRequestDto.class.getName();
 

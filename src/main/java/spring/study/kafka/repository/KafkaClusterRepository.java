@@ -49,7 +49,7 @@ public class KafkaClusterRepository {
 
     private KafkaBrokerSnapshot load(long deadline) {
         List<String> warnings = new ArrayList<>();
-        List<String> groupIds = List.of(group, group + ".dead-letter-store");
+        List<String> groupIds = List.of(group, group + ".push", group + KafkaTopics.STREAM_GROUP, group + ".dead-letter-store");
         DescribeClusterResult cluster = admin.describeCluster();
         Map<String, KafkaFuture<TopicDescription>> descriptions = admin.describeTopics(KafkaTopics.ALL).topicNameValues();
         List<ConfigResource> resources = KafkaTopics.ALL.stream().map(name -> new ConfigResource(ConfigResource.Type.TOPIC, name)).toList();
@@ -179,7 +179,10 @@ public class KafkaClusterRepository {
         List<KafkaPartitionLag> lags = new ArrayList<>();
         for (KafkaTopicSnapshot topic : topics) {
             String topicName = topic.topic();
-            boolean expected = topicName.endsWith(".DLT") == deadLetterGroup;
+            boolean expected = deadLetterGroup ? topicName.endsWith(".DLT")
+                    : id.equals(group + ".push") ? KafkaTopics.NOTIFICATION.equals(topicName)
+                    : id.equals(group + KafkaTopics.STREAM_GROUP) ? KafkaTopics.ACTIVITY.equals(topicName)
+                    : KafkaTopics.CHAT.equals(topicName) || KafkaTopics.NOTIFICATION.equals(topicName);
             if (expected && topic.partitions().isEmpty()) missingExpectedPartitions = true;
 
             for (KafkaPartitionHealth partition : topic.partitions()) {

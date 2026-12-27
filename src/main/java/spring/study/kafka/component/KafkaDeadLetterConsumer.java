@@ -11,7 +11,8 @@ import spring.study.kafka.service.KafkaDeadLetterService;
 public class KafkaDeadLetterConsumer {
     private final KafkaDeadLetterService service;
     
-    @KafkaListener(topics = {KafkaTopics.CHAT_DLT, KafkaTopics.NOTIFICATION_DLT}, containerFactory = "deadLetterKafkaListenerContainerFactory")
+    @KafkaListener(topics = {KafkaTopics.CHAT_DLT, KafkaTopics.NOTIFICATION_DLT, KafkaTopics.PUSH_DLT,
+            KafkaTopics.ACTIVITY_DLT}, containerFactory = "deadLetterKafkaListenerContainerFactory")
     public void consume(ConsumerRecord<String, byte[]> record) {
         service.archive(record);
     }

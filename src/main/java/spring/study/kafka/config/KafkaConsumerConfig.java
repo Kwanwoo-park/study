@@ -89,6 +89,11 @@ public class KafkaConsumerConfig {
             KafkaEventLogRetryListener eventLogs,
             DeadLetterPublishingRecoverer recoverer) {
 
+        return notifications(eventLogs, recoverer);
+    }
+
+    private ConcurrentKafkaListenerContainerFactory<String, Notification> notifications(
+            KafkaEventLogRetryListener eventLogs, DeadLetterPublishingRecoverer recoverer) {
         ConcurrentKafkaListenerContainerFactory<String, Notification> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(jsonConsumerFactory(baseConsumerConfig(), Notification.class));
         factory.setRecordMessageConverter(rawHeaderConverter());
@@ -134,11 +139,23 @@ public class KafkaConsumerConfig {
 
     @Bean("deadLetterPublishingRecoverer")
     public DeadLetterPublishingRecoverer deadLetterRecoverer(@Qualifier("kafkaRecoveryTemplate") KafkaTemplate<String, Object> template) {
+        return recoverer(template, false);
+    }
+
+    @Bean("pushKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, Notification> pushListenerFactory(
+            KafkaEventLogRetryListener logs, @Qualifier("kafkaRecoveryTemplate") KafkaTemplate<String, Object> template) {
+        var factory = notifications(logs, recoverer(template, true));
+        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+        return factory;
+    }
+
+    private DeadLetterPublishingRecoverer recoverer(KafkaTemplate<String, Object> template, boolean push) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(template, (record, error) -> {
             if (!KafkaTopics.SOURCES.contains(record.topic()))
                 throw new IllegalArgumentException("Unknown source topic");
 
-            return new TopicPartition(record.topic() + ".DLT", -1);
+            return new TopicPartition(push ? KafkaTopics.PUSH_DLT : record.topic() + ".DLT", -1);
         });
 
         recoverer.setFailIfSendResultIsError(true);

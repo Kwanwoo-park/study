@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Getter
 @NoArgsConstructor
 @Table(name = "kafka_dead_letter", uniqueConstraints = @UniqueConstraint(name = "uk_kafka_dlt_source",
-        columnNames = {"source_topic", "source_partition", "source_offset"}),
+        columnNames = {"source_topic", "source_partition", "source_offset", "channel"}),
         indexes = @Index(name = "idx_kafka_dlt_replay", columnList = "status,next_attempt_at,id"))
 public class KafkaDeadLetter {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -18,6 +18,9 @@ public class KafkaDeadLetter {
 
     @Column(name = "source_topic", nullable = false, length = 100)
     private String sourceTopic;
+
+    @Column(nullable = false, length = 12, columnDefinition = "varchar(12) default 'ALL'")
+    private String channel = "ALL";
 
     @Column(name = "source_partition", nullable = false)
     private int sourcePartition;
@@ -55,8 +58,13 @@ public class KafkaDeadLetter {
     @Column(name = "requested_by")
     private Long requestedBy;
 
-    @Builder
     public KafkaDeadLetter(String topic, int partition, long offset, String key, String eventId, byte[] payload, String errorType) {
+        this(topic, partition, offset, key, eventId, payload, errorType, "ALL");
+    }
+
+    @Builder
+    public KafkaDeadLetter(String topic, int partition, long offset, String key, String eventId, byte[] payload, String errorType, String channel) {
+        this.channel = channel == null ? "ALL" : channel;
         this.sourceTopic = topic;
         this.sourcePartition = partition;
         this.sourceOffset = offset;

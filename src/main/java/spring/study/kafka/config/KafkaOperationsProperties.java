@@ -16,6 +16,7 @@ public class KafkaOperationsProperties {
     private boolean provisionTopics = true;
     @Min(1) @Max(100) private int chatPartitions = 1;
     @Min(1) @Max(100) private int notificationPartitions = 1;
+    @Min(1) @Max(100) private int activityPartitions = 1;
     @Min(1) @Max(100) private int deadLetterPartitions = 1;
     @Min(1) @Max(10) private short replicationFactor = 1;
     @Min(1) @Max(10) private int minInSyncReplicas = 1;
@@ -33,6 +34,7 @@ public class KafkaOperationsProperties {
     public int partitionsFor(String topic) {
         if (topic.endsWith(".DLT")) return deadLetterPartitions;
         if (KafkaTopics.CHAT.equals(topic)) return chatPartitions;
+        if (KafkaTopics.ACTIVITY.equals(topic)) return activityPartitions;
         return notificationPartitions;
     }
 

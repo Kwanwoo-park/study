@@ -1,5 +1,7 @@
 package spring.study.kafka.component;
 
+import spring.study.kafka.config.KafkaTopics;
+
 import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -80,11 +82,14 @@ public class KafkaOutboxDispatcher {
     private boolean publish(KafkaOutboxClaim claim) throws JsonProcessingException, ExecutionException, InterruptedException, TimeoutException {
         Object payload = switch (claim.type()) {
             case CHAT_MESSAGE -> mapper.readValue(claim.payload(), ChatMessageRequestDto.class);
+            case ACTIVITY -> mapper.readValue(claim.payload(), spring.study.activity.Activity.class);
             case NOTIFICATION -> notifications.findForDelivery(Long.valueOf(claim.payload()));
         };
         if (payload == null) return false;
 
         var record = new ProducerRecord<>(claim.topic(), claim.key(), payload);
+        if (KafkaTopics.NOTIFICATION.equals(claim.topic()))
+            record.headers().add(KafkaTopics.SPLIT_DELIVERY, new byte[]{1});
         KafkaEventHeaders.write(record.headers(), claim.id(), claim.traceId());
         kafka.send(record).get(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         return true;

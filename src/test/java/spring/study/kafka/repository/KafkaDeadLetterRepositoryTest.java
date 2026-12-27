@@ -2,11 +2,9 @@ package spring.study.kafka.repository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import spring.study.H2JpaTest;
 import spring.study.kafka.config.KafkaOperationsProperties;
 import spring.study.kafka.dto.KafkaDeadLetterEntry;
 import spring.study.kafka.entity.KafkaDeadLetter;
@@ -20,12 +18,21 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.*;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({KafkaDeadLetterService.class, KafkaOperationsProperties.class})
 class KafkaDeadLetterRepositoryTest {
     @Autowired KafkaDeadLetterRepository repository;
     @Autowired KafkaDeadLetterService service;
+
+    @Test
+    void sameOffsetCanFailIndependentlyForWebAndPush() {
+        for (String channel : List.of("WEB","PUSH")) {
+            repository.saveAndFlush(KafkaDeadLetter.builder().topic("topic2").partition(0).offset(7)
+                    .channel(channel).payload(new byte[]{1}).build());
+        }
+        assertThat(service.list(KafkaDeadLetterStatus.NEW,null).entries()).extracting(KafkaDeadLetterEntry::channel)
+                .containsExactly("PUSH","WEB");
+    }
 
     @Test
     void storesRawPayloadListsMetadataAndSelectsOnlyRequestedReplays() {

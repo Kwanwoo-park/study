@@ -40,11 +40,18 @@ public class KafkaDeadLetterService {
         int partition = ByteBuffer.wrap(partitionHeader).getInt();
         long offset = ByteBuffer.wrap(offsetHeader).getLong();
 
-        if (repository.existsBySourceTopicAndSourcePartitionAndSourceOffset(topic, partition, offset))
+        String channel = switch (record.topic()) {
+            case KafkaTopics.NOTIFICATION_DLT -> header(record, KafkaTopics.SPLIT_DELIVERY) == null
+                    && header(record, KafkaTopics.REPLAY_CHANNEL) == null ? "ALL" : "WEB";
+            case KafkaTopics.PUSH_DLT -> "PUSH";
+            default -> "ALL";
+        };
+        if (repository.existsBySourceTopicAndSourcePartitionAndSourceOffsetAndChannel(topic, partition, offset, channel))
             return;
 
         repository.save(KafkaDeadLetter.builder()
                 .topic(topic)
+                .channel(channel)
                 .partition(partition)
                 .offset(offset)
                 .key(record.key())

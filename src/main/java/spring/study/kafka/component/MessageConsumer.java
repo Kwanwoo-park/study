@@ -82,6 +82,22 @@ public class MessageConsumer {
 
     @KafkaListener(topics = KafkaTopics.NOTIFICATION, containerFactory = "notificationKafkaListenerContainerFactory")
     public void consumeNotification(ConsumerRecord<String, Notification> record) {
+        deliver(record, false);
+    }
+
+    @KafkaListener(topics = KafkaTopics.NOTIFICATION, groupId = "${group-id}.push",
+            properties = {"auto.offset.reset=earliest", "max.poll.records=10"}, containerFactory = "pushKafkaListenerContainerFactory")
+    public void consumePush(ConsumerRecord<String, Notification> record) {
+        deliver(record, true);
+    }
+
+    private void deliver(ConsumerRecord<String, Notification> record, boolean push) {
+        var channel = record.headers().lastHeader(KafkaTopics.REPLAY_CHANNEL);
+        // The existing group owns unsplit records. A newly created push group must not resend history.
+        boolean legacy = channel == null && record.headers().lastHeader(KafkaTopics.SPLIT_DELIVERY) == null;
+        if (legacy && push) return;
+        if (channel != null && !(push ? "PUSH" : "WEB").equals(
+                new String(channel.value(), java.nio.charset.StandardCharsets.UTF_8))) return;
         Notification notification = record.value();
         long start = System.currentTimeMillis();
         String id = KafkaEventHeaders.traceId(record.headers());
@@ -93,8 +109,8 @@ public class MessageConsumer {
                 eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SKIPPED, notification.getId(), 1, null);
                 return;
             }
-            liveNotifications.publish(current, KafkaEventHeaders.eventId(record.headers()));
-            pushDelivery.deliver(current);
+            if (!push) liveNotifications.publish(current, KafkaEventHeaders.eventId(record.headers()));
+            if (push || legacy) pushDelivery.deliver(current);
             traces.add(start, Stage.KAFKA_NOTIFICATION, Result.OK);
             eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SUCCESS, notification.getId(), 1, null);
         } catch (RuntimeException exception) {

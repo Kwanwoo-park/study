@@ -16,7 +16,7 @@ public interface KafkaDeadLetterRepository extends JpaRepository<KafkaDeadLetter
     @Transactional(readOnly = true)
     @Query("""
             select new spring.study.kafka.dto.KafkaDeadLetterMetadataDto(
-                e.id, e.sourceTopic, e.sourcePartition, e.sourceOffset, e.status, e.errorType,
+                e.id, e.sourceTopic, e.channel, e.sourcePartition, e.sourceOffset, e.status, e.errorType,
                 e.createdAt, e.replayedAt, e.nextAttemptAt, e.attemptCount,
                 case when e.payload is null then false else true end
             )
@@ -33,6 +33,8 @@ public interface KafkaDeadLetterRepository extends JpaRepository<KafkaDeadLetter
 
     @Transactional(readOnly = true)
     boolean existsBySourceTopicAndSourcePartitionAndSourceOffset(String topic, int partition, long offset);
+
+    boolean existsBySourceTopicAndSourcePartitionAndSourceOffsetAndChannel(String topic, int partition, long offset, String channel);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<KafkaDeadLetter> findForUpdateByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(KafkaDeadLetterStatus status, LocalDateTime now, Pageable page);
