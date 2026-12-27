@@ -1,23 +1,9 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {join} = require('node:path');
-const vm = require('node:vm');
-
-test('the server status response supplies the deployment version on the dashboard', () => {
-    const scripts = join(__dirname, '../../main/resources/static/js/admin');
-    const element = {};
-    const context = vm.createContext({window: {addEventListener() {}}, document: {getElementById: () => element}});
-    vm.runInContext(readFileSync(join(scripts, '../common/format.js'), 'utf8'), context);
-    vm.runInContext(readFileSync(join(scripts, 'system-status.js'), 'utf8'), context);
-    context.renderDeployment({commit: '123456789abcdef', dirty: true, startedAt: '2026-12-12T08:00:00'});
-    assert.match(element.textContent, /실행 버전 123456789abc · 빌드 당시 미커밋 변경 포함 · 서버 시작/);
-});
+const {run} = require('./admin-fixture.cjs');
 
 function dashboard(globals = {}) {
-    const context = vm.createContext({window: {addEventListener() {}}, ...globals});
-    vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/admin/system-status.js'), 'utf8'), context);
-    return context;
+    return run({window: {addEventListener() {}}, ...globals}, 'admin/system-status');
 }
 
 test('live and summary graphs use actual timestamps and break both the line and fill at missing samples', () => {

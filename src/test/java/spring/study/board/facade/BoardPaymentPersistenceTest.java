@@ -3,15 +3,13 @@ package spring.study.board.facade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.H2JpaTest;
 import spring.study.account.component.TransactionAlerts;
 import spring.study.account.dto.AccountTransactionResponseDto;
 import spring.study.account.entity.*;
@@ -51,13 +49,12 @@ import spring.study.reply.repository.ReplyRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static spring.study.payment.PaymentTestSupport.together;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({BoardPaymentFacade.class, BoardPurchases.class, BoardService.class, VisibilityAccessPolicy.class,
         AccountService.class, AccountTransactionService.class, TransactionAlerts.class, AccountFacade.class,
         TransactionRunner.class, BoardDetailReader.class, CommentService.class, FavoriteService.class,
@@ -103,18 +100,10 @@ class BoardPaymentPersistenceTest {
     void concurrentRetriesFromDifferentAccountsIssueOneReceiptAndNoReversibleTransfer() throws Exception {
         Account other = account(buyer, 2_000L);
         var second = new BoardPurchaseRequest(post.getId(), other.getAccount(), 750L);
-        var gate = new CyclicBarrier(2);
-        var pool = Executors.newFixedThreadPool(2);
-        try {
-            var a = pool.submit(() -> payAtGate(gate, request));
-            var b = pool.submit(() -> payAtGate(gate, second));
-            var first = a.get(10, TimeUnit.SECONDS);
-            var last = b.get(10, TimeUnit.SECONDS);
-            assertThat(first.get("transactionId")).isEqualTo(last.get("transactionId"));
-            assertThat(List.of(first.get("alreadyPurchased"), last.get("alreadyPurchased"))).containsExactlyInAnyOrder(true, false);
-        } finally {
-            pool.shutdownNow();
-        }
+        var receipts = together(() -> purchase(request), () -> purchase(second));
+        assertThat(receipts.get(0).get("transactionId")).isEqualTo(receipts.get(1).get("transactionId"));
+        assertThat(receipts).extracting(receipt -> (Boolean) receipt.get("alreadyPurchased"))
+                .containsExactlyInAnyOrder(true, false);
         assertThat(balance(source) + balance(other)).isEqualTo(3_250L);
         assertThat(balance(payout)).isEqualTo(850L);
         verify(notifications, times(2)).createNotification(any(), anyString(), eq(Group.TRAN), anyString());
@@ -145,23 +134,8 @@ class BoardPaymentPersistenceTest {
     void competingPostsCannotSpendTheSameBalanceTwice() throws Exception {
         var secondPost = listing();
         var shared = account(buyer, 1_000);
-        var gate = new CyclicBarrier(2);
-        var pool = Executors.newFixedThreadPool(2);
-        try {
-            var calls = List.of(post, secondPost).stream().map(board -> pool.submit(() -> {
-                try {
-                    payAtGate(gate, new BoardPurchaseRequest(board.getId(), shared.getAccount(), 750));
-                    return true;
-                } catch (BusinessStateException lowBalance) {
-                    assertThat(lowBalance.getMessage()).contains("잔액이 부족");
-                    return false;
-                }
-            })).toList();
-            assertThat(List.of(calls.get(0).get(10, TimeUnit.SECONDS), calls.get(1).get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(true, false);
-        } finally {
-            pool.shutdownNow();
-        }
+        var results = together(() -> tryPurchase(post, shared), () -> tryPurchase(secondPost, shared));
+        assertThat(results).containsExactlyInAnyOrder(true, false);
         assertThat(balance(shared)).isEqualTo(250);
         assertThat(balance(payout)).isEqualTo(850);
         assertThat(ledger.findByAccount(shared, 0)).hasSize(1);
@@ -276,9 +250,18 @@ class BoardPaymentPersistenceTest {
         assertThat(visibility.canViewBoard(boards.findById(post.getId()), buyer)).isFalse();
     }
 
-    private Map<?, ?> payAtGate(CyclicBarrier gate, BoardPurchaseRequest input) throws Exception {
-        gate.await(5, TimeUnit.SECONDS);
+    private Map<?, ?> purchase(BoardPurchaseRequest input) {
         return (Map<?, ?>) payments.purchase(buyer, input).getBody();
+    }
+
+    private boolean tryPurchase(Board listing, Account debit) {
+        try {
+            purchase(new BoardPurchaseRequest(listing.getId(), debit.getAccount(), 750));
+            return true;
+        } catch (BusinessStateException lowBalance) {
+            assertThat(lowBalance.getMessage()).contains("잔액이 부족");
+            return false;
+        }
     }
 
     private void assertLocked(BoardResponseDto dto) {

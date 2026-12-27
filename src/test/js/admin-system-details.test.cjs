@@ -1,22 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-class Element {
-    constructor() {
-        this.children = []; this.listeners = {}; this.attributes = {};
-        this.classList = {add() {}}; this.hidden = false; this.isConnected = true;
-        this.textContent = ''; this.value = ''; this.disabled = false;
-    }
-    addEventListener(name, listener) { this.listeners[name] = listener; }
-    replaceChildren(...children) { this.children = children; }
-    append(...children) { this.children.push(...children); }
-    setAttribute(name, value) { this.attributes[name] = value; }
-    focus() { this.focused = true; }
-    trigger(name, event = {}) { return this.listeners[name]?.(event); }
-}
+const {Element, run, tick} = require('./admin-fixture.cjs');
 
 function setup(respond) {
     const ids = ['system-details', 'system-details-title', 'system-details-description',
@@ -38,12 +22,9 @@ function setup(respond) {
             const body = respond(url);
             return {ok: body !== null, json: async () => body};
         }};
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../../main/resources/static/js/admin/system-details.js'), 'utf8'), context);
+    run(context, 'admin/system-details');
     return {context, elements, calls};
 }
-
-const tick = () => new Promise(resolve => setImmediate(resolve));
 
 test('disk card navigates folders and pages with bounded requests', async () => {
     const roots = [

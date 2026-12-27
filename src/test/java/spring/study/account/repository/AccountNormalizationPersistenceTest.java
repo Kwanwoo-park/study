@@ -2,10 +2,8 @@ package spring.study.account.repository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import spring.study.H2JpaTest;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountStatus;
 import spring.study.account.entity.AccountType;
@@ -13,6 +11,7 @@ import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransactionStatus;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.account.service.AccountService;
+import spring.study.account.service.AccountTransactionService;
 import spring.study.admin.service.AccountFlowService;
 import static org.assertj.core.api.Assertions.assertThat;
 import spring.study.member.entity.Member;
@@ -22,20 +21,17 @@ import java.time.LocalDateTime;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.Callable;
+
+import static spring.study.payment.PaymentTestSupport.together;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-@DataJpaTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop"
-})
-@AutoConfigureTestDatabase(
-        replace = AutoConfigureTestDatabase.Replace.ANY,
-        connection = EmbeddedDatabaseConnection.H2
-)
-@Import({AccountService.class, AccountFlowService.class})
+@H2JpaTest
+@Import({AccountService.class, AccountFlowService.class, AccountTransactionService.class})
 class AccountNormalizationPersistenceTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     spring.study.payment.PaymentApproval approval;
@@ -137,6 +133,7 @@ class AccountNormalizationPersistenceTest {
     @Test
     @org.springframework.test.annotation.DirtiesContext
     void transferAndDepositRetriesReturnTheOriginalResult(
+            @Autowired AccountTransactionService transactionService,
             @Autowired org.springframework.transaction.PlatformTransactionManager manager) throws Exception {
         var member = owner();
         var debit = account("100", AccountType.DEPOSIT_WITHDRAWAL);
@@ -150,8 +147,7 @@ class AccountNormalizationPersistenceTest {
         org.springframework.test.context.transaction.TestTransaction.end();
         var alerts = org.mockito.Mockito.mock(spring.study.account.component.TransactionAlerts.class);
         var facade = new spring.study.account.facade.AccountFacade(accountService,
-                new spring.study.account.service.AccountTransactionService(transactions),
-                alerts,
+                transactionService, alerts,
                 new spring.study.common.component.TransactionRunner(manager));
         var key = java.util.UUID.randomUUID();
         var request = new spring.study.account.dto.AccountTranDto();
@@ -159,20 +155,8 @@ class AccountNormalizationPersistenceTest {
         request.setAccount("100");
         request.setTranAccount("200");
         request.setAmount(10_000L);
-        var gate = new java.util.concurrent.CyclicBarrier(2);
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
-        try {
-            java.util.concurrent.Callable<Integer> transfer = () -> {
-                gate.await(5, java.util.concurrent.TimeUnit.SECONDS);
-                return facade.tranAccount(request, member).getStatusCode().value();
-            };
-            var firstTransfer = pool.submit(transfer);
-            var retry = pool.submit(transfer);
-            assertThat(firstTransfer.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(200);
-            assertThat(retry.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(200);
-        } finally {
-            pool.shutdownNow();
-        }
+        Callable<Integer> transfer = () -> facade.tranAccount(request, member).getStatusCode().value();
+        assertThat(together(transfer, transfer)).containsExactly(200, 200);
         assertThat(facade.tranAccount(request, member).getStatusCode().value()).isEqualTo(200);
         assertThat(transactions.count()).isEqualTo(initial + 1L);
         assertThat(accountRepository.findById("100").orElseThrow().getAmount()).isEqualTo(90_000L);

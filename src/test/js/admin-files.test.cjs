@@ -1,27 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {join} = require('node:path');
-const vm = require('node:vm');
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/admin/files.js'), 'utf8');
-
-class Element {
-    constructor() {
-        this.children = [];
-        this.listeners = {};
-        this.files = [];
-        this.textContent = '';
-        this.classList = {toggle() {}};
-    }
-    addEventListener(type, listener) { this.listeners[type] = listener; }
-    emit(type) { return this.listeners[type]({preventDefault() {}}); }
-    append(...children) { this.children.push(...children); }
-    replaceChildren() { this.children = []; }
-    setAttribute(name, value) { this[name] = value; }
-    set innerHTML(value) { throw new Error('Untrusted filenames must never be inserted as HTML'); }
-}
-
-const flush = () => new Promise(resolve => setImmediate(resolve));
+const {Element, run, tick} = require('./admin-fixture.cjs');
 
 async function loadPage({status = 200, content = [], uploadStatus = 201} = {}) {
     const nodes = new Map();
@@ -37,7 +16,7 @@ async function loadPage({status = 200, content = [], uploadStatus = 201} = {}) {
         addEventListener(type, listener) { this.events[type] = listener; }
         send(data) { this.data = data; this.status = uploadStatus; this.response = {}; this.events.load(); }
     }
-    const context = vm.createContext({
+    run({
         document: {getElementById: element, createElement: () => new Element()},
         FormData,
         XMLHttpRequest: Request,
@@ -47,9 +26,8 @@ async function loadPage({status = 200, content = [], uploadStatus = 201} = {}) {
                 ? {headerName: 'X-XSRF-TOKEN', token: 'masked-token', maxFileSize: 100}
                 : {content, number: 0, totalElements: content.length, totalPages: 1, first: true, last: true},
         }),
-    });
-    vm.runInContext(script, context);
-    await flush();
+    }, 'admin/files');
+    await tick();
     return {element, requests};
 }
 
@@ -67,9 +45,9 @@ test('uploads executable binary as multipart with the CSRF header', async () => 
     const {element, requests} = await loadPage();
     const file = new File([Uint8Array.from([77, 90, 0, 255])], 'setup.exe', {type: 'application/octet-stream'});
     element('admin-file-input').files = [file];
-    await element('admin-file-input').emit('change');
+    await element('admin-file-input').trigger('change');
     assert.equal(element('admin-file-upload').disabled, false);
-    await element('admin-file-form').emit('submit');
+    await element('admin-file-form').trigger('submit', {preventDefault() {}});
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, '/api/admin/files');
     assert.equal(requests[0].method, 'POST');

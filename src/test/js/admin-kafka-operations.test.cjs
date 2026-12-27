@@ -1,28 +1,12 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
+const {Element, run, templateElements, tick} = require('./admin-fixture.cjs');
 
-class Element {
-    constructor() { this.value = ''; this.children = []; this.listeners = {}; this.disabled = false; this.checked = true; this.attributes = {}; this.textContent = ''; }
-    set textContent(value) { this.text = String(value); }
-    get textContent() { return this.text; }
-    setAttribute(name, value) { this.attributes[name] = String(value); }
-    getAttribute(name) { return this.attributes[name]; }
-    focus() { this.focused = true; }
-    addEventListener(name, fn) { this.listeners[name] = fn; }
-    append(...children) { this.children.push(...children); }
-    replaceChildren(...children) { this.children = children; }
-    trigger(name, event = {}) { return this.listeners[name]?.(event); }
-}
-const tick = () => new Promise(resolve => setImmediate(resolve));
 const response = (body, status = 200) => ({ok: status < 400, status, json: async () => body});
 const entry = {id: 12, topic: 'topic', partition: 0, offset: 30, status: 'NEW', attempts: 0, replayable: true};
 function setup(respond, overview = {observedAt: null, totalLag: null, warnings: [], topics: [], lags: []}) {
-    const template = fs.readFileSync(path.join(__dirname, '../../main/resources/templates/admin/kafka_operations.html'), 'utf8');
-    const ids = [...template.matchAll(/id="kafka-([^"]+)"/g)].map(match => match[1]);
-    const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
+    const elements = templateElements('kafka_operations', 'kafka');
+    elements['auto-refresh'].checked = true;
     const calls = []; let interval;
     const document = {hidden: false, getElementById: id => elements[id.replace('kafka-', '')], createElement: () => new Element()};
     const context = {document, window: {addEventListener(){}, confirm: () => true}, URLSearchParams,
@@ -32,9 +16,7 @@ function setup(respond, overview = {observedAt: null, totalLag: null, warnings: 
             if (url.endsWith('/overview')) return response(overview);
             return respond(url, options);
         }};
-    for (const script of ['common/keyboard-search.js', 'admin/kafka-operations.js']) {
-        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js', script), 'utf8'), context);
-    }
+    run(context, 'common/keyboard-search', 'admin/kafka-operations');
     return {elements, calls, refresh: () => interval()};
 }
 

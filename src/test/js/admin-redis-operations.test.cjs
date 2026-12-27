@@ -1,27 +1,9 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {join} = require('node:path');
-const vm = require('node:vm');
-const read = file => readFileSync(join(__dirname, '../../main/resources', file), 'utf8');
-const tick = () => new Promise(resolve => setImmediate(resolve));
-
-class Element {
-    dataset = {};
-    listeners = {};
-    attributes = {};
-    children = [];
-    addEventListener(type, listener) { this.listeners[type] = listener; }
-    setAttribute(key, value) { this.attributes[key] = value; }
-    append(...nodes) { this.children.push(...nodes); }
-    prepend(...nodes) { this.children.unshift(...nodes); }
-    replaceChildren(...nodes) { this.children = nodes; }
-    click() { return this.listeners.click(); }
-}
+const {Element, run, templateElements, tick} = require('./admin-fixture.cjs');
 
 function setup(respond) {
-    const template = read('templates/admin/redis_operations.html');
-    const el = Object.fromEntries([...template.matchAll(/id="redis-([^"]+)"/g)].map(match => [match[1], new Element()]));
+    const el = templateElements('redis_operations', 'redis');
     el.auto.checked = true;
     const document = Object.assign(new Element(), {
         getElementById: id => el[id.slice('redis-'.length)],
@@ -30,14 +12,14 @@ function setup(respond) {
     });
     const calls = [];
     let refresh;
-    vm.runInNewContext(read('static/js/admin/redis-operations.js'), {
+    run({
         document, window: new Element(), AbortController, setTimeout, clearTimeout,
         setInterval(callback) { refresh = callback; },
         fetch(url, options) {
             calls.push({url, options});
             return respond(calls.length);
         },
-    });
+    }, 'admin/redis-operations');
     return {el, calls, document, refresh};
 }
 

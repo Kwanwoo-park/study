@@ -4,14 +4,12 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.H2JpaTest;
 import spring.study.account.dto.AccountTransactionResponseDto;
 import spring.study.account.component.TransactionAlerts;
 import spring.study.studio.project.TemplateLibrary;
@@ -40,14 +38,13 @@ import spring.study.studio.social.RoomAccess;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.*;
 
 import static java.math.BigDecimal.valueOf;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static spring.study.payment.PaymentTestSupport.together;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({PaymentTransfer.class, SplitBillFacade.class, SupportFacade.class, RoomAccess.class,
         BoardPurchases.class, BoardService.class, AccountService.class, AccountTransactionService.class,
         TransactionRunner.class, VisibilityAccessPolicy.class, TemplateLibrary.class,
@@ -160,13 +157,6 @@ class SocialPaymentTest {
     }
 
     @Test
-    void closingAnEmptyPayoutAccountDisablesSupport() {
-        support.configure(owner, payout.getAccount());
-        accountService.deleteByAccount(payout.getAccount());
-        assertThat(support.options(owner, "x").supportAccount()).isNull();
-    }
-
-    @Test
     void splitUsesConfirmedMembersRemainderAndExactlyOneChargePerPerson() throws Exception {
         var req = bill(List.of(payer.getId(), second.getId()));
         long id = splits.create(owner, req);
@@ -250,9 +240,7 @@ class SocialPaymentTest {
         assertThatThrownBy(() -> splits.pay(payer, pay(bill, source))).isInstanceOf(IllegalStateException.class);
         assertThat(support.history(payer, false, 0)).isEmpty();
         assertThat(splits.detail(payer, bill).paid()).isFalse();
-        assertThat(ledger.findByAccount(source, 0)).isEmpty();
-        assertThat(balance(source)).isEqualTo(5000);
-        assertThat(balance(payout)).isZero();
+        assertPaymentRolledBack();
     }
 
     @Test
@@ -304,17 +292,24 @@ class SocialPaymentTest {
         doThrow(new IllegalStateException("test")).when(alerts).createNotification(any(), anyString(), eq(Group.TRAN), anyString());
         assertThatThrownBy(() -> store.buy(payer, key, request)).isInstanceOf(IllegalStateException.class);
         assertThat(store.history(payer, false, 0)).isEmpty();
+        assertPaymentRolledBack();
+    }
+
+    private void assertPaymentRolledBack() {
         assertThat(balance(source)).isEqualTo(5000);
         assertThat(balance(payout)).isZero();
         assertThat(ledger.findByAccount(source, 0)).isEmpty();
     }
 
-    @Test void payoutClosurePausesStoreAndReplacementPreservesTheLink() {
+    @Test
+    void payoutClosureDisablesSupportAndPausesTheStoreUntilReplacement() {
+        support.configure(owner, payout.getAccount());
         long id = templates.save(owner,null,new TemplateLibrary.Document("휴업 테스트","본문",0));
         store.publish(owner,id,new TemplateStoreFacade.Sale(valueOf(300),"소개",payout.getAccount(),0));
         var t=templates.list(owner).get(0);
         var key=UUID.fromString(t.shareKey());
         accountService.deleteByAccount(payout.getAccount());
+        assertThat(support.options(owner, "x").supportAccount()).isNull();
         assertThat(templates.list(owner).get(0).paused()).isTrue();
         assertThat(store.store(payer,"휴업 테스트",0)).isEmpty();
         assertThat(templates.offer(payer,key).paused()).isTrue();
@@ -373,9 +368,10 @@ class SocialPaymentTest {
         assertThat(store.refunds(owner,order)).extracting(TemplateStoreFacade.RefundEvent::action)
                 .containsExactly("APPROVE","REQUEST","DECLINE","REQUEST","CANCEL","REQUEST");
         assertThat(store.reviews(payer,restored,0)).isEmpty();
-        assertThat(templates.offer(payer,restored).locked()).isTrue();
-        assertThat(templates.offer(payer,restored).refunded()).isTrue();
-        assertThat(templates.offer(payer,restored).body()).isNull();
+        var refunded = templates.offer(payer, restored);
+        assertThat(refunded.locked()).isTrue();
+        assertThat(refunded.refunded()).isTrue();
+        assertThat(refunded.body()).isNull();
         assertThat(store.store(payer,"재판매",0)).isEmpty();
         assertThat(store.store(second,"재판매",0)).hasSize(1);
         assertThatThrownBy(() -> store.buy(payer,restored,new TemplateStoreFacade.Buy(source.getAccount(),valueOf(500))))
@@ -394,18 +390,6 @@ class SocialPaymentTest {
 
     private SplitBillFacade.Pay pay(long id, Account debit) {
         return new SplitBillFacade.Pay(id, debit.getAccount(), valueOf(1200));
-    }
-
-    private <T> List<T> together(Callable<T> a, Callable<T> b) throws Exception {
-        var pool = Executors.newFixedThreadPool(2);
-        var gate = new CyclicBarrier(2);
-        try {
-            var x = pool.submit(() -> { gate.await(5, TimeUnit.SECONDS); return a.call(); });
-            var y = pool.submit(() -> { gate.await(5, TimeUnit.SECONDS); return b.call(); });
-            return List.of(x.get(15, TimeUnit.SECONDS), y.get(15, TimeUnit.SECONDS));
-        } finally {
-            pool.shutdownNow();
-        }
     }
 
     private String key() { return UUID.randomUUID().toString(); }
