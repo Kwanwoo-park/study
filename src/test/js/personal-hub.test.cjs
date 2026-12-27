@@ -23,7 +23,7 @@ function openFeed(respond = () => response([])) {
     const requests = [];
     const links = [];
     hub.open = false;
-    hub.querySelector = selector => ({'[aria-live]': results})[selector];
+    hub.querySelector = () => results;
     const document = {
         getElementById: id => id === 'personal-hub' ? hub : null,
         createElement(tag) {
@@ -32,11 +32,13 @@ function openFeed(respond = () => response([])) {
             return node;
         }
     };
-    function fetch(url, options) {
-        requests.push({url, ...options});
-        return respond(url);
-    }
-    vm.runInNewContext(script, {document, fetch, URLSearchParams, AbortController});
+    vm.runInNewContext(script, {
+        document, URLSearchParams, AbortController,
+        fetch(url, options) {
+            requests.push({url, ...options});
+            return respond(url);
+        }
+    });
     function toggle() {
         hub.open = !hub.open;
         hub.dispatchEvent(new Event('toggle'));
@@ -44,17 +46,17 @@ function openFeed(respond = () => response([])) {
     return {toggle, requests, results, links};
 }
 
-test('the collapsed hub waits for the first expansion and reloads on re-open', async () => {
+test('the hub loads only on expansion, cancels on close and reloads on re-open', async () => {
     const {toggle, requests, results} = openFeed();
     assert.equal(requests.length, 0);
     toggle();
+    assert.deepEqual(requests.map(request => request.url), ['/api/member/hub?query=', '/api/studio/discover?query=']);
+    toggle();
+    assert.ok(requests.every(request => request.signal.aborted));
+    toggle();
     await settle();
-    assert.deepEqual(requests.map(r => r.url), ['/api/member/hub?query=', '/api/studio/discover?query=']);
-    assert.equal(results.textContent, '지금 이어서 할 작업이 없어요.');
-    toggle();
-    assert.equal(requests.length, 2);
-    toggle();
     assert.equal(requests.length, 4);
+    assert.equal(results.textContent, '지금 이어서 할 작업이 없어요.');
 });
 
 test('home limits recent items and keeps media and group details in their own screens', async () => {
@@ -63,17 +65,8 @@ test('home limits recent items and keeps media and group details in their own sc
         : [{type:'VIDEO', id:7, label:'영상'}, {type:'TASK', id:2, label:'그룹'}]}]));
     toggle();
     await settle();
-    assert.match(results.textContent, /주요 일정.*최근 활동/);
     assert.doesNotMatch(results.textContent, /메모3|영상|그룹/);
     assert.equal(links.length, 3);
-});
-
-test('collapsing the hub cancels both in-flight requests', () => {
-    const {toggle, requests} = openFeed();
-    toggle();
-    toggle();
-    assert.equal(requests.length, 2);
-    assert.ok(requests.every(request => request.signal.aborted));
 });
 
 test('scoped searches encode the term and contact only the required source', async () => {
@@ -97,7 +90,7 @@ test('a failed source keeps the other sections and their encoded links visible',
     ]));
     toggle();
     await settle();
-    assert.match(results.textContent, /일부 항목.*주요 일정독서약속 · 오늘.*최근 활동답장답장 · 원문 보기/);
+    assert.match(results.textContent, /일부 항목/);
     assert.deepEqual(links.map(link => link.href), [
         '/studio?room=a%26b&meeting=7#rooms', '/chat/chatRoom?roomId=a%26b&messageId=x%2Fy'
     ]);
@@ -132,7 +125,8 @@ test('member search keeps typed text when switching scopes and ignores late resu
     assert.ok(requests[0].signal.aborted);
     submit();
     assert.equal(address, '/search?scope=MEMBER&query=C%2B%2B+%26+Java');
-    assert.equal(requests[1].url, '/api/member/search?name=C%2B%2B+%26+Java');
+    const searchUrl = '/api/member/search?name=C%2B%2B+%26+Java';
+    assert.equal(requests[1].url, searchUrl);
     requests[1].resolve(response({result: 10, list: [{id: 9, name: 'new'}], nextBeforeId: 9}));
     await settle();
     requests[0].resolve(response({result: 1, list: []}));
@@ -143,12 +137,13 @@ test('member search keeps typed text when switching scopes and ignores late resu
     more.dispatchEvent(new Event('click'));
     more.dispatchEvent(new Event('click'));
     assert.equal(requests.length, 3);
-    assert.equal(requests[2].url, '/api/member/search?name=C%2B%2B+%26+Java&beforeId=9');
+    assert.equal(requests[2].url, searchUrl + '&beforeId=9');
     requests[2].resolve({ok: false});
     await settle();
     assert.equal(results.textContent, 'new');
     assert.equal(more.disabled, false);
     more.dispatchEvent(new Event('click'));
+    assert.equal(requests[3].url, requests[2].url);
     requests[3].resolve(response({result: 10, list: [{id: 2, name: 'older'}], nextBeforeId: null}));
     await settle();
     assert.equal(results.textContent, 'newolder');

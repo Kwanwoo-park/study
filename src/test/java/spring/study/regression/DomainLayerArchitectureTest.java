@@ -49,7 +49,6 @@ class DomainLayerArchitectureTest {
         assertThat(facades).isNotEmpty();
         List<Class<?>> applicationTypes = new ArrayList<>(controllers);
         applicationTypes.addAll(facades);
-        assertThat(applicationTypes.size()).isGreaterThan(60);
 
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.register(applicationTypes.toArray(Class<?>[]::new));

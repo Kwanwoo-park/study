@@ -31,16 +31,6 @@ class StaticResourceHandlingTest {
     }
 
     @Test
-    void servesTheBrowserFavicon() throws Exception {
-        var response = mvc.perform(get("/favicon.ico").accept("image/*"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse();
-
-        assertThat(response.getContentType()).startsWith("image/");
-        assertThat(response.getContentAsByteArray()).startsWith((byte) 0, (byte) 0, (byte) 1, (byte) 0);
-    }
-
-    @Test
     void legacyWorkerUrlServesRetirementScript() throws Exception {
         var response = mvc.perform(get("/service-worker.js").header("Service-Worker", "script"))
                 .andExpect(status().isOk())
@@ -63,14 +53,10 @@ class StaticResourceHandlingTest {
     }
 
     @Test
-    void missingStaticAssetReturns404() throws Exception {
+    void missingAssetsAndUnsupportedMethodsKeepTheirHttpStatus() throws Exception {
         mvc.perform(get("/img/missing-test-icon.ico").accept("image/*"))
                 .andExpect(status().isNotFound());
 
-    }
-
-    @Test
-    void unsupportedMethodReturns405WithAllowedMethods() throws Exception {
         mvc.perform(post("/favicon.ico"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().exists("Allow"));

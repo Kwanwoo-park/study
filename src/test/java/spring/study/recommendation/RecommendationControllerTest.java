@@ -9,12 +9,15 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -54,12 +57,15 @@ class RecommendationControllerTest {
     private static final String PAGE = "/admin/recommendation";
     private static final String WATCH = "/recommendation";
     private static final String LINK = "https://youtu.be/M7lc1UVf-VE";
-    private static final VideoItem YOUTUBE = item(2, "나의 <영상>", LINK);
+    private static final VideoItem YOUTUBE = new VideoItem(2, "나의 <영상>", VideoLink.parse(LINK).orElseThrow(), null, 42, 3723);
     private static final VideoItem FILE = item(1, "두 번째", "https://cdn.example.test/movie.mp4");
 
     @Autowired WebApplicationContext context;
     @Autowired RecommendationService videos;
-    MockMvc mvc;
+    private final RequestPostProcessor viewer = user(member(Role.USER));
+    private final RequestPostProcessor admin = user(member(Role.ADMIN));
+    private MockMvc mvc;
+    private MockHttpServletResponse adminForm;
 
     @BeforeEach
     void setUp() {
@@ -71,17 +77,16 @@ class RecommendationControllerTest {
     @Test
     void onlyAdminsWithAFormTokenCanPublishOrRemove() throws Exception {
         mvc.perform(get(PAGE)).andExpect(status().isUnauthorized());
-        mvc.perform(get(PAGE).with(user(member(Role.USER)))).andExpect(status().isForbidden());
-        for (var path : new String[] {PAGE, PAGE + "/remove"}) {
-            mvc.perform(withToken(post(path).with(user(member(Role.USER))).param("url", LINK)))
+        mvc.perform(get(PAGE).with(viewer)).andExpect(status().isForbidden());
+        for (var path : List.of(PAGE, PAGE + "/remove")) {
+            mvc.perform(withToken(post(path).with(viewer).param("url", LINK)))
                     .andExpect(status().isForbidden());
-            mvc.perform(post(path).with(user(member(Role.ADMIN))).param("url", LINK))
+            mvc.perform(post(path).with(admin).param("url", LINK))
                     .andExpect(status().isForbidden());
         }
         verify(videos, never()).save(any());
         verify(videos, never()).remove(anyInt());
 
-        var admin = user(member(Role.ADMIN));
         when(videos.save(any())).thenReturn(SAVED);
         mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK)))
                 .andExpect(redirectedUrl(PAGE + "?saved"));
@@ -96,63 +101,31 @@ class RecommendationControllerTest {
     }
 
     @Test
-    void previewAndInvalidInputLeaveTheListUntouched() throws Exception {
-        var admin = user(member(Role.ADMIN));
+    void invalidInputKeepsPublishedVideosAndDoesNotCreateAPreview() throws Exception {
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(FILE)));
-        var preview = mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK).param("preview", "true")))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(preview).contains("아직 저장하지 않았습니다", "youtube-nocookie.com/embed/M7lc1UVf-VE", "두 번째")
-                .doesNotContain("autoplay=1", "recommendation-views.js");
         for (var invalid : List.of(
                 post(PAGE).param("url", "https://example.test/"),
                 post(PAGE).param("url", LINK).param("thumbnail", "javascript:alert(1)"),
-                post(PAGE).param("url", LINK).param("title", "가".repeat(121)))) {
-            var response = mvc.perform(withToken(invalid.with(admin)))
-                    .andExpect(status().isOk()).andExpect(model().attributeExists("error"))
-                    .andReturn().getResponse().getContentAsString();
-            assertThat(response).contains("두 번째").doesNotContain("<iframe");
+                post(PAGE).param("url", LINK).param("title", "가".repeat(121)),
+                post(PAGE).param("url", LINK).param("duration", "0:00"),
+                post(PAGE).param("url", LINK).param("duration", "3:60"),
+                post(PAGE).param("url", LINK).param("duration", "1:62:00"),
+                post(PAGE).param("url", LINK).param("duration", "-1:00"),
+                post(PAGE).param("url", LINK).param("duration", "12abc"))) {
+            assertThat(html(withToken(invalid.with(admin)), model().attributeExists("error")))
+                    .contains(FILE.title()).doesNotContain("<iframe");
         }
         verify(videos, never()).save(any());
         verify(videos, never()).remove(anyInt());
     }
 
     @Test
-    void durationIsShownInTheCatalogSavedListPlayerAndEditor() throws Exception {
-        var video = new VideoItem(2, "긴 영상", YOUTUBE.link(), null, 42, 3723);
-        var list = new PageImpl<>(List.of(video, FILE));
-        when(videos.list(0)).thenReturn(list);
-        when(videos.saved(7L, 0)).thenReturn(list);
-        when(videos.find(2)).thenReturn(Optional.of(video));
-        var viewer = user(member(Role.USER));
-        for (var request : List.of(get(WATCH).with(viewer),
-                get(WATCH).param("embedded", "true").param("saved", "true").with(viewer))) {
-            var html = mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertThat(html).containsOnlyOnce("datetime=\"PT3723S\"")
-                    .contains(">1:02:03</time>", "영상 길이 1:02:03", "조회수 42회")
-                    .doesNotContain("PT0S", ">0:00</time>", "<iframe", "<video");
-        }
-        var editor = mvc.perform(get(PAGE).param("edit", "2").with(user(member(Role.ADMIN))))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(editor).contains("value=\"1:02:03\"", ">1:02:03</time>");
-        var selected = mvc.perform(get(WATCH).param("id", "2").with(viewer))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(selected).containsOnlyOnce("<iframe");
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(selected, ">1:02:03</time>")).isEqualTo(2);
-        verify(videos, never()).recordView(anyInt(), anyLong());
-    }
-
-    @Test
-    void adminPreviewsAndSavesDurationAndCanCorrectInvalidInput() throws Exception {
-        var admin = user(member(Role.ADMIN));
+    void previewDoesNotPublishOrAutoplayAndSaveConvertsDurationToSeconds() throws Exception {
+        when(videos.list(0)).thenReturn(new PageImpl<>(List.of(FILE)));
         when(videos.save(any())).thenReturn(SAVED);
-        for (String invalid : List.of("0:00", "3:60", "1:62:00", "-1:00", "12abc")) {
-            mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK).param("duration", invalid)))
-                    .andExpect(status().isOk()).andExpect(model().attributeExists("error"));
-        }
-        var preview = mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK)
-                        .param("duration", "3:25").param("preview", "true")))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(preview).contains("datetime=\"PT205S\"", ">3:25</time>", "enablejsapi=1")
+        var preview = html(withToken(post(PAGE).with(admin).param("url", LINK)
+                .param("duration", "3:25").param("preview", "true")));
+        assertThat(preview).contains("youtube-nocookie.com/embed/M7lc1UVf-VE", FILE.title(), "datetime=\"PT205S\"", "enablejsapi=1")
                 .doesNotContain("autoplay=1", "recommendation-views.js");
         verify(videos, never()).save(any());
         mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK).param("duration", "3:25")))
@@ -162,16 +135,14 @@ class RecommendationControllerTest {
 
     @Test
     void editingKeepsTheIdAndUsesTheProvidedCover() throws Exception {
-        var admin = user(member(Role.ADMIN));
-        when(videos.find(1)).thenReturn(Optional.of(FILE));
+        when(videos.find(2)).thenReturn(Optional.of(YOUTUBE));
         when(videos.save(any())).thenReturn(SAVED);
-        var form = mvc.perform(get(PAGE).param("edit", "1").with(admin))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(form).contains("수정 저장", "movie.mp4", "두 번째");
-        mvc.perform(withToken(post(PAGE).with(admin).param("id", "1").param("url", LINK)
+        adminForm = page(get(PAGE).param("edit", "2").with(admin));
+        assertThat(adminForm.getContentAsString()).contains("name=\"id\" value=\"2\"", "value=\"1:02:03\"", "나의 &lt;영상&gt;");
+        mvc.perform(withToken(post(PAGE).with(admin).param("id", "2").param("url", FILE.link().url())
                         .param("title", "   바뀐 제목  ").param("thumbnail", "https://example.test/image.jpg")))
                 .andExpect(redirectedUrl(PAGE + "?updated&page=0"));
-        verify(videos).save(new VideoItem(1, "바뀐 제목", YOUTUBE.link(), "https://example.test/image.jpg"));
+        verify(videos).save(new VideoItem(2, "바뀐 제목", FILE.link(), "https://example.test/image.jpg"));
     }
 
     @Test
@@ -181,92 +152,72 @@ class RecommendationControllerTest {
         mvc.perform(get(WATCH).param("id", "2").param("page", "1"))
                 .andExpect(redirectedUrl("/member/login?url=%2Frecommendation%3Fid%3D2%26page%3D1"));
         verifyNoInteractions(videos);
-        var viewer = user(member(Role.USER));
-        var empty = mvc.perform(get(WATCH).with(viewer)).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(empty).contains("아직 추천 영상이 없어요", "nav-video").doesNotContain("<iframe", "<video");
+        assertThat(html(get(WATCH).with(viewer))).doesNotContain("<iframe", "<video", "data-save-video=");
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(YOUTUBE)));
-        var web = mvc.perform(get(WATCH).with(viewer)).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(web).containsOnlyOnce("<iframe").contains("autoplay=1&amp;mute=1", "nav-video", "조회수 0회",
-                        "enablejsapi=1", "recommendation-views.js")
+        var web = html(get(WATCH).with(viewer), header().string("Cache-Control", "no-store"));
+        assertThat(web).containsOnlyOnce("<iframe").contains("autoplay=1&amp;mute=1", "nav-video", "조회수 42회",
+                        "enablejsapi=1", "recommendation-views.js", "datetime=\"PT3723S\"")
                 .doesNotContain("<video", "video-form");
+        verify(videos, never()).recordView(anyInt(), anyLong());
     }
 
     @Test
     void savedLinksRespectMembershipEvenAfterRemovalOrPagination() throws Exception {
-        var viewer = user(member(Role.USER));
         when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(FILE)));
         when(videos.findSaved(7L, 2)).thenReturn(Optional.of(YOUTUBE)).thenReturn(Optional.empty());
-        mvc.perform(get(WATCH).param("saved", "true").param("id", "2").with(viewer))
-                .andExpect(status().isOk()).andExpect(model().attribute("selected", YOUTUBE));
-        var html = mvc.perform(get(WATCH).param("saved", "true").param("id", "2").with(viewer))
-                .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("selected"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("나중에 보기 목록에 없는 영상").doesNotContain("<iframe", "<video");
+        assertThat(html(get(WATCH).param("saved", "true").param("id", "2").with(viewer),
+                model().attribute("selected", YOUTUBE))).containsOnlyOnce("<iframe");
+        assertThat(html(get(WATCH).param("saved", "true").param("id", "2").with(viewer),
+                model().attributeDoesNotExist("selected"), model().attributeExists("error")))
+                .doesNotContain("<iframe", "<video");
         verify(videos, never()).find(2);
     }
 
     @Test
     void aGalleryRendersOnlyTheChosenPlayerAndKeepsAppNavigationEmbedded() throws Exception {
-        var viewer = user(member(Role.USER));
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(YOUTUBE, FILE), PageRequest.of(0, 2), 3));
-        var gallery = mvc.perform(get(WATCH).with(viewer)).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(gallery).contains("나의 &lt;영상&gt;", "두 번째", "hqdefault.jpg", "id=2", "id=1", "rel=\"next\"")
-                .doesNotContain("<iframe", "<video", "video-form", "나의 <영상>", "recommendation-views.js");
-        var app = mvc.perform(get(WATCH).param("embedded", "true").param("id", "1").with(viewer))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var gallery = html(get(WATCH).with(viewer));
+        assertThat(gallery).contains("나의 &lt;영상&gt;", FILE.title(), "id=2", "id=1", "rel=\"next\"", ">1:02:03</time>")
+                .containsOnlyOnce("datetime=\"PT3723S\"")
+                .doesNotContain("<iframe", "<video", "video-form", YOUTUBE.title(), "recommendation-views.js", "PT0S");
+        var app = html(get(WATCH).param("embedded", "true").param("id", "1").with(viewer));
         assertThat(app).containsOnlyOnce("<video").contains("movie.mp4", "autoplay", "muted", "controls",
-                        "aria-label=\"두 번째\"",
                         "id=2&amp;page=0&amp;embedded=true", "page=1&amp;embedded=true")
                 .doesNotContain("<iframe", "nav-video", "video-form");
-        var missing = mvc.perform(get(WATCH).param("id", "99").with(viewer))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(missing).contains("이미 내려간 영상", "video-card").doesNotContain("<iframe", "<video");
+        assertThat(html(get(WATCH).param("id", "99").with(viewer), model().attributeExists("error")))
+                .contains("data-save-video=\"1\"").doesNotContain("<iframe", "<video");
+        verify(videos, never()).recordView(anyInt(), anyLong());
     }
 
     @Test
     void savingFromTheEmbeddedCatalogRequiresCsrfAndDoesNotAutoplay() throws Exception {
-        var viewer = user(member(Role.USER));
-        when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(FILE)));
-        when(videos.savedIds(7L, List.of(1))).thenReturn(List.of(1));
-        var page = mvc.perform(get(WATCH).param("saved", "true").param("embedded", "true").with(viewer))
-                .andExpect(status().isOk()).andReturn().getResponse();
-        assertThat(page.getContentAsString()).contains("저장 취소", "saved=true", "data-save-video=\"1\"")
+        when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(YOUTUBE)));
+        when(videos.savedIds(7L, List.of(2))).thenReturn(List.of(2));
+        var page = page(get(WATCH).param("saved", "true").param("embedded", "true").with(viewer));
+        assertThat(page.getContentAsString()).contains("aria-pressed=\"true\"", "saved=true", "data-save-video=\"2\"", "datetime=\"PT3723S\"")
                 .doesNotContain("<iframe", "<video", "recommendation-views.js");
-        var token = Pattern.compile("name=\"video-csrf\"\\s+content=\"([^\"]+)\"").matcher(page.getContentAsString());
-        assertThat(token.find()).isTrue();
-        String path = WATCH + "/1/save";
+        String path = WATCH + "/2/save";
         mvc.perform(post(path).param("saved", "false").with(viewer)).andExpect(status().isForbidden());
-        when(videos.setSaved(7L, 1, false)).thenReturn(true);
-        mvc.perform(post(path).param("saved", "false").with(viewer).cookie(page.getCookie("VIDEO-VIEW-CSRF"))
-                        .header("X-XSRF-TOKEN", token.group(1))).andExpect(status().isNoContent());
+        when(videos.setSaved(7L, 2, false)).thenReturn(true);
+        mvc.perform(playerPost(path, page).param("saved", "false").with(viewer)).andExpect(status().isNoContent());
         verify(videos, never()).recordView(anyInt(), anyLong());
     }
 
     @Test
     void viewEventsRequireAnAuthenticatedMemberAndAPlayerToken() throws Exception {
-        var viewer = user(member(Role.USER));
         var video = new VideoItem(1, FILE.title(), FILE.link(), null, 1234L);
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(video)));
-        var page = mvc.perform(get(WATCH).with(viewer))
-                .andExpect(cookie().exists("VIDEO-VIEW-CSRF")).andReturn().getResponse();
+        var page = page(get(WATCH).with(viewer), cookie().exists("VIDEO-VIEW-CSRF"));
         assertThat(page.getContentAsString()).contains("조회수 1,234회");
-        var token = Pattern.compile("name=\"video-csrf\"\\s+content=\"([^\"]+)\"").matcher(page.getContentAsString());
-        assertThat(token.find()).isTrue();
-        var cookie = page.getCookie("VIDEO-VIEW-CSRF");
         String path = WATCH + "/1/view";
         mvc.perform(post(path).with(viewer)).andExpect(status().isForbidden());
-        mvc.perform(post(path).cookie(cookie).header("X-XSRF-TOKEN", token.group(1)))
-                .andExpect(status().isUnauthorized());
+        mvc.perform(playerPost(path, page)).andExpect(status().isUnauthorized());
         verify(videos, never()).recordView(anyInt(), anyLong());
 
         when(videos.recordView(1, 7L)).thenReturn(Optional.of(1235L));
-        mvc.perform(post(path).cookie(cookie).header("X-XSRF-TOKEN", token.group(1)).with(viewer))
+        mvc.perform(playerPost(path, page).with(viewer))
                 .andExpect(status().isOk()).andExpect(content().string("1235"));
-        mvc.perform(post(WATCH + "/99/view").cookie(cookie).header("X-XSRF-TOKEN", token.group(1)).with(viewer))
+        mvc.perform(playerPost(WATCH + "/99/view", page).with(viewer))
                 .andExpect(status().isNoContent());
     }
 
@@ -276,7 +227,7 @@ class RecommendationControllerTest {
         when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(FILE)));
         when(videos.findSaved(7L, 1)).thenReturn(Optional.of(FILE));
         when(videos.savedIds(7L, List.of(1))).thenReturn(List.of(1));
-        mvc.perform(get(WATCH).with(user(member(Role.USER))).param("native", "1")
+        mvc.perform(get(WATCH).with(viewer).param("native", "1")
                         .param("saved", "true").param("id", "1"))
                 .andExpect(status().isOk()).andExpect(cookie().exists("VIDEO-VIEW-CSRF"))
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -289,9 +240,8 @@ class RecommendationControllerTest {
 
     @Test
     void nativeEditorRequiresAdminAndCsrfAndSharesFormValidation() throws Exception {
-        mvc.perform(get(PAGE).with(user(member(Role.USER))).param("native", "1"))
+        mvc.perform(get(PAGE).with(viewer).param("native", "1"))
                 .andExpect(status().isForbidden());
-        var admin = user(member(Role.ADMIN));
         mvc.perform(get(PAGE).param("native", "1").with(admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.csrf").isNotEmpty())
                 .andExpect(cookie().exists("ADMIN-VIDEO-CSRF"));
@@ -311,14 +261,25 @@ class RecommendationControllerTest {
         return new VideoItem(id, title, VideoLink.parse(link).orElseThrow(), null);
     }
 
-    private MockHttpServletRequestBuilder withToken(MockHttpServletRequestBuilder request) throws Exception {
-        var page = mvc.perform(get(PAGE).with(user(member(Role.ADMIN))))
-                .andExpect(status().isOk())
-                .andExpect(cookie().exists("ADMIN-VIDEO-CSRF"))
-                .andReturn().getResponse();
-        var token = Pattern.compile("name=\"_csrf\"\\s+value=\"([^\"]+)\"").matcher(page.getContentAsString());
+    private MockHttpServletResponse page(MockHttpServletRequestBuilder request, ResultMatcher... checks) throws Exception {
+        return mvc.perform(request).andExpect(status().isOk()).andExpectAll(checks).andReturn().getResponse();
+    }
+
+    private String html(MockHttpServletRequestBuilder request, ResultMatcher... checks) throws Exception {
+        return page(request, checks).getContentAsString();
+    }
+
+    private MockHttpServletRequestBuilder playerPost(String path, MockHttpServletResponse page) throws Exception {
+        var token = Pattern.compile("name=\"video-csrf\"\\s+content=\"([^\"]+)\"").matcher(page.getContentAsString());
         assertThat(token.find()).isTrue();
-        return request.cookie(page.getCookie("ADMIN-VIDEO-CSRF")).param("_csrf", token.group(1));
+        return post(path).cookie(page.getCookie("VIDEO-VIEW-CSRF")).header("X-XSRF-TOKEN", token.group(1));
+    }
+
+    private MockHttpServletRequestBuilder withToken(MockHttpServletRequestBuilder request) throws Exception {
+        if (adminForm == null) adminForm = page(get(PAGE).with(admin), cookie().exists("ADMIN-VIDEO-CSRF"));
+        var token = Pattern.compile("name=\"_csrf\"\\s+value=\"([^\"]+)\"").matcher(adminForm.getContentAsString());
+        assertThat(token.find()).isTrue();
+        return request.cookie(adminForm.getCookie("ADMIN-VIDEO-CSRF")).param("_csrf", token.group(1));
     }
 
     private Member member(Role role) {

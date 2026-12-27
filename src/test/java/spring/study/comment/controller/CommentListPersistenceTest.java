@@ -2,14 +2,13 @@ package spring.study.comment.controller;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import spring.study.H2JpaTest;
 import spring.study.board.component.BoardPurchases;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
@@ -31,8 +30,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.open-in-view=false"}, showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
+@TestPropertySource(properties = {"spring.jpa.open-in-view=false"})
 @Import({CommentFacade.class, CommentService.class, BoardService.class, BoardPurchases.class, ReplyService.class, VisibilityAccessPolicy.class})
 class CommentListPersistenceTest {
     @Autowired private TestEntityManager entityManager;

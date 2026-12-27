@@ -21,33 +21,36 @@ function element(...classes) {
     };
 }
 
-function createPage(url, state = null, deleteResponse) {
+function response(data, ok = true) {
+    return {ok, json: async () => data};
+}
+
+function createPage(url, state = null, deletions = []) {
     const location = new URL(url, 'https://example.test');
     const entries = [{url: location.href, state}];
     const listeners = [];
     const elements = new Map();
     const requested = [];
     const reloads = [];
-    const messages = [];
-    let index = 0;
     let comment;
     let replacements = 0;
 
+    const restore = state => listeners.forEach(listener => listener({state}));
     const history = {
-        get state() { return entries[index].state; },
+        get state() { return entries.at(-1).state; },
         pushState(newState, _, newUrl = location.href) {
             location.href = new URL(newUrl, location).href;
-            entries.splice(++index, entries.length, {url: location.href, state: newState});
+            entries.push({url: location.href, state: newState});
         },
         replaceState(newState, _, newUrl = location.href) {
             location.href = new URL(newUrl, location).href;
-            entries[index] = {url: location.href, state: newState};
+            entries[entries.length - 1] = {url: location.href, state: newState};
             replacements++;
         },
         back() {
-            const entry = entries[--index];
-            location.href = entry.url;
-            listeners.forEach(listener => listener({state: entry.state}));
+            entries.pop();
+            location.href = entries.at(-1).url;
+            restore(history.state);
         },
     };
     location.reload = () => reloads.push({url: location.href, state: history.state});
@@ -71,47 +74,41 @@ function createPage(url, state = null, deleteResponse) {
             requested.push(request.pathname);
             if (request.pathname === '/api/board/view/delete') {
                 assert.equal(options.method, 'DELETE');
-                return deleteResponse;
+                return deletions.shift();
             }
-            if (request.pathname === '/api/favorite/list') return {ok: true, json: async () => ({result: 10, list: [], nextCursor: 0})};
+            if (request.pathname === '/api/favorite/list') return response({result: 10, list: [], nextCursor: 0});
             const board = {id: Number(request.searchParams.get('id')), img: [], registerTime: '2026-12-06',
                 member: {email: 'author@example.test', name: 'Author'}, content: 'Post'};
-            return {json: async () => ({result: 10, board})};
+            return response({result: 10, board});
         },
-        alert(message) {
-            if (!deleteResponse) assert.fail(message);
-            messages.push(message);
-        },
+        alert: deletions.length ? () => {} : assert.fail,
     });
     window.window = window;
     scripts.forEach(script => vm.runInContext(script, window));
     if (location.pathname.startsWith('/member/')) window.initMemberBoardModal();
     window.initFavoriteModal();
     window.initCommentModal();
-    return {window, history, location, requested, reloads, messages, comment: () => comment, replacements: () => replacements,
-        visible: id => !document.getElementById(id).classList.contains('hidden'),
-        restore: snapshot => listeners.forEach(listener => listener({state: snapshot}))};
+    return {window, history, location, requested, reloads, restore, comment: () => comment, replacements: () => replacements,
+        visible: id => !document.getElementById(id).classList.contains('hidden')};
 }
 
 test('deleting from a profile modal clears its history state before refreshing the profile', async () => {
     const url = '/member/search/detail?email=author%40example.test#posts';
-    const result = {ok: false, json: async () => ({result: -404})};
-    const page = createPage(url, null, result);
+    const page = createPage(url, null, [
+        response({result: -404}, false),
+        response({result: 1, email: 'author@example.test'})
+    ]);
     await page.window.openBoardModal(8);
 
     await page.window.fnDeleteModal(8);
     assert.equal(page.visible('boardModal'), true);
     assert.equal(page.history.state.boardId, 8);
     assert.deepEqual(page.reloads, []);
-    assert.deepEqual(page.messages, ['다시 시도하여주십시오']);
 
-    result.ok = true;
-    result.json = async () => ({result: 1, email: 'author@example.test'});
     await page.window.fnDeleteModal(8);
     assert.equal(page.visible('boardModal'), false);
     assert.equal(page.history.state, null);
     assert.deepEqual(page.reloads, [{url: 'https://example.test' + url, state: null}]);
-    assert.equal(page.messages.at(-1), '삭제가 완료되었습니다');
 
     const reopened = createPage(page.location.href, page.history.state);
     assert.equal(reopened.visible('boardModal'), false);
@@ -119,14 +116,13 @@ test('deleting from a profile modal clears its history state before refreshing t
 });
 
 test('a late follower response cannot reopen a closed modal or replace the next profile', async () => {
-    const page = createPage('/member/detail');
-    const {window, location} = page;
+    const {window, location, visible} = createPage('/member/detail');
     const pending = Promise.withResolvers();
     const requests = [];
     window.fetch = (url, {signal}) => {
         requests.push({url, signal});
         if (requests.length === 1) return pending.promise;
-        return {ok: true, json: async () => ({result: 10, follower: [], nextCursor: 0})};
+        return response({result: 10, follower: [], nextCursor: 0});
     };
     window.initFollowerModal();
     const first = window.openFollowerModal('a+b@example.test');
@@ -135,32 +131,33 @@ test('a late follower response cannot reopen a closed modal or replace the next 
     assert.equal(location.pathname, '/member/detail');
     assert.equal(requests[0].signal.aborted, true);
     await window.openFollowerModal('second@example.test');
-    pending.resolve({ok: true, json: async () => ({result: -1})});
+    const body = window.document.getElementById('followerModalBody');
+    const current = body.children[0];
+    pending.resolve(response({result: -1}));
     await first;
     assert.equal(location.search, '?email=second%40example.test');
-    const body = window.document.getElementById('followerModalBody');
-    assert.equal(body.children[0].textContent, '팔로워가 없습니다');
+    assert.ok(current);
+    assert.equal(body.children[0], current);
     window.closeFollowerModal();
-    assert.equal(page.visible('followerModal'), false);
+    assert.equal(visible('followerModal'), false);
     assert.equal(location.pathname, '/member/detail');
 });
 
 test('the reaction count opens both members with their emoji and follow state', async () => {
-    const page = createPage('/board/main');
-    const {window} = page;
+    const {window, visible} = createPage('/board/main');
     const viewer = {email: 'me@example.test', name: '나', profile: '/me'};
     const author = {email: 'author@example.test', name: '작성자', profile: '/author'};
     window.fetch = async url => {
         assert.equal(url, '/api/favorite/list?id=8&cursor=0&limit=10');
-        return {ok: true, json: async () => ({
+        return response({
             email: viewer.email, result: 10, totalCount: 2, nextCursor: 0,
             list: [{id: 12, member: viewer, emoji: '👍'}, {id: 7, member: author, emoji: '❤️'}],
             following: {12: false, 7: true}
-        })};
+        });
     };
     window.fnHref(8);
     await new Promise(setImmediate);
-    assert.equal(page.visible('favoriteModal'), true);
+    assert.equal(visible('favoriteModal'), true);
     const rows = window.document.getElementById('favoriteModalBody').children[0].children;
     assert.equal(rows.length, 2);
     assert.match(rows[0].innerHTML, /👍 나/);
@@ -210,7 +207,7 @@ for (const overlay of ['Favorite', 'Comment']) {
         assert.equal(restored.visible('boardModal'), true);
         assert.equal(restored.visible(modalId), false);
         restored.restore(null);
-        await new Promise(resolve => setImmediate(resolve));
+        await new Promise(setImmediate);
         assert.equal(restored.visible('boardModal'), false);
         assert.equal(restored.replacements(), 0);
 

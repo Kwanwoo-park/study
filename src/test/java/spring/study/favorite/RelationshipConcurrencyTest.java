@@ -2,14 +2,12 @@ package spring.study.favorite;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.H2JpaTest;
 import spring.study.board.component.BoardPurchases;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
@@ -35,8 +33,7 @@ import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({MemberService.class, BoardService.class, BoardPurchases.class, FavoriteService.class, FollowService.class, BoardReactions.class, FavoriteFacade.class, FollowFacade.class, VisibilityAccessPolicy.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RelationshipConcurrencyTest {

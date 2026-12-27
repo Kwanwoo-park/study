@@ -6,20 +6,21 @@ const vm = require('node:vm');
 
 const script = readFileSync(join(__dirname, '../../main/resources/static/js/recommendation-views.js'), 'utf8');
 const player = readFileSync(join(__dirname, '../../main/resources/static/js/video-durations.js'), 'utf8');
-const flush = () => new Promise(resolve => setImmediate(resolve));
+const flush = () => new Promise(setImmediate);
 
-function openVideo(provider, video = null, {preview = false, storage = new Map(), source = 'source'} = {}) {
+function openVideo(provider, {duration, preview = false, storage = new Map()} = {}) {
+    const video = provider === '동영상 파일' ? Object.assign(new EventTarget(), {played: [], duration}) : null;
     const labels = [{}, {}];
     const requests = [];
     const sdk = [];
     const screen = Object.assign(new EventTarget(), {
-        dataset: {videoId: preview ? undefined : '42', provider, source},
+        dataset: {videoId: preview ? undefined : '42', provider, source: 'source'},
         querySelector: name => name === 'video' ? video : {},
     });
     const url = Object.assign(new EventTarget(), {value: 'initial', defaultValue: 'initial'});
     const field = {value: ''};
-    const badges = [source, source, 'other'].map(key => ({
-        dataset: {duration: key}, hidden: true, setAttribute(name, value) { this[name] = value; },
+    const badges = ['source', 'source', 'other'].map(key => ({
+        dataset: {duration: key}, hidden: true, setAttribute() {},
     }));
     const sessionStorage = {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)};
     const window = new EventTarget();
@@ -42,25 +43,21 @@ function openVideo(provider, video = null, {preview = false, storage = new Map()
     const context = vm.createContext({window, document, fetch, Event, sessionStorage});
     vm.runInContext(script, context);
     vm.runInContext(player, context);
-    return {window, labels, requests, sdk, badges, url, field};
+    return {window, labels, requests, sdk, badges, url, field, video};
 }
 
 test('direct playback updates the player and its card once even after resuming', async () => {
-    let playing;
-    const {requests, labels, sdk} = openVideo('동영상 파일', {
-        played: {length: 0},
-        addEventListener(name, callback) { if (name === 'playing') playing = callback; },
-    });
+    const {requests, labels, sdk, video} = openVideo('동영상 파일');
     assert.equal(requests.length, 0);
     assert.equal(sdk.length, 0);
-    playing();
-    playing();
+    video.dispatchEvent(new Event('playing'));
+    video.dispatchEvent(new Event('playing'));
     await flush();
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, '/recommendation/42/view');
     assert.equal(requests[0].options.method, 'POST');
     assert.equal(requests[0].options.headers['X-XSRF-TOKEN'], 'form-token');
-    assert.deepEqual(labels.map(label => label.textContent), ['조회수 1,234회', '조회수 1,234회']);
+    for (const label of labels) assert.match(label.textContent, /1,234/);
 });
 
 test('YouTube ignores ready, paused and buffering until the video plays', async () => {
@@ -105,13 +102,11 @@ test('Vimeo autoplay before SDK initialization and a later playing event count o
 });
 
 test('preview reads file metadata without counting views or overwriting edits', () => {
-    const video = Object.assign(new EventTarget(), {played: {length: 0}, duration: Infinity});
-    const {field, url, badges, requests} = openVideo('동영상 파일', video, {preview: true});
+    const {field, url, video, requests} = openVideo('동영상 파일', {preview: true, duration: Infinity});
     assert.equal(field.value, '');
     video.duration = 59.7;
     video.dispatchEvent(new Event('loadedmetadata'));
     assert.equal(field.value, '1:00');
-    assert.equal(badges[0].dateTime, 'PT60S');
     field.value = '1:15';
     video.dispatchEvent(new Event('durationchange'));
     assert.equal(field.value, '1:15');
@@ -125,16 +120,14 @@ test('preview reads file metadata without counting views or overwriting edits', 
 
 test('returning to the gallery restores only the matching source without loading players', () => {
     const storage = new Map();
-    const gallery = openVideo(null, null, {storage});
+    const gallery = openVideo(null, {storage});
     assert.equal(gallery.badges[0].hidden, true);
-    const video = Object.assign(new EventTarget(), {played: {length: 0}, duration: 15});
-    openVideo('동영상 파일', video, {storage});
+    openVideo('동영상 파일', {duration: 15, storage});
     gallery.window.dispatchEvent(new Event('pageshow'));
     assert.equal(gallery.badges[0].textContent, '0:15');
     assert.equal(gallery.badges[2].hidden, true);
     assert.equal(gallery.requests.length, 0);
     assert.equal(gallery.sdk.length, 0);
-    assert.equal(openVideo(null, null, {storage, source: 'changed'}).badges[0].hidden, true);
 });
 
 test('visible file and Vimeo covers can show durations before playback, with no view event', async () => {

@@ -3,18 +3,17 @@ package spring.study.board.facade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.core.exception.SdkClientException;
+import spring.study.H2JpaTest;
 import spring.study.account.service.AccountService;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.board.component.BoardPublisher;
@@ -46,6 +45,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,8 +66,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({BoardService.class, BoardPurchases.class, BoardImgService.class, TransactionRunner.class, AccountService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BoardWritePersistenceTest {
@@ -103,28 +102,33 @@ class BoardWritePersistenceTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(multipart("/api/board/write").param("content", "본문"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(multipart("/api/board/write").file(new MockMultipartFile("file", "empty.png", "image/png", new byte[0]))
-                        .param("content", "본문"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(multipart("/api/board/write").file(photo("wrong-format.jpg"))
-                        .param("content", "본문"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(multipart("/api/board/write").file(new MockMultipartFile("file", "text.png", "image/png", new byte[]{1, 2, 3}))
-                        .param("content", "본문"))
-                .andExpect(status().isBadRequest());
+        for (var file : List.of(
+                new MockMultipartFile("file", "empty.png", "image/png", new byte[0]),
+                photo("wrong-format.jpg"),
+                new MockMultipartFile("file", "text.png", "image/png", new byte[]{1, 2, 3}))) {
+            mvc.perform(multipart("/api/board/write").file(file).param("content", "본문"))
+                    .andExpect(status().isBadRequest());
+        }
 
         assertThat(boards.count()).isEqualTo(before);
         verify(storage, never()).uploadImageToS3(any(), anyString());
     }
 
     @Test
-    void commitsThePostAndPhotosTogether() throws Exception {
+    void retriesReturnTheSamePostWithoutUploadingItsPhotosAgain() throws Exception {
         doAnswer(call -> "https://example.test/" + call.getArgument(1, String.class))
                 .when(storage).uploadImageToS3(any(), anyString());
 
-        mvc(boardImgs).perform(multipart("/api/board/write").file(photo("first.png")).file(photo("second.png"))
-                        .param("content", "사진 게시글").param("visibility", "PRIVATE"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.result").isNumber());
+        var api = mvc(boardImgs);
+        String id = UUID.randomUUID().toString();
+        String first = api.perform(multipart("/api/board/write").file(photo("first.png")).file(photo("second.png"))
+                        .param("content", "사진 게시글").param("visibility", "PRIVATE").param("publishId", id))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        api.perform(multipart("/api/board/write").file(photo("again.png")).param("content", "본문").param("publishId", id))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).isEqualTo(first));
+        verify(storage, times(2)).uploadImageToS3(any(), anyString());
 
         assertThat(boardService.findByMember(member)).singleElement().satisfies(board -> {
             assertThat(board.getContent()).isEqualTo("사진 게시글");
@@ -138,13 +142,11 @@ class BoardWritePersistenceTest {
     void paidPostRequiresAnOwnedCheckingAccountAndStoresOnlyThePublicIntroForPreview() throws Exception {
         var number = accounts.createAccount(member, null, null).getAccount();
         var api = mvc(boardImgs);
-        for (String invalid : java.util.List.of("-1", "0", "1000001", "7.5")) {
-            api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
-                            .param("price", invalid).param("preview", "소개").param("payoutAccount", number))
+        for (String invalid : List.of("-1", "0", "1000001", "7.5")) {
+            api.perform(paidPost(invalid, number).param("preview", "소개"))
                     .andExpect(status().isBadRequest());
         }
-        api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
-                        .param("price", "750").param("payoutAccount", number))
+        api.perform(paidPost("750", number))
                 .andExpect(status().isBadRequest());
         verify(storage, never()).uploadPaidPhoto(any(), anyString());
         doAnswer(call -> {
@@ -152,13 +154,11 @@ class BoardWritePersistenceTest {
             photo.setPhotoKey(new byte[32]);
             return photo;
         }).when(storage).uploadPaidPhoto(any(), anyString());
-        api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
-                        .param("price", "750").param("preview", "소개").param("payoutAccount", "999"))
+        api.perform(paidPost("750", "999").param("preview", "소개"))
                 .andExpect(status().isBadRequest());
         assertThat(boards.findByMember(member)).isEmpty();
         verify(storage).deleteImage(anyString());
-        api.perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
-                        .param("price", "750").param("preview", " 소개 ").param("payoutAccount", number))
+        api.perform(paidPost("750", number).param("preview", " 소개 "))
                 .andExpect(status().isOk());
         assertThat(boards.findByMember(member)).singleElement().satisfies(board -> {
             assertThat(board.getPrice()).isEqualTo(750);
@@ -172,23 +172,9 @@ class BoardWritePersistenceTest {
         verify(storage, never()).uploadImageToS3(any(), anyString());
     }
 
-    @Test
-    void repeatedPublishReturnsOriginalPostWithoutUploadingAgain() throws Exception {
-        doAnswer(call -> "https://example.test/" + call.getArgument(1, String.class))
-                .when(storage).uploadImageToS3(any(), anyString());
-        MockMvc mvc = mvc(boardImgs);
-        String requestId = UUID.randomUUID().toString();
-
-        String first = mvc.perform(multipart("/api/board/write").file(photo("first.png"))
-                        .param("content", "본문").param("publishId", requestId))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        mvc.perform(multipart("/api/board/write").file(photo("again.png"))
-                        .param("content", "본문").param("publishId", requestId))
-                .andExpect(status().isOk())
-                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).isEqualTo(first));
-
-        assertThat(boardService.findByMember(member)).hasSize(1);
-        verify(storage).uploadImageToS3(any(), anyString());
+    private MockMultipartHttpServletRequestBuilder paidPost(String price, String account) throws IOException {
+        return multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
+                .param("price", price).param("payoutAccount", account);
     }
 
     @Test
@@ -243,7 +229,7 @@ class BoardWritePersistenceTest {
         Board visible = boards.save(Board.builder().member(author).content("다른 본문").build());
         Board hidden = boards.save(Board.builder().member(author).content(key).visibility(CommonVisibility.PRIVATE).build());
         Board bodyHit = boards.save(Board.builder().member(member).content(key).build());
-        for (Board board : java.util.List.of(visible, hidden)) {
+        for (Board board : List.of(visible, hidden)) {
             Comment comment = comments.save(Comment.builder().board(board).member(member).comments(key + " 댓글").build());
             replies.save(Reply.builder().comment(comment).member(author).reply(key + " 답글").build());
         }
@@ -279,8 +265,7 @@ class BoardWritePersistenceTest {
     @Test
     void paidPhotoUploadFailureDoesNotExposeStorageDetails() throws Exception {
         doThrow(new IllegalArgumentException("fixture storage details")).when(storage).uploadPaidPhoto(any(), anyString());
-        mvc(boardImgs).perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문")
-                        .param("price", "750").param("preview", "소개").param("payoutAccount", "999"))
+        mvc(boardImgs).perform(paidPost("750", "999").param("preview", "소개"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value("게시글을 저장하지 못했습니다. 다시 시도해 주세요."));
         verify(storage).deleteImage(anyString());

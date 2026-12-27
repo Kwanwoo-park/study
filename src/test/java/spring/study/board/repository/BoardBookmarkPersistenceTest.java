@@ -2,11 +2,9 @@ package spring.study.board.repository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import spring.study.H2JpaTest;
 import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.dto.BoardCursor;
 import spring.study.board.dto.BoardFeedPage;
@@ -21,8 +19,7 @@ import spring.study.member.entity.Role;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import(BoardBookmarkService.class)
 class BoardBookmarkPersistenceTest {
     @Autowired private TestEntityManager em;

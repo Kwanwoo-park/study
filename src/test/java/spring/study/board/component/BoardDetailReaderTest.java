@@ -1,6 +1,8 @@
 package spring.study.board.component;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.access.AccessDeniedException;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardBookmarkService;
@@ -63,23 +65,16 @@ class BoardDetailReaderTest {
                 new BoardService.Neighbors(12L, 8L), reactions, 3L, true));
     }
 
-    @Test
-    void followerCanNavigatePrivatePostsWithOneRelationshipLookup() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void authorAndFollowersCanNavigatePrivatePosts(boolean isAuthor) {
         post(CommonVisibility.PRIVATE);
         when(follows.existsByFollowerAndFollowing(viewer, author)).thenReturn(true);
-        when(boards.neighbors(10L, author, true)).thenReturn(new BoardService.Neighbors(11L, 9L));
+        var neighbors = new BoardService.Neighbors(11L, 9L);
+        when(boards.neighbors(10L, author, true)).thenReturn(neighbors);
 
-        assertThat(reader.find(10L, viewer).orElseThrow().neighbors().next()).isEqualTo(9L);
-        verify(follows).existsByFollowerAndFollowing(viewer, author);
-    }
-
-    @Test
-    void authorCanNavigatePrivatePostsWithoutRelationshipLookup() {
-        post(CommonVisibility.PRIVATE);
-        when(boards.neighbors(10L, author, true)).thenReturn(new BoardService.Neighbors(11L, 9L));
-
-        assertThat(reader.find(10L, author).orElseThrow().neighbors().previous()).isEqualTo(11L);
-        verifyNoInteractions(follows);
+        var detail = reader.find(10L, isAuthor ? author : viewer).orElseThrow();
+        assertThat(detail.neighbors()).isEqualTo(neighbors);
     }
 
     private Board post(CommonVisibility visibility) {

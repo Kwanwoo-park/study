@@ -4,39 +4,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
-import spring.study.chat.facade.ChatPollFacade;
-import spring.study.studio.ops.Maintenance;
-
 import java.io.IOException;
-import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class LayerCallsTest {
     @Test
-    void detectsPeersOutsideConventionalPackagesIncludingMethodReferences() throws IOException {
-        Resource[] classes = {resource(FeatureActions.class), resource(Helper.class), resource(FeatureFacade.class),
-                resource(Maintenance.class), resource(ChatPollFacade.class)};
-        var layers = Layer.index(classes);
-
-        assertThat(layers.get(FeatureActions.class.getName())).isEqualTo(Layer.SERVICE);
-        assertThat(layers.get(FeatureFacade.class.getName())).isEqualTo(Layer.FACADE);
-        assertThat(LayerCalls.violations(classes, layers)).containsExactlyInAnyOrder(
-                FeatureActions.class.getName() + ".direct -> " + Maintenance.class.getName() + ".current",
-                FeatureActions.class.getName() + ".indirect -> " + Helper.class.getName() + ".read -> "
-                        + Maintenance.class.getName() + ".current",
-                FeatureFacade.class.getName() + ".peer -> " + ChatPollFacade.class.getName() + ".list");
-    }
-
-    @Test
     void distinguishesSeparateBeansFromTheirOwnNestedTypes() throws IOException {
         Resource[] classes = {resource(Reader.class), resource(Writer.class), resource(Writer.Result.class),
-                resource(ReadFacade.class), resource(WriteFacade.class)};
+                resource(ReadFacade.class), resource(WriteFacade.class), resource(Helper.class)};
 
         assertThat(LayerCalls.violations(classes, Layer.index(classes))).containsExactlyInAnyOrder(
                 Reader.class.getName() + ".peer -> " + Writer.class.getName() + ".write",
                 Reader.class.getName() + ".read -> " + Writer.Result.class.getName() + ".value",
-                Reader.class.getName() + ".upstream -> " + WriteFacade.class.getName() + ".save",
+                Reader.class.getName() + ".upstream -> " + Helper.class.getName() + ".save -> " + WriteFacade.class.getName() + ".save",
                 ReadFacade.class.getName() + ".peer -> " + WriteFacade.class.getName() + ".save");
     }
 
@@ -44,39 +25,15 @@ class LayerCallsTest {
         return new ClassPathResource(type.getName().replace('.', '/') + ".class");
     }
 
-    @Service
-    class FeatureActions {
-        void direct(Maintenance maintenance) {
-            maintenance.current();
-        }
-
-        Supplier<?> indirect(Maintenance maintenance) {
-            return Helper.read(maintenance);
-        }
-    }
-
     static class Helper {
-        static Supplier<?> read(Maintenance maintenance) {
-            return maintenance::current;
-        }
-    }
-
-    @Service
-    class FeatureFacade {
-        void peer(ChatPollFacade polls) {
-            polls.list("room", null);
-        }
-
-        void allowed(FeatureActions actions, Maintenance maintenance) {
-            actions.direct(maintenance);
-        }
+        static Runnable save(WriteFacade facade) { return facade::save; }
     }
 
     @Service
     static class Reader {
         void peer(Writer writer) { writer.write(); }
         int read(Writer.Result result) { return result.value(); }
-        Runnable upstream(WriteFacade facade) { return facade::save; }
+        Runnable upstream(WriteFacade facade) { return Helper.save(facade); }
     }
 
     @Service

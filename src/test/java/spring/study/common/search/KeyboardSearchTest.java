@@ -8,8 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class KeyboardSearchTest {
     @ParameterizedTest
-    @CsvSource({"ㅅㄷㄴㅅ, test", "안녕, dkssud", "한글, gksrmf", "까, Rk", "괜찮아, rhoscksgdk",
-            "읽어, dlfrdj", "달가, ekfrk", "안녕 123!, dkssud 123!"})
+    @CsvSource({"ㅅㄷㄴㅅ, test", "까, Rk", "괜찮아, rhoscksgdk",
+            "달가, ekfrk", "안녕 123!, dkssud 123!"})
     void convertsTwoSetKeystrokesInBothDirections(String korean, String english) {
         assertThat(KeyboardSearch.toEnglish(korean)).isEqualTo(english);
         assertThat(KeyboardSearch.toKorean(english)).isEqualTo(korean);

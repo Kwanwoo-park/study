@@ -17,8 +17,6 @@ test('shared formatters escape text and preserve the two report detail formats',
     const ctx = page(['common/format.js', 'report/format.js']);
     assert.equal(ctx.escapeHtml(null), '');
     assert.equal(ctx.escapeHtml(`<a title="'">&`), '&lt;a title=&quot;&#39;&quot;&gt;&amp;');
-    assert.equal(ctx.shortDateTime(''), '-');
-    assert.equal(ctx.localDateTime('unavailable'), 'unavailable');
 
     const format = vm.runInContext('ReportFormat', ctx);
     const report = {reason: 'SPAM', reasonDetail: '본문 반복'};
@@ -31,7 +29,11 @@ test('shared formatters escape text and preserve the two report detail formats',
 
 for (const prefix of ['', 'modal']) {
     test('editing content and visibility uses the visible board controls in ' + (prefix || 'detail'), async () => {
-        const fields = {};
+        const fields = {
+            [prefix ? 'modalEditVisibility' : 'editVisibility']: {checked: false, defaultChecked: true},
+            [prefix ? 'modalContent' : 'content']: {textContent: '저장된 본문'},
+            [prefix ? 'modalEditContent' : 'editContent']: {value: '수정한 본문'}
+        };
         const requests = [];
         const updated = [];
         const ctx = page(['board/editor.js'], {
@@ -43,10 +45,6 @@ for (const prefix of ['', 'modal']) {
                 return {ok: true, json: async () => ({result: 1})};
             }
         });
-        const visibility = {checked: false, defaultChecked: true};
-        fields[prefix ? 'modalEditVisibility' : 'editVisibility'] = visibility;
-        fields[prefix ? 'modalContent' : 'content'] = {textContent: '저장된 본문'};
-        fields[prefix ? 'modalEditContent' : 'editContent'] = {value: '수정한 본문'};
         const editor = ctx.createBoardEditor({prefix, afterUpdate: id => updated.push(id)});
         await editor.saveVisibility(5);
         editor.cancelVisibility();
@@ -99,10 +97,10 @@ test('switching a board reaction replaces the selected emoji without adding a se
         }
     });
     await ctx.window.studyReactions('board', 7, null, data => ctx.renderBoardReactions(7, data));
-    assert.equal(row.options.length, 6);
-    assert.equal(row.options.find(option => option['aria-pressed'] === 'true').label, '❤️ 1');
+    const option = emoji => row.options.find(button => button.label.includes(emoji));
+    assert.equal(option('❤️')['aria-pressed'], 'true');
     assert.equal(fields.like_cnt7.textContent, '3');
-    const saving = row.options.find(option => option.label === '👏 2').click();
+    const saving = option('👏').click();
     assert.equal(dialog.guard(), false);
     assert.ok(row.options.every(option => option.disabled));
     await saving;

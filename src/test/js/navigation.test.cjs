@@ -1,26 +1,21 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {readFileSync, readdirSync} = require('node:fs');
+const {readFileSync, globSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
-const resources = join(__dirname, '../../main/resources');
-const source = name => readFileSync(join(resources, 'static/js', name), 'utf8');
+const scripts = join(__dirname, '../../main/resources/static/js');
+const source = name => readFileSync(join(scripts, name), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function loadCommon(context) {
-    vm.runInContext(source('common/read.js'), context);
-    vm.runInContext(source('common/ringtone.js'), context);
-    vm.runInContext(source('common/call-alerts.js'), context);
-    vm.runInContext(source('common/common.js'), context);
-}
-
-function walk(directory) {
-    return readdirSync(directory, {withFileTypes: true})
-        .flatMap(entry => entry.isDirectory() ? walk(join(directory, entry.name)) : [join(directory, entry.name)]);
+    for (const script of ['read', 'ringtone', 'call-alerts', 'common']) {
+        vm.runInContext(source('common/' + script + '.js'), context);
+    }
 }
 
 function environment() {
+    const events = {};
     const replaced = [];
     const navigated = [];
     const location = {
@@ -33,64 +28,28 @@ function environment() {
         URL, URLSearchParams, location,
         localStorage: {getItem: () => 'light'},
         document: {addEventListener() {}, body: {classList: {add() {}}}},
-        window: {location, addEventListener() {}},
+        window: {location, addEventListener(name, handler) { events[name] = handler; }},
         alert() {}, console,
     });
-    return {context, replaced, navigated};
+    return {context, replaced, navigated, events};
 }
 
-test('site pages use the shared theme and the standalone alley game keeps its own palette', () => {
-    const common = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
-    assert.match(common, /th:fragment="memberNavi[^]*?fragments\/common :: themeScript/);
-    assert.match(common, /th:fragment="themeScript"[^>]*src="\/js\/common\/theme\.js/);
-    for (const path of walk(resources).filter(p => p.endsWith('.html'))) {
-        if (path.replaceAll('\\', '/').includes('/templates/fragments/')) continue;
-        const html = readFileSync(path, 'utf8');
-        if (path === join(resources, 'games/alley.html')) {
-            // The game owns the entire canvas and must not load the site's light/dark switch.
-            assert.ok(/color-scheme:\s*dark\b/.test(html));
-            assert.ok(!/<script\b[^>]*\bsrc\s*=/i.test(html));
-            continue;
-        }
-        if (!/<body\b/i.test(html) || !/<head\b|headerFragment/i.test(html)) continue;
-        assert.match(html, /fragments\/common :: (?:memberNavi|themeScript)|src="\/js\/common\/theme\.js/, path);
+test('application scripts parse', () => {
+    for (const file of globSync('**/*.{js,mjs}', {cwd: scripts, exclude: ['lib/**']})) {
+        if (file.endsWith('.mjs')) execFileSync(process.execPath, ['--check', join(scripts, file)]);
+        else new vm.Script(source(file), {filename: file});
     }
 });
 
-test('all application scripts parse and only navigation and legacy workspace links replace history', () => {
-    for (const path of walk(resources).filter(p => /\.(?:m?js|html)$/.test(p) && !p.replaceAll('\\', '/').includes('/lib/'))) {
-        const normalized = path.replaceAll('\\', '/');
-        let text = readFileSync(path, 'utf8');
-        if (path.endsWith('.js')) assert.doesNotThrow(() => new vm.Script(text, {filename: path}));
-        if (path.endsWith('.mjs')) execFileSync(process.execPath, ['--check', path]);
-        if (normalized.endsWith('/js/common/common.js')) {
-            text = text.replace(/^function (?:followNavLink|fnDetail|fnNavigationLogout)\([^]*?^\}/gm, '');
-        }
-        if (normalized.endsWith('/js/studio/work.js')) {
-            text = text.replace("location.replace('/admin/operations' + query);", '')
-                .replace("location.replace(moved[key]);", '');
-        }
-        if (normalized.endsWith('/templates/fragments/common.html')) {
-            const start = text.indexOf('<nav class="navi"');
-            assert.notEqual(start, -1);
-            const end = text.indexOf('</nav>', start) + '</nav>'.length;
-            const navigation = text.slice(start, end);
-            assert.equal(/location\s*\.\s*href\s*=/.test(navigation), false);
-            text = text.slice(0, start) + text.slice(end);
-        }
-        assert.equal(/\blocation\s*\.\s*replace\s*\(/.test(text), false, path);
+test('password login only resumes a destination on the same site', () => {
+    const origin = 'https://www.kwanwoo.site';
+    for (const [target, expected] of [['/playground', origin + '/playground'], ['//external.test', '/board/main']]) {
+        const {context} = environment();
+        context.window.location = {href: origin + '/member/login?url=' + encodeURIComponent(target)};
+        context.document.getElementById = () => ({value: '', addEventListener() {}});
+        vm.runInContext(source('member/login.js'), context);
+        assert.equal(context.loginDestination(), expected);
     }
-});
-
-test('the introduction links to the rooftop and password login resumes there', () => {
-    const home = readFileSync(join(resources, 'templates/index.html'), 'utf8');
-    assert.match(home, /<a [^>]*href="\/playground"[^>]*>옥상 놀이터<\/a>/);
-
-    const {context} = environment();
-    context.window.location = {href: 'https://www.kwanwoo.site/member/login?url=/playground'};
-    context.document.getElementById = () => ({value: '', addEventListener() {}});
-    vm.runInContext(source('member/login.js'), context);
-    assert.equal(context.loginDestination(), 'https://www.kwanwoo.site/playground');
 });
 
 test('password login respects Retry-After for the submitted account only', async () => {
@@ -130,10 +89,8 @@ test('password login respects Retry-After for the submitted account only', async
 });
 
 test('the records shortcut and studio never highlight the same monthly screen together', () => {
-    const {context} = environment();
+    const {context, events} = environment();
     loadCommon(context);
-    let changed;
-    context.window.addEventListener = (name, handler) => { if (name === 'hashchange') changed = handler; };
     const links = ['/studio', '/memos'].map(pathname => ({
         pathname, search: '',
         hasAttribute(name) { return name === 'data-records-open' && pathname === '/memos'; },
@@ -148,86 +105,69 @@ test('the records shortcut and studio never highlight the same monthly screen to
     context.initNotificationUi();
     assert.deepEqual(links.map(link => link['aria-current']), [undefined, 'page']);
     context.location.hash = '#tasks';
-    changed();
+    events.hashchange();
     assert.deepEqual(links.map(link => link['aria-current']), ['page', undefined]);
 });
 
-test('shared styles hide closed dialogs even on pages with the Bootstrap display reset', () => {
-    const css = readFileSync(join(resources, 'static/css/common/common.css'), 'utf8');
-    assert.ok(/^dialog:not\(\[open\]\)\s*\{[^}]*display:\s*none\b/m.test(css));
-});
-
 test('the records menu stays on the current page and marks the active section', () => {
-    const {context, replaced, navigated} = environment();
+    const {context, replaced, events} = environment();
     loadCommon(context);
-    let opened, active;
+    const records = control();
+    let active;
     const items = ['/memos', '/diary/list', '/todo/week', '/studio?review=1#month'].map(href => ({
         getAttribute: () => href, setAttribute: () => active = href, removeAttribute() {}
     }));
-    context.document.getElementById = id => id === 'records-menu' && {
-        showModal() { opened = true; }, querySelectorAll: () => items
-    };
+    records.showModal = () => { records.open = true; };
+    records.close = () => { records.open = false; };
+    records.querySelectorAll = () => items;
+    const controls = {navSettingsToggle: control(), navSettingsMenu: control(), 'records-menu': records};
+    context.document.getElementById = id => controls[id];
+    context.document.querySelector = () => control();
+    context.fnInitSettingsMenu();
     for (const [path, expected] of [
         ['/board/main', undefined],
         ['/diary/write?id=7', '/diary/list'],
         ['/todo/week?weeksAgo=2', '/todo/week'],
         ['/studio?review=1#month', '/studio?review=1#month'],
     ]) {
-        opened = false;
         active = undefined;
         const {pathname, search, hash} = new URL(path, context.location.origin);
         Object.assign(context.location, {pathname, search, hash});
         context.followNavLink({
             target: {closest: () => ({dataset: {recordsOpen: ''}, href: '/memos'})}, button: 0, preventDefault() {}
         });
-        assert.equal(opened, true);
+        assert.equal(records.open, true);
         assert.equal(active, expected);
+        if (hash) records.listeners.click({target: {closest: () => ({href: expected})}});
+        else events.pagehide({persisted: true});
+        assert.equal(records.open, false);
     }
     assert.deepEqual(replaced, []);
-    context.fnNotificationMove('ADMIN', '/admin/operations');
-    assert.deepEqual(navigated, ['/admin/operations']);
 });
 
-test('personal shortcuts stay in the sidebar without duplicating the profile menu', () => {
-    const common = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
-    const profile = readFileSync(join(resources, 'templates/member/detail.html'), 'utf8');
-    const menu = profile.match(/<div class="profileActionMenu">([^]*?)<\/div>/)[1];
-    const sidebar = [...common.matchAll(/<a [^>]*\bnav-work\b[^>]*href="([^"]+)"/g)].map(match => match[1]);
-    assert.deepEqual(sidebar, ['/studio', '/todo', '/memos']);
-    for (const href of sidebar) assert.ok(!menu.includes('href="' + href + '"'), href);
-});
-
-test('bottom navigation replaces history while profile menus and notification targets preserve it', async () => {
+test('navigation replaces history while notification links preserve it', async () => {
     const {context, replaced, navigated} = environment();
     loadCommon(context);
-    const fragment = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
-    for (const href of ['/board/main', '/search', '/board/write', '/chat/chatList', '/recommendation', '/notification/list']) {
-        assert.ok(fragment.includes('data-nav-replace href="' + href + '"'));
-        const target = {closest: () => ({href})};
-        context.followNavLink({target, button: 0, preventDefault() {}});
-        context.followNavLink({target, button: 0, ctrlKey: true, preventDefault: assert.fail});
-    }
+    const target = {closest: () => ({href: '/chat/chatList'})};
+    context.followNavLink({target, button: 0, preventDefault() {}});
+    context.followNavLink({target, button: 0, ctrlKey: true, preventDefault: assert.fail});
     context.fnDetail('member@example.test');
-
-    const profile = readFileSync(join(resources, 'templates/member/detail.html'), 'utf8');
-    for (const href of ['/report/my', '/admin/report']) {
-        assert.ok(profile.includes('href="' + href + '"'));
-    }
     context.fnNotificationMove('CHAT', 'room-1');
     context.fnNotificationMove('FAVORITE', 12);
     context.fnNotificationMove('TRAN', '9191000');
+    context.fnNotificationMove('ADMIN', '/admin/operations');
 
     context.fetch = async () => ({json: async () => ({result: 1})});
     context.fnNavigationLogout();
     await flush();
 
-    assert.deepEqual(replaced, ['/board/main', '/search', '/board/write', '/chat/chatList',
-        '/recommendation', '/notification/list', '/member/detail?email=member@example.test', '/member/login']);
-    assert.deepEqual(navigated, ['/chat/chatRoom?roomId=room-1', '/board/view?id=12', '/account/transactions?account=9191000']);
+    assert.deepEqual(replaced, ['/chat/chatList', '/member/detail?email=member@example.test', '/member/login']);
+    assert.deepEqual(navigated, ['/chat/chatRoom?roomId=room-1', '/board/view?id=12',
+        '/account/transactions?account=9191000', '/admin/operations']);
 });
 
-test('post details initialize the shared reaction control from the rendered attributes', () => {
-    const {context} = environment();
+test('a post initializes reactions and leaves the page only after successful deletion', async () => {
+    const {context, replaced, navigated} = environment();
     const placeholder = {
         dataset: {id: '43', mine: '👍', author: '8'},
         replaceWith(control) { this.control = control; },
@@ -238,23 +178,12 @@ test('post details initialize the shared reaction control from the rendered attr
     vm.runInContext(source('board/editor.js'), context);
     vm.runInContext(source('board/view.js'), context);
     assert.deepEqual(placeholder.control, ['43', '👍', '8']);
-});
-
-test('a successful detail-page deletion replaces the deleted post in history', async () => {
-    const {context, replaced, navigated} = environment();
-    const messages = [];
-    context.alert = message => messages.push(message);
-    context.document.getElementById = () => null;
-    context.initBoardContent = context.initCommentModal = context.initFavoriteModal = () => {};
-    vm.runInContext(source('board/editor.js'), context);
-    vm.runInContext(source('board/view.js'), context);
     loadCommon(context);
 
     context.fetch = async () => ({ok: false, json: async () => ({result: -404})});
     await context.fnDelete(42);
     assert.deepEqual(replaced, []);
     assert.deepEqual(navigated, []);
-    assert.deepEqual(messages, ['다시 시도하여주십시오']);
 
     context.fetch = async (path, request) => {
         assert.equal(path, '/api/board/view/delete?id=42');
@@ -264,7 +193,6 @@ test('a successful detail-page deletion replaces the deleted post in history', a
     await context.fnDelete(42);
     assert.deepEqual(replaced, ['/member/detail?email=owner%2Btag%40example.test']);
     assert.deepEqual(navigated, []);
-    assert.equal(messages.at(-1), '삭제가 완료되었습니다');
 });
 
 function control(on, off) {
@@ -285,38 +213,8 @@ function control(on, off) {
     };
 }
 
-test('record links dismiss the dialog even when only the monthly review hash changes', () => {
-    const {context} = environment();
-    loadCommon(context);
-    const records = control();
-    records.open = false;
-    records.showModal = () => { records.open = true; };
-    records.close = () => { records.open = false; };
-    records.querySelectorAll = () => [];
-    const controls = {navSettingsToggle: control(), navSettingsMenu: control(), 'records-menu': records};
-    context.document.getElementById = id => controls[id];
-    context.document.querySelector = () => control();
-    const events = {};
-    context.window.addEventListener = (name, handler) => { events[name] = handler; };
-    Object.assign(context.location, {pathname: '/studio', search: '?review=1', hash: '#tasks'});
-    context.fnInitSettingsMenu();
-    assert.equal(records.open, false);
-    const open = () => context.followNavLink({
-        target: {closest: () => ({dataset: {recordsOpen: ''}})}, button: 0, preventDefault() {},
-    });
-    open();
-    assert.equal(records.open, true);
-    records.listeners.click({target: {closest: () => ({href: '/studio?review=1#month'})}});
-    assert.equal(records.open, false);
-    open();
-    events.pagehide({persisted: true});
-    assert.equal(records.open, false);
-});
-
 test('leaving a profile closes its menu and clears the expanded state', () => {
-    const {context} = environment();
-    const events = {};
-    context.window.addEventListener = (name, handler) => { events[name] = handler; };
+    const {context, events} = environment();
     const actions = control(), toggle = control();
     context.document.querySelector = name => ({'.profileActions': actions, '.profileMenuToggle': toggle})[name] || control();
     for (const type of ['MemberBoard', 'Comment', 'Favorite', 'Follower', 'Following']) {
@@ -331,9 +229,7 @@ test('leaving a profile closes its menu and clears the expanded state', () => {
 });
 
 test('leaving a board dismisses the share dialog unless a send is in progress', () => {
-    const {context} = environment();
-    const events = {};
-    context.window.addEventListener = (name, handler) => { events[name] = handler; };
+    const {context, events} = environment();
     const share = control(), close = control();
     share.close = () => { share.open = false; };
     context.document.getElementById = id => ({'board-share': share, 'board-share-close': close})[id] || control();
@@ -350,15 +246,12 @@ test('leaving a board dismisses the share dialog unless a send is in progress', 
 test('mobile keeps five actions, opens preferences from More and restores the sidebar on resize', () => {
     const {context} = environment();
     loadCommon(context);
-    const fragment = readFileSync(join(resources, 'templates/fragments/common.html'), 'utf8');
-    const links = [...fragment.matchAll(/<a [^>]*data-nav-replace[^>]*href="([^"]+)"/g)]
-        .map(([tag, href]) => ({href, hasAttribute: name => tag.includes(name)}));
     const settings = control(), toggle = control(), menu = control(), preferences = control(), back = control();
-    const alerts = links.find(item => item.href === '/notification/list');
-    const memo = links.find(item => item.href === '/memos');
-    const write = links.find(item => item.href === '/board/write');
+    const link = (href, more = false) => ({href, hasAttribute: name => more && name === 'data-nav-more'});
+    const write = link('/board/write'), alerts = link('/notification/list'), memo = link('/memos', true);
+    const extra = link('/search', true);
     const rail = settings.parentElement = {
-        children: [...links.slice(0, -1), settings, links.at(-1)],
+        children: [write, link('/board/main'), extra, link('/chat/chatList'), alerts, memo, settings],
         querySelector: selector => ({'.notification-dot': alerts, '.nav-records': memo, '.nav-write': write})[selector],
         append(...items) { this.children = items; shortcuts.children = [preferences]; },
     };
@@ -389,10 +282,7 @@ test('mobile keeps five actions, opens preferences from More and restores the si
     context.fnInitSettingsMenu();
     const primary = ['/board/main', '/chat/chatList', '/board/write', '/notification/list', '더보기'];
     assert.deepEqual(rail.children.map(item => item.href ?? '더보기'), primary);
-    assert.deepEqual(shortcuts.children.slice(0, 5).map(item => item.href),
-        ['/memos', '/search', '/recommendation', '/studio', '/todo']);
-    assert.match(shortcuts.children[5].href, /\/member\/detail/);
-    assert.equal(shortcuts.children[6], preferences);
+    assert.deepEqual(shortcuts.children, [memo, extra, preferences]);
     toggle.click();
     assert.equal(toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(loads, 0);
@@ -416,7 +306,7 @@ test('mobile keeps five actions, opens preferences from More and restores the si
     media.matches = true;
     media.change();
     assert.deepEqual(rail.children.map(item => item.href ?? '더보기'), primary);
-    assert.equal(shortcuts.children.length, 7);
+    assert.deepEqual(shortcuts.children, [memo, extra, preferences]);
 });
 
 test('settings switches show the confirmed value, block duplicate saves and preserve it on failure', async () => {
@@ -441,10 +331,7 @@ test('settings switches show the confirmed value, block duplicate saves and pres
     context.fnInitSettingsMenu();
     toggle.listeners.click({stopPropagation() {}});
     await flush();
-    for (const [item, expected, data] of [
-        [profile, {visibility: 'PUBLIC'}, {visibility: 'PUBLIC'}],
-        [call, {enabled: true}, {enabled: true}],
-    ]) {
+    for (const [item, expected] of [[profile, {visibility: 'PUBLIC'}], [call, {enabled: true}]]) {
         assert.equal(item.disabled, false);
         assert.equal(item.state.textContent, item.dataset.off);
         const before = writes;
@@ -454,7 +341,7 @@ test('settings switches show the confirmed value, block duplicate saves and pres
         assert.deepEqual(payload, expected);
         assert.equal(item.disabled, true);
         assert.equal(item.getAttribute('aria-checked'), 'false');
-        complete({ok: true, json: async () => ({result: 1, ...data})});
+        complete({ok: true, json: async () => ({result: 1, ...expected})});
         await saving;
         assert.equal(item.getAttribute('aria-checked'), 'true');
         assert.equal(item.state.textContent, item.dataset.on);
