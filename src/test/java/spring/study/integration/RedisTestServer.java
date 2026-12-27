@@ -1,12 +1,16 @@
 package spring.study.integration;
 
+import org.springframework.data.redis.connection.RedisServerCommands.ShutdownOption;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
@@ -26,7 +30,7 @@ record RedisTestServer(Process process, LettuceConnectionFactory connection) imp
                 .start();
 
         try {
-            awaitPort(process, port);
+            awaitReady(process, port);
             var factory = new LettuceConnectionFactory(new RedisStandaloneConfiguration("127.0.0.1", port));
             factory.afterPropertiesSet();
             return new RedisTestServer(process, factory);
@@ -36,15 +40,21 @@ record RedisTestServer(Process process, LettuceConnectionFactory connection) imp
         }
     }
 
-    private static void awaitPort(Process process, int port) throws Exception {
-        for (int attempt = 0; attempt < 200 && process.isAlive(); attempt++) {
-            try (Socket ignored = new Socket("127.0.0.1", port)) {
-                return;
-            } catch (IOException exception) {
-                Thread.sleep(25);
+    private static void awaitReady(Process process, int port) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        IOException lastFailure = null;
+        while (process.isAlive() && System.nanoTime() < deadline) {
+            try (Socket socket = new Socket("127.0.0.1", port)) {
+                socket.setSoTimeout(500);
+                socket.getOutputStream().write("PING\r\n".getBytes(StandardCharsets.US_ASCII));
+                var reply = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                if ("+PONG".equals(reply.readLine())) return;
+            } catch (IOException failure) {
+                lastFailure = failure;
             }
+            Thread.sleep(25);
         }
-        throw new IllegalStateException("Test Redis did not open its loopback port");
+        throw new IllegalStateException("Test Redis did not respond to PING on port " + port, lastFailure);
     }
 
     private static void stop(Process process) throws InterruptedException {
@@ -56,10 +66,14 @@ record RedisTestServer(Process process, LettuceConnectionFactory connection) imp
 
     @Override
     public void close() throws InterruptedException {
-        try {
-            connection.destroy();
+        try (var client = connection.getConnection()) {
+            client.serverCommands().shutdown(ShutdownOption.NOSAVE);
         } finally {
-            stop(process);
+            try {
+                connection.destroy();
+            } finally {
+                if (!process.waitFor(2, TimeUnit.SECONDS)) stop(process);
+            }
         }
     }
 }

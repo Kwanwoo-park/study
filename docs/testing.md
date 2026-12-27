@@ -20,7 +20,9 @@
 - 과거 발생한 토큰 재발급, 모바일 업로드, 알림 재노출 오류의 재발 방지.
 - 호출 계층과 전체 Controller/Facade 연결을 확인하는 공통 검사.
 
-단순 위임과 중복 입력 검사는 줄였습니다. 메모의 설정 보존은 실제 설정 저장 흐름에서, DB 저장 결과와 재시도는 같은 영속화 테스트에서 확인합니다.
+같은 결과를 여러 곳에서 검사할 때는 오류를 가장 잘 드러내는 테스트에 검증을 모읍니다. 모바일 API는 응답 전체를 OpenAPI 예시와 대조하는 경우 같은 필드의 개별 비교를 생략합니다. 화면은 문구나 CSS 대신 권한에 따른 데이터 노출, 사용자 동작과 요청 결과를 확인합니다. 오류 응답, 동시 요청, 재시도처럼 결과가 달라지는 조건은 구분해서 검사합니다.
+
+일반적인 JPA 테스트는 `@H2JpaTest`로 H2와 스키마 생성·삭제 설정을 공유합니다. 별도 데이터베이스 모드나 통계 설정이 필요한 테스트는 해당 설정을 직접 지정합니다. 관리자 JavaScript 테스트는 `src/test/js/admin-fixture.cjs`에서 화면 요소와 스크립트 실행 코드를 공유합니다.
 
 ## Java 테스트
 
@@ -65,7 +67,7 @@ Node 경로를 직접 지정하려면 `-PnodeExecutable=/절대경로/node`를 �
 
 `infrastructureTest`는 실제 MySQL 서버에 임시 스키마를 만들어 마이그레이션 적용과 재적용을 검사합니다. 임시 저장소를 쓰는 Redis를 재시작해 메모 초안과 작업 대기열 보존을 확인합니다. 내장 Kafka 브로커를 중단했다가 재시작해 Outbox가 같은 이벤트 ID로 발행되는지도 검사합니다.
 
-테스트 전용 MySQL 서버의 JDBC 주소와 스키마 생성 권한이 있는 계정을 지정합니다. Redis 실행 파일은 `PATH`의 `redis-server`를 사용합니다. 필요하면 `STUDY_TEST_REDIS_EXECUTABLE`로 경로를 지정합니다.
+테스트 전용 MySQL 서버의 JDBC 주소와 스키마 생성 권한이 있는 계정을 지정합니다. Redis는 프로젝트의 Docker Compose와 같은 7.2 버전을 권장합니다. Windows용 Redis 3.0은 요청 제한 스크립트에서 `TIME` 호출 뒤 쓰기를 허용하지 않습니다. 기본 실행 파일은 `PATH`의 `redis-server`이며, `STUDY_TEST_REDIS_EXECUTABLE`로 별도 경로를 지정할 수 있습니다.
 
 ```bash
 STUDY_TEST_MYSQL_URL='jdbc:mysql://127.0.0.1:13306/?useSSL=false&allowPublicKeyRetrieval=true' \

@@ -3,10 +3,12 @@ package spring.study.integration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import spring.study.recommendation.config.RecommendationSchema;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLIntegrityConstraintViolationException;
@@ -21,7 +23,7 @@ class MySqlSchemaIntegrationTest {
     @Test
     void retiredReviewsKeepExistingRowsUntilTheirAuthorLeaves() throws Exception {
         withSchema(connection -> {
-            var migration = new ClassPathResource("db/mysql/V20261222_02__retire_book_reviews.sql");
+            var migration = script("V20261222_02__retire_book_reviews.sql");
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
                 ScriptUtils.executeSqlScript(connection, migration);
@@ -62,7 +64,8 @@ class MySqlSchemaIntegrationTest {
                             (4,'BOARD_EMOJI','42','invalid'), (4,'BOARD_EMOJI','99','❤️')
                         """);
 
-                ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261222_01__board_reactions.sql"));
+                var migration = script("V20261222_01__board_reactions.sql");
+                ScriptUtils.executeSqlScript(connection, migration);
 
                 try (var rows = sql.executeQuery("SELECT GROUP_CONCAT(CONCAT(`member`, emoji) ORDER BY `member`) FROM favorite")) {
                     assertThat(rows.next()).isTrue();
@@ -81,7 +84,7 @@ class MySqlSchemaIntegrationTest {
     @Test
     void supportAndExpensesPreserveLedgerAndEnforceUniqueRequests() throws Exception {
         withSchema(connection -> {
-            var migration = new ClassPathResource("db/mysql/V20261221_04__support_and_expenses.sql");
+            var migration = script("V20261221_04__support_and_expenses.sql");
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
                 sql.execute("CREATE TABLE account_transaction (id BIGINT PRIMARY KEY)");
@@ -120,7 +123,7 @@ class MySqlSchemaIntegrationTest {
     @Test
     void paidPostsKeepOldPostsFreeAndRetainLedgerAfterRemoval() throws Exception {
         withSchema(connection -> {
-            var migration = new ClassPathResource("db/mysql/V20261221_01__board_payments.sql");
+            var migration = script("V20261221_01__board_payments.sql");
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE board (board_id BIGINT PRIMARY KEY)");
                 sql.execute("CREATE TABLE board_img (id BIGINT PRIMARY KEY)");
@@ -153,7 +156,7 @@ class MySqlSchemaIntegrationTest {
     @Test
     void decisionAuditKeepsOldAttemptsAndIncidentsAcrossReapplication() throws Exception {
         withSchema(connection -> {
-            var migration = new ClassPathResource("db/mysql/V20261216_03__ip_decision_audit.sql");
+            var migration = script("V20261216_03__ip_decision_audit.sql");
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE client_error_ip_attempt (ip_address VARCHAR(45) PRIMARY KEY, last_error_at TIMESTAMP(6))");
                 sql.execute("CREATE TABLE system_incident (id BIGINT PRIMARY KEY, error_message VARCHAR(1000))");
@@ -193,11 +196,14 @@ class MySqlSchemaIntegrationTest {
                 }
                 try (var factory = sources.buildMetadata().buildSessionFactory()) {
                     assertThat(factory.isOpen()).isTrue();
-                    var migration = new ClassPathResource("db/mysql/V20261216_02__reliability_and_features.sql");
+                    // Hibernate no longer creates the legacy table needed by both December 16 migrations.
+                    ScriptUtils.executeSqlScript(connection,
+                            script("V20261206_01__client_error_ip_attempts.sql"));
+                    var migration = script("V20261216_02__reliability_and_features.sql");
                     ScriptUtils.executeSqlScript(connection, migration);
-                    ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261216_03__ip_decision_audit.sql"));
-                    ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261221_01__board_payments.sql"));
-                    ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261221_04__support_and_expenses.sql"));
+                    ScriptUtils.executeSqlScript(connection, script("V20261216_03__ip_decision_audit.sql"));
+                    ScriptUtils.executeSqlScript(connection, script("V20261221_01__board_payments.sql"));
+                    ScriptUtils.executeSqlScript(connection, script("V20261221_04__support_and_expenses.sql"));
                     try (var statement = connection.createStatement();
                          var rows = statement.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE "
                                  + "table_schema = DATABASE() AND table_name IN ('image_deletion','memo_revision',"
@@ -216,15 +222,15 @@ class MySqlSchemaIntegrationTest {
     void videoListUpgradePreservesLegacyRowAndAllowsManyVideos() throws Exception {
         withSchema(connection -> {
             try (var sql = connection.createStatement()) {
-                ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261215_01__recommended_video.sql"));
+                ScriptUtils.executeSqlScript(connection, script("V20261215_01__recommended_video.sql"));
                 sql.execute("INSERT INTO recommended_video (id, url) VALUES (1, 'https://example.test/original.mp4')");
-                var migration = new ClassPathResource("db/mysql/V20261215_02__recommended_video_list.sql");
+                var migration = script("V20261215_02__recommended_video_list.sql");
                 ScriptUtils.executeSqlScript(connection, migration);
                 sql.execute("INSERT INTO recommended_video (url, title, thumbnail) VALUES "
                         + "('https://vimeo.com/12345', '추가 영상', 'https://example.test/a.jpg')");
                 sql.execute("UPDATE recommended_video SET view_count = view_count + 1 WHERE id = 2");
                 ScriptUtils.executeSqlScript(connection, migration);
-                var durations = new ClassPathResource("db/mysql/V20261217_02__recommended_video_duration.sql");
+                var durations = script("V20261217_02__recommended_video_duration.sql");
                 ScriptUtils.executeSqlScript(connection, durations);
                 sql.execute("UPDATE recommended_video SET duration_seconds = 3723 WHERE id = 2");
                 ScriptUtils.executeSqlScript(connection, durations);
@@ -269,7 +275,7 @@ class MySqlSchemaIntegrationTest {
     void recommendationMigrationKeepsTheCurrentVideoAndRestrictsTheSlot() throws Exception {
         withSchema(connection -> {
             try (var sql = connection.createStatement()) {
-                var migration = new ClassPathResource("db/mysql/V20261215_01__recommended_video.sql");
+                var migration = script("V20261215_01__recommended_video.sql");
                 ScriptUtils.executeSqlScript(connection, migration);
                 sql.execute("INSERT INTO recommended_video (id, url) VALUES (1, 'https://example.test/clip.mp4')");
                 ScriptUtils.executeSqlScript(connection, migration);
@@ -291,7 +297,7 @@ class MySqlSchemaIntegrationTest {
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE room (id BIGINT PRIMARY KEY, name VARCHAR(255) NOT NULL)");
                 sql.execute("INSERT INTO room VALUES (1, 'existing room')");
-                var migration = new ClassPathResource("db/mysql/V20261123_01__chat_access_and_image_upload.sql");
+                var migration = script("V20261123_01__chat_access_and_image_upload.sql");
 
                 ScriptUtils.executeSqlScript(connection, migration);
                 ScriptUtils.executeSqlScript(connection, migration);
@@ -319,7 +325,7 @@ class MySqlSchemaIntegrationTest {
                 sql.execute("CREATE TABLE todo (id BIGINT PRIMARY KEY, content VARCHAR(255))");
                 sql.execute("INSERT INTO member VALUES (1)");
                 sql.execute("INSERT INTO todo VALUES (1, '기존 할 일')");
-                var migration = new ClassPathResource("db/mysql/V20261212_03__recurring_todos.sql");
+                var migration = script("V20261212_03__recurring_todos.sql");
                 ScriptUtils.executeSqlScript(connection, migration);
                 ScriptUtils.executeSqlScript(connection, migration);
                 sql.execute("INSERT INTO todo_series (id, member_id, content, frequency) VALUES (8, 1, '읽기', 'WEEKLY')");
@@ -344,7 +350,7 @@ class MySqlSchemaIntegrationTest {
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE todo (id BIGINT PRIMARY KEY, due_date DATE)");
                 sql.execute("INSERT INTO todo VALUES (1, '2028-02-29')");
-                var migration = new ClassPathResource("db/mysql/V20261225_04__todo_start_date.sql");
+                var migration = script("V20261225_04__todo_start_date.sql");
                 ScriptUtils.executeSqlScript(connection, migration);
                 sql.execute("INSERT INTO todo (id, start_date, due_date) VALUES (2, '2028-02-28', '2028-03-01')");
                 ScriptUtils.executeSqlScript(connection, migration);
@@ -366,7 +372,7 @@ class MySqlSchemaIntegrationTest {
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE playground_avatar (member_id BIGINT PRIMARY KEY, top_style INT, hair_rgb INT)");
                 sql.execute("INSERT INTO playground_avatar VALUES (1, 4, 0), (2, 1, NULL)");
-                var migration = new ClassPathResource("db/mysql/V20261216_01__playground_avatar_colors.sql");
+                var migration = script("V20261216_01__playground_avatar_colors.sql");
                 ScriptUtils.executeSqlScript(connection, migration);
                 sql.execute("UPDATE playground_avatar SET top_rgb = 16777215 WHERE member_id = 1");
                 ScriptUtils.executeSqlScript(connection, migration);
@@ -390,7 +396,7 @@ class MySqlSchemaIntegrationTest {
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE playground_avatar (member_id BIGINT PRIMARY KEY, character_name VARCHAR(48))");
                 sql.execute("INSERT INTO playground_avatar VALUES (1, '하늘'), (2, '바다')");
-                var migration = new ClassPathResource("db/mysql/V20261214_02__playground_battle_element.sql");
+                var migration = script("V20261214_02__playground_battle_element.sql");
                 ScriptUtils.executeSqlScript(connection, migration);
                 sql.execute("UPDATE playground_avatar SET battle_element = 'ELECTRIC' WHERE member_id = 1");
                 ScriptUtils.executeSqlScript(connection, migration);
@@ -411,7 +417,7 @@ class MySqlSchemaIntegrationTest {
             try (var sql = connection.createStatement()) {
                 sql.execute("CREATE TABLE member (member_id BIGINT PRIMARY KEY)");
                 sql.execute("INSERT INTO member VALUES (1)");
-                var migration = new ClassPathResource("db/mysql/V20261214_01__bug_reports.sql");
+                var migration = script("V20261214_01__bug_reports.sql");
                 ScriptUtils.executeSqlScript(connection, migration);
                 sql.execute("""
                         INSERT INTO bug_report (reporter_id, title, description, register_time, update_time)
@@ -433,6 +439,10 @@ class MySqlSchemaIntegrationTest {
     @FunctionalInterface
     private interface SchemaCheck {
         void run(Connection connection) throws Exception;
+    }
+
+    private static EncodedResource script(String name) {
+        return new EncodedResource(new ClassPathResource("db/mysql/" + name), StandardCharsets.UTF_8);
     }
 
     private static void withSchema(SchemaCheck check) throws Exception {

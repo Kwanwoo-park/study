@@ -65,7 +65,11 @@ class RedisRateLimitIntegrationTest {
             var user = MEMBER.forSubject(member(10));
             var write = WRITE.forSubject(member(10));
             var transfer = TRANSFER.forSubject(member(10));
-            long now = System.currentTimeMillis();
+            // Seed the rolling windows from the same clock as rate-limit.lua.
+            long now;
+            try (var client = server.connection().getConnection()) {
+                now = client.serverCommands().time();
+            }
             redis.opsForList().leftPushAll(user.key(), Collections.nCopies(300, Long.toString(now - 40000)));
             redis.opsForList().leftPushAll(transfer.key(), Collections.nCopies(3, Long.toString(now - 10000)));
             assertThatThrownBy(() -> limits.check(List.of(user, write, transfer)))
