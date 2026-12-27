@@ -1,5 +1,9 @@
 package spring.study.memo.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -31,6 +35,7 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class MemoService {
     private final MemoRepository memoRepository;
+    private final ApplicationEventPublisher activityEvents;
     private final jakarta.persistence.EntityManager entityManager;
 
     public java.util.List<MemoSummaryDto> recent(Member member) {
@@ -67,7 +72,7 @@ public class MemoService {
         if (request.creationKey() != null)
             UUID.fromString(request.creationKey());
 
-        return new MemoResponseDto(memoRepository.saveAndFlush(Memo.builder()
+        var result = new MemoResponseDto(memoRepository.saveAndFlush(Memo.builder()
                 .owner(member)
                 .creationKey(request.creationKey())
                 .title(memoTitle.isBlank() ? "제목 없는 메모" : memoTitle)
@@ -75,6 +80,8 @@ public class MemoService {
                 .color(request.color())
                 .pinned(request.pinned())
                 .build()));
+        activityEvents.publishEvent(Activity.personal(Kind.MEMO, member.getId()));
+        return result;
     }
 
     @Transactional

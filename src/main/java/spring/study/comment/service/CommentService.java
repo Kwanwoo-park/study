@@ -104,6 +104,9 @@ public class CommentService {
     }
 
     public void deleteById(Long id) {
+        commentRepository.findById(id).filter(c -> c.getMember() != null).ifPresent(c ->
+                events.publishEvent(spring.study.activity.Activity.of(spring.study.activity.Activity.Kind.REMOVE_COMMENT,
+                        c.getMember().getId(), c.getBoard().getId(), id)));
         commentRepository.deleteById(id);
     }
 }

@@ -25,6 +25,7 @@ import spring.study.chat.service.ChatRoomService;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.component.ModerationPolicy;
 import spring.study.kafka.component.MessageProducer;
+import spring.study.activity.Activity;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 import spring.study.notification.entity.Group;
@@ -253,6 +254,10 @@ public class ChatSendFacade {
         dto.setMember(null);
         producer.sendMessage(dto);
         notifyParticipants(room, member, messageId);
+        producer.activity(Activity.of(dto.getType() == MessageType.IMAGE ? Activity.Kind.IMAGE : Activity.Kind.TALK,
+                member.getId(), room.getRoomId(), null));
+        if (dto.getSharedBoardId() != null)
+            producer.activity(Activity.of(Activity.Kind.SHARE, member.getId(), dto.getSharedBoardId(), null));
         if (changes != null) changes.room(room, member, "POSTED", messageId);
         return messageReceipt(messageId);
     }

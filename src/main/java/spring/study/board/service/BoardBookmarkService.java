@@ -1,5 +1,9 @@
 package spring.study.board.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -19,6 +23,7 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class BoardBookmarkService {
     private final BoardBookmarkRepository bookmarks;
+    private final ApplicationEventPublisher activityEvents;
 
     public Page<BoardBookmarkDto> list(Member member, int page) {
         return bookmarks.findVisible(member, CommonVisibility.PUBLIC, PageRequest.of(Math.max(0, page), 20));
@@ -34,11 +39,15 @@ public class BoardBookmarkService {
 
     @Transactional
     public void save(Member member, Board board) {
-        if (!bookmarks.existsByMemberAndBoardId(member, board.getId())) bookmarks.save(new BoardBookmark(member, board));
+        if (!bookmarks.existsByMemberAndBoardId(member, board.getId())) {
+            bookmarks.save(new BoardBookmark(member, board));
+            activityEvents.publishEvent(Activity.of(Kind.SAVE, member.getId(), board.getId(), null));
+        }
     }
 
     @Transactional
     public void delete(Member member, Long boardId) {
-        bookmarks.deleteByMemberAndBoardId(member, boardId);
+        if (bookmarks.deleteByMemberAndBoardId(member, boardId) > 0)
+            activityEvents.publishEvent(Activity.of(Kind.UNSAVE, member.getId(), boardId, null));
     }
 }

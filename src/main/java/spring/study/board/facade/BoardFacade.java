@@ -196,6 +196,7 @@ public class BoardFacade {
 
         if (board.getMember().getId().equals(member.getId())) {
             board.setPublication("TRASH");
+            boardService.indexChanged(board);
             board.setReleaseAt(spring.study.common.time.ServiceTime.now().plusDays(30));
         } else {
             purge(board);

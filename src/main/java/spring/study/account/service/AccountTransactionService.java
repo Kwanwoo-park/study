@@ -1,5 +1,9 @@
 package spring.study.account.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -24,6 +28,7 @@ public class AccountTransactionService {
     private static final int PAGE_SIZE = 20;
 
     private final AccountTransactionRepository accountTransactionRepository;
+    private final ApplicationEventPublisher activityEvents;
 
     @Transactional(readOnly = true)
     public AccountTransaction previous(String key) {
@@ -72,6 +77,7 @@ public class AccountTransactionService {
                 .transactionTime(cancellationTime)
                 .build());
 
+        recordActivity(transaction, Kind.REVERSE);
         return new AccountTransactionCancellation(transaction, cancelTransaction);
     }
 
@@ -125,7 +131,7 @@ public class AccountTransactionService {
     }
 
     private AccountTransaction record(AccountTransactionType type, Account source, Account target, long amount, long balance, String memo, LocalDateTime time) {
-        return accountTransactionRepository.save(AccountTransaction.builder()
+        var saved = accountTransactionRepository.save(AccountTransaction.builder()
                 .transactionType(type)
                 .transactionStatus(AccountTransactionStatus.COMPLETED)
                 .amount(amount)
@@ -138,6 +144,17 @@ public class AccountTransactionService {
                 .bankName("Kwanwoo site account")
                 .transactionTime(time)
                 .build());
+        recordActivity(saved, Kind.TRANSFER);
+        return saved;
+    }
+
+    private void recordActivity(AccountTransaction entry, Kind kind) {
+        if (entry == null || entry.getId() == null || (entry.getTransactionType() != AccountTransactionType.TRANSFER
+                && entry.getTransactionType() != AccountTransactionType.PAYMENT)) return;
+        var from = entry.getWithdrawalAccount();
+        var to = entry.getDepositAccount();
+        if (from != null && to != null && from.getMember() != null && to.getMember() != null)
+            activityEvents.publishEvent(Activity.of(kind, from.getMember().getId(), entry.getId(), to.getMember().getId()));
     }
 
     private long getBalanceAfterCancel(Account withdrawalAccount, Account depositAccount) {

@@ -1,5 +1,9 @@
 package spring.study.favorite.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,6 +23,7 @@ import java.util.Map;
 @Service
 public class FavoriteService {
     private final FavoriteRepository favoriteRepository;
+    private final ApplicationEventPublisher activityEvents;
 
     @Transactional
     public Favorite save(Member member, Board board) {
@@ -33,7 +38,9 @@ public class FavoriteService {
                 .member(member)
                 .build();
 
-        return favoriteRepository.save(favorite);
+        var saved = favoriteRepository.save(favorite);
+        activityEvents.publishEvent(Activity.of(Kind.LIKE, member.getId(), board.getId(), null));
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -106,6 +113,7 @@ public class FavoriteService {
     @Transactional
     public void deleteById(Favorite favorite) {
         favoriteRepository.deleteById(favorite.getId());
+        activityEvents.publishEvent(Activity.of(Kind.UNLIKE, favorite.getMember().getId(), favorite.getBoard().getId(), null));
     }
 
     @Transactional

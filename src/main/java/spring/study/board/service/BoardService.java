@@ -186,6 +186,7 @@ public class BoardService {
 
         board.changeContent(content);
         board.changeVisibility(visibility);
+        indexChanged(board);
 
         return board.getId();
     }
@@ -197,7 +198,13 @@ public class BoardService {
 
     @Transactional
     public void deletePermanently(Board board) {
+        indexChanged(board);
         boardRepository.delete(board);
+    }
+
+    public void indexChanged(Board board) {
+        events.publishEvent(spring.study.activity.Activity.of(spring.study.activity.Activity.Kind.EDIT,
+                board.getMember().getId(), board.getId(), null));
     }
 
     @Transactional

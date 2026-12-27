@@ -30,5 +30,5 @@ public interface BoardBookmarkRepository extends JpaRepository<BoardBookmark, Lo
 
     boolean existsByMemberAndBoardId(Member member, Long boardId);
 
-    void deleteByMemberAndBoardId(Member member, Long boardId);
+    long deleteByMemberAndBoardId(Member member, Long boardId);
 }

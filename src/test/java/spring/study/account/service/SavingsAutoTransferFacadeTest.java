@@ -32,7 +32,7 @@ class SavingsAutoTransferFacadeTest {
     private final SavingAutoTransferService transferService = mock(SavingAutoTransferService.class);
     private final AccountService accountService = mock(AccountService.class);
     private final NotificationService notificationService = mock(NotificationService.class);
-    private final AccountTransactionService accountTransactions = new AccountTransactionService(transactionRepository);
+    private final AccountTransactionService accountTransactions = new AccountTransactionService(transactionRepository, ignored -> {});
     private final SavingsAutoTransferFacade service = new SavingsAutoTransferFacade(transferService, accountService,
             new TransactionAlerts(notificationService), accountTransactions);
 

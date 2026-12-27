@@ -46,6 +46,8 @@ public class PostShelf {
         allowed(post.getMember().getId().equals(me.getId()));
         require(post.getPublication().equals("TRASH") && post.getReleaseAt().isAfter(ServiceTime.now()), "복구 기간이 지났습니다.");
         post.setPublication("LIVE");
+        events.publishEvent(spring.study.activity.Activity.of(spring.study.activity.Activity.Kind.EDIT,
+                me.getId(), post.getId(), null));
         post.setReleaseAt(null);
     }
 

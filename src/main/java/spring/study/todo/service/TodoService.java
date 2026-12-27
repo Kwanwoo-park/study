@@ -1,5 +1,9 @@
 package spring.study.todo.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+
 import spring.study.common.time.ServiceTime;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +30,7 @@ import java.time.LocalDate;
 public class TodoService {
     private static final int MAX_PAGE_SIZE = 100;
     private final TodoRepository todoRepository;
+    private final ApplicationEventPublisher activityEvents;
 
     public Page<TodoResponseDto> findByMember(Member member, Boolean completed, int page, int size) {
         requireMember(member);
@@ -128,7 +133,9 @@ public class TodoService {
         Todo todo = findOwnedTodo(id, member);
         if (completed == null) throw new IllegalArgumentException("완료 여부를 선택해주세요");
 
+        boolean newlyCompleted = completed && !todo.isCompleted();
         todo.changeCompleted(completed);
+        if (newlyCompleted) activityEvents.publishEvent(Activity.personal(Kind.TODO, member.getId()));
 
         return new TodoResponseDto(todo);
     }

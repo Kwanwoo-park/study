@@ -50,7 +50,7 @@ class ReportServiceTest {
 
     @org.junit.jupiter.api.BeforeEach
     void setUpLayers() {
-        reportService = new ReportService(reportRepository);
+        reportService = new ReportService(reportRepository, ignored -> {});
         reportFacade = new spring.study.report.facade.ReportFacade(reportService,
                 new spring.study.member.service.MemberService(memberRepository, eventPublisher),
                 org.mockito.Mockito.mock(spring.study.board.service.BoardService.class),

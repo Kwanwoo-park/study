@@ -1,6 +1,10 @@
 package spring.study.kafka.component;
 
 import spring.study.common.trace.TraceFlow;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+import org.springframework.context.event.EventListener;
+import org.springframework.transaction.annotation.Transactional;
 import spring.study.kafka.config.KafkaTopics;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,6 +33,29 @@ public class MessageProducer implements ApplicationListener<PayloadApplicationEv
     private final IntegrationEventLogService eventLogs;
     private final TraceFlow traces;
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void view(Activity view) {
+        activity(view);
+    }
+
+    @EventListener
+    @Transactional
+    public void activity(Activity activity) {
+        try {
+            enqueue(KafkaTopics.ACTIVITY, activity.key(), KafkaOutboxPayloadType.ACTIVITY,
+                    objectMapper.writeValueAsString(activity));
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("Cannot serialize activity", error);
+        }
+    }
+
+    @EventListener
+    public void published(spring.study.studio.social.Mention mention) {
+        if (mention.reply() == null && mention.sender() != null)
+            activity(Activity.of(mention.comment() == null ? Kind.BOARD : Kind.COMMENT, mention.sender().getId(),
+                    mention.post().getId(), mention.comment()));
+    }
+
     public void sendMessage(ChatMessageRequestDto message) {
         try {
             enqueue(KafkaTopics.CHAT, message.getRoomId(), KafkaOutboxPayloadType.CHAT_MESSAGE, objectMapper.writeValueAsString(message));
@@ -47,6 +74,7 @@ public class MessageProducer implements ApplicationListener<PayloadApplicationEv
     @Override
     public void onApplicationEvent(PayloadApplicationEvent<NotificationDispatch> event) {
         var notification = event.getPayload();
+        activity(Activity.personal(Kind.NOTIFICATION, notification.memberId()));
         enqueue(KafkaTopics.NOTIFICATION, Long.toString(notification.memberId()), KafkaOutboxPayloadType.NOTIFICATION, Long.toString(notification.notificationId()));
     }
 

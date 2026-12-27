@@ -56,12 +56,16 @@ public class MemberService implements UserDetailsService {
 
     @Transactional
     public Long save(MemberRequestDto memberSaveDto) {
-        return memberRepository.save(memberSaveDto.toEntity()).getId();
+        return save(memberSaveDto.toEntity()).getId();
     }
 
     @Transactional
     public Member save(Member member) {
-        return memberRepository.save(member);
+        boolean created = member.getId() == null;
+        var saved = memberRepository.save(member);
+        if (created) eventPublisher.publishEvent(spring.study.activity.Activity.personal(
+                spring.study.activity.Activity.Kind.SIGNUP, saved.getId()));
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -189,6 +193,7 @@ public class MemberService implements UserDetailsService {
         ));
 
         member.changeLastLoginTime(LocalDateTime.now());
+        eventPublisher.publishEvent(spring.study.activity.Activity.personal(spring.study.activity.Activity.Kind.LOGIN, id));
         publishMemberChanged(id);
 
         return member;

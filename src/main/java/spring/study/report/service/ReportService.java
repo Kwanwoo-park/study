@@ -1,5 +1,9 @@
 package spring.study.report.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -29,6 +33,7 @@ public class ReportService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ReportRepository reportRepository;
+    private final ApplicationEventPublisher activityEvents;
 
     @Transactional
     public Report create(ReportRequestDto requestDto, Member reporter) {
@@ -55,7 +60,16 @@ public class ReportService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신고한 대상입니다");
         }
 
-        return reportRepository.save(requestDto.toEntity(reporter));
+        Report saved = reportRepository.save(requestDto.toEntity(reporter));
+        activity(saved, Kind.REPORT);
+        return saved;
+    }
+
+    private void activity(Report report, Kind kind) {
+        if (report == null || report.getId() == null || report.getTargetType() == ReportTargetType.FORBIDDEN_WORD) return;
+        String subject = report.getTargetType().name() + ":" + java.util.UUID.nameUUIDFromBytes(
+                report.getTargetId().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        activityEvents.publishEvent(Activity.of(kind, report.getReporter().getId(), subject, report.getId()));
     }
 
     private void validateReasonDetail(ReportRequestDto requestDto) {
@@ -124,6 +138,8 @@ public class ReportService {
                 requestDto.getAction(),
                 requestDto.getReportMemo()
         );
+        if (requestDto.getStatus() == ReportStatus.RESOLVED || requestDto.getStatus() == ReportStatus.REJECTED)
+            activity(report, Kind.CLOSE_REPORT);
 
         return report;
     }
@@ -174,6 +190,7 @@ public class ReportService {
         }
 
         report.cancel();
+        activity(report, Kind.CLOSE_REPORT);
 
         return new ReportResponseDto(report);
     }

@@ -1,5 +1,9 @@
 package spring.study.diary.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import spring.study.activity.Activity;
+import spring.study.activity.Activity.Kind;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
@@ -21,6 +25,7 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class DiaryService {
     private final DiaryRepository diaryRepository;
+    private final ApplicationEventPublisher activityEvents;
 
     @Transactional
     public DiaryResponseDto save(Diary diary) {
@@ -29,7 +34,9 @@ public class DiaryService {
 
     @Transactional
     public Diary create(DiaryRequestDto requestDto, Member member) {
-        return diaryRepository.save(requestDto.toEntity(member));
+        Diary saved = diaryRepository.save(requestDto.toEntity(member));
+        activityEvents.publishEvent(Activity.personal(Kind.DIARY, member.getId()));
+        return saved;
     }
 
     @Transactional(readOnly = true)

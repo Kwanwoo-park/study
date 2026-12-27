@@ -24,6 +24,8 @@ public class BoardDetailReader {
     private final FavoriteService favorites;
     private final CommentService comments;
     private final BoardBookmarkService bookmarks;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
 
     public record Detail(BoardResponseDto board, BoardService.Neighbors neighbors, Reactions reactions,
                          long commentCount, boolean bookmarked) {
@@ -39,6 +41,9 @@ public class BoardDetailReader {
                 throw new AccessDeniedException("비공개 게시물입니다.");
             }
             boolean locked = visibility.isLocked(board, viewer);
+            if (!locked && events != null && viewer != null && viewer.getId() != null)
+                events.publishEvent(new spring.study.activity.ViewRecorder.View(viewer.getId(), id,
+                        !board.isPaid() && board.getVisibility() == spring.study.common.entity.CommonVisibility.PUBLIC));
             return new Detail(new BoardResponseDto(board, locked),
                     boards.neighbors(id, board.getMember(), scope == BoardScope.INCLUDING_PRIVATE),
                     locked ? Reactions.EMPTY : favorites.reactions(viewer, id),
