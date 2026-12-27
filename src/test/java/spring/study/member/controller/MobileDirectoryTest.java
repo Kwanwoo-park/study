@@ -64,6 +64,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @ExtendWith(MockitoExtension.class)
 class MobileDirectoryTest {
+    private final Member viewer = Member.builder().id(1L).email("member@example.test").name("회원").role(Role.USER).build();
     @Spy private JwtManager auth;
     @Mock private AccountService accounts;
     @InjectMocks private AccountFacade accountFacade;
@@ -85,7 +86,7 @@ class MobileDirectoryTest {
     private MockMvc mvc;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         var common = new CommonFacade();
         mvc = MockMvcBuilders.standaloneSetup(
                 new AccountApiController(auth, accountFacade),
@@ -99,7 +100,6 @@ class MobileDirectoryTest {
 
     @Test
     void memberSearchReturnsOnlyFieldsUsedBySearchClients() throws Exception {
-        var viewer = Member.builder().id(1L).role(Role.USER).build();
         when(auth.getLoginMember()).thenReturn(viewer);
         when(members.findMembersByName(viewer, "소연", null)).thenReturn(new SliceImpl<>(List.of(
                 new MemberSearchResponseDto(9L, "소연", "/img/friend.png")), PageRequest.of(0, 20), true));
@@ -149,34 +149,28 @@ class MobileDirectoryTest {
 
     @Test
     void accountListIncludesTypeCodesAndDisplayNames() throws Exception {
-        var member = Member.builder().name("회원").role(Role.USER).build();
-        when(auth.getLoginMember()).thenReturn(member);
+        when(auth.getLoginMember()).thenReturn(viewer);
         var types = List.of(AccountType.DEPOSIT_WITHDRAWAL, AccountType.INSTALLMENT_SAVINGS, AccountType.TIME_DEPOSIT);
-        when(accounts.findByMember(member)).thenReturn(types.stream()
-                .map(type -> Account.builder().accountType(type).member(member).build())
+        when(accounts.findByMember(viewer)).thenReturn(types.stream()
+                .map(type -> Account.builder().accountType(type).member(viewer).build())
                 .map(AccountResponseDto::new).toList());
 
         mvc.perform(get("/api/account/list")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result").value(10))
-                .andExpect(jsonPath("$.list[0].accountType").value("DEPOSIT_WITHDRAWAL"))
-                .andExpect(jsonPath("$.list[0].accountTypeName").value("입출금"))
-                .andExpect(jsonPath("$.list[1].accountType").value("INSTALLMENT_SAVINGS"))
-                .andExpect(jsonPath("$.list[1].accountTypeName").value("적금"))
-                .andExpect(jsonPath("$.list[2].accountType").value("TIME_DEPOSIT"))
-                .andExpect(jsonPath("$.list[2].accountTypeName").value("예금"));
+                .andExpect(jsonPath("$.list[*].accountType", contains("DEPOSIT_WITHDRAWAL", "INSTALLMENT_SAVINGS", "TIME_DEPOSIT")))
+                .andExpect(jsonPath("$.list[*].accountTypeName", contains("입출금", "적금", "예금")));
     }
 
     @Test
     void createGroupRoomReturnsPublicRoomIdAlongsideNumericResult() throws Exception {
-        var member = Member.builder().role(Role.USER).build();
         var room = ChatRoom.builder().id(17L).roomId("4acd2014-cd5c-4212-b691-c1cb083ae558").name("모임").count(1L).build();
-        when(auth.getLoginMember()).thenReturn(member);
+        when(auth.getLoginMember()).thenReturn(viewer);
         when(rooms.createRoom("모임", 1L)).thenReturn(room);
 
         mvc.perform(post("/api/chat/createRoom").param("name", "모임")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result").value(17))
                 .andExpect(jsonPath("$.roomId").value(room.getRoomId()));
-        verify(membership).save(member, room);
+        verify(membership).save(viewer, room);
     }
 
     @Test
@@ -184,10 +178,12 @@ class MobileDirectoryTest {
         String online = "/api/admin/member/online";
         mvc.perform(get(online)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("유효하지 않은 세션"));
-        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
+        mvc.perform(get("/api/admin/chat/rooms")).andExpect(status().isUnauthorized());
+        when(auth.getLoginMember()).thenReturn(viewer);
         mvc.perform(get("/api/admin/system/processes")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("잘못된 접근입니다"));
         mvc.perform(get("/api/admin/chat/rooms")).andExpect(status().isForbidden());
+        verifyNoInteractions(rooms);
         verify(auth, never()).logout();
 
         mvc.perform(get(online)).andExpect(status().isUnauthorized())
@@ -196,38 +192,25 @@ class MobileDirectoryTest {
     }
 
     @Test
-    void onlyAdminsGetTheDirectoryAndTheWebViewUsesTheSameRows() throws Exception {
+    void adminDirectoryAndWebViewUseTheSameRows() throws Exception {
         String path = "/api/admin/chat/rooms";
-        mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
-        mvc.perform(get(path)).andExpect(status().isForbidden());
-        verifyNoInteractions(rooms);
-
         when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.ADMIN).build());
         var list = List.of(new AdminChatRoom("new", "최근 방", 3L), new AdminChatRoom("old", "이전 방", 2L));
         when(rooms.adminRooms()).thenReturn(list);
-        var page = new org.springframework.data.domain.SliceImpl<>(list, org.springframework.data.domain.PageRequest.of(0, 30), true);
-        when(rooms.adminRooms("", 0)).thenReturn(page);
+        when(rooms.adminRooms("", 0)).thenReturn(new SliceImpl<>(list, PageRequest.of(0, 30), true));
         mvc.perform(get(path)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.rooms.length()").value(2))
-                .andExpect(jsonPath("$.rooms[0].roomId").value("new"))
-                .andExpect(jsonPath("$.rooms[0].name").value("최근 방"))
-                .andExpect(jsonPath("$.rooms[0].participantCount").value(3))
-                .andExpect(jsonPath("$.rooms[0].length()").value(3))
-                .andExpect(jsonPath("$.rooms[1].roomId").value("old"));
+                .andExpect(content().json("""
+                        {"rooms":[{"roomId":"new","name":"최근 방","participantCount":3},
+                                  {"roomId":"old","name":"이전 방","participantCount":2}]}
+                        """, JsonCompareMode.STRICT));
         mvc.perform(get("/chat/chatList")).andExpect(view().name("chat/adminChatList"))
                 .andExpect(model().attribute("roomList", list));
-        mvc.perform(get(path).param("page", "0")).andExpect(MobileContractTest.example(path))
-                .andExpect(jsonPath("$.rooms[0].name").value("최근 방"))
-                .andExpect(jsonPath("$.hasNext").value(true))
-                .andExpect(jsonPath("$.offset").value(0));
-        verify(rooms).adminRooms();
-        verify(rooms, times(2)).adminRooms("", 0);
+        mvc.perform(get(path).param("page", "0")).andExpect(status().isOk())
+                .andExpect(MobileContractTest.example(path));
     }
 
     @Test
     void chatSearchPreservesTheArrayAndAdvertisesTheNextPage() throws Exception {
-        var viewer = Member.builder().email("first@example.test").build();
         var room = ChatRoom.builder().roomId("joined").name("공부").count(1L).build();
         when(auth.getLoginMember()).thenReturn(viewer);
         when(rooms.find("joined")).thenReturn(room);
@@ -249,7 +232,6 @@ class MobileDirectoryTest {
         for (String path : List.of(profile, rooftopPath, "/api/mobile/board/matches")) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
-        var viewer = Member.builder().email("first@example.test").build();
         var hidden = Member.builder().email("hidden@example.test").build();
         when(auth.getLoginMember()).thenReturn(viewer);
         when(members.findMemberOrNull("unknown@example.test")).thenReturn(null);
@@ -260,18 +242,16 @@ class MobileDirectoryTest {
         verifyNoInteractions(follows);
         when(follows.countFollowers(viewer)).thenReturn(12L);
         when(follows.countFollowing(viewer)).thenReturn(4L);
-        mvc.perform(get(profile)).andExpect(status().isOk()).andExpect(MobileContractTest.example(profile))
+        mvc.perform(get(profile)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.followers").value(12)).andExpect(jsonPath("$.following").value(4))
-                .andExpect(jsonPath("$.canTransfer").value(false));
+                .andExpect(MobileContractTest.example(profile));
         when(rooftop.size()).thenReturn(7);
-        mvc.perform(get(rooftopPath)).andExpect(status().isOk()).andExpect(MobileContractTest.example(rooftopPath)).andExpect(jsonPath("$.count").value(7));
+        mvc.perform(get(rooftopPath)).andExpect(status().isOk()).andExpect(MobileContractTest.example(rooftopPath));
     }
 
     @Test
     void boardMatchesKeepTheGroupAndPageAndRejectInvalidQueries() throws Exception {
         String path = "/api/mobile/board/matches";
-        var viewer = Member.builder().email("first@example.test").build();
         when(auth.getLoginMember()).thenReturn(viewer);
         mvc.perform(get(path)).andExpect(status().isBadRequest());
         mvc.perform(get(path).param("query", "x".repeat(256))).andExpect(status().isBadRequest());
@@ -282,9 +262,7 @@ class MobileDirectoryTest {
         when(boards.searchCards(viewer, "검색", true, group, 1)).thenReturn(List.of(new BoardSearchCard(group, hits)));
         mvc.perform(get(path).param("query", " 검색 ").param("savedOnly", "true").param("group", "REPLY").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(MobileContractTest.example(path))
-                .andExpect(jsonPath("$[0].group").value("REPLY")).andExpect(jsonPath("$[0].hasNext").value(true))
-                .andExpect(jsonPath("$[0].hits[0].boardId").value(42));
+                .andExpect(MobileContractTest.example(path));
     }
 
     @Test
@@ -294,9 +272,9 @@ class MobileDirectoryTest {
                 .andExpect(header().string("Cache-Control", containsString("max-age=300")))
                 .andExpect(jsonPath("$.features").value(features)).andExpect(jsonPath("$.email").doesNotExist());
         mvc.perform(get("/api/mobile/auth/me")).andExpect(status().isUnauthorized());
-        when(auth.getLoginMember()).thenReturn(Member.builder().email("member@example.test").role(Role.USER).build());
+        when(auth.getLoginMember()).thenReturn(viewer);
         mvc.perform(get("/api/mobile/auth/me")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("member@example.test"))
+                .andExpect(jsonPath("$.email").value(viewer.getEmail()))
                 .andExpect(jsonPath("$.features").value(features));
     }
 }

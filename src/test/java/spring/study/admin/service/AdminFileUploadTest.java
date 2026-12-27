@@ -8,13 +8,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.H2JpaTest;
 import spring.study.common.exception.BusinessStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import spring.study.admin.entity.AdminFile;
@@ -28,8 +27,8 @@ import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest(showSql = false, properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "admin.files.s3.bucket=private-test-bucket"})
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
+@TestPropertySource(properties = {"admin.files.s3.bucket=private-test-bucket"})
 @Import({AdminFileMetadata.class, AdminFileStorage.class, AdminFileService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AdminFileUploadTest {

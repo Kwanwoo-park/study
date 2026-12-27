@@ -1,5 +1,7 @@
 package spring.study.jwt.component;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.test.util.ReflectionTestUtils;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
@@ -10,6 +12,16 @@ import static org.mockito.Mockito.mock;
 
 public final class JwtFilterFixture {
     private JwtFilterFixture() {}
+
+    public static JwtTokenProvider tokens() {
+        var provider = new JwtTokenProvider(new ObjectMapper());
+        ReflectionTestUtils.setField(provider, "configuredSecret", "test-secret-that-is-at-least-thirty-two-bytes-long");
+        ReflectionTestUtils.setField(provider, "issuer", "study-test");
+        ReflectionTestUtils.setField(provider, "accessTokenMinutes", 15L);
+        ReflectionTestUtils.setField(provider, "refreshTokenDays", 14L);
+        provider.initializeSecret();
+        return provider;
+    }
 
     public static JwtAuthenticationFilter anonymous(JwtCookieService cookies) {
         return create(mock(JwtTokenProvider.class), mock(MemberService.class), cookies,

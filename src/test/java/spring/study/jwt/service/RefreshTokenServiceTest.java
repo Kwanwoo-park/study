@@ -1,12 +1,8 @@
 package spring.study.jwt.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -15,6 +11,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.H2JpaTest;
 import spring.study.common.service.IpLocationService;
 import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
@@ -51,13 +48,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@DataJpaTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop"
-})
-@AutoConfigureTestDatabase(
-        replace = AutoConfigureTestDatabase.Replace.ANY,
-        connection = EmbeddedDatabaseConnection.H2
-)
+@H2JpaTest
 @Import({RefreshTokenService.class, RefreshTokenRotation.class, UserService.class, PasswordChangeSecurity.class})
 class RefreshTokenServiceTest {
     @MockitoBean EmailVerificationService verification;
@@ -85,7 +76,7 @@ class RefreshTokenServiceTest {
 
     @Test
     void repeatedBrowserLoginReplacesOnlyItsTokenAndKeepsOtherDevices() {
-        JwtTokenProvider provider = tokenProvider();
+        JwtTokenProvider provider = JwtFilterFixture.tokens();
         Member member = member(1L);
         IssuedToken browser = provider.createRefreshToken(member);
         IssuedToken otherDevice = provider.createRefreshToken(member);
@@ -116,7 +107,7 @@ class RefreshTokenServiceTest {
 
     @Test
     void refreshBeforeAnOperationThatLogsOutStillRevokesTheRotatedToken() throws Exception {
-        JwtTokenProvider provider = tokenProvider();
+        JwtTokenProvider provider = JwtFilterFixture.tokens();
         Member member = member(1L);
         ReflectionTestUtils.setField(provider, "refreshTokenDays", 1L);
         IssuedToken refresh = provider.createRefreshToken(member, "browser");
@@ -195,7 +186,7 @@ class RefreshTokenServiceTest {
 
     @Test
     void managedDeviceKeepsItsIdOnRotationAndRevocationRejectsOnlyItsAccessToken() throws Exception {
-        JwtTokenProvider provider = tokenProvider();
+        JwtTokenProvider provider = JwtFilterFixture.tokens();
         Member member = member(23L);
         String removed = "00000000-0000-0000-0000-000000000001";
         String retained = "00000000-0000-0000-0000-000000000002";
@@ -248,7 +239,7 @@ class RefreshTokenServiceTest {
 
     @Test
     void aReplayedMobileRefreshRevokesOnlyItsDeviceAfterTheConcurrencyWindow() {
-        var provider = tokenProvider();
+        var provider = JwtFilterFixture.tokens();
         var owner = member(41L);
         var old = provider.createRefreshToken(owner, "device");
         var claims = provider.parse(old.value(), TokenName.REFRESH.getValue());
@@ -268,16 +259,6 @@ class RefreshTokenServiceTest {
         refreshTokenService.rejectReuse(claims);
         assertThat(refreshTokenService.isSessionValid("device", owner.getId())).isFalse();
         assertThat(refreshTokenService.isSessionValid("browser", owner.getId())).isTrue();
-    }
-
-    private JwtTokenProvider tokenProvider() {
-        JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper());
-        ReflectionTestUtils.setField(provider, "configuredSecret", "test-secret-that-is-at-least-thirty-two-bytes-long");
-        ReflectionTestUtils.setField(provider, "issuer", "study-test");
-        ReflectionTestUtils.setField(provider, "accessTokenMinutes", 15L);
-        ReflectionTestUtils.setField(provider, "refreshTokenDays", 14L);
-        ReflectionTestUtils.invokeMethod(provider, "initializeSecret");
-        return provider;
     }
 
     private Member member(Long id) {

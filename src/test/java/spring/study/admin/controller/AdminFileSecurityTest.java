@@ -88,12 +88,15 @@ class AdminFileSecurityTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    void accountFlowAndSessionsRequireAdmin() {
+    void accountFlowSessionsAndIncidentHistoryRequireAdmin() {
         AdminViewController controller = context.getBean(AdminViewController.class);
         assertThatThrownBy(() -> controller.accountTransactions(7, "", 0,
                 new ExtendedModelMap(), new MockHttpServletResponse()))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> controller.loginSessions(new MockHttpServletResponse()))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.systemIncidentHistory(
+                new ExtendedModelMap(), new MockHttpServletResponse(), null, 0, "all"))
                 .isInstanceOf(AccessDeniedException.class);
     }
 

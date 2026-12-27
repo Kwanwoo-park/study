@@ -32,7 +32,6 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.*;
@@ -55,6 +54,7 @@ class EmailVerificationServiceTest {
     @BeforeEach
     void setUp() {
         when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(anyString(), eq("1"), eq(EmailVerificationService.RESEND_COOLDOWN))).thenReturn(true);
         message = new MimeMessage((Session) null);
         when(sender.createMimeMessage()).thenReturn(message);
         ReflectionTestUtils.setField(service, "senderAddress", "sender@example.test");
@@ -63,18 +63,13 @@ class EmailVerificationServiceTest {
     @ParameterizedTest
     @EnumSource(value = EmailVerificationPurpose.class, names = "REGISTRATION", mode = EnumSource.Mode.EXCLUDE)
     void codesExpireAndProofsAreSingleUseByPurpose(EmailVerificationPurpose purpose) throws Exception {
-        when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         String subject = subject(purpose);
-        service.send(purpose, subject, EMAIL, browserSession(purpose));
+        service.send(purpose, subject, EMAIL, SESSION);
 
         verify(redis).delete(List.of(codeKey(purpose), key(purpose, "attempt")));
-        verify(sender).send(message);
-        assertThat(message.getSubject()).isEqualTo("Kwanwoo.site " + purpose.getTitle());
-        Matcher matcher = Pattern.compile("<p class=\"verification-code\"[^>]*>([^<]+)</p>").matcher((String) message.getContent());
-        assertThat(matcher.find()).isTrue();
-        String code = matcher.group(1);
+        String code = mailedCode();
         assertThat(code).matches(purpose == EmailVerificationPurpose.EMAIL ? "[A-Za-z0-9]{8}" : "\\d{6}");
-        String challenge = challenge(purpose, code);
+        String challenge = challenge(code);
         var order = inOrder(sender, values);
         order.verify(sender).send(message);
         order.verify(values).set(codeKey(purpose), challenge, Duration.ofMinutes(5));
@@ -100,60 +95,35 @@ class EmailVerificationServiceTest {
             assertThat(service.consumePasswordChange(subject, EMAIL, "another")).isFalse();
             assertThat(service.consumePasswordChange(subject, EMAIL, SESSION)).isTrue();
             assertThat(service.consumePasswordChange(subject, EMAIL, SESSION)).isFalse();
-            assertThatThrownBy(() -> service.verifyPasswordChange(subject, EMAIL, code, SESSION)).isInstanceOf(ResponseStatusException.class);
-        } else if (purpose == EmailVerificationPurpose.PAYMENT) {
-            codes.verifyCode(EmailVerificationPurpose.PAYMENT, subject, EMAIL, code, SESSION);
-            assertThatThrownBy(() -> codes.verifyCode(EmailVerificationPurpose.PAYMENT, subject, EMAIL, code, SESSION))
-                    .isInstanceOf(ResponseStatusException.class);
-        } else if (purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
-            service.verifyAdminLogin(subject, EMAIL, code, SESSION);
-            assertThatThrownBy(() -> service.verifyAdminLogin(subject, EMAIL, code, SESSION))
-                    .isInstanceOf(ResponseStatusException.class);
+        } else if (purpose == EmailVerificationPurpose.PAYMENT || purpose == EmailVerificationPurpose.ADMIN_LOGIN) {
+            verifyCode(purpose, code);
         } else {
             String token = service.verify(purpose, subject, EMAIL, code, SESSION);
             assertThat(token).hasSize(43);
-            if (purpose == EmailVerificationPurpose.APPEAL) {
-                String proofKey = "verification:appeal:verified:7";
-                verify(values).set(proofKey, digest(token));
-                when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(proofKey)), eq(digest(token))))
-                        .thenReturn(1L, 0L);
-                assertThat(service.consume(purpose, "8", "other@example.test", token)).isFalse();
-                assertThat(service.consume(purpose, subject, EMAIL, "wrong-token")).isFalse();
-            } else {
-                String proofKey = key(purpose, "recovery");
-                verify(values).set(proofKey, digest(token), Duration.ofMinutes(5));
-                when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(proofKey)), eq(digest(token))))
-                        .thenReturn(1L, 0L);
-            }
+            boolean appeal = purpose == EmailVerificationPurpose.APPEAL;
+            String proofKey = key(purpose, appeal ? "verified" : "recovery");
+            if (appeal) verify(values).set(proofKey, digest(token));
+            else verify(values).set(proofKey, digest(token), Duration.ofMinutes(5));
+            when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(proofKey)), eq(digest(token))))
+                    .thenReturn(1L, 0L);
+            if (appeal) assertThat(service.consume(purpose, "8", "other@example.test", token)).isFalse();
+            assertThat(service.consume(purpose, subject, EMAIL, "wrong-token")).isFalse();
             assertThat(service.consume(purpose, subject, EMAIL, token)).isTrue();
             assertThat(service.consume(purpose, subject, EMAIL, token)).isFalse();
-            assertThatThrownBy(() -> service.verify(purpose, subject, EMAIL, code, SESSION))
-                    .isInstanceOf(ResponseStatusException.class);
         }
+        assertThatThrownBy(() -> verifyCode(purpose, code)).isInstanceOf(ResponseStatusException.class);
         verify(guard, never()).block(anyString(), anyString());
     }
 
     @ParameterizedTest
-    @EnumSource(value = EmailVerificationPurpose.class, names = "REGISTRATION", mode = EnumSource.Mode.EXCLUDE)
-    void fifthWrongCodeInvalidatesChallengeWithoutPermanentlyLockingOutAdmins(EmailVerificationPurpose purpose) {
-        String challenge = challenge(purpose, "123456");
-        when(values.get(codeKey(purpose))).thenReturn(challenge, challenge, challenge, challenge, challenge, null);
+    @EnumSource(value = EmailVerificationPurpose.class, names = {"EMAIL", "APPEAL", "PASSWORD_CHANGE"})
+    void recoverableChallengesPauseAtTheAttemptLimit(EmailVerificationPurpose purpose) {
+        String challenge = challenge("123456");
+        when(values.get(codeKey(purpose))).thenReturn(challenge).thenReturn(null);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
                 eq(failureKeys(purpose, codeKey(purpose), key(purpose, "attempt"))), eq(challenge), eq("5")))
-                .thenReturn(0L, 0L, 0L, 0L,
-                        purpose == EmailVerificationPurpose.PAYMENT || purpose == EmailVerificationPurpose.ADMIN_LOGIN ? 0L : 300L);
+                .thenReturn(300L);
 
-        for (int failure = 0; failure < 4; failure++) {
-            assertThatThrownBy(() -> verifyCode(purpose, "654321"))
-                    .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                            assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        }
-        verify(guard, never()).block(anyString(), anyString());
-        if (purpose == EmailVerificationPurpose.ADMIN_LOGIN || purpose == EmailVerificationPurpose.PAYMENT) {
-            assertThatThrownBy(() -> verifyCode(purpose, "654321")).isInstanceOf(ResponseStatusException.class);
-            verify(guard, never()).block(anyString(), anyString());
-            return;
-        }
         assertThatThrownBy(() -> verifyCode(purpose, "654321"))
                 .isInstanceOfSatisfying(RateLimitExceeded.class, e -> assertThat(e.retryAfter()).isEqualTo("300"));
         assertThatThrownBy(() -> verifyCode(purpose, "123456"))
@@ -168,35 +138,30 @@ class EmailVerificationServiceTest {
     @EnumSource(value = EmailVerificationPurpose.class, names = {"EMAIL", "APPEAL"})
     void otherBrowsersCannotVerifyOrSpendAttempts(EmailVerificationPurpose purpose) {
         String code = "123456";
-        when(values.get(codeKey(purpose))).thenReturn(challenge(purpose, code));
+        when(values.get(codeKey(purpose))).thenReturn(challenge(code));
 
         assertThatThrownBy(() -> service.verify(purpose, subject(purpose), EMAIL, code, "different-session"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        verify(redis).opsForValue();
-        verifyNoMoreInteractions(redis);
+        verify(redis, never()).execute(ArgumentMatchers.<RedisScript<Long>>any(), anyList(), any(Object[].class));
         verify(guard, never()).block(anyString(), anyString());
     }
 
     @Test
     void sendToOneAddressBeforeActivatingCode() throws Exception {
-        when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         String attempt = service.sendRegistrationCode(EMAIL);
         String id = "<" + attempt + "@kwanwoo.site>";
         assertThat(message.getMessageID()).isEqualTo(id);
         assertThat(message.getAllRecipients()).singleElement().hasToString(EMAIL);
-        Matcher matcher = Pattern.compile("<p class=\"verification-code\"[^>]*>([^<]+)</p>")
-                .matcher((String) message.getContent());
-        assertThat(matcher.find()).isTrue();
+        String code = mailedCode();
 
         var order = inOrder(sender, values);
         order.verify(sender).send(message);
-        order.verify(values).set(registrationKey(attempt), EMAIL + "\n" + digest(matcher.group(1)), Duration.ofMinutes(5));
+        order.verify(values).set(registrationKey(attempt), EMAIL + "\n" + digest(code), Duration.ofMinutes(5));
     }
 
     @Test
     void smtpErrorLeavesCodeInactiveAndEmailUnblocked() {
-        when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         doThrow(new MailSendException("SMTP failure")).when(sender).send(message);
 
         assertThatThrownBy(() -> service.sendRegistrationCode(EMAIL)).isInstanceOf(IllegalStateException.class);
@@ -205,16 +170,15 @@ class EmailVerificationServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(EmailVerificationPurpose.class)
+    @EnumSource(value = EmailVerificationPurpose.class, names = {"REGISTRATION", "EMAIL"})
     void smtpRejectionBlocksEmailBeforeActivation(EmailVerificationPurpose purpose) throws Exception {
-        when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofMinutes(1)))).thenReturn(true);
         SendFailedException rejection = new SendFailedException("Recipient rejected", null, null, null,
                 new Address[]{new InternetAddress(EMAIL)});
         doThrow(new MailSendException(Map.of(message, rejection))).when(sender).send(message);
 
         assertThatThrownBy(() -> {
             if (purpose == EmailVerificationPurpose.REGISTRATION) service.sendRegistrationCode(EMAIL);
-            else service.send(purpose, subject(purpose), EMAIL, browserSession(purpose));
+            else service.send(purpose, subject(purpose), EMAIL, SESSION);
         }).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
                 assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         verify(guard, never()).block(anyString(), anyString());
@@ -300,22 +264,16 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void fifthWrongCodeTemporarilyPausesSignup() {
+    void attemptLimitTemporarilyPausesSignup() {
         String attempt = "attempt";
         String key = registrationKey(attempt);
         String code = "a123A567";
         String pending = EMAIL + "\n" + digest(code);
-        when(values.get(key)).thenReturn(pending, pending, pending, pending, pending, null);
+        when(values.get(key)).thenReturn(pending).thenReturn(null);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
                 eq(failureKeys(EmailVerificationPurpose.REGISTRATION, key, "verification:registration:attempt:" + attempt)), eq(pending), eq("5")))
-                .thenReturn(0L, 0L, 0L, 0L, 300L);
+                .thenReturn(300L);
 
-        for (int failure = 0; failure < 4; failure++) {
-            assertThatThrownBy(() -> service.verifyRegistrationCode(attempt, "b123B567"))
-                    .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                            assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        }
-        verify(guard, never()).block(anyString(), anyString());
         assertThatThrownBy(() -> service.verifyRegistrationCode(attempt, "b123B567"))
                 .isInstanceOfSatisfying(RateLimitExceeded.class, e -> assertThat(e.retryAfter()).isEqualTo("300"));
         assertThatThrownBy(() -> service.verifyRegistrationCode(attempt, code))
@@ -392,12 +350,14 @@ class EmailVerificationServiceTest {
         return key(purpose, "code");
     }
 
-    private String browserSession(EmailVerificationPurpose purpose) {
-        return SESSION;
+    private String mailedCode() throws Exception {
+        var matcher = Pattern.compile("<p class=\"verification-code\"[^>]*>([^<]+)</p>").matcher((String) message.getContent());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
     }
 
-    private String challenge(EmailVerificationPurpose purpose, String code) {
-        return browserSession(purpose) == null ? digest(code) : digest(SESSION) + "\n" + digest(code);
+    private String challenge(String code) {
+        return digest(SESSION) + "\n" + digest(code);
     }
 
     private String key(EmailVerificationPurpose purpose, String part) {

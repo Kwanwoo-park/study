@@ -1,10 +1,8 @@
 package spring.study.jwt.component;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -12,11 +10,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
-import spring.study.common.service.OnlineUserService;
+import org.springframework.web.method.HandlerMethod;
 import spring.study.admin.config.AdminSessionCheck;
 import spring.study.admin.controller.AdminFileController;
-import org.springframework.web.method.HandlerMethod;
-import java.time.Instant;
+import spring.study.common.service.OnlineUserService;
 import spring.study.jwt.dto.IssuedToken;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
@@ -26,35 +23,25 @@ import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class JwtAuthenticationLifecycleTest {
-    private JwtTokenProvider provider;
+    private final JwtTokenProvider provider = spy(JwtFilterFixture.tokens());
     private final MemberService memberService = mock(MemberService.class);
     private final JwtCookieService cookies = new JwtCookieService();
     private final RefreshTokenService refreshTokens = mock(RefreshTokenService.class);
     private final MemberTokenCacheService cache = mock(MemberTokenCacheService.class);
     private final RefreshTokenRotation rotation = mock(RefreshTokenRotation.class);
     private final Member member = Member.builder().id(9L).email("member@example.test").role(Role.USER).build();
-    private JwtAuthenticationFilter filter;
-
-    @BeforeEach
-    void setUp() {
-        provider = new JwtTokenProvider(new ObjectMapper());
-        ReflectionTestUtils.setField(provider, "configuredSecret", "test-secret-that-is-at-least-thirty-two-bytes-long");
-        ReflectionTestUtils.setField(provider, "issuer", "study-test");
-        ReflectionTestUtils.setField(provider, "accessTokenMinutes", 15L);
-        ReflectionTestUtils.setField(provider, "refreshTokenDays", 14L);
-        provider.initializeSecret();
-        provider = spy(provider);
-        filter = JwtFilterFixture.create(provider, memberService, cookies,
-                refreshTokens, cache, mock(OnlineUserService.class), rotation);
-    }
+    private final JwtAuthenticationFilter filter = JwtFilterFixture.create(provider, memberService, cookies,
+            refreshTokens, cache, mock(OnlineUserService.class), rotation);
+    private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/board/main");
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
 
     @AfterEach
     void clearContext() {
@@ -67,9 +54,7 @@ class JwtAuthenticationLifecycleTest {
         String access = provider.createAccessToken(member, "browser").value();
         clearInvocations(provider);
         when(cache.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/board/main");
         request.setCookies(new Cookie(JwtCookieService.ACCESS_COOKIE, access));
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, mock(FilterChain.class));
 
@@ -96,13 +81,11 @@ class JwtAuthenticationLifecycleTest {
         when(refreshTokens.isValid(refresh.jti(), member.getId())).thenReturn(true);
         when(cache.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
 
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/board/main");
         request.setCookies(new Cookie(JwtCookieService.ACCESS_COOKIE, expiredAccess),
                 new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
         if (remainingDays == 1) {
             when(rotation.rotate(eq(refresh.jti()), anyString(), eq(member), any(Duration.class), any())).thenReturn(true);
         }
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, mock(FilterChain.class));
 
@@ -131,18 +114,16 @@ class JwtAuthenticationLifecycleTest {
         var refresh = provider.createRefreshToken(admin, "browser", then);
         when(refreshTokens.isValid(refresh.jti(), admin.getId())).thenReturn(true);
         when(cache.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
-        var request = new MockHttpServletRequest("GET", "/api/admin/files/fixture/download");
+        request.setRequestURI("/api/admin/files/fixture/download");
         request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
-        var result = new MockHttpServletResponse();
         var method = new HandlerMethod(mock(AdminFileController.class),
                 AdminFileController.class.getMethod("download", String.class));
-        filter.doFilter(request, result, (req, res) -> {
-            assertThat(new AdminSessionCheck().preHandle(request, result, method)).isEqualTo(secondsAgo < 600);
-        });
-        var token = result.getCookie(JwtCookieService.ACCESS_COOKIE).getValue();
+        filter.doFilter(request, response, (req, res) ->
+                assertThat(new AdminSessionCheck().preHandle(request, response, method)).isEqualTo(secondsAgo < 600));
+        var token = response.getCookie(JwtCookieService.ACCESS_COOKIE).getValue();
         assertThat(provider.parse(token, "access").adminVerifiedAt()).isEqualTo(then);
-        assertThat(result.getStatus()).isEqualTo(secondsAgo < 600 ? 200 : 403);
-        if (secondsAgo >= 600) assertThat(result.getContentAsString()).contains("ADMIN_RELOGIN_REQUIRED");
+        assertThat(response.getStatus()).isEqualTo(secondsAgo < 600 ? 200 : 403);
+        if (secondsAgo >= 600) assertThat(response.getContentAsString()).contains("ADMIN_RELOGIN_REQUIRED");
     }
 
     @Test
@@ -151,9 +132,7 @@ class JwtAuthenticationLifecycleTest {
         IssuedToken refresh = provider.createRefreshToken(member, "browser");
         when(refreshTokens.isValid(refresh.jti(), member.getId())).thenReturn(true);
         when(cache.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/board/main");
         request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, mock(FilterChain.class));
 
@@ -166,10 +145,9 @@ class JwtAuthenticationLifecycleTest {
     void revokedRefreshCookieCannotAuthenticateEvenOnLogout() throws Exception {
         IssuedToken refresh = provider.createRefreshToken(member, "browser");
         clearInvocations(provider);
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/member/logout");
+        request.setRequestURI("/api/member/logout");
         request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
 
-        var response = new MockHttpServletResponse();
         filter.doFilter(request, response, mock(FilterChain.class));
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
