@@ -15,9 +15,16 @@ public class PostScheduler {
     private final PostShelf shelf;
     private final BoardFacade boards;
     private final TransactionRunner transactions;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private spring.study.common.cache.StudyCache cache;
 
     @Scheduled(fixedDelay=30000,initialDelay=30000)
     public void publishDue() {
+        if (cache == null) processDue();
+        else cache.runScheduled("publish",java.time.Duration.ofMinutes(2),this::processDue);
+    }
+
+    private void processDue() {
         spring.study.studio.ops.BatchRun.process(shelf.due(),id->process(id,false));
     }
 

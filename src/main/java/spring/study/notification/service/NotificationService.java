@@ -20,6 +20,9 @@ import spring.study.notification.entity.NotificationPeriod;
 import spring.study.notification.repository.NotificationRepository;
 import spring.study.notification.dto.NotificationReadState;
 import spring.study.notification.dto.NotificationDispatch;
+import spring.study.notification.dto.NotificationGroupCount;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import spring.study.notification.dto.NotificationRealtimeEvent;
 import spring.study.notification.dto.NotificationHistoryResponse;
 import spring.study.common.exception.ResourceNotFoundException;
@@ -33,6 +36,26 @@ import java.util.List;
 public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final ApplicationEventPublisher events;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private spring.study.common.cache.StudyCache cache;
+
+    private record Groups(List<NotificationGroupCount> rows) {}
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void onDispatch(NotificationDispatch event) { invalidate(event.memberId()); }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void onRead(NotificationReadState event) { invalidate(event.memberId()); }
+
+    private void invalidate(long id) {
+        if (cache == null) return;
+        cache.invalidate("unread:" + id);
+        cache.invalidate("groups:" + id);
+    }
+
+    private boolean cacheable() {
+        return cache != null && TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+    }
 
     @Transactional
     public Notification createNotification(Member member, String message, Group group) {
@@ -165,7 +188,9 @@ public class NotificationService {
         }
 
         return new NotificationHistoryResponse(10L, list, page.hasNext(), asOf, beforeTime, beforeId,
-                notificationRepository.countUnreadByGroup(member, Status.UNREAD));
+                cacheable() ? cache.read("groups:" + member.getId(), 20, Groups.class,
+                        () -> new Groups(notificationRepository.countUnreadByGroup(member, Status.UNREAD))).rows()
+                        : notificationRepository.countUnreadByGroup(member, Status.UNREAD));
     }
 
     @Transactional
@@ -182,6 +207,8 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public Long countUnread(Member member) {
+        if (cacheable()) return cache.read("unread:" + member.getId(), 20, Long.class,
+                () -> notificationRepository.countByMemberAndReadStatus(member, Status.UNREAD));
         return notificationRepository.countByMemberAndReadStatus(member, Status.UNREAD);
     }
 
