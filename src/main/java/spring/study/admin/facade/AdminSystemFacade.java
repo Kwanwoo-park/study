@@ -85,7 +85,7 @@ public class AdminSystemFacade {
 
     private Traffic traffic() {
         try {
-            return new Traffic(onlineUserService.findOnlineMemberIds().size(), chatPresenceService.countActiveConnections(), chatConnections.count());
+            return new Traffic(onlineUserService.countOnline(), chatPresenceService.countActiveConnections(), chatConnections.count());
         } catch (DataAccessException unavailable) {
             // A failed Redis read should not hide CPU, memory or JVM diagnostics.
             return new Traffic(null, null, chatConnections.count());
