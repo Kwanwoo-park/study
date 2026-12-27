@@ -68,13 +68,13 @@ class AudioCallFacadeTest {
         third = member(3L, "third@test.com", "세 번째");
 
         when(roomService.find("room-1")).thenReturn(room);
-        when(memberService.findMember(caller.getEmail())).thenReturn(caller);
-        when(memberService.findMember(receiver.getEmail())).thenReturn(receiver);
-        when(memberService.findMember(third.getEmail())).thenReturn(third);
-        when(roomMemberService.exist(caller, room)).thenReturn(true);
-        when(roomMemberService.exist(receiver, room)).thenReturn(true);
-        when(roomMemberService.exist(third, room)).thenReturn(true);
-        useRoomMembers(caller, receiver, third);
+        var participants = List.of(caller, receiver, third);
+        for (var member : participants) {
+            when(memberService.findMember(member.getEmail())).thenReturn(member);
+            when(roomMemberService.exist(member, room)).thenReturn(true);
+        }
+        when(roomMemberService.find(room)).thenReturn(participants.stream()
+                .map(member -> new ChatRoomMember(member, room)).toList());
     }
 
     @Test
@@ -84,23 +84,15 @@ class AudioCallFacadeTest {
 
         accept(receiver, RECEIVER_SESSION);
 
-        ArgumentCaptor<AudioCallSignalResponse> callerSignal = ArgumentCaptor.forClass(AudioCallSignalResponse.class);
-        verify(messagingTemplate).convertAndSendToUser(
-                eq(caller.getEmail()), eq("/queue/audio-call"), callerSignal.capture(), any(MessageHeaders.class));
-        assertEquals(AudioCallSignalType.ACCEPT, callerSignal.getValue().type());
-        assertEquals(receiver.getEmail(), callerSignal.getValue().senderEmail());
+        assertSessionSignal(caller, AudioCallSignalType.ACCEPT, receiver.getEmail());
 
         clearInvocations(messagingTemplate);
         facade.signal(caller.getEmail(), CALLER_SESSION,
                 signal(AudioCallSignalType.OFFER, receiver.getEmail(), "offer-sdp"));
 
-        ArgumentCaptor<AudioCallSignalResponse> receiverSignal = ArgumentCaptor.forClass(AudioCallSignalResponse.class);
-        verify(messagingTemplate).convertAndSendToUser(
-                eq(receiver.getEmail()), eq("/queue/audio-call"), receiverSignal.capture(), any(MessageHeaders.class));
-        assertEquals(AudioCallSignalType.OFFER, receiverSignal.getValue().type());
-        assertEquals(caller.getEmail(), receiverSignal.getValue().senderEmail());
-        assertEquals(receiver.getEmail(), receiverSignal.getValue().targetEmail());
-        assertEquals("offer-sdp", receiverSignal.getValue().sdp());
+        var offer = assertSessionSignal(receiver, AudioCallSignalType.OFFER, caller.getEmail());
+        assertEquals(receiver.getEmail(), offer.targetEmail());
+        assertEquals("offer-sdp", offer.sdp());
         verify(messagingTemplate, never()).convertAndSendToUser(
                 eq(third.getEmail()), eq("/queue/audio-call"), any(), any(MessageHeaders.class));
     }
@@ -133,10 +125,7 @@ class AudioCallFacadeTest {
 
     @Test
     void disconnectNotifiesRemainingParticipants() {
-        startCall();
-        accept(receiver, RECEIVER_SESSION);
-        accept(third, THIRD_SESSION);
-        clearInvocations(messagingTemplate);
+        startGroupCall();
 
         facade.handleDisconnect(receiver.getEmail(), RECEIVER_SESSION);
 
@@ -147,15 +136,12 @@ class AudioCallFacadeTest {
 
     @Test
     void adminCanEndGroupCall() {
-        startCall();
-        accept(receiver, RECEIVER_SESSION);
-        accept(third, THIRD_SESSION);
-        clearInvocations(messagingTemplate);
+        startGroupCall();
 
-        org.springframework.http.ResponseEntity<?> response = facade.forceEndAsAdmin("call-1");
+        var response = facade.forceEndAsAdmin("call-1");
 
         assertEquals(org.springframework.http.HttpStatus.OK, response.getStatusCode());
-        assertEquals(1L, ((java.util.Map<?, ?>) response.getBody()).get("result"));
+        assertEquals(1L, ((Map<?, ?>) response.getBody()).get("result"));
 
         assertTrue(callStateStore.find("call-1").isEmpty());
         assertSessionSignal(caller, AudioCallSignalType.ADMIN_TERMINATED, null);
@@ -210,18 +196,20 @@ class AudioCallFacadeTest {
                 "call-1", "room-1", type, sdp, null, null, null, targetEmail);
     }
 
-    private void assertSessionSignal(Member member, AudioCallSignalType type, String senderEmail) {
+    private AudioCallSignalResponse assertSessionSignal(Member member, AudioCallSignalType type, String senderEmail) {
         ArgumentCaptor<AudioCallSignalResponse> response = ArgumentCaptor.forClass(AudioCallSignalResponse.class);
         verify(messagingTemplate).convertAndSendToUser(
                 eq(member.getEmail()), eq("/queue/audio-call"), response.capture(), any(MessageHeaders.class));
         assertEquals(type, response.getValue().type());
         assertEquals(senderEmail, response.getValue().senderEmail());
+        return response.getValue();
     }
 
-    private void useRoomMembers(Member... members) {
-        when(roomMemberService.find(room)).thenReturn(List.of(members).stream()
-                .map(member -> ChatRoomMember.builder().member(member).room(room).build())
-                .toList());
+    private void startGroupCall() {
+        startCall();
+        accept(receiver, RECEIVER_SESSION);
+        accept(third, THIRD_SESSION);
+        clearInvocations(messagingTemplate);
     }
 
     private Member member(Long id, String email, String name) {
@@ -230,19 +218,11 @@ class AudioCallFacadeTest {
 
     private static final class InMemoryAudioCallStateStore implements AudioCallStateStore {
         private final Map<String, AudioCall> calls = new HashMap<>();
-        private final Map<String, String> memberCalls = new HashMap<>();
 
         @Override
         public synchronized boolean create(AudioCall call, Duration ttl) {
-            if (calls.containsKey(call.callId())
-                    || call.participants().stream().anyMatch(participant ->
-                    memberCalls.containsKey(participant.email()))) {
-                return false;
-            }
-            calls.put(call.callId(), call);
-            call.participants().forEach(participant ->
-                    memberCalls.put(participant.email(), call.callId()));
-            return true;
+            if (call.participants().stream().anyMatch(p -> findByMember(p.email()).isPresent())) return false;
+            return calls.putIfAbsent(call.callId(), call) == null;
         }
 
         @Override
@@ -252,7 +232,7 @@ class AudioCallFacadeTest {
 
         @Override
         public synchronized Optional<AudioCall> findByMember(String memberEmail) {
-            return Optional.ofNullable(memberCalls.get(memberEmail)).map(calls::get);
+            return calls.values().stream().filter(call -> call.contains(memberEmail)).findFirst();
         }
 
         @Override
@@ -288,7 +268,6 @@ class AudioCallFacadeTest {
             }
             AudioCall updated = current.withParticipant(
                     memberEmail, null, AudioCallParticipantStatus.REJECTED);
-            memberCalls.remove(memberEmail, call.callId());
             boolean ended = updated.participants().stream()
                     .filter(AudioCallParticipant::isAvailable)
                     .count() <= 1;
@@ -306,7 +285,6 @@ class AudioCallFacadeTest {
             }
             AudioCall updated = current.withParticipant(
                     memberEmail, null, AudioCallParticipantStatus.LEFT);
-            memberCalls.remove(memberEmail, call.callId());
             long joined = updated.joinedParticipants().size();
             long invited = updated.invitedParticipants().size();
             boolean ended = joined == 0 || (joined == 1 && invited == 0);
@@ -324,11 +302,7 @@ class AudioCallFacadeTest {
 
         @Override
         public synchronized boolean remove(AudioCall call) {
-            AudioCall removed = calls.remove(call.callId());
-            if (removed == null) return false;
-            removed.participants().forEach(participant ->
-                    memberCalls.remove(participant.email(), call.callId()));
-            return true;
+            return calls.remove(call.callId()) != null;
         }
 
         private boolean hasStatus(
@@ -339,13 +313,8 @@ class AudioCallFacadeTest {
         }
 
         private void saveOrRemove(AudioCall call, boolean ended) {
-            if (!ended) {
-                calls.put(call.callId(), call);
-                return;
-            }
-            calls.remove(call.callId());
-            call.participants().forEach(participant ->
-                    memberCalls.remove(participant.email(), call.callId()));
+            if (ended) remove(call);
+            else calls.put(call.callId(), call);
         }
     }
 }

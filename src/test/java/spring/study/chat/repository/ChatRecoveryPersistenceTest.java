@@ -3,20 +3,19 @@ package spring.study.chat.repository;
 import org.hibernate.Session;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.H2JpaTest;
 import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.ChatPollResponse;
 import spring.study.chat.dto.ChatRoomRow;
+import spring.study.chat.dto.MobileChatRoomResponse;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageHidden;
 import spring.study.chat.entity.ChatMessageImg;
@@ -25,16 +24,18 @@ import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.facade.ChatPollFacade;
+import spring.study.chat.facade.ChatRoomFacade;
 import spring.study.chat.service.ChatMessageImgService;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatPollService;
 import spring.study.chat.service.ChatPollVoteService;
+import spring.study.chat.service.ChatPresenceService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.common.component.TransactionRunner;
-import spring.study.common.search.KeyboardSearch;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -43,8 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({ChatPollService.class, ChatPollVoteService.class, ChatRoomService.class, ChatRoomMemberService.class,
         ChatMessageService.class, ChatMessageImgService.class})
 class ChatRecoveryPersistenceTest {
@@ -179,8 +179,7 @@ class ChatRecoveryPersistenceTest {
 
     @Test
     void recoveryUsesTimeAndIdAndExcludesHiddenMessagesAndOtherRooms() {
-        Member member = em.persist(Member.builder().email("chat@example.test").pwd("unused").name("tester")
-                .profile("profile.png").phone("01011112222").birth("2000-01-01").role(Role.USER).build());
+        Member member = chatMember("chat", "01011112222");
         ChatRoom room = em.persist(ChatRoom.builder().roomId("room").name("room").count(1L).build());
         ChatRoom otherRoom = em.persist(ChatRoom.builder().roomId("other").name("other").count(1L).build());
         LocalDateTime at = LocalDateTime.of(2026, 11, 20, 10, 0);
@@ -211,10 +210,8 @@ class ChatRecoveryPersistenceTest {
 
     @Test
     void pollsRequireMembershipAndMovingAChoiceKeepsOneVote() {
-        Member member = em.persist(Member.builder().email("participant@example.test").pwd("unused").name("tester")
-                .profile("profile.png").phone("01033334444").birth("2000-01-01").role(Role.USER).build());
-        Member outsider = em.persist(Member.builder().email("outsider@example.test").pwd("unused").name("tester")
-                .profile("profile.png").phone("01055556666").birth("2000-01-01").role(Role.USER).build());
+        Member member = chatMember("participant", "01033334444");
+        Member outsider = chatMember("outsider", "01055556666");
         ChatRoom room = em.persist(ChatRoom.builder().roomId("poll-room").name("모임").count(1L).build());
         em.persist(ChatRoomMember.builder().member(member).room(room).build());
         ChatPollFacade facade = new ChatPollFacade(roomService, roomMembers, polls, votes,
@@ -238,13 +235,12 @@ class ChatRecoveryPersistenceTest {
     }
 
     @Test
-    void messageSearchFindsKeyboardVariantsAndExcludesHiddenDeletedAndForeignMessages() {
-        Member member = em.persist(Member.builder().email("search@example.test").pwd("unused").name("tester")
-                .profile("profile.png").phone("01033337777").birth("2000-01-01").role(Role.USER).build());
+    void messageSearchPagesOnlyVisibleKeyboardMatchesInTheRequestedPeriod() {
+        Member member = chatMember("search", "01033337777");
         ChatRoom room = em.persist(ChatRoom.builder().roomId("search-room").name("room").count(1L).build());
         ChatRoom foreign = em.persist(ChatRoom.builder().roomId("foreign-room").name("room").count(1L).build());
         LocalDateTime now = LocalDateTime.of(2026, 12, 9, 12, 0);
-        save("visible test", room, member, now);
+        for (int i = 0; i < 51; i++) save("test-" + i, room, member, now.plusSeconds(i));
         var hidden = save("hidden test", room, member, now);
         em.persist(ChatMessageHidden.builder().message(hidden).member(member).hiddenAt(now).build());
         save("deleted test", room, member, now).deleteForAll();
@@ -252,27 +248,14 @@ class ChatRecoveryPersistenceTest {
         save("expired test", room, member, now.minusDays(1));
         em.flush();
 
-        assertThat(messages.searchVisible(room, member, KeyboardSearch.containsPatterns("ㅅㄷㄴㅅ"),
-                ChatMessage.CENSORED_MESSAGE, now.toLocalDate().atStartOfDay(), null, PageRequest.of(0, 20)))
-                .extracting(result -> result.id()).containsExactly("visible test");
-    }
-
-    @Test
-    void messageSearchReturnsTheRemainingHitsOnTheSecondPage() {
-        var member = chatMember("pages", "01090100123");
-        var room = em.persist(ChatRoom.builder().roomId("many-results").name("room").count(1L).build());
-        var now = LocalDateTime.of(2026, 12, 9, 12, 0);
-        for (int i = 0; i < 51; i++) save("match-" + i, room, member, now.plusSeconds(i));
-        em.flush();
-
-        var query = KeyboardSearch.containsPatterns("match");
-        var first = messages.searchVisible(room, member, query, ChatMessage.CENSORED_MESSAGE, null, null, PageRequest.of(0, 50));
-        var second = messages.searchVisible(room, member, query, ChatMessage.CENSORED_MESSAGE, null, null, PageRequest.of(1, 50));
+        var start = now.toLocalDate().atStartOfDay();
+        var first = history.search(room, member, "ㅅㄷㄴㅅ", start, null, 0);
+        var second = history.search(room, member, "ㅅㄷㄴㅅ", start, null, 1);
         assertThat(first.hasNext()).isTrue();
         assertThat(first.getContent()).hasSize(50);
-        assertThat(first.getContent().get(0).id()).isEqualTo("match-50");
+        assertThat(first.getContent().get(0).id()).isEqualTo("test-50");
         assertThat(second.hasNext()).isFalse();
-        assertThat(second.getContent()).extracting(hit -> hit.id()).containsExactly("match-0");
+        assertThat(second.getContent()).extracting(hit -> hit.id()).containsExactly("test-0");
     }
 
     private ChatMessage save(String id, ChatRoom room, Member member, LocalDateTime at) {
@@ -322,53 +305,28 @@ class ChatRecoveryPersistenceTest {
         save("a", room, other, start.plusMinutes(1));
         save("b", room, other, start.plusMinutes(1));
         em.flush();
-        var app = new spring.study.chat.facade.ChatRoomFacade(roomService, roomMembers, null,
-                mock(spring.study.chat.service.ChatPresenceService.class),
-                new spring.study.chat.service.ChatMessageService(messages),
-                mock(spring.study.notification.service.NotificationService.class));
-        var web = new spring.study.chat.facade.ChatRoomFacade(roomService, roomMembers, null,
-                mock(spring.study.chat.service.ChatPresenceService.class),
-                new spring.study.chat.service.ChatMessageService(messages),
-                mock(spring.study.notification.service.NotificationService.class));
+        var app = roomFacade();
+        var web = roomFacade();
+        app.active(room.getRoomId(), viewer, null);
+        em.clear();
+        assertThat(roomMembers.directory(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(2L);
         app.active(room.getRoomId(), viewer, "a");
         em.clear();
         assertThat(roomMembers.directory(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(1L);
         web.active(room.getRoomId(), viewer, "b");
         em.clear();
         app.active(room.getRoomId(), viewer, "a");
-        app.active(room.getRoomId(), viewer, null);
+        assertThat(roomMembers.advance(viewer, room, start, "earlier")).isFalse();
         assertThat(roomMembers.directory(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(0L);
         var body = (java.util.Map<?, ?>) app.rooms(viewer).getBody();
         assertThat((List<?>) body.get("list"))
-                .singleElement().isInstanceOfSatisfying(spring.study.chat.dto.MobileChatRoomResponse.class,
+                .singleElement().isInstanceOfSatisfying(MobileChatRoomResponse.class,
                         row -> assertThat(row.unreadCount()).isZero());
     }
 
-    @Test
-    void onlyExplicitReadsAdvanceTheRoomDirectory() {
-        var reader = chatMember("reader","01090100001");
-        var sender = chatMember("sender","01090100002");
-        var room = roomService.createRoom("fixture", 2L);
-        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
-        roomMembers.save(reader,room).markRead(start);
-        roomMembers.save(sender,room);
-        save("unseen", room, sender, start.plusMinutes(1));
-        em.flush();
-        assertThat(roomMembers.directory(reader)).extracting(ChatRoomRow::unreadCount).containsExactly(1L);
-
-        var active = new spring.study.chat.facade.ChatRoomFacade(roomService, roomMembers, null,
-                mock(spring.study.chat.service.ChatPresenceService.class),
-                mock(spring.study.chat.service.ChatMessageService.class),
-                mock(spring.study.notification.service.NotificationService.class));
-        active.active(room.getRoomId(), reader, null);
-        em.flush();
-        em.clear();
-        assertThat(roomMembers.directory(reader)).extracting(ChatRoomRow::unreadCount).containsExactly(1L);
-        var timestamp = messages.findById("unseen").orElseThrow().getRegisterTime();
-        assertThat(roomMembers.advance(reader, room, timestamp, "unseen")).isTrue();
-        assertThat(roomMembers.advance(reader, room, start, "earlier")).isFalse();
-        em.clear();
-        assertThat(roomMembers.directory(reader)).extracting(ChatRoomRow::unreadCount).containsExactly(0L);
+    private ChatRoomFacade roomFacade() {
+        return new ChatRoomFacade(roomService, roomMembers, null, mock(ChatPresenceService.class),
+                history, mock(NotificationService.class));
     }
 
     @Test
@@ -384,14 +342,13 @@ class ChatRecoveryPersistenceTest {
         var boundary = save("m3",room,sender,start.plusSeconds(1));
         var latest = save("m4",room,sender,start.plusSeconds(3));
         em.flush();
-        var order = org.springframework.data.domain.Sort.by("registerTime","id").descending();
-        assertThat(messages.findVisibleByRoom(room, reader, PageRequest.of(0,2,order)))
-            .extracting(ChatMessage::getId).containsExactly("m4","m3");
+        assertThat(history.loadChatting(0, 2, room, reader))
+                .extracting(ChatMessageResponseDto::getId).containsExactly("m4", "m3");
         em.persist(ChatMessageHidden.builder().message(latest).member(reader).hiddenAt(LocalDateTime.now()).build());
         em.flush();
         em.persist(ChatMessageHidden.builder().message(boundary).member(reader).hiddenAt(LocalDateTime.now()).build());
         em.flush();
-        assertThat(messages.findVisibleBefore(room, reader, start.plusSeconds(1), "m3", PageRequest.of(0, 2)))
-                .extracting(ChatMessage::getId).containsExactly("m2", "m1");
+        assertThat(history.loadBefore(room, reader, start.plusSeconds(1) + "|m3", 2))
+                .extracting(ChatMessageResponseDto::getId).containsExactly("m2", "m1");
     }
 }

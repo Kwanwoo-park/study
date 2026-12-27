@@ -179,14 +179,10 @@ public class ChatMessageService {
     }
 
     @Transactional
-    public ChatMessage edit(String id, String content, Member member) {
-        ChatMessage message = chatMessageRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."));
-
+    public void edit(ChatMessage message, String content, Member member) {
+        validateOwner(message, member);
         validateEditable(message);
-
         message.edit(content, member.getRole() == Role.ADMIN);
-
-        return message;
     }
 
     private void validateEditable(ChatMessage message) {
@@ -215,24 +211,23 @@ public class ChatMessageService {
     }
 
     @Transactional
-    public ChatMessage deleteForAll(String id, Member member) {
-        ChatMessage message = chatMessageRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."));
-        boolean isOwner = message.getMember().getId().equals(member.getId());
-
-        if (!isOwner && member.getRole() != Role.ADMIN) {
+    public void deleteForAll(ChatMessage message, Member member) {
+        boolean admin = member.getRole() == Role.ADMIN;
+        if (!admin && !message.getMember().getId().equals(member.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "본인이 작성한 메시지만 모두에게 삭제할 수 있습니다.");
-        } else if (message.getType() == MessageType.ENTER || message.getType() == MessageType.QUIT) {
+        }
+        if (message.getType() == MessageType.ENTER || message.getType() == MessageType.QUIT) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입장 및 퇴장 메시지는 삭제할 수 없습니다.");
-        } else if (member.getRole() != Role.ADMIN && (message.getRegisterTime() == null || !message.getRegisterTime().isAfter(LocalDateTime.now().minusMinutes(30L)))) {
+        }
+        var sentAt = message.getRegisterTime();
+        if (!admin && (sentAt == null || !sentAt.isAfter(LocalDateTime.now().minusMinutes(30)))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "전송 후 30분이 지난 메시지는 모두에게 삭제할 수 없습니다.");
         }
-
-        message.deleteForAll(member.getRole() == Role.ADMIN);
-        return message;
+        message.deleteForAll(admin);
     }
 
     @Transactional(readOnly = true)
-    public java.util.Optional<ChatMessage> findLatestVisible(ChatRoom room) {
+    public Optional<ChatMessage> findLatestVisible(ChatRoom room) {
         return chatMessageRepository.findFirstByRoomAndStatusOrderByRegisterTimeDesc(room, ChatMessageStatus.ACTIVE);
     }
 
@@ -263,7 +258,7 @@ public class ChatMessageService {
     }
 
     public void validateOwner(ChatMessage message, Member member) {
-        if (!message.getMember().getId().equals(member.getId()) && member.getRole() != Role.ADMIN) {
+        if (member.getRole() != Role.ADMIN && !message.getMember().getId().equals(member.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "본인 또는 관리자만 메시지를 수정할 수 있습니다.");
         }
     }

@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -156,7 +157,7 @@ public class ChatFacade {
         return room;
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public ResponseEntity<?> createRoom(String name, Member member) {
         ChatRoom room = roomService.createRoom(name, 1L);
         room.setHostId(member.getId());
@@ -268,16 +269,13 @@ public class ChatFacade {
     }
 
     public void validateMessageUpdate(String messageId, Member member) {
-        ChatMessage originalMessage = messageService.findById(messageId);
-        validateParticipant(originalMessage, member);
-        messageService.validateOwner(originalMessage, member);
+        messageService.validateOwner(messageForParticipant(messageId, member), member);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public ResponseEntity<?> updateMessage(String messageId, ChatMessageRequestDto requestDto, Member member) {
-        validateMessageUpdate(messageId, member);
-        String content = requestDto.getMessage();
-        ChatMessage message = messageService.edit(messageId, content, member);
+        ChatMessage message = messageForParticipant(messageId, member);
+        messageService.edit(message, requestDto.getMessage(), member);
         ChatMessageEventDto event = ChatMessageEventDto.updated(message);
 
         updateRoomSummary(message.getRoom());
@@ -290,10 +288,9 @@ public class ChatFacade {
         ));
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public ResponseEntity<?> deleteMessage(String messageId, ChatMessageDeleteScope scope, Member member) {
-        ChatMessage message = messageService.findById(messageId);
-        validateParticipant(message, member);
+        ChatMessage message = messageForParticipant(messageId, member);
 
         if (scope == ChatMessageDeleteScope.ME) {
             messageHiddenService.hideForMember(message, member);
@@ -305,11 +302,11 @@ public class ChatFacade {
             ));
         }
 
-        ChatMessage deletedMessage = messageService.deleteForAll(messageId, member);
-        ChatMessageEventDto event = ChatMessageEventDto.deletedForAll(deletedMessage);
+        messageService.deleteForAll(message, member);
+        ChatMessageEventDto event = ChatMessageEventDto.deletedForAll(message);
 
-        updateRoomSummary(deletedMessage.getRoom());
-        if (changes != null) changes.room(deletedMessage.getRoom(), member, "DELETED_FOR_ALL",messageId);
+        updateRoomSummary(message.getRoom());
+        if (changes != null) changes.room(message.getRoom(), member, "DELETED_FOR_ALL",messageId);
         broadcast(event);
 
         return ResponseEntity.ok(Map.of(
@@ -325,10 +322,12 @@ public class ChatFacade {
         }
     }
 
-    private void validateParticipant(ChatMessage message, Member member) {
+    private ChatMessage messageForParticipant(String messageId, Member member) {
+        ChatMessage message = messageService.findById(messageId);
         if (!roomMemberService.exist(member, message.getRoom()) && member.getRole() != Role.ADMIN) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 참여자만 메시지를 삭제할 수 있습니다.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 참여자만 메시지를 수정하거나 삭제할 수 있습니다.");
         }
+        return message;
     }
 
     private void updateRoomSummary(ChatRoom room) {
