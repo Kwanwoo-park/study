@@ -267,8 +267,28 @@
                 compare(await api(path));
             }
         }),'primary');
+        const presence=caption('');
         const d=dialog('프로젝트 메모',row(name),tools(body),body,
-            p.room && caption('이 채팅방의 참여자가 함께 읽고 수정해요.'),status,row(recover,save,discard),revisions);
+            p.room && caption('이 채팅방의 참여자가 함께 읽고 수정해요.'),presence,status,row(recover,save,discard),revisions);
+        if(p.room && !p.archived) {
+            const tab=crypto.randomUUID();
+            let stopped=false, pending=false;
+            const update=async()=>{
+                if(stopped || pending || !d.open || !d.isConnected)return;
+                pending=true;
+                try {
+                    const names=await api(path+'/editors','PUT',{tab,editing:true});
+                    presence.textContent=names.length?'함께 편집 중 · '+names.join(', '):'';
+                } catch { presence.textContent=''; }
+                finally { pending=false; }
+            };
+            const pulse=setInterval(update,12000);
+            d.addEventListener('close',()=>{
+                stopped=true; clearInterval(pulse);
+                api(path+'/editors','PUT',{tab,editing:false},true).catch(()=>{});
+            },{once:true});
+            update();
+        }
         d.guard=()=>{
             if(d.inert)return false;
             if(!changed)return true;

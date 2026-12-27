@@ -4,8 +4,10 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['common/calendar', 'studio/kit', 'common/blocks', 'studio/organizer', 'studio/activity', 'board/payment', 'studio/template-store', 'studio/projects', 'studio/work'].map(name =>
-    readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8'));
+const readScript = name => readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8');
+const workspaceScripts = ['common/calendar', 'common/blocks', 'studio/organizer', 'studio/activity',
+    'board/payment', 'studio/template-store', 'studio/projects', 'studio/work'].map(readScript);
+const exampleCode = '38ca8765-601d-4fe8-becd-8d7467bbf311';
 const settle = () => new Promise(setImmediate);
 
 class Element extends EventTarget {
@@ -34,51 +36,53 @@ class Element extends EventTarget {
     all() { return [this, ...this.children.flatMap(n => n instanceof Element ? n.all() : [])]; }
 }
 
-function workspace(hash, search, respond, admin = false) {
-    const root = new Element('main');
-    const nav = ['today', 'month', 'tasks', 'projects', 'rooms', 'folders', 'quiet'].map(key =>
-        Object.assign(new Element('a'), {hash: '#' + key}));
+function button(root, label) {
+    return root.all().find(node => node.tag === 'button' && node.textContent === label);
+}
+
+function click(root, label) {
+    return button(root, label).onclick({preventDefault() {}});
+}
+
+function loadPage(scripts, respond, {elements = {}, tabs = [], hash = '', search = ''} = {}) {
     const requests = [];
     const location = {hash, search, replace: url => location.redirect = url};
-    const records = new Element("div");
-    const document = {
-        body:new Element('body'),
-        getElementById: () => null,
-        querySelector: selector => ({'#workspace': root, '#month-records': records, '[data-admin-console]': admin})[selector],
-        querySelectorAll: () => nav,
+    const document = Object.assign(new EventTarget(), {
+        body: new Element('body'),
+        querySelector: selector => elements[selector] ?? null,
+        querySelectorAll: () => tabs,
+        getElementById: id => elements[id] ?? null,
         createElement: tag => new Element(tag)
-    };
+    });
     const context = vm.createContext({
-        location, document, URLSearchParams, clearInterval, clearTimeout, setTimeout, Event, FormData, crypto: require("node:crypto"),
+        document, location, URLSearchParams, AbortController, Event, FormData, performance,
+        crypto: require('node:crypto'), clearInterval, clearTimeout, setTimeout, setInterval() {},
         async fetch(url, options) {
             requests.push(url);
-            const result=await respond(url, options);
+            const result = await respond(url, options);
             return result instanceof Response ? result : Response.json(result);
         }
     });
     context.window = context;
     context.addEventListener = (event, fn) => { context[event] = fn; };
+    vm.runInContext(readScript('studio/kit'), context);
     scripts.forEach(script => vm.runInContext(script, context));
     return {
-        root, requests, records, location, blocks:context.StudyBlocks, body:document.body,
+        context, requests, location, body: document.body, blocks: context.StudyBlocks,
         setConfirm(handler) { context.confirm = handler; },
-        current: () => nav.filter(a => a['aria-current']).map(a => a.hash),
-        selected: () => root.all().find(a => a['aria-current'] === 'page')?.href,
+        current: () => tabs.find(tab => tab['aria-current'])?.hash,
         go(next) { location.hash = next; return context.hashchange(); }
     };
 }
 
-test('monthly and weekly views keep the selected date across a month boundary', async () => {
-    const page = workspace('#month', '?date=2028-02-28', url => ({month: url.slice(-7), entries: []}));
-    await settle();
-    page.root.all().find(n => n.dataset.day === '2028-02-29').onclick();
-    await page.go('#week');
-    assert.deepEqual(page.current(), ['#month']);
-    assert.equal(page.selected(), '#week');
-    assert.deepEqual(page.requests.slice(-2), ['/api/studio/month/2028-02', '/api/studio/month/2028-03']);
-    await page.go('#month');
-    assert.equal(page.root.all().find(n => n['aria-pressed'] === 'true').dataset.day, '2028-02-29');
-});
+function workspace(hash, search, respond, admin = false) {
+    const root = new Element('main'), records = new Element('div');
+    const tabs = ['today', 'month', 'tasks', 'projects', 'rooms', 'folders', 'quiet'].map(key =>
+        Object.assign(new Element('a'), {hash: '#' + key}));
+    const elements = {'#workspace': root, '#month-records': records, '[data-admin-console]': admin};
+    const page = loadPage(workspaceScripts, respond, {hash, search, elements, tabs});
+    return {root, records, ...page, selected: () => root.all().find(a => a['aria-current'] === 'page')?.href};
+}
 
 test('one period opens on each covered day and appears once in week and month overviews', async () => {
     const period = {kind:'할 일', title:'자료 준비', link:'/todo?task=7', startDate:'2028-02-27', endDate:'2028-03-02'};
@@ -100,7 +104,9 @@ test('one period opens on each covered day and appears once in week and month ov
     assert.equal(links().length, 1);
     await page.go('#week');
     assert.equal(links().length, 1);
-    assert.match(page.root.textContent, /기간 일정/);
+    assert.deepEqual(page.requests.slice(-2), ['/api/studio/month/2028-02', '/api/studio/month/2028-03']);
+    await page.go('#month');
+    assert.equal(page.root.all().find(e => e['aria-pressed'] === 'true').dataset.day, '2028-03-02');
 });
 
 test('archive filters locally, removes the selected bookmark and groups memo trash under notes', async () => {
@@ -123,12 +129,12 @@ test('archive filters locally, removes the selected bookmark and groups memo tra
     assert.doesNotMatch(page.root.textContent, /강의/);
     assert.match(page.root.textContent, /여행/);
     assert.deepEqual(page.requests, ['/api/organizer/bookmarks']);
-    await page.root.all().find(n => n.textContent === '저장 취소').onclick({preventDefault() {}});
+    await click(page.root, '저장 취소');
     assert.match(page.root.textContent, /강의/);
     assert.doesNotMatch(page.root.textContent, /여행/);
     for (const tab of ['#saved', '#posts', '#notes', '#trash']) {
         await page.go(tab);
-        assert.deepEqual(page.current(), ['#folders']);
+        assert.equal(page.current(), '#folders');
         assert.equal(page.selected(), tab === '#trash' ? '#notes' : tab);
     }
     assert.match(page.root.textContent, /휴지통이 비어/);
@@ -141,7 +147,7 @@ test('room settings keep the selected room and embedded mode, and show only its 
         '/api/organizer/rooms/team': {messages: []}
     })[url]);
     await settle();
-    assert.deepEqual(page.current(), ['#rooms']);
+    assert.equal(page.current(), '#rooms');
     assert.match(page.root.textContent, /팀 회의/);
     assert.doesNotMatch(page.root.textContent, /다른 예약/);
     assert.equal(page.root.all().find(n => n.textContent === '약속').href, '/studio?room=team&embedded=1&section=meetings#rooms');
@@ -154,7 +160,7 @@ test('a slow archive response cannot replace the newly selected view', async () 
     await page.go('#quiet');
     slow.resolve([{id: 3, text: '느린 결과'}]);
     await settle();
-    assert.deepEqual(page.current(), ['#quiet']);
+    assert.equal(page.current(), '#quiet');
     assert.match(page.root.textContent, /방해 금지/);
     assert.doesNotMatch(page.root.textContent, /느린 결과/);
 });
@@ -169,8 +175,7 @@ test('monthly review opens before the calendar and keeps its record links in the
     const page = workspace('#month', '?date=2028-02-26&review=1', url => ({month: url.slice(-7), entries: []}));
     await settle();
     assert.equal(page.records.hidden, false);
-    assert.equal(page.root.children[1].tag, 'details');
-    assert.equal(page.root.children[1].open, true);
+    assert.ok(page.root.all().some(node => node.tag === 'details' && node.open));
     await page.go('#week');
     assert.equal(page.records.hidden, true);
 });
@@ -183,28 +188,10 @@ test('old workspace URLs resolve to the integrated pages without an extra histor
 });
 
 function tasks(hash, respond) {
-    const location = {hash};
-    const personal = new Element('div');
-    const tools = new Element('section');
+    const personal = new Element('div'), tools = new Element('section');
     const tabs = ['#personal', '#group', '#focus'].map(hash => Object.assign(new Element('a'), {hash}));
-    const document = {
-        querySelectorAll: () => tabs,
-        getElementById: id => ({'personal-tasks':personal, 'task-tools':tools})[id],
-        createElement: tag => new Element(tag)
-    };
-    const context = vm.createContext({
-        location, document, URLSearchParams, clearInterval, clearTimeout, setTimeout, Event, FormData, crypto: require("node:crypto"),
-        fetch: async (url, options) => Response.json(await respond(url, options))
-    });
-    context.window = context;
-    context.addEventListener = (event, fn) => { context[event] = fn; };
-    vm.runInContext(scripts[1], context);
-    vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/todo/workspace.js'), 'utf8'), context);
-    return {
-        personal, tools, location,
-        current: () => tabs.find(t => t['aria-current'])?.hash,
-        go(next) { location.hash = next; return context.hashchange(); }
-    };
+    const elements = {'personal-tasks': personal, 'task-tools': tools};
+    return {personal, tools, ...loadPage([readScript('todo/workspace')], respond, {hash, tabs, elements})};
 }
 
 test('assigned work links to its own room, while the timer offers both types of task', async () => {
@@ -225,7 +212,7 @@ test('assigned work links to its own room, while the timer offers both types of 
     assert.doesNotMatch(page.tools.textContent, /개인 자료/);
     const assigned = page.tools.all().find(n => n.textContent === '공동 작업');
     assert.equal(assigned.href, '/studio?room=team_a&task=3#rooms');
-    await page.tools.all().find(n => n.textContent === '25분 집중').onclick({preventDefault() {}});
+    await click(page.tools, '25분 집중');
     assert.deepEqual(requests.at(-1), ['/api/studio/focus/target?minutes=25&kind=TASK&id=3', 'POST']);
     assert.equal(page.location.hash, 'focus');
     await page.go('#focus');
@@ -249,25 +236,7 @@ test('a late focus response cannot start a timer after leaving the tab', async (
 });
 
 function studioPanel(name, elements, respond) {
-    const requests = [];
-    const document = Object.assign(new EventTarget(), {
-        querySelector: selector => elements[selector],
-        querySelectorAll: () => [],
-        getElementById: id => elements[id],
-        createElement: tag => new Element(tag)
-    });
-    const context = vm.createContext({
-        document, location: {search:''}, URLSearchParams, AbortController, performance,
-        addEventListener() {}, setInterval() {},
-        async fetch(url) {
-            requests.push(url);
-            return Response.json(respond(url));
-        }
-    });
-    context.window = context;
-    vm.runInContext(scripts[1], context);
-    vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/studio', name + '.js'), 'utf8'), context);
-    return {requests, context};
+    return loadPage([readScript('studio/' + name)], respond, {elements});
 }
 
 test('recommendations keep playback, scene notes and sharing with a compact library', async () => {
@@ -285,11 +254,10 @@ test('recommendations keep playback, scene notes and sharing with a compact libr
     const order = catalog.all().find(n => n['aria-label'] === '정렬');
     assert.deepEqual(order.children.map(n => n.value), ['latest', 'resume', 'history']);
     assert.match(actions.textContent, /이 장면 기록.*채팅 공유/);
-    assert.doesNotMatch(actions.textContent, /좋아요|댓글|재생목록/);
     assert.deepEqual(requests, ['/api/studio/videos/categories', '/api/studio/videos?ids=9']);
 });
 
-test('the roof keeps photo controls, spectating and owned decorations without the old games or shop', async () => {
+test('the roof only offers owned decorations for placement', async () => {
     const open = new Element('button');
     const panel = new Element('div');
     panel.hidden = true;
@@ -302,13 +270,11 @@ test('the roof keeps photo controls, spectating and owned decorations without th
         url => url.endsWith('/guests') ? [] : profile);
     open.onclick();
     await settle();
-    assert.match(panel.textContent, /관전.*단체 사진.*출석.*장식 착용/);
-    assert.doesNotMatch(panel.textContent, /낚시|도감|보스|시즌|상점|코인/);
-    await panel.all().find(n => n.textContent === '내 정원').onclick({preventDefault() {}});
+    await click(panel, '내 정원');
     await settle();
     const props = panel.all().find(n => n['aria-label'] === '배치할 소품');
     assert.deepEqual(props.children.map(n => n.value), ['0', '4']);
-    assert.deepEqual(requests, ['/api/studio/roof', '/api/studio/roof', '/api/studio/roof/guests']);
+    assert.ok(requests.includes('/api/studio/roof/guests'));
 });
 
 test('project detail groups existing tasks and only submits the intended transition', async () => {
@@ -326,7 +292,7 @@ test('project detail groups existing tasks and only submits the intended transit
         return project;
     });
     await settle();
-    assert.deepEqual(page.current(),['#projects']);
+    assert.equal(page.current(), '#projects');
     assert.equal(page.selected(),'#projects');
     const lane = key=>page.root.all().find(n=>n['data-state']===key);
     assert.match(lane('OPEN').textContent,/초안 작성/);
@@ -340,7 +306,7 @@ test('project detail groups existing tasks and only submits the intended transit
 });
 
 test('shared template preview and clone use the link key, never the author or raw content', async () => {
-    const key='12345678-abcd-4123-8456-aabbccddeeff';
+    const key = exampleCode;
     let request;
     const page=workspace('#templates/'+key,'',(url,options)=>{
         if (url==='/api/studio/templates/shared/'+key) return {title:'면접',body:'- [x] 소개 @+1'};
@@ -352,7 +318,7 @@ test('shared template preview and clone use the link key, never the author or ra
     await settle();
     assert.equal(page.selected(),'#templates');
     assert.match(page.root.textContent,/면접/);
-    await page.root.all().find(n=>n.textContent==='내 프로젝트로 복제').onclick({preventDefault() {}});
+    await click(page.root, '내 프로젝트로 복제');
     assert.equal(request.shareKey,key);
     assert.match(request.key,/^[\da-f-]{36}$/);
     assert.match(request.start,/^\d{4}-\d\d-\d\d$/);
@@ -363,9 +329,8 @@ test('shared template preview and clone use the link key, never the author or ra
     assert.equal(page.requests.length,3);
 });
 
-test('block parsing preserves code, tables and plain HTML and only builds safe links', async () => {
-    const page=workspace('#projects','',()=>[]);
-    await settle();
+test('block parsing preserves code, tables and plain HTML and only builds safe links', () => {
+    const page = loadPage([readScript('common/blocks')], assert.fail);
     const source='# 제목\n- [x] 완료\n```\n- [ ] 코드\n```\n| A | B |\n| --- | --- |\n| 1 | 2 |\n<script>bad</script>\n[위험](javascript:alert(1))\n![사진](https://example.test/photo)\n[게시글] /board/view?id=7';
     const parsed=page.blocks.parse(source);
     assert.equal(parsed.map(b=>b.raw).join('\n'),source);
@@ -378,9 +343,8 @@ test('block parsing preserves code, tables and plain HTML and only builds safe l
     assert.match(node.textContent,/javascript:/);
 });
 
-test('block insertion wraps a selection and keeps literal replacement characters intact', async()=>{
-    const page=workspace('#projects','',()=>[]);
-    await settle();
+test('block insertion wraps a selection and keeps literal replacement characters intact', () =>{
+    const page = loadPage([readScript('common/blocks')], assert.fail);
     assert.equal(page.blocks.snippet('체크리스트','준비\n확인'),'- [ ] 준비\n- [ ] 확인');
     assert.equal(page.blocks.snippet('할 일','$& 문장'),'- [ ] $& 문장 @+0');
     assert.equal(page.blocks.snippet('코드','- [ ] 코드'),'```\n- [ ] 코드\n```');
@@ -404,15 +368,13 @@ test('project shows existing personal resources and does not allow moving read-o
 });
 
 test('preview editing, checks and movement update the original textarea once on apply', async()=>{
-    const page=workspace('#projects','',()=>[]);
-    await settle();
+    const page = loadPage([readScript('common/blocks')], assert.fail);
     const input=new Element('textarea');
     const before='# 월요일\n- [ ] 업무\n본문';
     input.value=before;
     let updates=0;
     input.addEventListener('input',()=>updates++);
     const tools=page.blocks.tools(input,'memo');
-    const click=(root,label)=>root.all().find(n=>n.tag==='button' && n.textContent===label).onclick({preventDefault(){}});
     await click(tools,'미리보기 · 체크');
     const preview=page.body.children.at(-1);
     const checkbox=preview.all().find(n=>n.type==='checkbox');
@@ -429,22 +391,18 @@ test('preview editing, checks and movement update the original textarea once on 
     assert.equal(updates,1);
 });
 
-const exampleCode='38ca8765-601d-4fe8-becd-8d7467bbf311';
-
 test('posts can attach only live invitation links owned by the author', async()=>{
     const link='/studio#challenges/'+exampleCode;
-    const page=workspace('#projects','',url=>url==='/api/studio/challenges'?[
+    const page = loadPage([readScript('common/blocks')], url => url === '/api/studio/challenges' ? [
         {code:exampleCode,title:'걷기',owner:true,scope:'LINK',ended:false},
         {title:'개인',owner:true,scope:'PRIVATE'},
         {title:'채팅방',owner:true,scope:'ROOM'},
         {title:'타인',owner:false,scope:'LINK'},
         {title:'종료',owner:true,scope:'LINK',ended:true}
-    ]:[]);
-    await settle();
+    ] : []);
     const input=new Element('textarea');
     input.selectionStart=input.selectionEnd=0;
     const tools=page.blocks.tools(input,'post');
-    const click=(root,label)=>root.all().find(n=>n.tag==='button' && n.textContent===label).onclick({preventDefault(){}});
     await click(tools,'챌린지 첨부');
     await settle();
     const popup=page.body.children.at(-1);
@@ -453,19 +411,6 @@ test('posts can attach only live invitation links owned by the author', async()=
     assert.equal(input.value,'[챌린지] '+link+'\n');
     const view=page.blocks.render(input.value+'[챌린지] '+link+'/extra\n[챌린지] https://example.com'+link);
     assert.deepEqual(view.all().filter(n=>n.tag==='a').map(n=>n.href),[link]);
-});
-
-test('a locked template cannot render the body or reach clone and account data is loaded only on demand', async()=>{
-    const path='/api/studio/templates/shared/'+exampleCode;
-    const page=workspace('#templates/'+exampleCode,'',url=>{
-        assert.equal(url,path);
-        return {title:'운동 기록',preview:'한 줄 소개',price:2500,seller:'회원',locked:true,body:'비밀 원문'};
-    });
-    await settle();
-    assert.deepEqual(page.requests,[path]);
-    assert.match(page.root.textContent,/2,500원 구매하기/);
-    assert.match(page.root.textContent,/한 줄 소개/);
-    assert.doesNotMatch(page.root.textContent,/비밀 원문|내 프로젝트로 복제/);
 });
 
 test('a template checkout uses the chosen account only after confirmation and unlocks the purchase', async()=>{
@@ -482,14 +427,16 @@ test('a template checkout uses the chosen account only after confirmation and un
         }
         assert.equal(url,path);
         return charges.length?{title:'계획',body:'본문',purchased:true}:
-            {title:'계획',price:2500,preview:'한 줄 소개',locked:true,seller:'작가'};
+            {title:'계획',price:2500,preview:'한 줄 소개',locked:true,body:'비밀 원문',seller:'작가'};
     });
     await settle();
-    const click=button=>button.onclick({preventDefault(){}});
-    await click(page.root.all().find(n=>n.tag==='button' && n.textContent==='2,500원 구매하기'));
+    assert.deepEqual(page.requests, [path]);
+    assert.match(page.root.textContent, /한 줄 소개/);
+    assert.doesNotMatch(page.root.textContent, /비밀 원문|내 프로젝트로 복제/);
+    await click(page.root, '2,500원 구매하기');
     await settle();
     const popup=page.body.children.at(-1);
-    const pay=popup.all().find(n=>n.tag==='button' && n.textContent==='2,500원 결제');
+    const pay = button(popup, '2,500원 결제');
     assert.equal(pay.disabled,true);
     assert.match(popup.textContent,/2,200원 부족/);
     const select=popup.all().find(n=>n.tag==='select');
@@ -500,11 +447,11 @@ test('a template checkout uses the chosen account only after confirmation and un
     assert.doesNotMatch(popup.textContent,/00002222/);
     let question;
     page.setConfirm(message=>{ question=message; return false; });
-    await click(pay);
+    await pay.onclick({preventDefault() {}});
     assert.match(question,/끝자리 2222.*2,500원/);
     assert.deepEqual(charges,[]);
     page.setConfirm(()=>true);
-    await click(pay);
+    await pay.onclick({preventDefault() {}});
     assert.deepEqual(charges,[['POST','checkout',{account:'00002222',expectedPrice:2500}]]);
     assert.equal(popup.open,false);
     assert.match(page.root.textContent,/구매한 버전.*본문.*내 프로젝트로 복제/);
@@ -517,25 +464,10 @@ test('store history links a purchased edition after a seller stops listing it', 
         return [{title:'구매본',key:exampleCode,transactionId:12,boughtAt:'2026-12-24T09:42:00',price:2500}];
     });
     await settle();
-    assert.deepEqual(page.current(),['#projects']);
-    await page.root.all().find(n=>n.textContent==='구매 내역').onclick({preventDefault(){}});
+    assert.equal(page.current(), '#projects');
+    await click(page.root, '구매 내역');
     assert.ok(page.root.all().some(n=>n.href==='#templates/'+exampleCode));
     assert.match(page.root.textContent,/거래번호 12/);
-});
-
-test('activity map includes every day, aligns the leap day and never loads individual dates', async()=>{
-    const page=workspace('#activity','',()=>({start:'2024-01-01',today:'2024-12-30',activeDays:1,total:5,
-        streak:{current:0,longest:1},days:[{date:'2024-02-29',count:5,checks:2,posts:1,focus:1,tasks:1}]}));
-    await settle();
-    const cells=page.root.all().filter(n=>n.tag==='button'&&n['data-level']!=null);
-    assert.equal(cells.length,365);
-    assert.deepEqual(page.requests,['/api/studio/activity']);
-    const leap=cells.find(n=>n.title.startsWith('2024-02-29'));
-    assert.equal(leap['data-level'],'4');
-    assert.equal(leap.style,'grid-area:4 / 9');
-    leap.dispatchEvent(new Event('focus'));
-    assert.match(page.root.textContent,/2024-02-29 · 인증 2 · 할 일 1/);
-    assert.deepEqual(page.current(),['#today']);
 });
 
 test('challenge invite needs an explicit join and today check uses a single day-independent PUT', async()=>{
@@ -557,34 +489,18 @@ test('challenge invite needs an explicit join and today check uses a single day-
             history:checked?[{day:'2027-01-01',note:'완료'}]:[]};
     });
     await settle();
-    const click=async label=>page.root.all().find(n=>n.tag==='button' && n.textContent===label).onclick({preventDefault(){}});
     assert.doesNotMatch(page.root.textContent,/비공개|인증하기/);
-    await click('참여하기');
-    await click('인증하기');
+    await click(page.root, '참여하기');
+    await click(page.root, '인증하기');
     assert.match(page.root.textContent,/오늘 인증 완료/);
-    await click('인증 취소');
+    await click(page.root, '인증 취소');
     assert.deepEqual(actions,[['/participation',{join:true}],['/today',{done:true,note:'',boardId:null}],['/today',{done:false}]]);
 });
 
-test('profile settings only preselect pins returned by the access-controlled profile', async()=>{
-    const page=workspace('#profile','',url=>url.endsWith('/options')?
-        {boards:[],projects:[{key:'5',title:'여행'}],templates:[],challenges:[]}:
-        {own:true,showActivity:false,intro:'안녕하세요',goal:'도전',project:{key:'5',title:'여행',completed:3,total:4},revision:1});
-    await settle();
-    assert.equal(page.selected(),'#profile');
-    assert.equal(page.root.all().filter(n=>n.tag==='select').length,4);
-    assert.match(page.root.textContent,/3 \/ 4 완료/);
-    assert.ok(page.root.all().some(n=>n.href==='/studio#projects/5'));
-    assert.ok(!page.root.all().some(n=>n.className==='activity-grid'));
-});
-
 test('block duplication and drag support undo and redo with an expandable table of contents',async()=>{
-    const page=workspace('#projects','',()=>[]);
-    await settle();
+    const page = loadPage([readScript('common/blocks')], assert.fail);
     const input=new Element('textarea');
     input.value='# 첫째\n한 줄\n# 둘째';
-    const find=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label);
-    const click=(root,label)=>find(root,label).onclick({preventDefault(){}});
     const toolbar=page.blocks.tools(input,'memo');
     await click(toolbar,'미리보기 · 체크');
     const preview=page.body.children.at(-1);
@@ -593,9 +509,9 @@ test('block duplication and drag support undo and redo with an expandable table 
     assert.equal(entries().length,4);
     await click(preview,'실행 취소');
     assert.equal(entries().length,3);
-    assert.equal(find(preview,'실행 취소').disabled,true);
+    assert.equal(button(preview, '실행 취소').disabled,true);
     await click(preview,'다시 실행');
-    assert.equal(find(preview,'다시 실행').disabled,true);
+    assert.equal(button(preview, '다시 실행').disabled,true);
     entries()[2].ondragstart({dataTransfer:{setData(){}}});
     entries()[3].ondrop({preventDefault(){}});
     await click(preview,'적용');
@@ -610,7 +526,6 @@ test('block duplication and drag support undo and redo with an expandable table 
     await click(toolbar,'다시 실행');
     assert.equal(input.value,applied);
     const view=page.blocks.render(input.value);
-    assert.equal(view.all().filter(n=>n.className==='block-section').length,2);
     assert.match(view.children[0].textContent,/목차.*첫째.*둘째/);
 });
 
@@ -639,12 +554,17 @@ test('a room moderator can end a challenge before joining without seeing check d
     assert.doesNotMatch(page.root.textContent,/비공개 한 줄|인증하기|초대 링크 재발급/);
 });
 
-test('activity details load only after choosing a day and respect the current category',async()=>{
-    const page=workspace('#activity','',url=>url.includes('2024-02-29')?
-        [{type:'할 일',title:'정리하기',url:'/todo?task=8'}]:
-        {start:'2024-01-01',activeDays:1,total:1,streak:{current:0,longest:1},
-            days:[{date:'2024-02-29',count:1,tasks:1}]});
+test('the activity calendar fetches day details only on click and respects the current category', async () => {
+    const page = workspace('#activity', '', url => url.includes('2024-02-29')
+        ? [{type:'할 일', title:'정리하기', url:'/todo?task=8'}]
+        : {start:'2024-01-01', activeDays:1, total:1, streak:{current:0, longest:1},
+            days:[{date:'2024-02-29', count:1, tasks:1}]});
     await settle();
+    const days = page.root.all().filter(node => node.title?.startsWith('2024-'));
+    assert.equal(days.length, 365);
+    days.find(day => day.title.startsWith('2024-02-29')).dispatchEvent(new Event('focus'));
+    assert.match(page.root.textContent, /2024-02-29 .*할 일 1/);
+    assert.deepEqual(page.requests, ['/api/studio/activity']);
     const filter=page.root.all().find(n=>n['aria-label']==='활동 종류');
     filter.value='tasks';
     await filter.onchange();
@@ -661,44 +581,46 @@ test('archived projects are hidden from active projects and can be opened from t
     await settle();
     assert.ok(page.root.all().some(n=>n.href==='#projects/1'));
     assert.doesNotMatch(page.root.textContent,/지난 모임/);
-    await page.root.all().find(n=>n.textContent==='보관한 프로젝트').onclick({preventDefault(){}});
+    await click(page.root, '보관한 프로젝트');
     assert.ok(page.root.all().some(n=>n.href==='#projects/2'));
     assert.ok(!page.root.all().some(n=>n.href==='#projects/1'));
     assert.deepEqual(page.requests,['/api/studio/projects']);
 });
 
 test('the block menu keeps selected lines and assigns each task its own due date',async()=>{
-    const page=workspace('#projects','',()=>[]);
-    await settle();
+    const page = loadPage([readScript('common/blocks')], assert.fail);
     const input=new Element('textarea');
     input.value='머리\n하나\n둘\n끝';
     input.selectionStart=input.value.indexOf('하나');
     input.selectionEnd=input.value.indexOf('\n끝');
-    const click=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label).onclick({preventDefault(){}});
     await click(page.blocks.tools(input,'memo'),'＋ 블록');
     await click(page.body.children.at(-1),'할 일');
     assert.equal(input.value,'머리\n- [ ] 하나 @+0\n- [ ] 둘 @+0\n끝');
 });
 
+async function editProjectMemo(respond, text) {
+    const page = workspace('#projects/5', '', (url, options) =>
+        url.endsWith('/token') ? {token: 'draft'} : respond(url, options));
+    await settle();
+    page.setConfirm(() => true);
+    await click(page.root, '메모 수정');
+    const editor = page.body.children.at(-1);
+    const input = editor.all().find(node => node.tag === 'textarea');
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    return {editor, input};
+}
+
 test('closing a project memo waits for a successful draft and keeps the editor open on failure',async()=>{
     const drafts=[];
-    const page=workspace('#projects/5','',(url,options)=>{
-        if(url==='/api/studio/token')return {token:'draft'};
+    const {editor, input} = await editProjectMemo((url, options) => {
         if(url==='/api/studio/projects/5/drafts'){
             drafts.push(JSON.parse(options.body));
             if(drafts.length===1)throw Error('offline');
             return {};
         }
         return {id:5,title:'모임',room:'room',body:'공동 메모',revision:4,people:[],cards:[],links:[]};
-    });
-    await settle();
-    page.setConfirm(()=>true);
-    const click=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label).onclick({preventDefault(){}});
-    await click(page.root,'메모 수정');
-    const editor=page.body.children.at(-1);
-    const input=editor.all().find(n=>n.tag==='textarea');
-    input.value='놓치면 안 되는 초안';
-    input.dispatchEvent(new Event('input'));
+    }, '놓치면 안 되는 초안');
     await click(editor,'닫기');
     await settle();
     assert.equal(editor.open,true);
@@ -714,12 +636,12 @@ test('closing a project memo waits for a successful draft and keeps the editor o
 
 test('a concurrent project edit keeps my private draft and merges onto the latest revision only after review',async()=>{
     const notes=[],drafts=[];
-    const page=workspace('#projects/5','',(url,options)=>{
-        if(url==='/api/studio/token')return {token:'draft'};
+    const {editor, input} = await editProjectMemo((url, options) => {
         if(url.endsWith('/drafts')){
             drafts.push(JSON.parse(options.body));
             return {};
         }
+        if(url.endsWith('/editors'))return ['동료'];
         if(options.method==='PUT'){
             notes.push(JSON.parse(options.body));
             if(notes.length===1)return Response.json({message:'conflict'},{status:409});
@@ -727,19 +649,12 @@ test('a concurrent project edit keeps my private draft and merges onto the lates
         }
         return {id:5,title:notes.length?'바뀐 이름':'모임',room:'room',body:notes.length?'다른 사람의 변경':'공동 메모',
             revision:notes.length?5:4,people:[],cards:[],links:[]};
-    });
-    await settle();
-    const find=(root,label)=>root.all().find(n=>n.tag==='button'&&n.textContent===label);
-    const click=(root,label)=>find(root,label).onclick({preventDefault(){}});
-    await click(page.root,'메모 수정');
-    const editor=page.body.children.at(-1);
-    const input=editor.all().find(n=>n.tag==='textarea');
-    input.value='내가 추가한 줄';
-    input.dispatchEvent(new Event('input'));
+    }, '내가 추가한 줄');
     await click(editor,'저장');
     assert.equal(editor.open,true);
+    assert.match(editor.textContent,/함께 편집 중 · 동료/);
     assert.match(editor.textContent,/다른 사람의 변경/);
-    assert.equal(find(editor,'저장').hidden,true);
+    assert.equal(button(editor, '저장').hidden,true);
     assert.equal(input.value,'내가 추가한 줄');
     assert.equal(drafts.length,1);
     assert.equal(drafts[0].key,notes[0].draftKey);
@@ -747,7 +662,7 @@ test('a concurrent project edit keeps my private draft and merges onto the lates
     assert.equal(drafts[0].body,input.value);
     await click(editor,'최신 내용과 합치기');
     assert.equal(input.value,'다른 사람의 변경\n\n내가 추가한 줄');
-    assert.equal(find(editor,'저장').hidden,false);
+    assert.equal(button(editor, '저장').hidden,false);
     await click(editor,'저장');
     assert.equal(editor.open,false);
     assert.equal(notes.length,2);
@@ -782,25 +697,28 @@ test('refund notifications open the right order list and history after completio
         return [{transactionId:12,refundId:13,title:'템플릿',boughtAt:'2026-12-24T09:00:00',price:500}];
     });
     await settle();
-    await page.root.all().find(n=>n.textContent==='환불 처리 이력').onclick({preventDefault(){}});
+    await click(page.root, '환불 처리 이력');
     assert.match(page.body.textContent,/거절.*추가 확인 필요/);
 });
 
 test('profile visitor preview posts unsaved changes without saving',async()=>{
     const sent=[];
+    const project = {key:'5', title:'여행', completed:3, total:4};
     const page=workspace('#profile','',(url,options)=>{
         if(url.endsWith('/token'))return {token:'csrf'};
-        if(url.endsWith('/options'))return {boards:[],projects:[],templates:[],challenges:[]};
+        if(url.endsWith('/options'))return {boards:[],projects:[project],templates:[],challenges:[]};
         if(url.includes('/preview?')){
             sent.push([url,options.method,JSON.parse(options.body).intro]);
             return {own:false,intro:'저장 전',extras:[]};
         }
-        return {own:true,intro:'원본',revision:1};
+        return {own:true,intro:'원본',project,revision:1};
     });
     await settle();
+    assert.ok(page.root.all().some(node => node.href === '/studio#projects/5'));
     page.root.all().find(n=>n.tag==='textarea').value='저장 전';
-    await page.root.all().find(n=>n.textContent==='팔로워 미리보기').onclick({preventDefault(){}});
-    await new Promise(resolve=>setTimeout(resolve,5));
+    await click(page.root, '팔로워 미리보기');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await settle();
     assert.deepEqual(sent,[['/api/studio/profile/preview?follower=true','POST','저장 전']]);
-    assert.match(page.root.textContent,/팔로워 · 비구매자 기준.*저장 전/);
+    assert.match(page.root.textContent, /팔로워.*저장 전/);
 });

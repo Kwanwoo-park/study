@@ -13,6 +13,12 @@ import java.util.List;
 public class ProjectController {
     private final ProjectFacade projects;
 
+    @PutMapping("/{id}/editors")
+    public List<String> editing(@AuthenticationPrincipal Member me, @PathVariable long id,
+                                @RequestBody ProjectEditors.Session session) {
+        return projects.editing(me,id,session);
+    }
+
     @GetMapping
     public List<ProjectFacade.Summary> list(@AuthenticationPrincipal Member me) {
         return projects.list(me);

@@ -29,6 +29,19 @@ public class ProjectFacade {
     private final Marks marks;
     private final TemplateLibrary templates;
     private final RoomAccess rooms;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProjectEditors editors;
+
+    @Transactional(readOnly = true)
+    public List<String> editing(Member me, long id, ProjectEditors.Session session) {
+        var project = access(me,id,false);
+        allowed(project.room != null && !project.archived && session.tab() != null);
+        if (editors == null) return List.of();
+        var ids = editors.update(id,me.getId(),session);
+        if (ids.isEmpty()) return List.of();
+        return rooms.people(project.room).stream().filter(person -> ids.contains(person.id()))
+                .map(RoomAccess.Person::name).toList();
+    }
     private final RoomCollaboration tasks;
     private final NotificationService notifications;
     private final VisibilityAccessPolicy visibility;
