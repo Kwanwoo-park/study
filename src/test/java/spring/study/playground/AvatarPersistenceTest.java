@@ -2,13 +2,11 @@ package spring.study.playground;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.H2JpaTest;
 import spring.study.forbidden.entity.Forbidden;
 import spring.study.forbidden.entity.Risk;
 import spring.study.forbidden.entity.Status;
@@ -27,8 +25,7 @@ import spring.study.playground.service.AvatarService;
 
 import static org.assertj.core.api.Assertions.*;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({AvatarFacade.class, AvatarService.class, AvatarNamePolicy.class, ForbiddenService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AvatarPersistenceTest {

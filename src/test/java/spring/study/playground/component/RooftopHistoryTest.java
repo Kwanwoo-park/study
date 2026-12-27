@@ -5,12 +5,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.H2JpaTest;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.common.component.ModerationPolicy;
 import spring.study.member.entity.Member;
@@ -30,8 +28,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import(RooftopHistoryService.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RooftopHistoryTest {

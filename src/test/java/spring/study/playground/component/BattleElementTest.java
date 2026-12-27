@@ -1,10 +1,10 @@
 package spring.study.playground.component;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.BattleElement;
-
-import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.*;
 import static spring.study.playground.entity.BattleElement.*;
@@ -115,15 +115,13 @@ class BattleElementTest {
         assertThat(tide.rival().damage()).isEqualTo(14);
     }
 
-    @Test
-    void fireUsesTheSameMatchupForAllThreeTicks() {
-        for (var rival : Arrays.asList(GRASS, WATER)) {
-            start(FIRE, rival);
-            int tick = rival == GRASS ? 12 : 8;
-            assertThat(turn("FLAME", "PULSE").rival().burnDamage()).isEqualTo(tick);
-            assertThat(turn("PULSE", "SHIELD").rival().burnDamage()).isEqualTo(tick);
-            assertThat(turn("PULSE", "PULSE").rival().burnDamage()).isEqualTo(tick);
-            assertThat(turn("SHIELD", "PULSE").rival().burnDamage()).isZero();
-        }
+    @ParameterizedTest
+    @CsvSource({"GRASS, 12", "WATER, 8"})
+    void fireUsesTheSameMatchupForAllThreeTicks(BattleElement rival, int tick) {
+        start(FIRE, rival);
+        assertThat(turn("FLAME", "PULSE").rival().burnDamage()).isEqualTo(tick);
+        assertThat(turn("PULSE", "SHIELD").rival().burnDamage()).isEqualTo(tick);
+        assertThat(turn("PULSE", "PULSE").rival().burnDamage()).isEqualTo(tick);
+        assertThat(turn("SHIELD", "PULSE").rival().burnDamage()).isZero();
     }
 }

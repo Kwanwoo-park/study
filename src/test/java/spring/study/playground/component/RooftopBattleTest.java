@@ -1,6 +1,8 @@
 package spring.study.playground.component;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import spring.study.playground.entity.AvatarProfile;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.BattleElement;
@@ -24,12 +26,11 @@ class RooftopBattleTest {
         return room.battleUpdates(now).stream().filter(u -> u.connection().equals(connection)).findFirst().orElseThrow().view();
     }
 
-    private void invite() {
+    private RooftopBattle.View invite() {
         room.startBattle("a", guest, 100);
         var view = update("b", 100);
         match = view.id();
-        assertThat(view.phase()).isEqualTo("incoming");
-        assertThat(view.rival().avatar().id()).isEqualTo(host);
+        return view;
     }
 
     private void accept() {
@@ -69,7 +70,9 @@ class RooftopBattleTest {
         enter("c", 3);
         assertThatThrownBy(() -> room.startBattle("a", host, 0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> room.startBattle("a", "missing", 0)).isInstanceOf(IllegalArgumentException.class);
-        invite();
+        var invitation = invite();
+        assertThat(invitation.phase()).isEqualTo("incoming");
+        assertThat(invitation.rival().avatar().id()).isEqualTo(host);
         assertThatThrownBy(() -> room.battleAction("a", match, "accept", 0, "", 110)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> room.startBattle("c", guest, 110)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> room.battleAction("c", match, "accept", 0, "", 110)).isInstanceOf(IllegalStateException.class);
@@ -190,26 +193,17 @@ class RooftopBattleTest {
         assertThat(end.result()).isEqualTo("draw");
     }
 
-    @Test
-    void burnCanDecideTheOutcomeOnTheSameTurnAsDirectDamage() {
+    @ParameterizedTest
+    @CsvSource({"PULSE, 0", "FLAME, 10"})
+    void directAndBurnDamageResolveSimultaneousKnockoutsAndReleasePlayers(String move, int finalBurn) {
         accept();
         for (int i = 1; i <= 3; i++) turn(i, "PULSE", "PULSE");
-        turn(4, "FLAME", "PULSE");
-        var end = turn(5, "PULSE", "PULSE");
-        assertThat(end.me().hp()).isZero();
-        assertThat(end.rival().burnDamage()).isEqualTo(10);
-        assertThat(end.rival().hp()).isZero();
-        assertThat(end.result()).isEqualTo("draw");
-    }
-
-    @Test
-    void resolvesKnockoutsSimultaneouslyAndReleasesBothPlayers() {
-        accept();
-        for (int i = 1; i <= 4; i++) turn(i, "PULSE", "PULSE");
+        turn(4, move, "PULSE");
         var end = turn(5, "PULSE", "PULSE");
         assertThat(end.result()).isEqualTo("draw");
         assertThat(end.me().hp()).isZero();
         assertThat(end.rival().hp()).isZero();
+        assertThat(end.rival().burnDamage()).isEqualTo(finalBurn);
         assertThat(room.tick(400).players()).noneMatch(RooftopRoom.Pose::battling);
         room.startBattle("b", host, 500);
         assertThat(update("a", 500).phase()).isEqualTo("incoming");

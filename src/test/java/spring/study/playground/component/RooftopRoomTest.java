@@ -1,6 +1,9 @@
 package spring.study.playground.component;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import spring.study.common.component.ModerationPolicy;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.member.entity.Member;
@@ -19,15 +22,15 @@ import static org.mockito.Mockito.*;
 class RooftopRoomTest {
     final RooftopRoom room = new RooftopRoom(mock(RooftopJournal.class));
 
-    @Test void sharedGesturesExpireAndDoNotChangeSeatOwnership() {
-        room.enter("guest",1,"방문자",AvatarProfile.DEFAULT);
-        for(String action:java.util.List.of("wave","clap","sit","dance")) {
-            room.gesture("guest",action,1000);
-            var pose=room.tick(1100).players().get(0);
-            assertThat(pose.gesture()).isEqualTo(action);
-            assertThat(pose.seated()).isFalse();
-            assertThat(room.tick(5000).players().get(0).gesture()).isNull();
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"wave", "clap", "sit", "dance"})
+    void sharedGesturesExpireAndDoNotChangeSeatOwnership(String action) {
+        room.enter("guest", 1, "방문자", AvatarProfile.DEFAULT);
+        room.gesture("guest", action, 1000);
+        var pose = room.tick(1100).players().get(0);
+        assertThat(pose.gesture()).isEqualTo(action);
+        assertThat(pose.seated()).isFalse();
+        assertThat(room.tick(5000).players().get(0).gesture()).isNull();
     }
 
     @Test
@@ -76,6 +79,7 @@ class RooftopRoomTest {
     @Test
     void movementHonorsTimeObstaclesAndInputLoss() {
         var initial = room.enter("a", 1, "민트", AvatarProfile.DEFAULT).state().players().get(0);
+        assertThatThrownBy(() -> room.sit("a")).isInstanceOf(IllegalArgumentException.class);
         long time = 1000;
         room.tick(time);
         room.move("a", 1, 1, time);
@@ -94,7 +98,7 @@ class RooftopRoomTest {
     }
 
     @Test
-    void restoresFreeBenchOrNearbyStandingSpot() {
+    void onlyOnePlayerCanUseABenchAndMovingFreesTheSeat() {
         var bench = RooftopMap.GARDEN.benches().get(0);
         var saved = new AvatarProfile(AvatarLook.DEFAULT, null, new AvatarPosition(bench.x(), bench.z(), 0.0));
         var first = room.enter("a", 1, "주민", saved).state().players().get(0);
@@ -106,9 +110,10 @@ class RooftopRoomTest {
         assertThat(second.x()).isEqualTo(bench.x());
         assertThat(second.z()).isCloseTo(bench.z(), within(1.0));
         assertThat(RooftopMap.GARDEN.walkable(second.x(), second.z())).isTrue();
-        room.leave("a");
+        assertThatThrownBy(() -> room.sit("b")).isInstanceOf(IllegalArgumentException.class);
+        room.move("a", 0, 1, 1000);
         room.sit("b");
-        assertThat(room.tick(1000).players().get(0).seated()).isTrue();
+        assertThat(room.tick(1100).players()).extracting(RooftopRoom.Pose::seated).containsExactly(false, true);
     }
 
     @Test
@@ -125,23 +130,6 @@ class RooftopRoomTest {
             assertThat(pose.z()).isEqualTo(-2.6);
             assertThat(pose.angle()).isZero();
         }
-    }
-
-    @Test
-    void sittingNeedsProximityAndMovingStandsUp() {
-        room.enter("a", 1, "주민", AvatarProfile.DEFAULT);
-        assertThatThrownBy(() -> room.sit("a")).isInstanceOf(IllegalArgumentException.class);
-        long now = 1000;
-        room.tick(now);
-        for (int i = 0; i < 14; i++) {
-            room.move("a", i < 9 ? 0 : 1, i < 9 ? 1 : 0, now);
-            now += 100;
-            room.tick(now);
-        }
-        room.sit("a");
-        assertThat(room.tick(now + 100).players().get(0).seated()).isTrue();
-        room.move("a", 0, 1, now + 100);
-        assertThat(room.tick(now + 200).players().get(0).seated()).isFalse();
     }
 
     @Test
@@ -180,15 +168,11 @@ class RooftopRoomTest {
         assertThat(room.tick(1200).players().get(0).name()).isEqualTo("공개 이름");
     }
 
-    @Test
-    void privateOrEmailNamesHideEmailInLabels() {
-        Member member = Member.builder().id(1L).email("private@example.test").name("이름").role(Role.USER).build();
-        member.setVisibility(CommonVisibility.PRIVATE);
-        assertThat(RooftopAccess.publicName(member)).isEqualTo("옥상 주민");
-        member.setVisibility(CommonVisibility.PUBLIC);
-        member.setName(member.getEmail());
-        assertThat(RooftopAccess.publicName(member)).isEqualTo("옥상 주민");
-        member.setName("");
+    @ParameterizedTest
+    @CsvSource({"PRIVATE, 이름", "PUBLIC, private@example.test", "PUBLIC, ''"})
+    void privateOrEmailNamesHideEmailInLabels(CommonVisibility visibility, String name) {
+        var member = Member.builder().id(1L).email("private@example.test").name(name).role(Role.USER).build();
+        member.setVisibility(visibility);
         assertThat(RooftopAccess.publicName(member)).isEqualTo("옥상 주민");
     }
 

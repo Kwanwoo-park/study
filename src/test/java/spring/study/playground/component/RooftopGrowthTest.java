@@ -3,10 +3,8 @@ package spring.study.playground.component;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import spring.study.H2JpaTest;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.organizer.CalendarService;
@@ -24,8 +22,7 @@ import java.time.YearMonth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
-@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({RooftopGrowth.class, RooftopRoom.class, AvatarService.class, RooftopJournal.class,
         RooftopSeason.class, Marks.class, RoofActions.class, Raid.class, WorkspaceService.class, CalendarService.class})
 class RooftopGrowthTest {
