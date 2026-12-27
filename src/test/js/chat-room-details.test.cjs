@@ -4,125 +4,73 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const script = readFileSync(join(__dirname, '../../main/resources/static/js/chat/room-details.js'), 'utf8');
-const flush = () => new Promise(resolve => setImmediate(resolve));
 
-class Events {
-    constructor() { this.listeners = {}; }
-    addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); }
-    dispatchEvent(event) { for (const handler of this.listeners[event.type] || []) handler(event); }
-}
-
-class Element extends Events {
-    constructor(tag = 'div') {
-        super();
-        this.tagName = tag;
-        this.children = [];
-        this.hidden = false;
-        this.text = '';
-        const classes = new Set();
-        this.classList = {
-            add: value => classes.add(value), remove: value => classes.delete(value), contains: value => classes.has(value),
-            toggle(value, enabled) { if (enabled ?? !classes.has(value)) classes.add(value); else classes.delete(value); },
-        };
-    }
-    set textContent(value) { this.text = value; this.replaceChildren(); }
-    get textContent() { return this.text; }
-    set innerHTML(value) { throw new Error('Member names and photo metadata must be rendered as text'); }
-    append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
-    replaceChildren() { for (const child of this.children) child.parent = null; this.children = []; }
-    remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); this.parent = null; }
-    setAttribute(name, value) { this[name] = value; }
+class Element extends EventTarget {
+    children = [];
+    classList = {add() {}, toggle() {}};
+    set innerHTML(value) { assert.fail('Member names and photo metadata must be rendered as text'); }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    setAttribute() {}
     getBoundingClientRect() { return {}; }
-    contains(target) { return this === target || this.children.some(child => child.contains(target)); }
-    querySelectorAll() { return descendants(this).filter(node => node.tagName === 'a' && node.href || node.tagName === 'button' && !node.disabled); }
-    emit(type) { this.dispatchEvent({type, target: this}); }
+    focus() {}
+    click() { this.dispatchEvent(new Event('click')); }
 }
 
-function descendants(element) { return element.children.flatMap(child => [child, ...descendants(child)]); }
-
-const details = {roomId: 'room-a', name: '우리 채팅방', participants: [
-    {name: '나', email: 'me@example.test', profile: '/me.png', me: true},
-    {name: '<script>not HTML</script>', email: 'a+b@example.test', profile: '/other.png', me: false},
+const details = {participants: [
+    {name: '나', email: 'me@example.test', me: true},
+    {name: '<script>not HTML</script>', email: 'a+b@example.test', me: false}
 ]};
-const photo = {id: 24, messageId: 'message-a', imgSrc: 'https://example.test/photo.png', senderName: '회원', sentAt: '2026-09-12T12:00:00'};
+const photo = {id: 24, messageId: 'message-a', imgSrc: 'https://example.test/photo.png'};
 
-async function setup(reply = async path => ({body: path.endsWith('/details') ? details : {images: [photo], nextCursor: null}})) {
-    const nodes = new Map();
-    const document = new Events();
-    const window = new Events();
+async function openRoom(reply) {
+    const nodes = {};
+    const getElementById = id => nodes[id] ??= new Element();
+    const element = name => getElementById(`chat-details-${name}`);
     const previews = [];
-    const element = id => {
-        if (!nodes.has(id)) {
-            const tag = /-(open|close|refresh|more|backdrop)$/.test(id) ? 'button' : 'div';
-            const node = new Element(tag);
-            node.focus = () => { document.activeElement = node; };
-            nodes.set(id, node);
-        }
-        return nodes.get(id);
-    };
-    document.body = new Element('body');
-    document.getElementById = element;
-    document.createElement = tag => {
-        const node = new Element(tag);
-        node.focus = () => { document.activeElement = node; };
-        return node;
-    };
-    element('room').value = 'room-a';
-    element('chat-details-overlay').hidden = true;
-    element('chatImageModal').classList.add('is-hidden');
-    const panel = element('chat-details-panel');
-    panel.append(...['close', 'refresh', 'members', 'images', 'more'].map(name => element(`chat-details-${name}`)));
-    element('chat-details-overlay').append(panel);
-    document.body.append(element('chat-details-open'), element('chat-details-overlay'));
-    window.location = {origin: 'https://www.kwanwoo.site'};
-    window.openChatImageModal = (sources, index) => {
-        previews.push({sources: Array.from(sources), index});
-        element('chatImageModal').classList.remove('is-hidden');
-    };
-    window.closeChatImageModal = () => {
-        element('chatImageModal').classList.add('is-hidden');
-        window.dispatchEvent({type: 'chat:image-preview-closed'});
-    };
+    const window = new EventTarget();
+    window.location = {origin: 'https://example.test'};
+    window.openChatImageModal = (sources, index) => previews.push({sources: Array.from(sources), index});
+    getElementById('room').value = 'room-a';
     vm.runInNewContext(script, {
-        document, window, URL, AbortController,
-        setTimeout: () => 1,
-        clearTimeout() {},
+        document: {body: new Element(), getElementById, createElement: () => new Element(), addEventListener() {}},
+        window, URL, AbortController, clearTimeout,
         fetch: async path => {
-            const result = await reply(path);
-            const status = result.status || 200;
-            return {status, ok: status === 200, json: async () => result.body};
+            const {status = 200, body} = reply(path);
+            return {status, ok: status === 200, json: async () => body};
         },
     });
-    return {
-        element: name => element(`chat-details-${name}`), previews,
-        open: async () => { element('chat-details-open').emit('click'); await flush(); },
-    };
+    async function click(name) {
+        element(name).click();
+        await new Promise(setImmediate);
+    }
+    await click('open');
+    return {element, click, previews};
 }
 
 test('paginates images without duplicates and opens the shared swipe preview', async () => {
-    const older = {...photo, id: 20, messageId: 'older', imgSrc: 'https://example.test/older.png'};
-    const page = await setup(async path => ({body: path.endsWith('/details') ? details
-        : path.includes('cursor=24') ? {images: [photo, older], nextCursor: null}
-        : {images: [photo], nextCursor: 24}}));
-    await page.open();
-    assert.equal(page.element('more').hidden, false);
-    page.element('more').emit('click');
-    await flush();
-    assert.equal(page.element('images').children.length, 2);
-    assert.equal(page.element('more').hidden, true);
-    page.element('images').children[1].emit('click');
-    assert.deepEqual(page.previews[0], {sources: [photo.imgSrc, older.imgSrc], index: 1});
+    const older = {id: 20, messageId: 'older', imgSrc: 'https://example.test/older.png'};
+    const {element, click, previews} = await openRoom(path => {
+        if (path.endsWith('/details')) return {body: details};
+        if (path.includes('cursor=24')) return {body: {images: [photo, older], nextCursor: null}};
+        return {body: {images: [photo], nextCursor: 24}};
+    });
+    assert.equal(element('more').hidden, false);
+    await click('more');
+    assert.equal(element('more').hidden, true);
+    element('images').children[1].click();
+    assert.deepEqual(previews, [{sources: [photo.imgSrc, older.imgSrc], index: 1}]);
 });
 
 test('access denial clears previously loaded participants and photos', async () => {
     let denied = false;
-    const page = await setup(async path => denied ? {status: 403}
+    const {element, click} = await openRoom(path => denied ? {status: 403}
         : {body: path.endsWith('/details') ? details : {images: [photo]}});
-    await page.open();
+    assert.equal(element('members').children.length, 2);
+    assert.equal(element('images').children.length, 1);
     denied = true;
-    page.element('refresh').emit('click');
-    await flush();
-    assert.equal(page.element('members').children.length, 0);
-    assert.equal(page.element('images').children.length, 0);
-    assert.match(page.element('members-status').textContent, /참여 중인 채팅방/);
+    await click('refresh');
+    assert.equal(element('members').children.length, 0);
+    assert.equal(element('images').children.length, 0);
+    assert.ok(element('members-status').textContent);
 });

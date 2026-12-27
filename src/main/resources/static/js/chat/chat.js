@@ -258,9 +258,9 @@ async function recoverMessages(after) {
             for (const item of data.message) {
                 if (trackRenderedMessage(item)) insertChatMessage(messages, item, data.img[item.id]);
             }
+            messageView.refresh();
             after = data.hasMore ? data.message.at(-1)?.id : null;
         } while (after && !pageLeaving);
-        messageView.refresh();
         if (stickToBottom) {
             scrollToBottom();
             markCurrentRoomRead();

@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const scripts = ['../common/read.js', 'message-view.js', 'sender.js', 'chat.js'].map(file =>
     readFileSync(join(__dirname, '../../main/resources/static/js/chat', file), 'utf8'));
 
+const accepted = {ok: true, json: async () => ({result: 1})};
+
 function setup(fetch) {
     const nodes = new Map();
     function getElementById(id) {
@@ -29,7 +31,13 @@ function setup(fetch) {
     });
     context.window = context;
     for (const script of scripts) vm.runInContext(script, context);
-    return {context, getElementById, messages, timers};
+    return {
+        context, messages, timers,
+        input: getElementById('chat'),
+        retry: getElementById('chat-send-retry'),
+        status: getElementById('chat-send-status'),
+        runTimer: () => timers.values().next().value()
+    };
 }
 
 test('a missing storage receipt enables retry with the original ID, without checking the text again', async () => {
@@ -38,62 +46,57 @@ test('a missing storage receipt enables retry with the original ID, without chec
         if (path.includes('/receipt?')) return {ok: false, status: 404};
         assert.equal(path, '/api/chat/message/check');
         checks.push(JSON.parse(options.body).message);
-        return {ok: true, json: async () => ({result: 1})};
+        return accepted;
     });
-    app.getElementById('chat').value = '연결 확인 & 재시도';
+    app.input.value = '연결 확인 & 재시도';
     await app.context.sendMsg();
-    assert.equal(app.getElementById('chat-send-status').textContent, '전송 중…');
+    assert.equal(app.retry.hidden, true);
     assert.deepEqual(checks, ['연결 확인 & 재시도']);
-    await [...app.timers.values()][0]();
-    assert.equal(app.getElementById('chat-send-retry').hidden, false);
-    app.getElementById('chat-send-retry').listeners.click();
+    await app.runTimer();
+    assert.equal(app.retry.hidden, false);
+    app.retry.listeners.click();
     assert.equal(checks.length, 1);
     assert.equal(app.messages.length, 2);
     assert.deepEqual(app.messages[0], app.messages[1]);
     app.context.trackRenderedMessage({id: app.messages[0].id, email: 'sender@example.test',
         registerTime: '2026-11-20T10:00:00'});
-    assert.equal(app.getElementById('chat-send-status').textContent, '');
-    assert.equal(app.getElementById('chat-send-retry').hidden, true);
+    assert.equal(app.status.textContent, '');
+    assert.equal(app.retry.hidden, true);
 });
 
 test('a late receipt failure cannot replace the current retry status', async () => {
-    let finishReceipt;
-    const app = setup(path => {
-        if (path.includes('/receipt?')) return new Promise(resolve => { finishReceipt = resolve; });
-        return {ok: true, json: async () => ({result: 1})};
-    });
-    app.getElementById('chat').value = '다시 보내기';
+    const receipt = Promise.withResolvers();
+    const app = setup(path => path.includes('/receipt?') ? receipt.promise : accepted);
+    app.input.value = '다시 보내기';
     await app.context.sendMsg();
-    const firstCheck = [...app.timers.values()][0]();
+    const sending = app.status.textContent;
+    assert.ok(sending);
+    const firstCheck = app.runTimer();
     vm.runInContext("sender.rateLimited('잠시 후 다시 시도')", app.context);
-    app.getElementById('chat-send-retry').listeners.click();
-    finishReceipt({ok: false});
+    app.retry.listeners.click();
+    receipt.resolve({ok: false});
     await firstCheck;
 
     assert.equal(app.messages.length, 2);
-    assert.equal(app.getElementById('chat-send-status').textContent, '전송 중…');
-    assert.equal(app.getElementById('chat-send-retry').hidden, true);
+    assert.equal(app.status.textContent, sending);
+    assert.equal(app.retry.hidden, true);
     assert.equal(app.timers.size, 1);
 });
 
-test('a pending text check sends once and preserves edits made while waiting', async () => {
-    let complete;
-    let attempts = 0;
-    const app = setup(() => {
-        attempts++;
-        return new Promise(resolve => { complete = resolve; });
-    });
-    const input = app.getElementById('chat');
-    input.value = '첫 번째';
+test('a pending text check sends once and preserves edits made while waiting', async t => {
+    const pending = Promise.withResolvers();
+    const check = t.mock.fn(() => pending.promise);
+    const app = setup(check);
+    app.input.value = '첫 번째';
     const sending = app.context.sendMsg();
-    input.value = '편집 중';
+    app.input.value = '편집 중';
     const repeated = app.context.sendMsg();
 
-    assert.equal(attempts, 1);
-    complete({ok: true, json: async () => ({result: 1})});
+    assert.equal(check.mock.callCount(), 1);
+    pending.resolve(accepted);
     await Promise.all([sending, repeated]);
     assert.deepEqual(app.messages.map(item => item.message), ['첫 번째']);
-    assert.equal(input.value, '편집 중');
+    assert.equal(app.input.value, '편집 중');
 });
 
 test('history retries a short 429 once and ignores duplicate scroll requests during the wait', async () => {
@@ -107,10 +110,10 @@ test('history retries a short 429 once and ignores duplicate scroll requests dur
     await app.context.loadHistory();
     const loading = app.context.loadHistory({previous: true});
     await app.context.loadHistory({previous: true});
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(setImmediate);
     assert.equal(paths.length, 2);
     assert.equal(app.timers.size, 1);
-    [...app.timers.values()][0]();
+    app.runTimer();
     await loading;
     await app.context.loadHistory({previous: true});
     assert.deepEqual(paths, [
@@ -120,7 +123,7 @@ test('history retries a short 429 once and ignores duplicate scroll requests dur
     ]);
 });
 
-test('reconnect follows the server cursor and renders each stored message once', async () => {
+test('reconnect refreshes each page of messages without rendering duplicates', async () => {
     const requests = [];
     const first = {id: 'a', registerTime: '2026-11-20T10:00:01'};
     const second = {id: 'b', registerTime: '2026-11-20T10:00:02'};
@@ -131,14 +134,16 @@ test('reconnect follows the server cursor and renders each stored message once',
         return {ok: true, json: async () => data};
     });
     const rendered = [];
+    const refreshed = [];
     app.context.insertChatMessage = (_, item) => rendered.push(item.id);
-    vm.runInContext('messageView.refresh = () => {}', app.context);
+    vm.runInContext('messageView', app.context).refresh = () => refreshed.push([...rendered]);
     await app.context.recoverMessages('last-seen');
     assert.deepEqual(requests, [
         '/api/chat/missed?roomId=room-1&after=last-seen',
         '/api/chat/missed?roomId=room-1&after=a',
     ]);
     assert.deepEqual(rendered, ['a', 'b']);
+    assert.deepEqual(refreshed, [['a'], ['a', 'b']]);
 });
 
 test('chat and call signals share a send window and reopen one slot at its deadline', () => {

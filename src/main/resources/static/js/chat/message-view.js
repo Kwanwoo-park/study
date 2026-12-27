@@ -456,6 +456,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         const time = document.createElement('span');
 
         time.className = "chat-message-time";
+        time.dataset.minute = Math.floor(date.getTime() / 60_000);
         time.innerText = messageTimeFormatter.format(date);
         messageArea.append(time);
     }
@@ -464,6 +465,12 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         window.ChatQuotes?.refresh();
         const msgArea = document.querySelector('.list-group-flush');
         msgArea.querySelectorAll('.chat-date-separator').forEach(separator => separator.remove());
+
+        const times = msgArea.querySelectorAll('.chat-message-time');
+        times.forEach((time, index) => {
+            const hide = time.dataset.minute === times[index + 1]?.dataset.minute;
+            if (time.hidden !== hide) time.hidden = hide;
+        });
 
         let previousDate = '';
         msgArea.querySelectorAll('.chat-message-row').forEach(messageRow => {

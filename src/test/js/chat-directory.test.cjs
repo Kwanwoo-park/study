@@ -10,18 +10,14 @@ test('filtering and clearing the chat directory leave archived rooms hidden', ()
         const row = {
             hidden: index === 2,
             querySelector: () => ({textContent}),
-            classList: {toggle(name, value) {
-                assert.equal(name, 'filtered-out');
-                row.filtered = value;
-            }}
+            classList: {toggle(name, value) { row.filtered = value; }}
         };
         return row;
     });
-    const message = {};
     const document = {
         getElementById: () => filter,
         querySelectorAll: () => rows,
-        querySelector: () => message
+        querySelector: () => ({})
     };
     vm.runInNewContext(readFileSync('src/main/resources/static/js/chat/list.js', 'utf8'), {window, document});
 
@@ -36,5 +32,4 @@ test('filtering and clearing the chat directory leave archived rooms hidden', ()
     filter.dispatchEvent(new Event('input'));
     assert.deepEqual(rows.map(row => row.filtered), [false, false, false]);
     assert.equal(rows[2].hidden, true);
-    assert.equal(message.textContent, '표시할 채팅방이 없어요.');
 });

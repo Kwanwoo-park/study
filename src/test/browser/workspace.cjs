@@ -48,6 +48,24 @@ function chatLinks(check) {
     check(draw('invite', '옥상 놀이터에 초대합니다.\n/playground').querySelector('pre a').getAttribute('href') === '/playground', 'invite');
     view.applyEvent({id:'one', action:'DELETED_FOR_ALL'});
     check(!row.querySelector('a'), 'deleted link');
+
+    list.replaceChildren();
+    const visibleTimes = () => [...list.querySelectorAll('.chat-message-time')]
+        .filter(time => time.getClientRects().length)
+        .map(time => time.closest('.chat-message-row').dataset.messageId).join(',');
+    draw('first', '첫 메시지', {registerTime:'2026-12-27T10:20:00'});
+    view.refresh();
+    check(visibleTimes() === 'first', 'single message timestamp');
+    draw('last', '같은 분', {registerTime:'2026-12-27T10:20:59.999', member:{email:'other', name:'상대'}});
+    view.refresh();
+    check(visibleTimes() === 'last', 'only the last timestamp in a minute across senders');
+    list.prepend(draw('older', '이전 대화', {registerTime:'2026-12-27T10:20:00'}));
+    draw('next', '다음 분', {registerTime:'2026-12-27T10:21:00'});
+    draw('tomorrow', '다음 날', {registerTime:'2026-12-28T10:21:00'});
+    view.refresh();
+    check(visibleTimes() === 'last,next,tomorrow', 'history, minute and date boundaries');
+    view.applyEvent({id:'last', action:'DELETED_FOR_ALL'});
+    check(visibleTimes() === 'first,next,tomorrow', 'restore timestamp after deletion');
 }
 
 function fixtures() {
