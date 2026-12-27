@@ -4,6 +4,7 @@
 
 - Notification records no longer expire automatically. Reading changes only `readStatus`, preserving the event timestamp and displaying the card dimmed. Account withdrawal still removes the member's records.
 - `/api/notification/history` defaults to `period=DAY`; More expands through `WEEK`, `MONTH`, and `ALL`. Optional `group` filters the history. Each response contains at most 30 entries, plus `hasMore`, `asOf`, and the next `beforeTime` / `beforeId` cursor. Reuse `asOf` and both cursor values when paging or expanding the period.
+- History and unread-count requests share the member's API read limit. The browser retries a history GET once when HTTP 429 includes `Retry-After: 1`. For a longer wait or a second 429, it displays the delay and keeps the same filters and cursor for a manual retry.
 - `DELETE /api/notification/{id}` deletes only the authenticated member's notification and propagates a read watermark to suppress cached popups. Pending Kafka delivery skips records that have already been deleted.
 - The existing load/sort APIs remain available for older clients. Notifications deleted by the previous retention job cannot be recovered by this change.
 
@@ -12,7 +13,7 @@
 - Individual reads, read-all, chat-room reads, and call notification closure register a read watermark in the existing DB transaction.
 - Only `afterCommit` updates the current server's SSE cache and publishes the watermark to Redis channel `notification-read-events`. Rollback leaves both unchanged.
 - Every application instance subscribes to this channel. Its cached notifications and connected browser tabs receive the same read scope.
-- Reconnection reads only local memory, not the notification table. Existing unread-count API calls are unchanged.
+- The SSE connection replays cached events from local memory. The browser handles notifications immediately and batches unread-count refreshes over 500 ms. Changes during an outstanding refresh trigger one follow-up. The history response already includes unread totals for all groups, so replayed events at or before `asOf` do not add unread cards or increment those totals again.
 
 ## Ordering and scope
 

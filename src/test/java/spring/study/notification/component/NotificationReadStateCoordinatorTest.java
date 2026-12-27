@@ -1,12 +1,10 @@
 package spring.study.notification.component;
 
+import spring.study.H2JpaTest;
 import spring.study.common.trace.TraceFlow;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import spring.study.common.config.JacksonConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,9 +29,8 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest(showSql = false, properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
-@Import({TraceFlow.class, NotificationService.class, NotificationReadStateCoordinator.class, MessageProducer.class})
+@H2JpaTest
+@Import({JacksonConfig.class, TraceFlow.class, NotificationService.class, NotificationReadStateCoordinator.class, MessageProducer.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class NotificationReadStateCoordinatorTest {
     @Autowired TransactionTemplate transactions;
@@ -45,7 +42,6 @@ class NotificationReadStateCoordinatorTest {
     @MockitoBean EmitterService emitters;
     @MockitoBean NotificationRealtimePublisher publisher;
     @MockitoBean IntegrationEventLogService eventLogs;
-    @MockitoBean ObjectMapper json;
 
     @Test
     void readStateUpdatesAfterCommitAndRetriesRedis() {

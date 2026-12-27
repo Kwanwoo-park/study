@@ -26,60 +26,61 @@ const inboxItemsById = new Map();
 const deletedInboxIds = new Set();
 let notificationGroup = '';
 let inboxPeriodIndex = 0;
-let notificationAsOf = '';
-let inboxBeforeTime = '';
-let inboxBeforeId = '';
-let notificationHasMore = true;
+let inboxCursor = {hasMore: true};
 let notificationLoading = false;
 
-window.onload = () => loadNotification();
+document.addEventListener('DOMContentLoaded', loadNotification);
 
 async function loadNotification() {
     if (notificationLoading) return;
-    notificationLoading = true;
     notificationError.textContent = '';
     fnSetHistoryLoading(true);
 
-    const params = new URLSearchParams({period: notificationPeriods[inboxPeriodIndex].value});
+    const period = notificationPeriods[inboxPeriodIndex];
+    const params = new URLSearchParams({period: period.value});
     if (notificationGroup) params.set('group', notificationGroup);
-    if (notificationAsOf) params.set('asOf', notificationAsOf);
-    if (inboxBeforeTime) {
-        params.set('beforeTime', inboxBeforeTime);
-        params.set('beforeId', inboxBeforeId);
+    if (inboxCursor.asOf) params.set('asOf', inboxCursor.asOf);
+    if (inboxCursor.nextBeforeTime) {
+        params.set('beforeTime', inboxCursor.nextBeforeTime);
+        params.set('beforeId', inboxCursor.nextBeforeId);
     }
 
     try {
-        const response = await fetch(`/api/notification/history?${params}`, {credentials: 'include'});
+        const response = await fetchRead(`/api/notification/history?${params}`);
+        if (response.status === 429) {
+            const seconds = Number(response.headers.get('Retry-After'));
+            const wait = Number.isSafeInteger(seconds) && seconds > 0 ? seconds + '초 후' : '잠시 후';
+            notificationError.textContent = `알림 조회 요청이 많습니다. ${wait} 다시 시도해 주세요.`;
+            return;
+        }
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error('알림 조회 실패');
 
-        notificationAsOf = data.asOf;
-        inboxBeforeTime = data.nextBeforeTime;
-        inboxBeforeId = data.nextBeforeId;
-        notificationHasMore = data.hasMore;
+        const {asOf, nextBeforeTime, nextBeforeId, hasMore} = data;
+        inboxCursor = {asOf, nextBeforeTime, nextBeforeId, hasMore};
         Object.keys(inboxGroupButtons).forEach(group => unreadByGroup[group] = 0);
         data.unreadCounts.forEach(item => unreadByGroup[item.group] = item.count);
         fnRenderUnreadCounts();
         data.list.forEach(original => {
-            if (deletedInboxIds.has(String(original.id))) return;
+            const key = String(original.id);
+            if (deletedInboxIds.has(key)) return;
             const item = fnApplyReadWatermarks(original);
-            const previous = inboxItemsById.get(String(item.id));
-            if (previous && fnRevisionKey(previous.updateTime) > fnRevisionKey(item.updateTime)) return;
-            inboxItemsById.set(String(item.id), item);
+            const previous = inboxItemsById.get(key);
+            if (previous && fnNotificationRevision(previous) > fnNotificationRevision(item)) return;
+            inboxItemsById.set(key, item);
             fnDrawNotification(item);
         });
-        notificationRange.textContent = `${notificationPeriods[inboxPeriodIndex].label} 알림`;
-    } catch (error) {
+        notificationRange.textContent = `${period.label} 알림`;
+    } catch {
         notificationError.textContent = '알림을 불러오지 못했습니다. 다시 시도해주세요.';
-        notificationHasMore = true;
     } finally {
-        notificationLoading = false;
         fnSetHistoryLoading(false);
         fnUpdateInboxControls();
     }
 }
 
 function fnSetHistoryLoading(loading) {
+    notificationLoading = loading;
     notificationList.setAttribute('aria-busy', String(loading));
     document.querySelectorAll('.noti-group button').forEach(button => button.disabled = loading);
     inboxMoreButton.disabled = loading;
@@ -87,20 +88,21 @@ function fnSetHistoryLoading(loading) {
 }
 
 function fnUpdateInboxControls() {
-    notificationEmpty.hidden = notificationList.children.length > 0;
-    notificationEmpty.textContent = '이 기간에 받은 알림이 없습니다.';
-    inboxMoreButton.hidden = !notificationHasMore && inboxPeriodIndex === notificationPeriods.length - 1;
-    if (notificationHasMore) {
-        inboxMoreButton.textContent = '더보기';
-        return;
-    }
+    const failed = Boolean(notificationError.textContent);
     const nextPeriod = notificationPeriods[inboxPeriodIndex + 1];
-    if (nextPeriod) inboxMoreButton.textContent = `더보기 · ${nextPeriod.label}`;
+    notificationEmpty.hidden = failed || notificationList.children.length > 0;
+    inboxMoreButton.hidden = !failed && !inboxCursor.hasMore && !nextPeriod;
+    if (failed) inboxMoreButton.textContent = '다시 시도';
+    else if (inboxCursor.hasMore) inboxMoreButton.textContent = '더보기';
+    else if (nextPeriod) inboxMoreButton.textContent = `더보기 · ${nextPeriod.label}`;
 }
 
 function fnLoadMoreNotifications() {
     if (notificationLoading) return;
-    if (!notificationHasMore && inboxPeriodIndex < notificationPeriods.length - 1) inboxPeriodIndex++;
+    if (!inboxCursor.hasMore && notificationPeriods[inboxPeriodIndex + 1]) {
+        inboxPeriodIndex++;
+        inboxCursor.hasMore = true;
+    }
     return loadNotification();
 }
 
@@ -108,10 +110,7 @@ function fnClick(group) {
     if (notificationLoading) return;
     notificationGroup = group;
     inboxPeriodIndex = 0;
-    notificationAsOf = '';
-    inboxBeforeTime = '';
-    inboxBeforeId = '';
-    notificationHasMore = true;
+    inboxCursor = {hasMore: true};
     notificationList.replaceChildren();
     document.querySelectorAll('.noti-group button').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.group === group));
@@ -147,8 +146,7 @@ function fnDrawNotification(item, prepend = false) {
     readButton.type = 'button';
     readButton.className = 'btn btn-outline-dark mark-as-read-button';
     readButton.disabled = item.readStatus === 'READ';
-    readButton.textContent = '읽음으로 표시';
-    if (readButton.disabled) readButton.textContent = '읽음';
+    readButton.textContent = readButton.disabled ? '읽음' : '읽음으로 표시';
     readButton.onclick = () => fnRead(item.id);
 
     const deleteButton = document.createElement('button');
@@ -186,7 +184,7 @@ async function fnDeleteNotification(id, button) {
         deletedInboxIds.add(String(id));
         inboxItemsById.delete(String(id));
         document.getElementById(`notification-${id}`).remove();
-        fnUpdateUnreadDot();
+        fnQueueUnreadDot();
         fnUpdateInboxControls();
     } catch (error) {
         button.disabled = false;
@@ -219,18 +217,21 @@ function fnUpdateInbox(notification) {
     const key = String(notification.id);
     if (deletedInboxIds.has(key)) return;
     const previous = inboxItemsById.get(key);
-    if (previous && fnRevisionKey(notification.updateTime) < fnRevisionKey(previous.updateTime)) return;
+    const revision = fnNotificationRevision(notification);
+    if (previous && revision < fnNotificationRevision(previous)) return;
     if (notification.readStatus === 'READ') {
         fnMarkInboxItemRead(notification.id);
         inboxItemsById.set(key, notification);
         return;
     }
+    // History already counts the whole inbox, including cached events outside this page.
+    if (inboxCursor.asOf && revision && revision <= fnRevisionKey(inboxCursor.asOf)) return;
     inboxItemsById.set(key, notification);
     if ((!previous || previous.readStatus === 'READ') && unreadByGroup[notification.notiGroup] != null) {
         unreadByGroup[notification.notiGroup]++;
         fnRenderUnreadCounts();
     }
-    if (notificationAsOf && (!notificationGroup || notificationGroup === notification.notiGroup)) {
+    if (inboxCursor.asOf && (!notificationGroup || notificationGroup === notification.notiGroup)) {
         fnDrawNotification(notification, true);
         fnUpdateInboxControls();
     }

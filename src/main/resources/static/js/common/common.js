@@ -9,6 +9,8 @@ const callAlerts = notificationTitleOnly ? null : createCallAlerts({
 let loadingVisibility = false;
 let unreadTitlePrefix = '';
 let unreadRequest = 0;
+let unreadTimer = null;
+let unreadDirty = false;
 const readWatermarks = new Map();
 const latestNotifications = new Map();
 
@@ -18,18 +20,20 @@ function fnRevisionKey(value) {
     return `${whole}.${fraction.padEnd(9, '0')}`;
 }
 
+function fnNotificationRevision(notification) {
+    return fnRevisionKey(notification.updateTime || notification.registerTime);
+}
+
 function fnMatchesRead(notification, read) {
     if (read.notificationId != null && String(read.notificationId) !== String(notification.id)) return false;
     if (read.notiGroup != null && (read.notiGroup !== notification.notiGroup || read.url !== notification.url)) return false;
-    const revision = fnRevisionKey(notification.updateTime || notification.registerTime);
+    const revision = fnNotificationRevision(notification);
     return !revision || revision <= fnRevisionKey(read.readBefore);
 }
 
 function fnApplyReadWatermarks(notification) {
     const latest = latestNotifications.get(String(notification.id));
-    if (latest && latest.readStatus === 'READ'
-            && fnRevisionKey(latest.updateTime || latest.registerTime)
-                >= fnRevisionKey(notification.updateTime || notification.registerTime)) {
+    if (latest?.readStatus === 'READ' && fnNotificationRevision(latest) >= fnNotificationRevision(notification)) {
         return {...notification, readStatus: 'READ'};
     }
     for (const read of readWatermarks.values()) {
@@ -42,8 +46,7 @@ function fnAcceptEvent(notification) {
     const key = String(notification.id);
     const previous = latestNotifications.get(key);
     if (previous) {
-        const order = fnRevisionKey(notification.updateTime || notification.registerTime)
-            .localeCompare(fnRevisionKey(previous.updateTime || previous.registerTime));
+        const order = fnNotificationRevision(notification).localeCompare(fnNotificationRevision(previous));
         if (order < 0 || (order === 0 && previous.readStatus === 'READ' && notification.readStatus !== 'READ')) return false;
         if (order === 0 && previous.readStatus === notification.readStatus && previous.message === notification.message && previous.url === notification.url) return false;
     }
@@ -73,7 +76,7 @@ function fnHandleReadEvent(read) {
     }
     callAlerts?.handleRead(read);
     if (typeof fnApplyInboxReadEvent === 'function') fnApplyInboxReadEvent(read);
-    fnUpdateUnreadDot();
+    fnQueueUnreadDot();
 }
 
 function initNotificationUi() {
@@ -134,28 +137,28 @@ function startNotificationFeed() {
     }
     callAlerts?.restore().catch(() => {});
 
-    // EventSource cannot read Retry-After. Wait out a short burst limit on the count request first.
-    const connect = () => fnUpdateUnreadDot().then(() => {
+    function listener(handle, errorMessage) {
+        if (notificationTitleOnly) return fnQueueUnreadDot;
+        return event => {
+            try {
+                handle(JSON.parse(event.data));
+            } catch (error) {
+                console.error(errorMessage, error);
+            }
+        };
+    }
+
+    async function connect() {
+        // EventSource cannot read Retry-After. Wait out a short burst limit on the count request first.
+        await fnUpdateUnreadDot();
         if (closed) return;
         stream = new EventSource('/api/notification/stream');
-        stream.addEventListener('notification-read', notificationTitleOnly ? fnUpdateUnreadDot : event => {
-            try {
-                fnHandleReadEvent(JSON.parse(event.data));
-            } catch (error) {
-                console.error('알림 읽음 동기화 오류:', error);
-            }
-        });
-        stream.addEventListener('notification', notificationTitleOnly ? fnUpdateUnreadDot : event => {
-            try {
-                fnReceiveNotification(JSON.parse(event.data));
-            } catch (error) {
-                console.error('SSE 메시지 처리 오류:', error);
-            }
-        });
+        stream.addEventListener('notification-read', listener(fnHandleReadEvent, '알림 읽음 동기화 오류:'));
+        stream.addEventListener('notification', listener(fnReceiveNotification, 'SSE 메시지 처리 오류:'));
         stream.onopen = () => {
             if (closed) return;
             if (state) state.hidden = true;
-            if (failures) fnUpdateUnreadDot();
+            if (failures) fnQueueUnreadDot();
             failures = 0;
         };
         stream.onerror = () => {
@@ -185,12 +188,16 @@ function startNotificationFeed() {
                 if (!closed) connect();
             }, delay);
         };
-    });
+    }
 
     connect();
     return () => {
         closed = true;
         if (retryTimer) clearTimeout(retryTimer);
+        if (unreadTimer !== null) clearTimeout(unreadTimer);
+        unreadTimer = null;
+        unreadDirty = false;
+        unreadRequest++;
         if (state) state.hidden = true;
         stream?.close();
     };
@@ -200,7 +207,7 @@ function fnReceiveNotification(event) {
     const notification = fnApplyReadWatermarks(event);
     if (!fnAcceptEvent(notification) || !notification.message) return;
 
-    fnUpdateUnreadDot();
+    fnQueueUnreadDot();
     if (typeof fnUpdateInbox === 'function') fnUpdateInbox(notification);
 
     if (notification.readStatus === 'READ') {
@@ -367,6 +374,22 @@ function fnSetUnreadDot(unreadCount) {
     unreadCountBadge.setAttribute('aria-hidden', hasUnread ? 'false' : 'true');
 }
 
+// SSE can replay up to 100 cached notifications on connect. Group their count reads,
+// and queue just one follow-up if another change arrives while a read is in flight.
+function fnQueueUnreadDot() {
+    unreadRequest++;
+    unreadDirty = true;
+    if (unreadTimer !== null) return;
+    const timer = setTimeout(async () => {
+        unreadDirty = false;
+        await fnUpdateUnreadDot();
+        if (unreadTimer !== timer) return;
+        unreadTimer = null;
+        if (unreadDirty) fnQueueUnreadDot();
+    }, 500);
+    unreadTimer = timer;
+}
+
 async function fnUpdateUnreadDot() {
     const request = ++unreadRequest;
     try {
@@ -377,26 +400,22 @@ async function fnUpdateUnreadDot() {
     }
 }
 
-function fnMarkRead(id) {
-    if (!id) return Promise.resolve(false);
-
-    return fetch(`/api/notification/mark-as-read?id=` + encodeURIComponent(id), {
-        method: 'PATCH',
-        headers: {
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        credentials: "include",
-    })
-    .then((response) => response.json())
-    .then((json) => {
-        const isUpdated = json['result'] > 0;
-        if (isUpdated) fnUpdateUnreadDot();
-        return isUpdated;
-    })
-    .catch((error) => {
+async function fnMarkRead(id) {
+    if (!id) return false;
+    try {
+        const response = await fetch(`/api/notification/mark-as-read?id=${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            credentials: 'include',
+        });
+        const {result} = await response.json();
+        const updated = result > 0;
+        if (updated) fnQueueUnreadDot();
+        return updated;
+    } catch (error) {
         console.error('알림 읽음 처리 오류:', error);
         return false;
-    });
+    }
 }
 
 function fnOpenAfterRead(id, group, url, targetId) {
