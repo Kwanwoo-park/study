@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
     <title>내 메모 · Kwanwoo</title>
-    <link th:replace="~{fragments/common :: commonStyles}">
-    <link rel="stylesheet" href="/css/memo/memos.css?v=20261221-grove">
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <link rel="stylesheet" href="/css/memo/memos.css?v=20261228-nav">
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
 </head>
 <body class="memo-page">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <svg class="memo-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="memo-icon-note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></symbol>
     <symbol id="memo-icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -26,6 +26,7 @@
     <symbol id="memo-icon-spark" viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5ZM20 2v4M18 4h4"/></symbol>
 </svg>
 <main class="memo-shell" id="memo-app" th:attr="data-owner=${draftOwnerId}">
+    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="memo-topbar">
         <div class="memo-brand">
             <span class="memo-brand-mark"><svg aria-hidden="true"><use href="#memo-icon-note"/></svg></span>
@@ -33,8 +34,6 @@
         </div>
         <div class="memo-top-actions">
             <button type="button" class="memo-icon-button" id="memo-theme" data-theme-toggle aria-label="다크 모드 전환" aria-pressed="false"><svg aria-hidden="true"><use href="#memo-icon-moon"/></svg></button>
-            <a class="memo-button memo-button-soft" href="/board/main" data-memo-navigation>게시글 홈</a>
-            <a id="memo-todo" class="memo-button memo-button-soft" href="/todo" data-memo-navigation>할 일</a>
             <button type="button" class="memo-button memo-button-primary" id="memo-new"><svg aria-hidden="true"><use href="#memo-icon-plus"/></svg>새 메모</button>
         </div>
     </header>
@@ -124,8 +123,8 @@
     </dialog>
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
-<script src="/js/memo/memos.js?v=20261224-editions" defer></script>
-<th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
+<script src="/js/memo/memos.js?v=20261228-nav" defer></script>
+<th:block th:replace="~{fragments/common :: commonScript}"></th:block>
 <script src="/js/studio/kit.js?v=20261223-blocks"></script>
 <script src="/js/common/blocks.js?v=20261224-editions"></script>
 </body>

@@ -611,12 +611,15 @@
         }
     });
     document.addEventListener('click', event => {
-        if (!event.target.closest('a[data-page-back], a[data-memo-navigation]')) return;
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('a[data-page-back], a[data-memo-navigation], .navi a[href]');
+        if (!link || link.hasAttribute('data-records-open')) return;
         if (!canDiscard()) {
             event.preventDefault();
             event.stopImmediatePropagation();
         } else allowLeave = true;
     }, true);
+    window.addEventListener('pageshow', () => { allowLeave = false; });
     window.addEventListener('beforeunload', event => {
         if (!allowLeave && (busy || saving || retryRequest || dirty())) {
             event.preventDefault();

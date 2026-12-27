@@ -3,15 +3,13 @@ package spring.study.diary.controller;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import spring.study.H2JpaTest;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.service.JwtManager;
@@ -22,14 +20,16 @@ import spring.study.diary.service.DiaryService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
+import java.time.LocalDateTime;
+
+import static org.hamcrest.Matchers.hasSize;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop", showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import({DiaryFacade.class, DiaryService.class, DiaryImageService.class})
 class DiaryPrivacyTest {
     @Autowired private TestEntityManager em;
@@ -43,7 +43,7 @@ class DiaryPrivacyTest {
     void setUp() {
         owner = member("writer", Role.USER);
         when(auth.requireMember()).thenReturn(owner);
-        mvc = MockMvcBuilders.standaloneSetup(new DiaryApiController(facade, auth))
+        mvc = MockMvcBuilders.standaloneSetup(new DiaryApiController(facade, auth), new DiaryViewController(facade, auth))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -87,6 +87,40 @@ class DiaryPrivacyTest {
         assertThat(em.find(Diary.class, id).getTitle()).isEqualTo("기록");
     }
 
+    @Test
+    void initialPageAndFurtherRequestsReadAtMostThirtyDiaries() throws Exception {
+        when(auth.getLoginMember()).thenReturn(owner);
+        var other = member("another", Role.USER);
+        em.persist(Diary.builder().member(other).title("기록 비공개").content("본문").build());
+        LocalDateTime writtenAt = LocalDateTime.of(2026, 12, 1, 12, 0);
+        for (int number = 1; number <= 61; number++) {
+            String title = number == 1 ? "첫 일기" : "기록 " + number;
+            Diary diary = em.persist(Diary.builder().member(owner).title(title).content("본문").build());
+            diary.changeRegisterTime(writtenAt);
+        }
+        em.flush();
+        em.clear();
+
+        mvc.perform(get("/diary/list")).andExpect(status().isOk())
+                .andExpect(model().attribute("diaries", hasSize(30)))
+                .andExpect(model().attribute("count", 61L))
+                .andExpect(model().attribute("hasNext", true));
+        mvc.perform(get("/api/diary/list").param("page", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.diaries.length()").value(30))
+                .andExpect(jsonPath("$.diaries[0].title").value("기록 31"))
+                .andExpect(jsonPath("$.nextPage").value(2));
+        mvc.perform(get("/api/diary/list").param("page", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.diaries.length()").value(1))
+                .andExpect(jsonPath("$.diaries[0].title").value("첫 일기"))
+                .andExpect(jsonPath("$.hasNext").value(false));
+        mvc.perform(get("/api/diary/search").param("title", "기록")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.diaries.length()").value(30))
+                .andExpect(jsonPath("$.totalCount").value(60))
+                .andExpect(jsonPath("$.nextPage").value(1));
+        mvc.perform(get("/api/diary/search").param("title", "기록").param("page", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.diaries.length()").value(30))
+                .andExpect(jsonPath("$.hasNext").value(false));
+    }
     private void assertPrivateInDatabase(Long id) {
         em.flush();
         em.clear();

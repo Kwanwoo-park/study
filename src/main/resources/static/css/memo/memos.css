@@ -7,6 +7,10 @@
     --memo-ink: var(--text-primary);
     --memo-muted: var(--text-secondary);
     margin: 0;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
     background: var(--memo-canvas);
     color: var(--memo-ink);
     font-family: var(--font-ui);
@@ -15,12 +19,13 @@
 .memo-page *, .memo-page *::before, .memo-page *::after { box-sizing: border-box; }
 .memo-page [hidden] { display: none !important; }
 .memo-symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
-.memo-page svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.memo-page button, .memo-page input, .memo-page textarea, .memo-page select { font: inherit; }
-.memo-page button { cursor: pointer; }
-.memo-page button:disabled { cursor: default; opacity: .45; }
-.memo-page button:focus-visible, .memo-page input:focus-visible, .memo-page textarea:focus-visible, .memo-page select:focus-visible, .memo-comparison pre:focus-visible { outline: 3px solid var(--memo-accent); outline-offset: 3px; }
-.memo-shell { width: min(1440px, 100%); height: 100vh; height: 100dvh; margin: 0 auto; padding: 0 40px; display: flex; flex-direction: column; }
+.memo-shell svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.memo-shell :is(button, input, textarea, select) { font: inherit; }
+.memo-shell button { cursor: pointer; }
+.memo-shell button:disabled { cursor: default; opacity: .45; }
+.memo-shell :is(button, input, textarea, select):focus-visible, .memo-comparison pre:focus-visible { outline: 3px solid var(--memo-accent); outline-offset: 3px; }
+.memo-shell { width: min(1440px, 100%); flex: 1; min-height: 0; margin: 0 auto; padding: 0 40px; display: flex; flex-direction: column; overflow-y: auto; }
+.memo-topbar, .memo-intro, .memo-sidebar-controls, .memo-editor-toolbar { flex: none; }
 .memo-topbar { min-height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--memo-line); }
 .memo-brand { display: flex; align-items: center; gap: 12px; }
 .memo-brand-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; color: #fff; background: var(--action-bg); box-shadow: var(--panel-shadow); }
@@ -33,7 +38,6 @@
 .memo-button:not(:disabled):hover { transform: translateY(-1px); box-shadow: var(--panel-shadow); }
 .memo-button-primary { color: #fff; background: var(--action-bg); }
 .memo-button-soft { color: var(--memo-accent); background: var(--memo-accent-soft); }
-.memo-page a.memo-button { text-decoration: none; }
 .memo-icon-button { width: 38px; min-height: 38px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--memo-muted); }
 .memo-icon-button:not(:disabled):hover { color: var(--memo-accent); background: var(--memo-accent-soft); }
 .memo-intro { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 0 26px; }
@@ -49,8 +53,9 @@
 .memo-stats strong { font-size: 23px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .memo-private { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--memo-muted); font-size: 10px; }
 .memo-private svg { width: 12px; height: 12px; }
-.memo-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 335px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--memo-line); border-radius: 18px; background: var(--memo-panel); box-shadow: var(--panel-shadow); }
-.memo-sidebar { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--memo-line); }
+/* On short screens the shell scrolls instead of collapsing the list and editor. */
+.memo-workspace { flex: 1 0 28rem; display: grid; grid-template-columns: 335px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; border: 1px solid var(--memo-line); border-radius: 18px; background: var(--memo-panel); box-shadow: var(--panel-shadow); }
+.memo-sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--memo-line); }
 .memo-sidebar-controls { padding: 21px 20px 0; }
 .memo-search { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 8px 11px; border: 1px solid var(--memo-line); border-radius: 9px; background: var(--memo-canvas); }
 .memo-search svg { width: 16px; height: 16px; color: var(--memo-muted); }
@@ -82,7 +87,8 @@
 .memo-pagination button { min-width: 42px; min-height: 30px; padding: 3px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--memo-ink); font-size: 11px; }
 .memo-pagination button:not(:disabled):hover { background: var(--memo-accent-soft); }
 .memo-editor-panel { min-width: 0; min-height: 0; display: flex; }
-.memo-welcome { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 22px; text-align: center; }
+.memo-welcome { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 22px; text-align: center; overflow-y: auto; }
+.memo-welcome > * { flex: none; }
 .memo-paper-art { position: relative; width: 150px; height: 135px; margin: 4px 0 22px; }
 .memo-paper-back, .memo-paper-front { position: absolute; display: block; width: 88px; height: 113px; left: 33px; top: 10px; border-radius: 10px; }
 .memo-paper-back { background: var(--memo-accent-soft); transform: rotate(-13deg) translate(-10px, -2px); border: 1px solid var(--memo-line); }
@@ -94,7 +100,7 @@
 .memo-welcome h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -1px; }
 .memo-welcome > p:not(.memo-eyebrow) { margin: 14px 0 23px; color: var(--memo-muted); font-size: 12px; line-height: 1.9; }
 .memo-welcome-tip { margin-top: 25px; color: var(--memo-muted); font-size: 10px; }
-.memo-editor { width: 100%; min-height: 0; display: flex; flex-direction: column; }
+.memo-editor { width: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .memo-editor-toolbar { min-height: 64px; padding: 12px 26px; border-bottom: 1px solid var(--memo-line); }
 .memo-editor-state { min-width: 0; font-size: 10px; color: var(--memo-muted); }
 .memo-edit-dot { width: 6px; height: 6px; background: #83b9a0; border-radius: 50%; flex: none; }
@@ -103,9 +109,12 @@
 .memo-tool-button svg { width: 15px; height: 15px; }
 .memo-tool-button[aria-checked="true"] { color: var(--memo-accent); background: var(--memo-accent-soft); }
 .memo-danger:not(:disabled):hover { color: #c36071; background: #c3607115; }
-.memo-writing-area { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 25px 36px 12px; }
+.memo-writing-area { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 25px 36px 12px; overflow-y: auto; }
+.memo-writing-area > * { flex-shrink: 0; }
+.memo-writing-area .block-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.memo-writing-area .block-tools .studio-btn { flex: none; white-space: nowrap; }
 .memo-colors { display: flex; align-items: center; gap: 10px; margin: 0 0 21px; padding: 0; border: 0; }
-.memo-colors legend { float: left; margin-right: 9px; padding: 0; font-size: 10px; color: var(--memo-muted); }
+.memo-colors legend { float: left; width: auto; margin: 0 9px 0 0; padding: 0; font-size: 10px; color: var(--memo-muted); }
 .memo-color { width: 19px; height: 19px; padding: 0; border: 3px solid var(--memo-panel); border-radius: 50%; background: var(--memo-color); box-shadow: 0 0 0 1px transparent; }
 .memo-color[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--memo-color); }
 [data-color="LAVENDER"] { --memo-color: #b6a0e4; }
@@ -115,12 +124,13 @@
 .memo-page .memo-title-input { width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--memo-ink); font-size: 27px; font-weight: 700; letter-spacing: -1px; line-height: 1.6; }
 .memo-page .memo-title-input::placeholder { color: var(--memo-muted); opacity: .6; }
 .memo-editor-meta { margin: 9px 0 24px; color: var(--memo-muted); font-size: 10px; }
-.memo-page .memo-content-input { display: block; flex: 1; width: 100%; min-height: 50px; padding: 0 8px 0 0; border: 0; border-radius: 0; resize: none; background: transparent; color: var(--memo-ink); font-size: 14px; line-height: 2; scrollbar-width: thin; }
+.memo-page .memo-content-input { display: block; flex: 1; width: 100%; min-height: 8rem; overflow-y: auto; padding: 0 8px 0 0; border: 0; border-radius: 0; resize: none; background: transparent; color: var(--memo-ink); font-size: 14px; line-height: 2; scrollbar-width: thin; }
 .memo-page .memo-content-input::placeholder { color: var(--memo-muted); opacity: .7; }
 .memo-page.dark-mode .memo-search input,
 .memo-page.dark-mode .memo-title-input,
 .memo-page.dark-mode .memo-content-input { background-color: transparent !important; color: var(--memo-ink) !important; border-color: transparent !important; }
-.memo-editor-footer { flex: none; min-height: 76px; padding: 15px 26px; border-top: 1px solid var(--memo-line); }
+.memo-editor-footer { flex: none; flex-wrap: wrap; min-height: 76px; padding: 15px 26px; border-top: 1px solid var(--memo-line); }
+.memo-save-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .memo-editor-footer > div > span { font-size: 10px; color: var(--memo-muted); font-variant-numeric: tabular-nums; }
 .memo-editor-footer small { display: block; margin-top: 5px; color: var(--memo-muted); font-size: 9px; }
 .memo-mobile-back { display: none; }
@@ -183,13 +193,16 @@
     .memo-version-actions .memo-button { width: 100%; }
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1200px) {
     .memo-shell { padding: 0 22px; }
     .memo-workspace { grid-template-columns: 290px minmax(0, 1fr); }
     .memo-writing-area { padding: 24px; }
     .memo-stats { gap: 16px; max-width: 220px; }
     .memo-stats > div { gap: 7px; }
     .memo-editor-toolbar, .memo-editor-footer { padding-left: 20px; padding-right: 20px; }
+}
+@media (max-width: 840px) {
+    .memo-page { padding-bottom: calc(65px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 760px) {
     .memo-shell { padding: 0 16px; }
@@ -219,27 +232,39 @@
     .memo-page .memo-content-input { font-size: 14px; }
     .memo-editor-meta { margin-bottom: 16px; }
     .memo-editor-footer { padding: 12px 17px; min-height: 72px; }
+    .memo-editor-footer small { display: none; }
     .memo-save-actions { gap: 3px; }
+    .memo-editor .memo-tool-button { font-size: 12px; }
+    .memo-save-actions .memo-button { font-size: 13px; padding: 8px 10px; }
     #memo-reload { max-width: 75px; font-size: 10px; }
-    .memo-status { min-height: 32px; font-size: 9px; padding-bottom: max(7px, env(safe-area-inset-bottom)); }
+    .memo-status { min-height: 32px; font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .memo-page *, .memo-page *::before { transition: none !important; }
 }
-@media (max-height: 700px) {
-    .memo-topbar { min-height: 58px; }
+@media (max-height: 900px) {
+    .memo-topbar { min-height: 64px; }
     .memo-intro { padding: 12px 0; }
     .memo-intro .memo-eyebrow, .memo-intro-description { display: none; }
-    .memo-intro .page-back-nav { margin-bottom: 5px; }
+    .memo-intro > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+    .memo-intro .page-back-nav { margin: 0; }
     .memo-intro h1 { font-size: 22px; }
     .memo-stats { padding-top: 0; }
-    .memo-shell.is-editing .memo-intro { display: none; }
-    .memo-shell.is-editing .memo-workspace { margin-top: 10px; }
-    .memo-mobile-back { display: grid; }
     .memo-editor-toolbar { min-height: 46px; padding-top: 4px; padding-bottom: 4px; }
     .memo-writing-area { padding-top: 12px; }
     .memo-colors { margin-bottom: 10px; }
     .memo-editor-meta { margin-bottom: 12px; }
     .memo-editor-footer { min-height: 56px; padding-top: 7px; padding-bottom: 7px; }
+}
+@media (max-height: 700px) {
+    .memo-topbar { min-height: 58px; }
+    .memo-shell.is-editing .memo-intro { display: none; }
+    .memo-shell.is-editing .memo-workspace { margin-top: 10px; }
+    .memo-mobile-back { display: grid; }
     .memo-editor-footer small { display: none; }
+}
+@media (max-width: 480px) and (max-height: 700px) {
+    .memo-brand-mark, .memo-brand small, .memo-private-badge { display: none; }
+    .memo-topbar { gap: 4px; }
+    .memo-top-actions .memo-button { padding-inline: 7px; }
 }

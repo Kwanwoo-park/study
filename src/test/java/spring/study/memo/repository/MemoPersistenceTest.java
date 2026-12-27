@@ -2,11 +2,9 @@ package spring.study.memo.repository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import spring.study.H2JpaTest;
 import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoDraft;
@@ -23,8 +21,7 @@ import spring.study.member.repository.MemberRepository;
 
 import static org.assertj.core.api.Assertions.*;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
 @Import(MemoService.class)
 class MemoPersistenceTest {
     @Autowired MemoService service;

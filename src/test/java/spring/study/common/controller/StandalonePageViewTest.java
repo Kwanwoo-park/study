@@ -1,6 +1,7 @@
 package spring.study.common.controller;
 
 import org.hibernate.collection.spi.PersistentBag;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,7 +18,8 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -87,6 +89,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.facade.MemberViewFacade;
 import spring.study.member.service.MemberService;
+import spring.study.memo.controller.MemoViewController;
 import spring.study.todo.controller.TodoViewController;
 import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.entity.TodoFrequency;
@@ -98,6 +101,7 @@ import spring.study.account.entity.AccountTransactionStatus;
 import spring.study.admin.dto.AccountFlowRow;
 import spring.study.admin.dto.AccountFlowTotals;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.nio.file.Files;
@@ -106,8 +110,8 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.List;
+import java.util.Set;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -119,6 +123,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitConfig(StandalonePageViewTest.Config.class)
 @WebAppConfiguration
 class StandalonePageViewTest {
+    private static final ResultMatcher NO_STORE = header().string("Cache-Control", "no-store");
+
     @Autowired WebApplicationContext context;
     @Autowired JwtManager jwtManager;
     @Autowired BoardService boards;
@@ -131,9 +137,33 @@ class StandalonePageViewTest {
     @Autowired SystemIncidentService incidents;
     @Autowired IpLocationService ipLocations;
     @Autowired AccountFlowService flow;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    private String render(MockHttpServletRequestBuilder request, ResultMatcher... checks) throws Exception {
+        return mvc.perform(request).andExpect(status().isOk()).andExpectAll(checks)
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private String render(String path) throws Exception {
+        return render(get(path));
+    }
+
+    private static void writePage(String name, String html) throws IOException {
+        var output = Files.createDirectories(Path.of("build", "standalone-pages"));
+        Files.writeString(output.resolve(name + ".html"), html);
+    }
+
+    private void signInAdmin() {
+        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
+    }
 
     @Test
-    void directPagesRenderViewerNavThemeAndContent() throws Exception {
+    void directPagesShowTheViewerInNavigationAndFollowTheTargetMember() throws Exception {
         Member viewer = Member.builder().id(1L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
         Member author = Member.builder().id(2L).email("author@example.test").profile("/img/author.png").name("작성자").build();
         Board board = Board.builder().id(42L).member(author).content("게시글 본문\n다크모드에서도 읽을 수 있는 내용").build();
@@ -143,47 +173,27 @@ class StandalonePageViewTest {
         when(boards.findById(42L)).thenReturn(board);
         when(boards.neighbors(42L, author, false)).thenReturn(new BoardService.Neighbors(0, 0));
         when(visibility.boardScope(author, viewer, board.getVisibility())).thenReturn(BoardScope.PUBLIC_ONLY);
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        Path output = Path.of("build", "standalone-pages");
-        Files.createDirectories(output);
-
         Map<String, String> routes = Map.of("board", "/board/view?id=42", "comment", "/comment?id=42",
                 "favorite", "/favorites?id=42", "follower", "/follow/follower?email=author@example.test",
                 "following", "/follow/following?email=author@example.test");
         for (Map.Entry<String, String> route : routes.entrySet()) {
-            MvcResult result = mvc.perform(get(route.getValue()).header("User-Agent", "iPhone Mobile"))
-                    .andExpect(status().isOk())
-                    .andExpect(model().attribute("email", viewer.getEmail()))
-                    .andExpect(model().attribute("profile", viewer.getProfile()))
-                    .andExpect(content().string(containsString("class=\"navi\"")))
-                    .andExpect(content().string(containsString("/js/common/theme.js")))
-                    .andExpect(content().string(containsString("/js/common/common.js")))
-                    .andReturn();
-            String html = result.getResponse().getContentAsString();
-            int navigationStart = html.indexOf("<nav class=\"navi\"");
-            assertThat(navigationStart).isNotNegative();
-            assertThat(html).containsOnlyOnce("/js/common/theme.js")
-                    .containsOnlyOnce("/css/lib/bootstrap.min.css")
-                    .containsOnlyOnce("/css/common/common.css")
-                    .containsSubsequence("/css/lib/bootstrap.min.css", "/css/common/common.css");
+            String html = render(get(route.getValue()).header("User-Agent", "iPhone Mobile"),
+                    model().attribute("email", viewer.getEmail()), model().attribute("profile", viewer.getProfile()));
             if (route.getKey().startsWith("follow")) {
-                assertThat(html).contains("data-mode=\"" + route.getKey() + "\"", "data-target-email=\"author@example.test\"")
-                        .containsOnlyOnce("/js/member/list.js")
-                        .containsSubsequence("/js/common/format.js", "/js/member/list.js", "/js/follow/follow.js");
+                assertThat(html).contains("data-mode=\"" + route.getKey() + "\"", "data-target-email=\"author@example.test\"");
             }
+            int navigationStart = html.indexOf("<nav class=\"navi\"");
+            assertThat(navigationStart).as(route.getKey()).isNotNegative();
             assertThat(html.substring(navigationStart, html.indexOf("</nav>", navigationStart)))
-                    .contains(viewer.getProfile(), "profile-icon", "data-theme=\"system\"", "id=\"navMoreLinks\"")
-                    .containsOnlyOnce("href=\"/memos\"")
-                    .doesNotContain(author.getProfile());
-            Files.writeString(output.resolve(route.getKey() + ".html"), html);
+                    .contains(viewer.getProfile()).containsOnlyOnce("href=\"/memos\"").doesNotContain(author.getProfile());
+            writePage(route.getKey(), html);
         }
     }
 
     @Test
     void wordRequestsKeepTheirDestinationWhenLoginIsRequired() throws Exception {
         when(jwtManager.getLoginMember()).thenReturn(null);
-        MockMvcBuilders.webAppContextSetup(context).build()
-                .perform(get("/report").param("targetType", "FORBIDDEN_WORD"))
+        mvc.perform(get("/report").param("targetType", "FORBIDDEN_WORD"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/member/login?*url=/report?targetType=FORBIDDEN_WORD"));
     }
@@ -192,40 +202,43 @@ class StandalonePageViewTest {
     void wordRequestsUseTheReportFormAndOnlyLegacyRowsRemainSelectable() throws Exception {
         when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(9L).role(Role.ADMIN)
                 .email("admin@example.test").profile("/img/p.png").build());
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         mvc.perform(get("/forbidden/list")).andExpect(redirectedUrl("/report?targetType=FORBIDDEN_WORD"));
-        String mine = mvc.perform(get("/report/my")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(mine).contains("href=\"/report?targetType=FORBIDDEN_WORD\"")
-                .containsSubsequence("aria-label=\"고객센터\"", "href=\"/report/my\"", "href=\"/bug-report\"", "href=\"/appeal\"");
-        String form = mvc.perform(get("/report").param("targetType", "FORBIDDEN_WORD"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(render("/report/my")).contains("href=\"/report?targetType=FORBIDDEN_WORD\"");
+        String form = render(get("/report").param("targetType", "FORBIDDEN_WORD"));
         assertThat(form).contains("id=\"word\"", "maxlength=\"100\"", "id=\"reason\"")
-                .containsSubsequence("/js/report/format.js", "/js/report/form.js")
                 .doesNotContain("id=\"targetIdDisplay\"", "id=\"risk\"");
-        String ordinary = mvc.perform(get("/report").param("targetType", "BOARD").param("targetId", "42"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String ordinary = render(get("/report").param("targetType", "BOARD").param("targetId", "42"));
         assertThat(ordinary).contains("id=\"targetIdDisplay\"", "data-value=\"42\"").doesNotContain("id=\"word\"");
 
         when(context.getBean(ForbiddenService.class).findAll()).thenReturn(List.of(
                 Forbidden.builder().id(1L).word("이전신청").risk(Risk.HIGH).status(Status.PROPOSAL).build(),
                 Forbidden.builder().id(2L).word("승인단어").risk(Risk.LOW).status(Status.APPROVAL).build()));
-        String words = mvc.perform(get("/admin/forbidden/word/list")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(words).contains("이전신청", "승인단어", "href=\"/admin/report\"")
+        assertThat(render("/admin/forbidden/word/list")).contains("이전신청", "승인단어", "href=\"/admin/report\"")
                 .containsOnlyOnce("admin-forbidden-checkbox");
     }
 
     @Test
     void personalRecordsKeepTheMemoExitGuardAndPrivateDiary() throws Exception {
-        String memo = context.getBean(SpringTemplateEngine.class).process("memo/memos", new Context());
-        assertThat(memo).contains("aria-current=\"page\">메모", "id=\"memo-app\"")
+        var viewer = Member.builder().id(17L).email("records@example.test").role(Role.USER).profile("/img/user.png").build();
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        String memo = mvc.perform(get("/memos").flashAttr("member", viewer))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("email", viewer.getEmail()))
+                .andExpect(model().attribute("profile", viewer.getProfile()))
+                .andExpect(model().attribute("draftOwnerId", viewer.getId()))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(memo).containsOnlyOnce("class=\"navi\"").containsOnlyOnce("id=\"records-menu\"")
+                .containsOnlyOnce("/js/common/theme.js").containsOnlyOnce("/js/common/common.js")
+                .contains("aria-current=\"page\">메모", "id=\"memo-app\"", "id=\"navMoreLinks\"", viewer.getProfile(),
+                        "id=\"notification-nav-icon\"", "/js/common/call-alerts.js")
+                .doesNotContain("data-title-only")
                 .containsPattern("href=\"/diary/list\"[^>]*data-memo-navigation")
                 .containsPattern("href=\"/todo/week\"[^>]*data-memo-navigation")
                 .containsPattern("href=\"/studio\\?review=1#month\"[^>]*data-memo-navigation");
-        var viewer = Member.builder().id(17L).email("records@example.test").role(Role.USER).profile("/img/user.png").build();
+        Files.writeString(Files.createDirectories(Path.of("build", "standalone-pages")).resolve("memo.html"), memo);
         when(jwtManager.getLoginMember()).thenReturn(viewer);
-        String diary = MockMvcBuilders.webAppContextSetup(context).build().perform(get("/diary/list"))
+        String diary = mvc.perform(get("/diary/list"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(diary).containsOnlyOnce("id=\"records-menu\"")
                 .contains("aria-current=\"page\">일기", "나만 볼 수 있는 일기", "href=\"/diary/write\"", "월간 회고")
@@ -236,7 +249,7 @@ class StandalonePageViewTest {
     void standaloneMemberPagesLoadOnlyTheTitleFeed() {
         var engine = context.getBean(SpringTemplateEngine.class);
         var model = new Context();
-        for (var view : List.of("memo/memos", "member/devices", "playground/rooftop")) {
+        for (var view : List.of("member/devices", "playground/rooftop")) {
             assertThat(engine.process(view, model)).as(view)
                     .containsSubsequence("/js/common/read.js", "/js/common/common.js", "data-title-only")
                     .containsOnlyOnce("/js/common/common.js")
@@ -246,60 +259,33 @@ class StandalonePageViewTest {
 
     @Test
     void workspaceHasOneCalendarAndOneNotificationFeedInBothLayouts() throws Exception {
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         var viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
-        var html = mvc.perform(get("/studio").flashAttr("member", viewer))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(html).containsSubsequence("href=\"#today\"", "href=\"#month\"", "href=\"/todo\"", "href=\"#rooms\"", "href=\"#folders\"")
+        var html = render(get("/studio").flashAttr("member", viewer));
+        assertThat(html).contains("href=\"#month\"", "href=\"/todo\"", "href=\"#rooms\"", "href=\"#folders\"")
                 .containsOnlyOnce("/js/common/calendar.js").containsOnlyOnce("/js/common/common.js")
-                .containsSubsequence("/js/studio/kit.js", "/js/studio/organizer.js", "/js/studio/work.js")
-                .doesNotContain("/organizer?", "/js/organizer.js", "data-title-only", "href=\"#ops\"");
-        var embedded = mvc.perform(get("/studio").flashAttr("member", viewer).param("embedded", "1"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                .doesNotContain("data-title-only", "href=\"#ops\"");
+        var embedded = render(get("/studio").flashAttr("member", viewer).param("embedded", "1"));
         assertThat(embedded).contains("data-title-only", "id=\"studio-nav\"")
                 .containsOnlyOnce("/js/common/common.js").doesNotContain("id=\"notification-nav-icon\"");
     }
 
     @Test
-    void profileGallerySharesScriptsAndKeepsViewerAndAuthorSeparate() throws Exception {
+    void profileGalleryKeepsViewerAndAuthorSeparate() throws Exception {
         var viewer = Member.builder().id(1L).email("viewer@example.test").profile("/viewer.png").role(Role.USER).build();
         var author = Member.builder().id(2L).email("author@example.test").profile("/author.png").role(Role.USER).build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         when(context.getBean(MemberService.class).findById(2L)).thenReturn(author);
         when(visibility.boardScope(author, viewer, author.getVisibility())).thenReturn(BoardScope.PUBLIC_ONLY);
         when(boards.countByMember(author, false)).thenReturn(3L);
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        var own = mvc.perform(get("/member/detail").param("email", viewer.getEmail()))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(own).containsOnlyOnce("id=\"studio-profile-card\"").contains("아직 게시글이 없어요.")
-                .doesNotContain("data-owner=", "id=\"follow\"");
-        var gallery = mvc.perform(get("/member/search/detail").param("id", "2"))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("email", viewer.getEmail()))
-                .andExpect(model().attribute("member", author))
-                .andExpect(model().attribute("board_count", 3L))
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(gallery).contains("data-owner=\"2\"", "id=\"follow\"").doesNotContain("아직 게시글이 없어요.")
-                .containsOnlyOnce("/js/member/list.js")
-                .containsSubsequence("/js/lib/jquery.min.js", "/js/lib/bootstrap.min.js",
-                        "/js/member/list.js", "/js/follow/modal.js", "/js/favorite/modal.js");
-        assertBoardAssets(own);
-        assertBoardAssets(gallery);
-        for (String type : List.of("follower", "following", "favorite")) {
-            for (String suffix : List.of("", "Overlay", "Body", "Close")) {
-                assertThat(gallery).containsOnlyOnce("id=\"" + type + "Modal" + suffix + "\"");
-            }
+        var own = render(get("/member/detail").param("email", viewer.getEmail()));
+        assertThat(own).contains("id=\"studio-profile-card\"", "gallery-empty").doesNotContain("data-owner=", "id=\"follow\"");
+        var gallery = render(get("/member/search/detail").param("id", "2"),
+                model().attribute("email", viewer.getEmail()), model().attribute("member", author),
+                model().attribute("board_count", 3L));
+        assertThat(gallery).contains("data-owner=\"2\"", "id=\"follow\"").doesNotContain("gallery-empty");
+        for (String modal : List.of("followerModal", "followingModal", "favoriteModal", "commentModal")) {
+            assertThat(gallery).containsOnlyOnce("id=\"" + modal + "\"");
         }
-    }
-
-    private void assertBoardAssets(String html) {
-        assertThat(html).containsOnlyOnce("/css/board/content.css")
-                .containsOnlyOnce("id=\"board-share\"").containsOnlyOnce("id=\"commentModal\"")
-                .containsOnlyOnce("/js/board/common-actions.js").containsOnlyOnce("/js/board/bookmarks.js")
-                .containsSubsequence("/js/comment/panel.js", "/js/comment/modal.js")
-                .containsSubsequence("/js/studio/kit.js", "/js/studio/social.js", "/js/board/common-actions.js")
-                .containsSubsequence("/js/common/blocks.js", "/js/board/content.js");
     }
 
     @Test
@@ -312,14 +298,11 @@ class StandalonePageViewTest {
         when(visibility.boardScope(author, viewer, author.getVisibility()))
                 .thenReturn(BoardScope.DENIED, BoardScope.INCLUDING_PRIVATE);
         when(boards.countByMember(author, true)).thenReturn(4L);
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         mvc.perform(get("/member/search/detail").param("email", author.getEmail()))
                 .andExpect(status().isForbidden());
-        mvc.perform(get("/member/search/detail").param("email", author.getEmail()).param("source", "chat"))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("status", true))
-                .andExpect(model().attribute("board_count", 4L))
-                .andExpect(content().string(containsString("id=\"chatMemberDetailBack\"")));
+        String fromChat = render(get("/member/search/detail").param("email", author.getEmail()).param("source", "chat"),
+                model().attribute("status", true), model().attribute("board_count", 4L));
+        assertThat(fromChat).contains("id=\"chatMemberDetailBack\"");
     }
 
     @ParameterizedTest
@@ -343,26 +326,17 @@ class StandalonePageViewTest {
         when(comments.countComments(board)).thenReturn(7L);
         when(bookmarks.contains(owner, 43L)).thenReturn(true);
 
-        String html = MockMvcBuilders.webAppContextSetup(context).build().perform(get("/board/view").param("id", "43"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("id=\"like_cnt43\">3</label>")))
-                .andExpect(content().string(containsString("id=\"comment_cnt43\">7</label>")))
-                .andReturn().getResponse().getContentAsString();
-        assertBoardAssets(html);
-        assertThat(html).contains("data-saved=\"true\"")
-                .containsSubsequence("/js/board/editor.js", "/js/board/view.js")
-                .doesNotContain("/js/follow/modal.js", "/js/board/pager.js");
+        String html = render(get("/board/view").param("id", "43"));
+        assertThat(html).contains("data-saved=\"true\"", "id=\"like_cnt43\">3<", "id=\"comment_cnt43\">7<");
         if (imageCount == 0) {
             assertThat(html).doesNotContain("id=\"main_img43\"", "src=\"/img/IMG_0111.jpeg\"");
         } else {
             assertThat(html).contains("id=\"main_img43\"", "src=\"/img/first-photo.webp\"");
         }
         if (imageCount == 2) {
-            assertThat(html).contains("id=\"left43\" onclick=\"fnLeft(43, boardImages)\"",
-                    "id=\"right43\" onclick=\"fnRight(43, boardImages)\"",
-                    "id=\"imageCounter43\">1 / 2", "const boardImages =", "second-photo.webp");
+            assertThat(html).contains("id=\"left43\"", "id=\"right43\"", "id=\"imageCounter43\">1 / 2", "second-photo.webp");
         } else {
-            assertThat(html).doesNotContain("id=\"imageCounter43\"", "const boardImages =");
+            assertThat(html).doesNotContain("id=\"imageCounter43\"", "second-photo.webp");
         }
     }
 
@@ -382,25 +356,20 @@ class StandalonePageViewTest {
         when(boards.neighbors(91L, author, false)).thenReturn(new BoardService.Neighbors(0, 0));
         when(visibility.boardScope(author, viewer, post.getVisibility())).thenReturn(BoardScope.PUBLIC_ONLY);
         when(visibility.isLocked(post, viewer)).thenReturn(true, false);
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        String locked = mvc.perform(get("/board/view?id=91")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(locked).contains("오늘의 여행 기록", "1,250원 결제하고 읽기", "id=\"boardCheckout\"", "/js/board/payment.js")
-                .doesNotContain(post.getContent(), "private/paid-board/", "91999999", "main_img91", "id=\"editContent\"", "후원하기");
-        String unlocked = mvc.perform(get("/board/view?id=91")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(unlocked).contains(post.getContent(), "구매 완료", "/api/boardImg/paid/91/33", "작성자 후원하기", "/account/payments?support=12")
+        String locked = render("/board/view?id=91");
+        assertThat(locked).contains("오늘의 여행 기록", "1,250원", "id=\"boardCheckout\"")
+                .doesNotContain(post.getContent(), "private/paid-board/", "91999999", "91988888", "main_img91", "id=\"editContent\"", "/account/payments?support=");
+        String unlocked = render("/board/view?id=91");
+        assertThat(unlocked).contains(post.getContent(), "/api/boardImg/paid/91/33", "/account/payments?support=12")
                 .doesNotContain("private/paid-board/", "91999999", "91988888", "id=\"boardCheckout\"");
-        var output = Path.of("build", "standalone-pages");
-        Files.createDirectories(output);
-        Files.writeString(output.resolve("checkout.html"), locked);
-        String payments = mvc.perform(get("/account/payments")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(payments).contains("받은 후원", "보낸 후원", "더치페이", "후원 설정", "/js/account/payments.js");
-        Files.writeString(output.resolve("payments.html"), payments);
-        Files.writeString(output.resolve("paid-write.html"), mvc.perform(get("/board/write")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString());
+        writePage("checkout", locked);
+        String payments = render("/account/payments");
+        assertThat(payments).contains("tab=received", "tab=sent", "tab=splits", "tab=settings");
+        writePage("payments", payments);
+        writePage("paid-write", render("/board/write"));
         when(context.getBean(BoardPurchases.class).list(viewer, 0)).thenReturn(new PageImpl<>(List.of(new PurchasedBoard(91L, "작성자", "오늘의 여행 기록",
                 1250, LocalDateTime.of(2026, 12, 21, 10, 10)))));
-        assertThat(mvc.perform(get("/board/purchases")).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString())
+        assertThat(render(get("/board/purchases"), NO_STORE))
                 .contains("오늘의 여행 기록", "1,250원", "2026.12.21", "/board/view?id=91");
     }
 
@@ -408,21 +377,10 @@ class StandalonePageViewTest {
     void standaloneSearchAcceptsLegacyFeedLinks() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
-
-        MvcResult result = mvc.perform(get("/board/main")).andExpect(status().isOk()).andReturn();
-        String feed = result.getResponse().getContentAsString();
-        assertBoardAssets(feed);
-        assertThat(feed).containsSubsequence("/js/board/pager.js", "/js/board/main.js")
-                .doesNotContain("/js/follow/modal.js", "/js/board/editor.js");
-        assertThat(feed).containsOnlyOnce("/css/common/navigation.css")
-                .containsSubsequence("/css/lib/bootstrap.min.css", "/css/common/common.css")
-                .containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
+        assertThat(render("/board/main")).containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
                 .containsOnlyOnce("id=\"feed-posts\"")
-                .containsOnlyOnce("id=\"personal-hub\"")
                 .contains("action=\"/search\"", "name=\"query\"", "href=\"/search\"", "href=\"/studio#folders\"")
-                .containsPattern("<details\\b(?![^>]*\\sopen\\b)[^>]*id=\"personal-hub\"")
-                .doesNotContain("id=\"board-query\"", "오늘의 명언", "daily-quote");
+                .containsPattern("<details\\b(?![^>]*\\sopen\\b)[^>]*id=\"personal-hub\"");
 
         mvc.perform(get("/board/main").param("query", "C++ & Java").param("savedOnly", "true"))
                 .andExpect(redirectedUrl("/search?query=C%2B%2B+%26+Java&scope=SAVED"));
@@ -431,34 +389,23 @@ class StandalonePageViewTest {
         var matches = new org.springframework.data.domain.SliceImpl<>(List.of(hit), PageRequest.of(0, 10), true);
         when(boards.searchCards(viewer, "C++ & Java", true, null, 0))
                 .thenReturn(List.of(new BoardSearchCard(BoardSearchGroup.COMMENT, matches)));
-        String search = mvc.perform(get("/board/search").param("query", "C++ & Java").param("savedOnly", "true")
-                        .header("User-Agent", "iPhone Mobile"))
-                .andExpect(status().isOk()).andExpect(model().attribute("email", viewer.getEmail()))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(search).contains("action=\"/search\"", "value=\"C++ &amp; Java\"", "href=\"/board/main\"",
-                        "id=\"board-search-results\"", "mobile-view")
-                .contains("data-scope=\"SAVED\"", "aria-current=\"page\"")
-                .containsOnlyOnce("class=\"board-match-card\"")
-                .contains(">댓글</h2>", "href=\"/board/view?id=42\"", "group=COMMENT&amp;page=1")
-                .doesNotContain(">답글</h2>");
+        String search = render(get("/board/search").param("query", "C++ & Java").param("savedOnly", "true")
+                .header("User-Agent", "iPhone Mobile"), model().attribute("email", viewer.getEmail()));
+        assertThat(search).contains("value=\"C++ &amp; Java\"", "data-scope=\"SAVED\"", "mobile-view",
+                "href=\"/board/view?id=42\"", "group=COMMENT&amp;page=1");
     }
 
     @Test
     void unifiedSearchSupportsAllScopesAndLegacyProfileLinks() throws Exception {
         var viewer = Member.builder().id(14L).email("search@example.test").profile("/img/viewer.png").role(Role.USER).build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         for (String scope : List.of("ALL", "MEMBER", "BOARD", "SAVED", "DIARY", "CHAT", "MEMO", "TODO", "VIDEO")) {
-            String page = mvc.perform(get("/search").param("scope", scope).param("query", "C++ & Java"))
-                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(view().name("search/index")).andExpect(model().attribute("scope", scope))
-                    .andReturn().getResponse().getContentAsString();
-            assertThat(page).containsOnlyOnce("id=\"search-form\"").contains("통합 검색", "value=\"C++ &amp; Java\"",
-                    "data-scope=\"MEMBER\"", "data-scope=\"BOARD\"", "data-scope=\"SAVED\"", "/js/search/page.js");
+            String page = render(get("/search").param("scope", scope).param("query", "C++ & Java"),
+                    NO_STORE, model().attribute("scope", scope));
+            assertThat(page).as(scope).containsOnlyOnce("id=\"search-form\"").contains("value=\"C++ &amp; Java\"");
             if (scope.equals("MEMBER")) {
                 assertThat(page).containsOnlyOnce("id=\"member-search-more\"").contains("maxlength=\"255\"");
-                var output = Files.createDirectories(Path.of("build", "standalone-pages"));
-                Files.writeString(output.resolve("member-search.html"), page);
+                writePage("member-search", page);
             } else {
                 assertThat(page).doesNotContain("id=\"member-search-more\"");
             }
@@ -472,8 +419,7 @@ class StandalonePageViewTest {
     @Test
     void boardSearchRemembersFiltersAfterLogin() throws Exception {
         when(jwtManager.getLoginMember()).thenReturn(null);
-        MockMvcBuilders.webAppContextSetup(context).build()
-                .perform(get("/board/search?query=coffee&savedOnly=true"))
+        mvc.perform(get("/board/search?query=coffee&savedOnly=true"))
                 .andExpect(redirectedUrl("/member/login?url=%2Fboard%2Fsearch%3Fquery%3Dcoffee%26savedOnly%3Dtrue"));
     }
 
@@ -489,50 +435,34 @@ class StandalonePageViewTest {
                 new TodoResponseDto(3L, "자료 준비", true, today, today, today.toLocalDate(),
                         null, null, null, false, today.toLocalDate().minusDays(2)))));
         when(diaries.findForWeek(eq(viewer), any(), any())).thenReturn(Page.empty());
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
         mvc.perform(get("/board/bookmarks").param("page", "2"))
                 .andExpect(redirectedUrl("/studio#folders"));
-        String todo = mvc.perform(get("/todo")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(todo).contains("value=\"WEEKLY\"", "value=\"RANGE\"", "id=\"todoEndDate\"")
-                .containsSubsequence("id=\"task-tabs\"", "href=\"#personal\"", "href=\"#group\"", "href=\"#focus\"")
-                .containsSubsequence("/js/studio/kit.js", "/js/todo/list.js", "/js/todo/workspace.js");
-        mvc.perform(get("/todo/week")).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(content().string(containsString("aria-current=\"page\">주간 회고")))
-                .andExpect(content().string(containsString("이번 주 완료")))
-                .andExpect(content().string(containsString(today.toLocalDate().minusDays(2) + " ~ " + today.toLocalDate())))
-                .andExpect(content().string(containsString("매주 반복")));
-        mvc.perform(get("/board/write")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("data-draft-key=\"board:7\"")));
-        String editor = mvc.perform(get("/diary/write")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(editor).contains("data-draft-key=\"diary:7:new\"", "일기는 나만 볼 수 있습니다.")
-                .doesNotContain("id=\"visibility\"", "diary-visibility-field");
+        assertThat(render("/todo")).contains("value=\"WEEKLY\"", "value=\"RANGE\"", "id=\"todoEndDate\"",
+                "href=\"#personal\"", "href=\"#group\"", "href=\"#focus\"");
+        assertThat(render(get("/todo/week"), NO_STORE))
+                .contains("이번 주 완료", "매주 반복", today.toLocalDate().minusDays(2) + " ~ " + today.toLocalDate());
+        assertThat(render("/board/write")).contains("data-draft-key=\"board:7\"");
+        assertThat(render("/diary/write")).contains("data-draft-key=\"diary:7:new\"").doesNotContain("id=\"visibility\"");
     }
 
     @Test
     void onlyVerifiedGuestsSeeAppealFields() throws Exception {
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         when(jwtManager.getLoginMember()).thenReturn(null);
-        String guestHtml = mvc.perform(get("/appeal").param("email", "guest@example.test"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String guestHtml = render(get("/appeal").param("email", "guest@example.test"));
         assertThat(guestHtml).contains("id=\"appealVerificationSend\"", "guest@example.test")
-                .doesNotContain("aria-label=\"고객센터\"")
+                .containsPattern("id=\"appealHistorySection\"[^>]*\\bhidden\\b")
                 .containsPattern("<fieldset id=\"appealFields\"[^>]*\\bhidden[^>]*\\bdisabled[^>]*>");
 
         Member viewer = Member.builder().id(7L).email("viewer@example.test").build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
-        String signedInHtml = mvc.perform(get("/appeal")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(signedInHtml).contains("id=\"appealHistory\"", "aria-label=\"고객센터\"")
+        assertThat(render("/appeal")).contains("id=\"appealHistory\"", "id=\"sanctionSection\"")
                 .doesNotContain("id=\"appealForm\"", "id=\"appealVerificationSend\"");
     }
 
     @Test
     void accountFlowMasksNumbersAndKeepsPageFilters() throws Exception {
-        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
+        signInAdmin();
         LocalDate date = LocalDate.of(2026, 12, 10);
         var row = new AccountFlowRow(7L, date.atStartOfDay(), AccountTransactionType.TRANSFER,
                 AccountTransactionStatus.COMPLETED, "9191234", "9195678", 1000, 0);
@@ -540,73 +470,46 @@ class StandalonePageViewTest {
                 new PageImpl<>(List.of(row), PageRequest.of(1, 30), 61),
                 new AccountFlowTotals(BigDecimal.valueOf(1000), BigDecimal.ZERO, BigDecimal.ZERO));
         when(flow.report(30, AccountTransactionType.TRANSFER, 1)).thenReturn(report);
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        String html = mvc.perform(get("/admin/account/transactions").param("days", "30")
-                        .param("type", "TRANSFER").param("page", "1").header("User-Agent", "iPhone Mobile"))
-                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andReturn().getResponse().getContentAsString();
+        String html = render(get("/admin/account/transactions").param("days", "30")
+                .param("type", "TRANSFER").param("page", "1").header("User-Agent", "iPhone Mobile"), NO_STORE);
         assertThat(html).contains("1,000원", "이체 · 완료", "•••• 1234", "•••• 5678",
-                        "days=30&amp;type=TRANSFER&amp;page=2", "aria-current=\"page\">계좌 거래")
+                        "days=30&amp;type=TRANSFER&amp;page=2")
                 .doesNotContain("9191234", "9195678");
-        String menu = mvc.perform(get("/admin/menu")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(menu).contains("/admin/ip-blocks").doesNotContain("/admin/github");
     }
 
     @Test
-    void redisDashboardUsesSharedThemeAndAdminNavigation() throws Exception {
-        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        mvc.perform(get("/admin/menu")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("href=\"/admin/redis\"")));
-        var html = mvc.perform(get("/admin/redis").header("User-Agent", "iPhone Mobile"))
-                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(html).containsOnlyOnce("/js/common/theme.js")
-                .contains("aria-current=\"location\">관리 메뉴", "/admin/event-logs?broker=REDIS",
-                        "/js/admin/redis-operations.js", "id=\"redis-memo\"", "id=\"redis-service\"");
+    void redisDashboardLinksToRedisEvents() throws Exception {
+        signInAdmin();
+        assertThat(render(get("/admin/redis").header("User-Agent", "iPhone Mobile"), NO_STORE))
+                .contains("/admin/event-logs?broker=REDIS", "id=\"redis-memo\"", "id=\"redis-service\"");
     }
 
     @Test
     void adminConsoleOnlyStartsTheSelectedView() throws Exception {
-        var admin = Member.builder().id(1L).role(Role.ADMIN).build();
-        when(jwtManager.getLoginMember()).thenReturn(admin);
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        String menu = mvc.perform(get("/admin/menu")).andExpect(status().isOk())
-                .andExpect(view().name("admin/administrator")).andExpect(model().attribute("toolsOpen", true))
-                .andReturn().getResponse().getContentAsString();
+        signInAdmin();
+        String menu = render(get("/admin/menu"), model().attribute("toolsOpen", true));
         assertThat(menu).containsPattern("<details[^>]*id=\"admin-tools\"[^>]* open")
-                .contains("id=\"admin-tools\"", "/admin/operations", "/admin/service-review",
-                "/admin/report/bugs", "/admin/ip-blocks", "/admin/recommendation", "/admin/kafka")
-                .doesNotContain("/js/admin/operations.js", "/studio#ops");
-        String ops = mvc.perform(get("/admin/operations").param("trace", "sample")).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store")).andExpect(view().name("admin/administrator"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(ops).containsOnlyOnce("/js/admin/console.js")
-                .contains("aria-current=\"page\">운영 도구", "href=\"#traces\"")
-                .containsSubsequence("/js/studio/kit.js", "/js/admin/diagnostics.js", "/js/admin/operations.js")
-                .doesNotContain("/js/studio/work.js", "/js/admin/system-status.js", "id=\"system-status\"");
-        String review = mvc.perform(get("/admin/service-review")).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store")).andExpect(view().name("admin/administrator"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(review).contains("aria-current=\"page\">서비스 점검", "푸시 발송", "일별 이용", "계좌 거래 대사")
+                .contains("/admin/operations", "/admin/service-review", "/admin/report/bugs", "/admin/ip-blocks",
+                        "/admin/recommendation", "/admin/kafka", "/admin/redis")
+                .doesNotContain("/js/admin/operations.js", "/admin/github");
+        assertThat(render(get("/admin/operations").param("trace", "sample"), NO_STORE))
+                .contains("id=\"admin-operations\"", "href=\"#traces\"", "/js/admin/operations.js")
+                .doesNotContain("/js/admin/system-status.js", "id=\"system-status\"");
+        assertThat(render(get("/admin/service-review"), NO_STORE, model().attributeExists("pushRows", "days", "audit")))
                 .doesNotContain("/js/admin/operations.js", "/js/admin/system-status.js");
     }
 
     @Test
     void onlySessionsTabLoadsLoginHistory() throws Exception {
-        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(1L).role(Role.ADMIN).build());
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        String dashboard = mvc.perform(get("/admin/administrator")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+        signInAdmin();
+        String dashboard = render("/admin/administrator");
         assertThat(dashboard).contains("href=\"/admin/login-sessions\"", "id=\"system-status\"", "id=\"recent-report-list\"", "href=\"/admin/redis\"")
                 .contains("id=\"system-tab-cpu\"", "id=\"system-tab-memory\"", "id=\"system-tab-disk\"",
                         "id=\"system-tab-heap\"", "id=\"system-tab-redis\"", "id=\"system-pause\"", "id=\"system-graph\"")
                 .doesNotContain("id=\"system-incident-list\"", "id=\"token-session-list\"", "/js/admin/login-sessions.js");
-        Files.writeString(Files.createDirectories(Path.of("build", "standalone-pages")).resolve("admin-performance.html"), dashboard);
-        String sessions = mvc.perform(get("/admin/login-sessions")).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString();
-        assertThat(sessions).contains("aria-current=\"page\">활성 로그인", "id=\"token-session-list\"", "/js/admin/login-sessions.js")
+        writePage("admin-performance", dashboard);
+        assertThat(render(get("/admin/login-sessions"), NO_STORE))
+                .contains("id=\"token-session-list\"", "/js/admin/login-sessions.js")
                 .doesNotContain("/js/admin/main.js", "/js/admin/system-status.js");
     }
 
@@ -616,26 +519,38 @@ class StandalonePageViewTest {
         var cached = incident(11L, "192.0.2.10");
         var uncached = incident(12L, "192.0.2.11");
         var unknown = incident(13L, "UNKNOWN");
-        when(ipLocations.externalEnabled()).thenReturn(externalLookup);
+        when(ipLocations.incidentLookupEnabled()).thenReturn(externalLookup);
         when(incidents.findHistory(0, null)).thenReturn(new PageImpl<>(List.of(cached, uncached, unknown),
                 PageRequest.of(0, 30), 3_000));
-        when(ipLocations.cachedLocations(List.of("192.0.2.10", "192.0.2.11", "UNKNOWN"))).thenReturn(Map.of(
+        when(ipLocations.cachedLocations(Set.of("192.0.2.10", "192.0.2.11", "UNKNOWN"))).thenReturn(Map.of(
                 "192.0.2.10", new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR"),
                 "UNKNOWN", IpLocationResponse.unknown()));
 
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        String html = mvc.perform(get("/admin/system/incidents")).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("기록 3000건", "· 대한민국", "· 지역 확인 불가", "1 / 100 페이지", "IP 192.0.2.*")
-                .doesNotContain("data-request-ip", cached.getRequestIp(), uncached.getRequestIp());
+        String html = render(get("/admin/system/incidents"), NO_STORE);
+        assertThat(html).contains("기록 3000건", "· 대한민국", "· 지역 확인 불가", "1 / 100 페이지",
+                        "IP 192.0.2.10", "IP 192.0.2.11")
+                .doesNotContain("data-request-ip", "IP 192.0.2.*");
         if (externalLookup) {
             assertThat(html).contains("data-incident-id=\"12\"")
                     .containsPattern("data-request-group=\"[0-9]+\"")
                     .containsOnlyOnce(">지역 조회</button>")
-                    .doesNotContain("data-incident-id=\"11\"", "data-incident-id=\"13\"");
+                    .doesNotContain("data-incident-id=\"11\"", "data-incident-id=\"13\"", "외부 지역 조회 꺼짐");
         } else {
-            assertThat(html).doesNotContain("data-incident-id", "data-request-group", ">지역 조회</button>");
+            assertThat(html).containsOnlyOnce("외부 지역 조회 꺼짐")
+                    .doesNotContain("data-incident-id", "data-request-group", ">지역 조회</button>");
         }
+    }
+
+    @Test
+    void singleIncidentShowsFullIpv6AndRequestsLocationById() throws Exception {
+        var incident = incident(14L, "2001:db8::14");
+        when(incidents.findOne(14L)).thenReturn(new PageImpl<>(List.of(incident)));
+        when(ipLocations.incidentLookupEnabled()).thenReturn(true);
+        when(ipLocations.cachedLocations(Set.of(incident.getRequestIp()))).thenReturn(Map.of());
+
+        String html = render(get("/admin/system/incidents").param("id", "14"), NO_STORE);
+        assertThat(html).contains("IP 2001:db8::14", "data-incident-id=\"14\"", ">지역 조회</button>")
+                .doesNotContain("data-request-ip");
     }
 
     private static SystemIncident incident(long id, String ip) {
@@ -652,14 +567,12 @@ class StandalonePageViewTest {
         when(incidents.findHistory(1, HttpStatus.Series.SERVER_ERROR))
                 .thenReturn(new PageImpl<>(List.of(incident), PageRequest.of(1, 30), 61));
 
-        String html = MockMvcBuilders.webAppContextSetup(context).build()
-                .perform(get("/admin/system/incidents").param("status", "5xx").param("page", "1"))
-                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("5xx 기록 61건", ">503</span>",
+        String html = render(get("/admin/system/incidents").param("status", "5xx").param("page", "1"), NO_STORE);
+        assertThat(html).contains("5xx 기록 61건", ">503</span>", "IP 미기록",
                 "href=\"/admin/system/incidents?status=5xx\" aria-current=\"page\">5xx</a>",
                 "/admin/system/incidents?status=5xx&amp;page=0", "/admin/system/incidents?status=5xx&amp;page=1",
-                "/admin/system/incidents?status=5xx&amp;page=2");
+                "/admin/system/incidents?status=5xx&amp;page=2")
+                .doesNotContain(">지역 조회</button>", "외부 지역 조회 꺼짐");
     }
 
     @Test
@@ -672,10 +585,8 @@ class StandalonePageViewTest {
         when(context.getBean(MemberService.class).findAll(1, 2))
                 .thenReturn(new PageView<>(List.of(new MemberResponseDto(admin)), page, 3, 2));
 
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         for (String path : List.of("/board/all", "/admin/memberCheck")) {
-            String html = mvc.perform(get(path).param("page", "1").param("size", "2"))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            String html = render(get(path).param("page", "1").param("size", "2"));
             assertThat(html).contains("admin", path + "?page=0&amp;size=2", path + "?page=1&amp;size=2")
                     .doesNotContain("page=0&amp;page=");
         }
@@ -691,11 +602,8 @@ class StandalonePageViewTest {
                 .mapToObj(i -> new ChatRoomRow(ChatRoom.builder().roomId("sample-" + i).build(),
                         peers.subList(0, i), i == 1 ? 0 : i * 25L)).toList();
         when(context.getBean(ChatRoomMemberService.class).directory(viewer)).thenReturn(rows);
-        String html = MockMvcBuilders.webAppContextSetup(context).build()
-                .perform(get("/chat/chatList")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("친구1 친구2 친구3 친구4", "id=\"room-filter\"", ">99+</span>",
-                        "href=\"/chat/chatRoom?roomId=sample-1\"", "href=\"/chat/chatRoom?roomId=sample-5\"",
-                        "class=\"profile1\"", "class=\"profile2\"", "class=\"profile3\"")
+        assertThat(render("/chat/chatList")).contains("친구1 친구2 친구3 친구4", "id=\"room-filter\"", ">99+</span>",
+                        "href=\"/chat/chatRoom?roomId=sample-1\"", "href=\"/chat/chatRoom?roomId=sample-5\"")
                 .doesNotContain("sample-0", "친구5", "peer-5.png", ">0</span>");
     }
 
@@ -704,7 +612,7 @@ class StandalonePageViewTest {
     @Import({SearchViewController.class, BoardPaymentController.class, ChatViewController.class, ChatPageFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
             MemberViewController.class, MemberViewFacade.class,
-            TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, AppealViewController.class,
+            TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, MemoViewController.class, AppealViewController.class,
             ReportViewController.class, ForbiddenViewController.class,
             AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {

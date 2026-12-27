@@ -124,9 +124,32 @@ async function setup({empty = false, patchStatus = 200, dropDraftResponse = fals
         }
         now = end;
     }
-    return {node, colors, requests, advance, holdNext: () => { holdWrite = true; }, release: () => release(),
+    return {node, colors, requests, advance, document, window, holdNext: () => { holdWrite = true; }, release: () => release(),
         stored: () => stored, writes: () => requests.filter(request => request.options.method)};
 }
+
+test('the member menu guards unsaved edits only when leaving the memo page', async () => {
+    const {node, document, window} = await setup();
+    node('content').value = 'unsaved';
+    let prompts = 0;
+    window.confirm = () => { prompts++; return false; };
+    const click = async (opensMenu, modifiers = {}) => {
+        let prevented = false;
+        const link = {hasAttribute: name => opensMenu && name === 'data-records-open'};
+        await document.emit('click', {
+            button: 0, ...modifiers,
+            target: {closest: selector => selector.includes('.navi') ? link : null},
+            preventDefault() { prevented = true; },
+            stopImmediatePropagation() {},
+        });
+        return prevented;
+    };
+    assert.equal(await click(true), false);
+    assert.equal(await click(false, {ctrlKey: true}), false);
+    assert.equal(prompts, 0);
+    assert.equal(await click(false), true);
+    assert.equal(prompts, 1);
+});
 
 async function enter(editor, start = editor.value.length, end = start, options = {}) {
     editor.selectionStart = start;
@@ -408,44 +431,24 @@ test('CSRF recovery retries the same create or draft operation once and continue
     }
 });
 
-test('CSRF recovery stops after one unsuccessful retry and preserves unsaved input', async () => {
-    const ui = await setup({csrfFailures: 3});
-    ui.node('content').value = '보존해야 할 본문';
-    await ui.node('content').emit('input');
-    await ui.advance(1000);
-    assert.equal(ui.writes().length, 2);
-    assert.equal(ui.requests.filter(request => request.url.endsWith('/csrf')).length, 2);
-    assert.equal(ui.node('content').value, '보존해야 할 본문');
-    assert.equal(ui.stored().content, '저장된 본문');
-    assert.equal(ui.node('save').disabled, true);
-    await ui.advance(60000);
-    assert.equal(ui.writes().length, 2);
-});
-
-test('permission denial and authentication expiry never trigger a CSRF retry', async () => {
-    for (const patchStatus of [403, 401]) {
-        const ui = await setup({patchStatus});
-        ui.node('content').value = '권한 오류 시에도 유지할 내용';
+for (const [failure, options, writes, tokens, message] of [
+    ['CSRF retry rejected', {csrfFailures: 3}, 2, 2],
+    ['permission denied', {patchStatus: 403}, 1, 1, /권한/],
+    ['session expired', {patchStatus: 401}, 1, 1, /로그인/],
+    ['session expired during renewal', {csrfFailures: 1, csrfRefreshStatus: 401}, 1, 2, /로그인/],
+]) {
+    test(failure + ' stops autosave without losing unsaved input', async () => {
+        const ui = await setup(options);
+        ui.node('content').value = '보존해야 할 본문';
         await ui.node('content').emit('input');
         await ui.advance(1000);
-        assert.equal(ui.writes().length, 1);
-        assert.equal(ui.requests.filter(request => request.url.endsWith('/csrf')).length, 1);
-        assert.equal(ui.node('content').value, '권한 오류 시에도 유지할 내용');
-        assert.match(ui.node('status').textContent, patchStatus === 401 ? /로그인/ : /권한/);
+        assert.equal(ui.writes().length, writes);
+        assert.equal(ui.requests.filter(request => request.url.endsWith('/csrf')).length, tokens);
+        if (message) assert.match(ui.node('status').textContent, message);
+        else assert.equal(ui.node('save').disabled, true);
         await ui.advance(60000);
-        assert.equal(ui.writes().length, 1);
-    }
-});
-
-test('expired login during CSRF renewal stops the write and retains the draft', async () => {
-    const ui = await setup({csrfFailures: 1, csrfRefreshStatus: 401});
-    ui.node('content').value = '다시 로그인하기 전에 복사할 내용';
-    await ui.node('content').emit('input');
-    await ui.advance(1000);
-    assert.equal(ui.writes().length, 1);
-    assert.equal(ui.requests.filter(request => request.url.endsWith('/csrf')).length, 2);
-    assert.equal(ui.node('content').value, '다시 로그인하기 전에 복사할 내용');
-    assert.match(ui.node('status').textContent, /로그인/);
-    await ui.advance(60000);
-    assert.equal(ui.writes().length, 1);
-});
+        assert.equal(ui.writes().length, writes);
+        assert.equal(ui.node('content').value, '보존해야 할 본문');
+        assert.equal(ui.stored().content, '저장된 본문');
+    });
+}

@@ -3,12 +3,11 @@ package spring.study.diary.facade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
+import spring.study.H2JpaTest;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.diary.dto.DiaryImageRequestDto;
 import spring.study.diary.dto.DiaryRequestDto;
@@ -26,8 +25,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "cloud.aws.s3.bucketName=test"}, showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY, connection = EmbeddedDatabaseConnection.H2)
+@H2JpaTest
+@TestPropertySource(properties = {"cloud.aws.s3.bucketName=test"})
 @Import({ImageS3Service.class, DiaryFacade.class, DiaryService.class, DiaryImageService.class})
 class DiaryImagePersistenceTest {
     @Autowired private DiaryFacade facade;
