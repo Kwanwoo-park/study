@@ -12,6 +12,12 @@
 .search-field input { min-width: 0; font-size: 1rem; min-height: 46px; }
 .search-field button { flex: none; min-height: 46px; padding-inline: 20px; }
 .search-scopes { flex-wrap: wrap; gap: 6px; }
+#search-memory { margin-block: 1rem; font-size: .9rem; overflow-wrap: anywhere; }
+#search-memory .search-scopes { margin: .5rem 0; }
+#search-memory summary { padding: .5rem 0; cursor: pointer; }
+#search-memory small, #memory-status { color: var(--text-secondary); }
+#recent-posts { max-height: 16rem; overflow: auto; }
+#recent-posts a { display: block; padding: .65rem 0; border-bottom: 1px solid var(--border-color); color: var(--text-primary); }
 .search-scopes a {
     display: inline-flex;
     align-items: center;
