@@ -304,6 +304,8 @@
             if(confirm('모든 참여자의 인증을 종료할까요?')) return change('/close');
         },'danger'));
         if (c.joined && c.scope!=='PRIVATE') {
+            if(detail.leaders?.length) nodes.push(panel(h('인증 순위'),
+                ...detail.leaders.map((leader,i)=>row(caption((i+1)+'위'),el('strong',{},leader.name),caption(leader.count+'회')))));
             const group=panel();
             let seq=0;
             async function page(n,data) {

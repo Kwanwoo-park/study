@@ -21,6 +21,8 @@ import static spring.study.studio.Checks.*;
 @RequiredArgsConstructor
 public class ChallengeFacade {
     private final EntityManager em;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private spring.study.common.cache.Rankings ranks;
     private final RoomAccess rooms;
     private final VisibilityAccessPolicy visibility;
 
@@ -37,7 +39,9 @@ public class ChallengeFacade {
     private record Totals(long id, long count, int streak) {}
     private record CheckDetail(Long participantId, LocalDate checkedOn, String note, Long boardId) {}
     public record Detail(Summary challenge, String room, LocalDate today, List<Entry> history,
-                         ActivityHistory.Streak streak, List<Progress> people, long peopleCount, String remindTime) {}
+                         ActivityHistory.Streak streak, List<Progress> people, long peopleCount, String remindTime,
+                         List<Leader> leaders) {}
+    public record Leader(String name, long count) {}
     public record Reminder(String time) {}
 
     static String schedule(DailyChallenge c) {
@@ -140,6 +144,7 @@ public class ChallengeFacade {
     }
 
     private void enroll(Member me, DailyChallenge c) {
+        if (ranks != null) ranks.changed("challenge:" + c.id);
         var p = new ChallengeParticipant();
         p.member = me;
         p.challenge = c;
@@ -150,6 +155,7 @@ public class ChallengeFacade {
 
     public void participate(Member me, UUID key, boolean join) {
         var c = access(me, key, true);
+        if (ranks != null) ranks.changed("challenge:" + c.id);
         allowed(join || !c.owner.getId().equals(me.getId()));
         require(!join || !c.closed && !ServiceTime.today().isAfter(c.ends), "종료된 챌린지예요.");
         var p = participant(me, c);
@@ -174,6 +180,7 @@ public class ChallengeFacade {
 
     public void check(Member me, UUID key, Check input) {
         var c = access(me, key, true);
+        if (ranks != null) ranks.changed("challenge:" + c.id);
         var today = ServiceTime.today();
         var p = participant(me, c);
         allowed(p != null && p.active);
@@ -282,6 +289,23 @@ public class ChallengeFacade {
         }
         var dates = history.stream().map(Entry::day).toList();
         return new Detail(summary(c, me, joined, dates.contains(today), today),
-                c.room == null ? null : c.room.getRoomId(), today, history, streak(c, dates, today), people, count, joined ? mine.remindTime : null);
+                c.room == null ? null : c.room.getRoomId(), today, history, streak(c, dates, today), people, count,
+                joined ? mine.remindTime : null, joined && page == 0 ? leaders(c) : List.of());
+    }
+
+    private List<Leader> leaders(DailyChallenge c) {
+        java.util.function.Supplier<List<spring.study.common.cache.Rankings.Score>> query = () -> em.createQuery(
+                "select p.id,count(x) from ChallengeParticipant p join ChallengeCheck x on x.participant=p "
+                        + ACTIVE + " group by p.id order by count(x) desc,p.id",Object[].class)
+                .setParameter("c",c).setMaxResults(10).getResultList().stream()
+                .map(row -> new spring.study.common.cache.Rankings.Score((Long)row[0],(Long)row[1])).toList();
+        var scores = ranks == null ? query.get() : ranks.top("challenge:" + c.id,20,query);
+        if (scores.isEmpty()) return List.of();
+        var names = new HashMap<Long,String>();
+        em.createQuery("select p.id,p.member.name from ChallengeParticipant p " + ACTIVE + " and p.id in :ids",Object[].class)
+                .setParameter("c",c).setParameter("ids",scores.stream().map(r -> r.id()).toList())
+                .getResultList().forEach(row -> names.put((Long)row[0],(String)row[1]));
+        return scores.stream().filter(r -> names.containsKey(r.id())).limit(5)
+                .map(r -> new Leader(names.get(r.id()),r.points())).toList();
     }
 }

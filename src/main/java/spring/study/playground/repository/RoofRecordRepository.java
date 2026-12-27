@@ -37,9 +37,15 @@ public interface RoofRecordRepository extends JpaRepository<RoofRecord, String> 
         """)
     List<Mastery> mastery(long id);
 
-    interface Leader {
+    @Query("select a.id as player, coalesce(a.characterName, '옥상 친구') as name from PlaygroundAvatar a where a.id in :ids")
+    List<Player> names(List<Long> ids);
+
+    interface Player {
         long getPlayer();
         String getName();
+    }
+
+    interface Leader extends Player {
         long getWins();
     }
 

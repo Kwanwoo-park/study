@@ -21,6 +21,8 @@ public class RooftopSeason {
     private final RoofRecordRepository records;
     private final PlaygroundAvatarRepository owners;
     private final RooftopRoom room;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RoofLeaders leaderboard;
 
     public record Rank(String name, long wins, boolean mine) {}
     public record Table(String month, List<Rank> leaders, List<Rank> winners, long visits, boolean crown) {}
@@ -33,6 +35,9 @@ public class RooftopSeason {
     }
 
     private List<Rank> ranks(long viewer, YearMonth month, int limit) {
+        if (leaderboard != null) return leaderboard.top("season:" + month,month.atDay(1).atStartOfDay(),
+                        month.plusMonths(1).atDay(1).atStartOfDay(),limit).stream()
+                .map(r -> new Rank(r.name(),r.wins(),r.id()==viewer)).toList();
         return leaders(month, limit).stream()
                 .map(r -> new Rank(r.getName(), r.getWins(), r.getPlayer() == viewer)).toList();
     }

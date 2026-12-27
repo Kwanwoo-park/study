@@ -25,6 +25,10 @@ public class RooftopGrowth {
     private final PlaygroundAvatarRepository owners;
     private final AvatarService avatars;
     private final RooftopRoom room;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RoofLeaders leaderboard;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private spring.study.common.cache.Rankings ranks;
 
     public record Match(String rival, String online, String element, String against, String result,
                         int turns, int xp, String date) {}
@@ -45,7 +49,9 @@ public class RooftopGrowth {
         var monday = day.with(DayOfWeek.MONDAY);
         var mastery = records.mastery(id).stream()
                 .map(row -> new Mastery(row.getElement(), row.getMatches(), row.getWins(), row.getXp())).toList();
-        var leaders = records.weekly(monday, monday.plusWeeks(1), PageRequest.of(0, 10)).stream()
+        var leaders = leaderboard != null ? leaderboard.top("week:" + monday,monday,monday.plusWeeks(1),10).stream()
+                .map(row -> new Leader(row.name(),row.wins())).toList()
+                : records.weekly(monday, monday.plusWeeks(1), PageRequest.of(0, 10)).stream()
                 .map(row -> new Leader(row.getName(), row.getWins())).toList();
         return new Progress(xp, 1 + xp / LEVEL_XP, records.completed(id, day, day.plusDays(1)),
                 mastery, leaders, history(id, false), history(id, true), avatars.outfits(id),
@@ -99,5 +105,9 @@ public class RooftopGrowth {
         record.match(outcome.turns(), outcome.practice(), outcome.opponent(), outcome.rival(),
                 outcome.element(), outcome.against());
         records.save(record);
+        if (ranks != null && !outcome.practice() && "win".equals(outcome.result())) {
+            ranks.changed("week:" + day.with(DayOfWeek.MONDAY));
+            ranks.changed("season:" + YearMonth.from(day));
+        }
     }
 }
