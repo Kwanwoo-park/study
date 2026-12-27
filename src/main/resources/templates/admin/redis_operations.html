@@ -113,6 +113,15 @@
         </article>
       </div>
     </section>
+    <details class="redis-keyspace" id="redis-features">
+      <summary>기능별 캐시 통계</summary>
+      <p>현재 앱 서버 시작 이후 기준입니다. 표본 크기는 최근 조회한 키 하나의 메모리 사용량입니다.</p>
+      <table>
+        <thead><tr><th>기능</th><th>적중률</th><th>미적중</th><th>오류</th><th>표본</th></tr></thead>
+        <tbody id="redis-feature-rows"></tbody>
+      </table>
+      <p id="redis-feature-status" role="status"></p>
+    </details>
     <section class="redis-keyspace" aria-labelledby="redis-db-title">
       <h2 id="redis-db-title">데이터베이스별 키</h2>
       <table>
@@ -124,6 +133,6 @@
   </div>
 </main>
 <nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
-<script src="/js/admin/redis-operations.js?v=20261217"></script>
+<script src="/js/admin/redis-operations.js?v=20261228-features"></script>
 </body>
 </html>

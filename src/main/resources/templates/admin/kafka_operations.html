@@ -34,6 +34,7 @@
     <button id="kafka-tab-brokers" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-brokers" tabindex="-1">브로커</button>
     <button id="kafka-tab-topics" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-topics" tabindex="-1">토픽</button>
     <button id="kafka-tab-consumers" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-consumers" tabindex="-1">소비자 그룹</button>
+    <button id="kafka-tab-activity" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-activity" tabindex="-1">활동 분석</button>
     <button id="kafka-tab-failures" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-failures" tabindex="-1">실패 · 재처리</button>
   </nav>
   <section id="kafka-panel-overview" class="event-log-panel" role="tabpanel" aria-labelledby="kafka-tab-overview">
@@ -45,7 +46,7 @@
   </section>
   <section id="kafka-panel-brokers" class="event-log-panel" role="tabpanel" aria-labelledby="kafka-tab-brokers" hidden>
     <h2>브로커</h2>
-    <p class="event-log-note">리더·복제본 수는 이 서비스의 운영 토픽 4개에 한정합니다. 브로커 전체의 부하·CPU·처리량 지표는 아닙니다.</p>
+    <p class="event-log-note">리더·복제본 수는 이 서비스의 운영 토픽에 한정합니다. 브로커 전체의 부하·CPU·처리량 지표는 아닙니다.</p>
     <div id="kafka-brokers" class="kafka-table-scroll"></div>
   </section>
   <section id="kafka-panel-topics" class="event-log-panel" role="tabpanel" aria-labelledby="kafka-tab-topics" hidden>
@@ -100,9 +101,24 @@
     <a href="https://github.com/provectus/kafka-ui" target="_blank" rel="noopener noreferrer">Provectus Kafka UI</a> ·
     조회 기능은 현재 서비스의 인증·데이터 구조에 맞춰 구현했습니다.
   </footer>
+  <section id="kafka-panel-activity" class="event-log-panel" role="tabpanel" aria-labelledby="kafka-tab-activity" hidden>
+    <h2>회원 활동</h2>
+    <p id="kafka-activity-status" role="status" class="event-log-note"></p>
+    <div id="kafka-activity-summary" class="kafka-summary"></div>
+    <p id="kafka-estimates" class="event-log-note"></p>
+    <h3>신고 · 거래 검토</h3>
+    <div id="kafka-signals" class="kafka-table-scroll"></div>
+    <h3>최근 1시간 채팅</h3>
+    <div id="kafka-activity-chat" class="kafka-summary"></div>
+    <details><summary>24시간 메시지 추이</summary><div id="kafka-activity-hours" class="kafka-table-scroll"></div></details>
+    <details><summary>오늘의 기능별 활동</summary><div id="kafka-activity-features" class="kafka-table-scroll"></div></details>
+    <h3>활동 데이터 복구</h3>
+    <p id="kafka-recovery-state" class="event-log-note" role="status"></p>
+    <button class="btn btn-outline-primary" id="kafka-recover" type="button">활동 복구 및 검색어 재생성</button>
+  </section>
 </main>
 <script src="/js/common/keyboard-search.js?v=20261206"></script>
-<script src="/js/admin/kafka-operations.js?v=20261206-keyboard-search"></script>
+<script src="/js/admin/kafka-operations.js?v=20261228-signals"></script>
 <nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

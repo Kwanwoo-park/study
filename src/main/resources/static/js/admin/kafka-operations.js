@@ -87,6 +87,62 @@
             group?.memberCount === 0 ? '현재 연결된 소비자가 없습니다.' : '연결된 소비자 정보를 확인할 수 없습니다.');
         lagTable('consumer-lags', group?.lags || []);
     }
+    function metricsFor(id, metrics) {
+        el(id).replaceChildren(...metrics.map(([label, value]) => {
+            const card = node('div', '', 'kafka-metric'); card.append(node('span', label), node('strong', value)); return card;
+        }));
+    }
+    const features = {LOGIN:'로그인', SIGNUP:'가입', BOARD:'게시글', EDIT:'게시글 변경', VIEW:'게시글 조회',
+        LIKE:'반응', UNLIKE:'반응 취소', COMMENT:'댓글', REMOVE_COMMENT:'댓글 삭제', SAVE:'북마크', UNSAVE:'북마크 취소',
+        SHARE:'공유', TALK:'텍스트 채팅', IMAGE:'이미지 채팅', TODO:'할 일 완료', DIARY:'일기', MEMO:'메모',
+        REPORT:'신고', CLOSE_REPORT:'신고 종료', TRANSFER:'이체·결제', REVERSE:'거래 취소', NOTIFICATION:'알림 발행 요청'};
+    const activityPath = '/api/admin/kafka/activity';
+    let activityLoading = false;
+    function recoveryState(job) {
+        const labels = {IDLE:'대기', RUNNING:'복구 중', DONE:'완료', PARTIAL:'일부 실패', FAILED:'복구 실패'};
+        el('recover').disabled = job.state === 'RUNNING';
+        el('recovery-state').textContent = labels[job.state] + ' · 읽음 ' + job.scanned + ' · 복원 ' + job.restored
+            + ' · 게시글 ' + job.indexed + ' · 오류 ' + job.failed;
+    }
+    async function activity() {
+        if (activityLoading || el('panel-activity').hidden) return;
+        activityLoading = true;
+        el('activity-status').textContent = '집계 중…';
+        try {
+            const {summary: s, replay, estimates: r} = await request(activityPath);
+            if (el('estimates')) el('estimates').textContent = r ?
+                'Redis 수집 이후 추정 활동자 · 오늘 '+r.daily+'명 / 7일 '+r.weekly+'명 / 30일 '+r.monthly+
+                '명 · 실시간 급증 신호: 신고 '+r.reportSignals+'건, 이체 '+r.transferSignals+'건' : '';
+            const ratio = (a, b) => b ? (100*a/b).toFixed(1) + '%' : '집계 전';
+            metricsFor('activity-summary', [['오늘 활동', s.daily+'명'], ['7일 활동', s.weekly+'명'], ['30일 활동', s.monthly+'명'],
+                ['전날 대비 재방문율', ratio(s.returning, s.yesterday)], ['30일 가입 후 글 작성률', ratio(s.published,s.signedUp)],
+                ['오늘 알림 발행 요청', count(s.notifications)]]);
+            table('signals',['검토 항목','건수','참조'],s.alerts.map(a => {
+                const link = node('a', '신고 #' + a.reference);
+                link.href = '/admin/report?reportId=' + a.reference;
+                return [a.label, a.total, a.link.startsWith('/admin/report?') ? link : '거래 #' + a.reference];
+            }), '현재 기준을 넘은 항목이 없습니다.');
+            const c = s.chat;
+            metricsFor('activity-chat', [['채팅방', c.rooms+'개'], ['작성자', c.authors+'명'], ['텍스트', count(c.texts)],
+                ['이미지', count(c.images)], ['최근 1분', count(c.lastMinute)]]);
+            table('activity-hours',['시간 구간','메시지'],c.hourly.map((n,i) => [(24-i)+'시간 전부터 1시간', n]).reverse());
+            table('activity-features',['활동','횟수'],Object.entries(s.features).map(([k,v]) => [features[k] || k, v]));
+            recoveryState(replay);
+            el('activity-status').textContent = '갱신 ' + new Date().toLocaleTimeString('ko-KR') + ' · 수집 시작 이후 기준';
+        } catch (error) { el('activity-status').textContent = error.message; }
+        finally { activityLoading = false; }
+    }
+    el('recover').addEventListener('click', async () => {
+        if (activityLoading || el('recover').disabled || !window.confirm('보관 중인 활동을 다시 읽고 공개 게시글 검색어를 재생성할까요?')) return;
+        el('recover').disabled = true;
+        try {
+            const csrf = await request('/api/admin/kafka/csrf');
+            recoveryState(await request(activityPath + '/replay', {method:'POST', headers:{[csrf.headerName]:csrf.token}}));
+        } catch (error) {
+            el('recovery-state').textContent = error.message;
+            el('recover').disabled = false;
+        }
+    });
     function renderOverview(data) {
         el('cluster').textContent = `클러스터 ${data?.clusterId ?? '미확인'} · 컨트롤러 ${data?.controllerId ?? '미확인'} · 읽기 전용`;
         const brokers = data?.brokers || [];
@@ -98,9 +154,7 @@
             ['Outbox 최종 실패', count(data?.outboxFailed)], ['소비 실패 미처리', count(data?.unresolvedDeadLetters)],
             ['재발행 대기', count(data?.replayPending)]
         ];
-        el('summary').replaceChildren(...metrics.map(([label, value]) => {
-            const card = node('div', '', 'kafka-metric'); card.append(node('span', label), node('strong', value)); return card;
-        }));
+        metricsFor('summary', metrics);
         const warnings = data?.warnings || [];
         el('warnings').replaceChildren(...warnings.map(warning => node('li', warning)));
         el('warning-box').hidden = warnings.length === 0;
@@ -166,7 +220,8 @@
     }
     function card(entry) {
         const item = node('article', '', 'event-log-card'), header = node('div', '', 'event-log-card-header');
-        header.append(node('h2', `#${entry.id} · ${entry.topic}`), node('span', states[entry.status], 'event-log-badge'));
+        const channel = entry.channel && entry.channel !== 'ALL' ? ' · ' + entry.channel : '';
+        header.append(node('h2', `#${entry.id} · ${entry.topic}${channel}`), node('span', states[entry.status], 'event-log-badge'));
         item.append(header, node('p', `파티션 ${entry.partition} · offset ${entry.offset} · 기록 ${time(entry.createdAt)}`));
         if (entry.errorType) item.append(node('p', `오류 유형: ${entry.errorType}`, 'event-log-meta'));
         item.append(node('p', `재발행 시도 ${entry.attempts}회 · 다음 시도 ${time(entry.nextAttemptAt)} · 발행 완료 ${time(entry.replayedAt)}`, 'event-log-meta'));
@@ -201,11 +256,12 @@
     el('outbox-next').addEventListener('click', () => { if (outboxNext != null) loadOutbox(outboxNext); });
     el('refresh').addEventListener('click', () => {
         overview(); load(page, cursors[page]);
+        activity();
         if (!el('panel-failures').hidden) loadOutbox(outboxCursor);
     });
-    const timer = setInterval(() => { if (!document.hidden && !replaying && el('auto-refresh').checked) { overview(); if (page === 0) load(); } }, 15000);
+    const timer = setInterval(() => { if (!document.hidden && !replaying && el('auto-refresh').checked) { overview(); activity(); if (page === 0) load(); } }, 15000);
     window.addEventListener('pagehide', () => clearInterval(timer));
-    const tabs = ['overview', 'brokers', 'topics', 'consumers', 'failures'];
+    const tabs = ['overview', 'brokers', 'topics', 'consumers', 'activity', 'failures'];
     function selectTab(selected, focus = false) {
         tabs.forEach(tab => {
             const active = tab === selected;
@@ -215,6 +271,7 @@
         });
         if (focus) el('tab-' + selected).focus();
         if (selected === 'failures') loadOutbox(outboxCursor);
+        if (selected === 'activity') activity();
     }
     tabs.forEach((tab, index) => {
         el('tab-' + tab).addEventListener('click', () => selectTab(tab));
@@ -231,6 +288,6 @@
     el('consumer-search').addEventListener('input', renderConsumers);
     el('topic-back').addEventListener('click', () => { selectedTopic = null; renderTopics(); el('topic-search').focus(); });
     el('consumer-back').addEventListener('click', () => { selectedConsumer = null; renderConsumers(); el('consumer-search').focus(); });
-    selectTab('overview');
+    selectTab(window.location?.hash === '#activity' ? 'activity' : 'overview');
     overview(); load();
 })();

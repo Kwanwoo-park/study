@@ -165,6 +165,30 @@
         status('error', '갱신 실패', message + (hasSample ? ' 마지막 측정값을 표시합니다.' : ''));
     }
 
+    const features = el('features');
+    async function loadFeatures() {
+        if (!features?.open || target !== 'SERVICE') return;
+        const labels = {unread:'안 읽은 알림',groups:'알림 그룹',active:'활동',chat:'채팅',people:'팔로우 추천',interests:'관심 게시글'};
+        try {
+            const response = await fetch('/api/admin/redis/features',{cache:'no-store'});
+            if (!response.ok) throw Error();
+            const stats = Object.entries(await response.json());
+            el('feature-rows').replaceChildren(...stats.map(([name,s]) => {
+                const row = document.createElement('tr');
+                const total = s.hits + s.misses;
+                const ratio = total ? number(100*s.hits/total,1)+'%' : missing;
+                for (const value of [labels[name] || name,ratio,number(s.misses),number(s.failures),bytes(s.sampleBytes)]) {
+                    const cell = document.createElement('td');
+                    cell.textContent = value;
+                    row.append(cell);
+                }
+                return row;
+            }));
+            show('feature-status',stats.length ? '' : '아직 캐시 조회가 없습니다.');
+        } catch { show('feature-status','캐시 통계를 불러오지 못했습니다.'); }
+    }
+    features?.addEventListener('toggle',loadFeatures);
+
     async function load() {
         if (request || document.hidden) return;
         const controller = new AbortController();
@@ -190,6 +214,7 @@
             if (controller !== request) return;
             render(overview);
             describe(overview);
+            loadFeatures();
             hasSample = !!overview.sampledAt;
         } catch {
             if (controller !== request) return;
@@ -209,6 +234,7 @@
         request?.abort();
         request = null;
         target = next;
+        if (features) features.hidden = target !== 'SERVICE';
         hasSample = false;
         el('service').setAttribute('aria-pressed', String(target === 'SERVICE'));
         el('memo').setAttribute('aria-pressed', String(target === 'MEMO'));
