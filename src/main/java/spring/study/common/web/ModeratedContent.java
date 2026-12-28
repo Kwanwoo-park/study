@@ -24,9 +24,8 @@ public enum ModeratedContent {
     public ResponseEntity<?> rejectionFor(int risk) {
         if (risk == 0) return null;
         if (risk == -99) {
-            return ResponseEntity.badRequest().body(Map.of("result", emptyResult, "message", emptyMessage));
+            return ApiResponses.badRequest(Map.of("result", emptyResult, "message", emptyMessage));
         }
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Map.of("result", -risk, "message", "금칙어를 사용하였습니다"));
+        return ApiResponses.status(HttpStatus.FORBIDDEN, Map.of("result", -risk, "message", "금칙어를 사용하였습니다"));
     }
 }

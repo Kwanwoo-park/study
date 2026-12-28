@@ -13,8 +13,7 @@ public final class BoardInteractionResponses {
     private BoardInteractionResponses() {}
 
     public static ResponseEntity<?> discussionPage(Member viewer, int cursor, int limit, long total, List<?> rows) {
-        return ResponseEntity.ok(Map.of(
-                "result", 10L,
+        return ApiResponses.ok(Map.of(
                 "member", viewer.getEmail(),
                 "totalCount", total,
                 "nextCursor", PageView.nextCursor(cursor, limit, total),
@@ -35,6 +34,6 @@ public final class BoardInteractionResponses {
     }
 
     private static ResponseEntity<?> forbidden(String message) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("result", -403L, "message", message));
+        return ApiResponses.status(HttpStatus.FORBIDDEN, Map.of("result", -403L, "message", message));
     }
 }
