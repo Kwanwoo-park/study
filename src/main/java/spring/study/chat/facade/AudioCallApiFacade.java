@@ -24,6 +24,7 @@ import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.chat.service.IceServerService;
 import spring.study.common.exception.BusinessStateException;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 import spring.study.notification.entity.Group;
@@ -133,15 +134,15 @@ public class AudioCallApiFacade {
 
     public ResponseEntity<?> forceEndAsAdmin(String callId) {
         forceTerminate(callId);
-        return ResponseEntity.ok(Map.of("result", 1L, "message", "통화를 강제로 종료했습니다"));
+        return ApiResponses.ok(Map.of("result", 1L, "message", "통화를 강제로 종료했습니다"));
     }
 
     public ResponseEntity<?> iceServers(Member member) {
-        return ResponseEntity.ok(Map.of("iceServers", iceServerService.createIceServers(member)));
+        return ApiResponses.ok(Map.of("iceServers", iceServerService.createIceServers(member)));
     }
 
     public ResponseEntity<?> preference(Member member) {
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "enabled", member.isAudioCallEnabled()
         ));
@@ -149,7 +150,7 @@ public class AudioCallApiFacade {
 
     public ResponseEntity<?> updatePreference(AudioCallPreferenceRequest preference, Member member) {
         if (preference == null || preference.enabled() == null) {
-            return ResponseEntity.badRequest().body(Map.of(
+            return ApiResponses.badRequest(Map.of(
                     "result", -1L,
                     "message", "통화 알림 설정을 선택해 주세요"
             ));
@@ -162,20 +163,20 @@ public class AudioCallApiFacade {
         if (!enabled)
             signaling.findIncomingCall(member.getEmail(), null).ifPresent(call -> reject(call, member.getEmail()));
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "enabled", enabled,
                 "message", enabled ? "통화 알림을 허용했습니다" : "통화 알림을 미허용으로 설정했습니다"
         ));
     }
 
-    public ResponseEntity<?> incoming(String roomId, Member member) {
+    public ResponseEntity<ApiResponses.Payload<AudioCallSignalResponse>> incoming(String roomId, Member member) {
         if (!memberService.findMember(member.getEmail()).isAudioCallEnabled())
             return ResponseEntity.noContent().build();
 
         return signaling.findIncomingCall(member.getEmail(), roomId)
                 .map(AudioCallSignalResponse::incoming)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .map(ApiResponses::object)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
@@ -184,7 +185,7 @@ public class AudioCallApiFacade {
 
         reject(call, member.getEmail());
 
-        return ResponseEntity.ok(Map.of("result", 1L));
+        return ApiResponses.ok(Map.of("result", 1L));
     }
 
     private void startCall(Member sender, ChatRoom room, String sessionId, AudioCallSignalRequest request) {
@@ -240,7 +241,7 @@ public class AudioCallApiFacade {
     private void enter(AudioCall call,String email,String session,AudioCallSignalRequest request) {
         Member me=memberService.findMember(email);
         boolean transfer=request.type()==AudioCallSignalType.TAKEOVER;
-        var seat=call.participant(email).orElseThrow();
+        AudioCallParticipant seat = call.participant(email).orElseThrow();
         if(!roomMemberService.exist(me,roomService.find(call.roomId())) || !call.video().equals(Boolean.TRUE.equals(request.video()))
            || transfer!=(seat.status()==AudioCallParticipantStatus.JOINED))
             throw new IllegalArgumentException("통화 상태를 다시 확인해 주세요.");

@@ -24,11 +24,13 @@ import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.component.ModerationPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.kafka.component.MessageProducer;
 import spring.study.activity.Activity;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 import spring.study.notification.entity.Group;
+import spring.study.notification.entity.Notification;
 import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
@@ -69,8 +71,8 @@ public class ChatSendApiFacade {
 
     @Transactional
     public void readNotification(Member owner, long id) {
-        var alert = notificationService.lockUnread(owner, id, Group.CHAT);
-        var room = roomService.find(alert.getUrl());
+        Notification alert = notificationService.lockUnread(owner, id, Group.CHAT);
+        ChatRoom room = roomService.find(alert.getUrl());
         if (room == null || !roomMemberService.exist(owner,room)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         messageService.findReference(room,owner,alert.getTargetId()).ifPresent(message -> {
             if (roomMemberService.advance(owner, room, message.getRegisterTime(), message.getId()) && changes != null)
@@ -81,7 +83,7 @@ public class ChatSendApiFacade {
 
     @Transactional
     public void replyToNotification(Member owner, long id, String key, String text) {
-        var alert = notificationService.lockUnread(owner, id, Group.CHAT);
+        Notification alert = notificationService.lockUnread(owner, id, Group.CHAT);
         if (key == null || !key.matches("[a-f0-9-]{36}")) {
             throw new IllegalArgumentException("전송 식별자를 확인해 주세요.");
         }
@@ -90,9 +92,9 @@ public class ChatSendApiFacade {
     }
 
     private void sendText(Member owner, String roomId, String key, String text, String failureMessage) {
-        var message = ChatMessageRequestDto.builder().id(key).roomId(roomId).email(owner.getEmail())
+        ChatMessageRequestDto message = ChatMessageRequestDto.builder().id(key).roomId(roomId).email(owner.getEmail())
                 .type(MessageType.TALK).message(text).build();
-        var result = messageSend(message);
+        ResponseEntity<?> result = messageSend(message);
         if (!result.getStatusCode().is2xxSuccessful()) {
             throw new ResponseStatusException(result.getStatusCode(), failureMessage);
         }
@@ -114,11 +116,11 @@ public class ChatSendApiFacade {
     private ResponseEntity<?> sendInRoom(ChatMessageRequestDto dto, Member member) {
         ChatRoom room = roomService.findForUpdate(dto.getRoomId());
         if (room == null) {
-            return dto.getType() == MessageType.QUIT ? ResponseEntity.ok(Map.of("result", 1L))
+            return dto.getType() == MessageType.QUIT ? ApiResponses.ok(Map.of("result", 1L))
                     : failure(HttpStatus.NOT_FOUND, "채팅방이 존재하지 않습니다");
         }
         boolean participant = roomMemberService.exist(member, room);
-        if (dto.getType() == MessageType.QUIT && !participant) return ResponseEntity.ok(Map.of("result", 1L));
+        if (dto.getType() == MessageType.QUIT && !participant) return ApiResponses.ok(Map.of("result", 1L));
         if (dto.getType() != MessageType.ENTER && !participant) {
             return failure(HttpStatus.FORBIDDEN, "채팅방 참여자만 메시지를 전송할 수 있습니다");
         }
@@ -131,14 +133,14 @@ public class ChatSendApiFacade {
     }
 
     private ResponseEntity<?> join(ChatMessageRequestDto dto, Member member, ChatRoom room, boolean participant) {
-        if (participant) return ResponseEntity.ok(Map.of("result", 1L));
+        if (participant) return ApiResponses.ok(Map.of("result", 1L));
         if (!room.allowsJoin(member)) return failure(HttpStatus.FORBIDDEN, "참여할 수 없는 채팅방입니다");
 
         roomMemberService.save(member, room);
         room.addCount();
         if (changes != null) changes.room(room, member, "ROOM", null);
         sendMembershipEvent(dto, member.getName() + "님이 입장했습니다");
-        return ResponseEntity.ok(Map.of("result", 1L));
+        return ApiResponses.ok(Map.of("result", 1L));
     }
 
     private ResponseEntity<?> leave(ChatMessageRequestDto dto, Member member, ChatRoom room) {
@@ -158,7 +160,7 @@ public class ChatSendApiFacade {
             messageService.deleteByRoom(room);
             roomService.delete(room.getRoomId());
         }
-        return ResponseEntity.ok(Map.of("result", 1L));
+        return ApiResponses.ok(Map.of("result", 1L));
     }
 
     private void sendMembershipEvent(ChatMessageRequestDto dto, String text) {
@@ -263,7 +265,7 @@ public class ChatSendApiFacade {
     }
 
     private ResponseEntity<?> messageReceipt(String messageId) {
-        return ResponseEntity.ok(Map.of("result", 1L, "id", messageId));
+        return ApiResponses.ok(Map.of("result", 1L, "id", messageId));
     }
 
     private boolean isUuid(String id) {
@@ -282,6 +284,6 @@ public class ChatSendApiFacade {
     }
 
     private ResponseEntity<?> failure(HttpStatus status, String message) {
-        return ResponseEntity.status(status).body(Map.of("result", -1L, "message", message));
+        return ApiResponses.status(status, Map.of("result", -1L, "message", message));
     }
 }

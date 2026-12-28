@@ -54,7 +54,7 @@ public class ChatFiles {
     }
 
     static boolean matches(String name,byte[] head) {
-        var s=new String(head, StandardCharsets.ISO_8859_1);
+        String s = new String(head, StandardCharsets.ISO_8859_1);
         return switch(extension(name)) {
             case "pdf" -> s.startsWith("%PDF-");
             case "zip","docx","xlsx","pptx" -> s.startsWith("PK\003\004") || s.startsWith("PK\005\006");
@@ -69,7 +69,7 @@ public class ChatFiles {
     @PostMapping
     @Transactional
     public Item start(@PathVariable String room,@RequestBody Start request) {
-        var me=auth.requireMember();
+        Member me = auth.requireMember();
         client.require(room,me);
         String id=request.id();
         if(id==null || !UUID.fromString(id).toString().equals(id) || request.size()<1 || request.size()>100L*CHUNK)
@@ -100,7 +100,7 @@ public class ChatFiles {
     @PutMapping(value="/{id}",consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
     @Transactional(rollbackFor=IOException.class)
     public Item put(@PathVariable String room,@PathVariable String id,@RequestParam long offset,HttpServletRequest input) throws IOException {
-        var me=auth.requireMember();
+        Member me = auth.requireMember();
         client.require(room,me);
         byte[] bytes=input.getInputStream().readNBytes(CHUNK+1);
         Item item=owned(me,room,id);
@@ -123,7 +123,7 @@ public class ChatFiles {
         if(done) {
             storage.scan(file);
             if(client.messageExists(id)) throw new ResponseStatusException(HttpStatus.CONFLICT);
-            var result=sender.messageSend(ChatMessageRequestDto.builder().id(id).roomId(room).email(me.getEmail())
+            ResponseEntity<?> result = sender.messageSend(ChatMessageRequestDto.builder().id(id).roomId(room).email(me.getEmail())
                     .type(MessageType.TALK).message("📎 "+item.name()).build());
             if(!result.getStatusCode().is2xxSuccessful()) throw new ResponseStatusException(result.getStatusCode());
         }
@@ -132,26 +132,35 @@ public class ChatFiles {
         return owned(me,room,id);
     }
 
-    private boolean readable(Item item,ChatRoom room,Member me) {
-        return client.readable(room,me,item.id());
+    private List<Item> readableItems(ChatRoom room, Member me, List<Item> candidates) {
+        if (candidates.isEmpty()) return List.of();
+        Set<String> visible = client.readableIds(room, me, candidates.stream().map(Item::id).toList());
+        return candidates.stream().filter(item -> visible.contains(item.id())).toList();
     }
 
     @GetMapping
     @Transactional(readOnly=true)
     public List<Item> list(@PathVariable String room) {
         Member me=auth.requireMember();
-        var entity=client.require(room,me);
-        return db.query("select * from chat_attachment where room_key=? and ready=true and expires_at>? order by expires_at desc limit 100",
-                ROW,room,System.currentTimeMillis()).stream().filter(i->readable(i,entity,me)).toList();
+        ChatRoom entity = client.require(room,me);
+        List<Item> candidates = db.query("""
+                select file_key, display_name, kind, bytes_total, bytes_saved, ready, expires_at
+                from chat_attachment where room_key=? and ready=true and expires_at>?
+                order by expires_at desc limit 100
+                """, ROW, room, System.currentTimeMillis());
+        return readableItems(entity, me, candidates);
     }
 
     @GetMapping("/{id}")
     @Transactional(readOnly=true)
     public ResponseEntity<byte[]> get(@PathVariable String room,@PathVariable String id,@RequestParam long offset) throws IOException {
-        var me=auth.requireMember();
-        var entity=client.require(room,me);
-        Item item=db.query("select * from chat_attachment where room_key=? and file_key=? and ready=true and expires_at>?",
-                ROW,room,id,System.currentTimeMillis()).stream().filter(i->readable(i,entity,me)).findFirst()
+        Member me = auth.requireMember();
+        ChatRoom entity = client.require(room,me);
+        List<Item> candidates = db.query("""
+                select file_key, display_name, kind, bytes_total, bytes_saved, ready, expires_at
+                from chat_attachment where room_key=? and file_key=? and ready=true and expires_at>?
+                """, ROW, room, id, System.currentTimeMillis());
+        Item item = readableItems(entity, me, candidates).stream().findFirst()
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         if(offset<0 || offset>=item.size()) throw new ResponseStatusException(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE);
         byte[] bytes=new byte[(int)Math.min(item.size()-offset,CHUNK)];

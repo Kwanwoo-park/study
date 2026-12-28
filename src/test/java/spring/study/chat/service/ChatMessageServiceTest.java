@@ -1,5 +1,7 @@
 package spring.study.chat.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -7,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.ChatMessageEventDto;
+import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageStatus;
@@ -34,6 +37,28 @@ class ChatMessageServiceTest {
     }
 
     @Test
+    void historyAndLiveMessagesExposeOnlyTheSameSenderSummary() {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        owner.setName("sender");
+        owner.setPhone("private-phone");
+        message.getRoom().setLastMessage("hidden-preview");
+        ChatMessageRequestDto live = ChatMessageRequestDto.builder().room(message.getRoom())
+                .roomId("room-1").member(owner).email(owner.getEmail()).build();
+        JsonNode history = mapper.valueToTree(new ChatMessageResponseDto(message));
+        JsonNode event = mapper.valueToTree(live);
+
+        assertEquals(owner.getEmail(), history.path("member").path("email").asText());
+        assertEquals("sender", history.path("member").path("name").asText());
+        assertEquals(history.path("member"), event.path("member"));
+        assertEquals("room-1", event.path("roomId").asText());
+        assertFalse(history.path("member").has("phone"));
+        assertFalse(history.path("member").has("birth"));
+        assertFalse(history.path("member").has("warningCount"));
+        assertFalse(history.has("room"));
+        assertFalse(event.has("room"));
+    }
+
+    @Test
     void editedTextIsVisibleToOtherParticipants() {
         service.edit(message, "수정", owner);
         assertEquals("수정", ChatMessageEventDto.updated(message).message());
@@ -47,7 +72,7 @@ class ChatMessageServiceTest {
         if (censored) message.setMessage(ChatMessage.CENSORED_MESSAGE);
         String original = message.getMessage();
 
-        var error = assertThrows(ResponseStatusException.class, () -> service.edit(message, "수정", owner));
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.edit(message, "수정", owner));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         assertEquals(original, message.getMessage());
@@ -66,11 +91,11 @@ class ChatMessageServiceTest {
     @Test
     void onlyAdminCanDeleteExpiredMessagesForAll() {
         message.changeRegisterTime(LocalDateTime.now().minusMinutes(30));
-        var error = assertThrows(ResponseStatusException.class, () -> service.deleteForAll(message, owner));
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.deleteForAll(message, owner));
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         assertEquals(ChatMessageStatus.ACTIVE, message.getStatus());
 
-        var admin = Member.builder().id(2L).role(Role.ADMIN).build();
+        Member admin = Member.builder().id(2L).role(Role.ADMIN).build();
         service.deleteForAll(message, admin);
         assertEquals(ChatMessageStatus.DELETED_FOR_ALL, message.getStatus());
         assertTrue(message.isDeletedByAdmin());

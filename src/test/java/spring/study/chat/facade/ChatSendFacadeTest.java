@@ -55,7 +55,7 @@ class ChatSendFacadeTest {
     private final ModerationPolicy moderation = mock(ModerationPolicy.class);
     private final ChatImageUploadService uploads = mock(ChatImageUploadService.class);
     private final BoardService boards = mock(BoardService.class);
-    private final ChatSendApiFacade chatSendFacade = new ChatSendApiFacade(
+    private final ChatSendApiFacade chatSendApiFacade = new ChatSendApiFacade(
             roomService, roomMemberService, messageService, chatMessageImgService, mock(ImageS3Service.class),
             memberService, mock(ChatPresenceService.class), notificationService, producer, transactions,
             moderation, uploads, boards);
@@ -76,7 +76,7 @@ class ChatSendFacadeTest {
     void socketUsesAuthenticatedSender() {
         ChatMessageRequestDto dto = ChatMessageRequestDto.builder().roomId("room").message("hello")
                 .type(MessageType.TALK).email("forged@test.com").build();
-        ChatWebSocketApiController controller = new ChatWebSocketApiController(chatSendFacade, mock(AudioCallApiFacade.class));
+        ChatWebSocketApiController controller = new ChatWebSocketApiController(chatSendApiFacade, mock(AudioCallApiFacade.class));
         assertThat(controller.sendMessage(dto, sender::getEmail).getStatusCode().value()).isEqualTo(200);
 
         assertThat(dto.getEmail()).isEqualTo(sender.getEmail());
@@ -92,7 +92,7 @@ class ChatSendFacadeTest {
         for (int attempt = 0; attempt < 2; attempt++) {
             ChatMessageRequestDto message = ChatMessageRequestDto.builder().id(id).roomId("room")
                     .type(MessageType.TALK).email(sender.getEmail()).message("hello").build();
-            assertThat(chatSendFacade.messageSend(message).getStatusCode().is2xxSuccessful()).isTrue();
+            assertThat(chatSendApiFacade.messageSend(message).getStatusCode().is2xxSuccessful()).isTrue();
         }
         verify(messageService).save(any());
         verify(producer).sendMessage(any());
@@ -103,34 +103,35 @@ class ChatSendFacadeTest {
     @EnumSource(value = MessageType.class, names = {"TALK", "IMAGE"})
     void rejectsNonMembersBeforeSavingOrQueuing(MessageType type) {
         when(roomMemberService.exist(sender, room)).thenReturn(false);
-        var request = ChatMessageRequestDto.builder().id(UUID.randomUUID().toString()).roomId("room")
+        ChatMessageRequestDto request = ChatMessageRequestDto.builder().id(UUID.randomUUID().toString()).roomId("room")
                 .type(type).email(sender.getEmail()).message("hello").build();
-        assertThat(chatSendFacade.messageSend(request).getStatusCode().value()).isEqualTo(403);
+        assertThat(chatSendApiFacade.messageSend(request).getStatusCode().value()).isEqualTo(403);
         verifyNoInteractions(messageService, uploads, producer, notificationService);
     }
 
     @Test
     void sharingChecksRoomAndPostAccessAndSendsOnce() {
         String id = UUID.randomUUID().toString();
-        var share = ChatMessageRequestDto.builder().id(id).type(MessageType.TALK).roomId("room")
+        ChatMessageRequestDto share = ChatMessageRequestDto.builder().id(id).type(MessageType.TALK).roomId("room")
                 .email(sender.getEmail()).sharedBoardId(42L).message("client text").list(List.of("client image")).build();
         when(roomMemberService.exist(sender, room)).thenReturn(false, true);
-        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(403);
+        assertThat(chatSendApiFacade.messageSend(share).getStatusCode().value()).isEqualTo(403);
         verifyNoInteractions(boards, messageService, producer, notificationService);
 
-        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(404);
+        assertThat(chatSendApiFacade.messageSend(share).getStatusCode().value()).isEqualTo(404);
         verify(messageService, never()).save(any());
         when(boards.isVisible(42L, sender)).thenReturn(true);
-        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(200);
+        assertThat(chatSendApiFacade.messageSend(share).getStatusCode().value()).isEqualTo(200);
         assertThat(share.getMessage()).isEqualTo("게시글을 공유했습니다.");
         assertThat(share.getList()).isNull();
         assertThat(share.toEntity().getSharedBoardId()).isEqualTo(42L);
 
-        var saved = ChatMessage.builder().id(id).room(room).member(sender).type(MessageType.TALK).sharedBoardId(42L).build();
+        ChatMessage saved = ChatMessage.builder().id(id).room(room).member(sender)
+                .type(MessageType.TALK).sharedBoardId(42L).build();
         when(messageService.findExisting(id)).thenReturn(Optional.of(saved));
-        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(200);
+        assertThat(chatSendApiFacade.messageSend(share).getStatusCode().value()).isEqualTo(200);
         share.setSharedBoardId(43L);
-        assertThat(chatSendFacade.messageSend(share).getStatusCode().value()).isEqualTo(409);
+        assertThat(chatSendApiFacade.messageSend(share).getStatusCode().value()).isEqualTo(409);
         verify(messageService).save(any());
         verify(producer).sendMessage(share);
     }
@@ -139,9 +140,9 @@ class ChatSendFacadeTest {
     void moderatesTextBeforeSavingOrQueuing() {
         when(moderation.validate("reviewed message", sender)).thenReturn(3);
 
-        var request = ChatMessageRequestDto.builder().type(MessageType.TALK).roomId("room")
+        ChatMessageRequestDto request = ChatMessageRequestDto.builder().type(MessageType.TALK).roomId("room")
                 .email(sender.getEmail()).message("reviewed message").build();
-        assertThat(chatSendFacade.messageSend(request).getStatusCode().value()).isEqualTo(403);
+        assertThat(chatSendApiFacade.messageSend(request).getStatusCode().value()).isEqualTo(403);
         verify(messageService, never()).save(any());
         verifyNoInteractions(producer, notificationService);
     }
@@ -149,18 +150,19 @@ class ChatSendFacadeTest {
     @Test
     void sendsStoredImagesOnceAcrossRetries() {
         String id = UUID.randomUUID().toString();
-        var upload = new ChatImageUpload(id, sender.getId(), room.getId(), LocalDateTime.now().plusHours(1));
+        ChatImageUpload upload = new ChatImageUpload(id, sender.getId(), room.getId(), LocalDateTime.now().plusHours(1));
         assertThat(upload.markReady(LocalDateTime.now())).isTrue();
-        var saved = ChatMessage.builder().id(id).room(room).member(sender).type(MessageType.IMAGE).message("사진을 보냈습니다").build();
+        ChatMessage saved = ChatMessage.builder().id(id).room(room).member(sender)
+                .type(MessageType.IMAGE).message("사진을 보냈습니다").build();
         when(uploads.lock(id)).thenReturn(upload);
         when(chatMessageImgService.findMessage(id)).thenReturn(List.of(
                 ChatMessageImg.builder().messageId(id).imgSrc("https://images.example.test/stored.png").build()));
         when(messageService.findExisting(id)).thenReturn(Optional.empty()).thenReturn(Optional.of(saved));
 
-        var request = ChatMessageRequestDto.builder().id(id).type(MessageType.IMAGE).roomId("room")
+        ChatMessageRequestDto request = ChatMessageRequestDto.builder().id(id).type(MessageType.IMAGE).roomId("room")
                 .email(sender.getEmail()).list(List.of("https://images.example.test/unrelated.png")).build();
-        assertThat(chatSendFacade.messageSend(request).getStatusCode().is2xxSuccessful()).isTrue();
-        assertThat(chatSendFacade.messageSend(request).getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(chatSendApiFacade.messageSend(request).getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(chatSendApiFacade.messageSend(request).getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(request.getList()).containsExactly("https://images.example.test/stored.png");
         verify(uploads).delete(upload);
         verify(messageService).save(any());
@@ -170,17 +172,19 @@ class ChatSendFacadeTest {
     @Test
     void legacyDirectRoomRequiresInvite() {
         Member outsider = createMember(2L, "outsider@test.com");
-        var direct = ChatRoom.builder().id(2L).roomId("direct")
+        ChatRoom direct = ChatRoom.builder().id(2L).roomId("direct")
                 .name(sender.getEmail() + " second@test.com").count(1L).build();
         when(roomService.findForUpdate("direct")).thenReturn(direct);
         when(memberService.findMember(outsider.getEmail())).thenReturn(outsider);
         when(roomMemberService.exist(sender, direct)).thenReturn(false, true);
 
-        var denied = ChatMessageRequestDto.builder().type(MessageType.ENTER).roomId("direct").email(outsider.getEmail()).build();
-        var allowed = ChatMessageRequestDto.builder().type(MessageType.ENTER).roomId("direct").email(sender.getEmail()).build();
-        assertThat(chatSendFacade.messageSend(denied).getStatusCode().value()).isEqualTo(403);
-        assertThat(chatSendFacade.messageSend(allowed).getStatusCode().is2xxSuccessful()).isTrue();
-        assertThat(chatSendFacade.messageSend(allowed).getStatusCode().is2xxSuccessful()).isTrue();
+        ChatMessageRequestDto denied = ChatMessageRequestDto.builder().type(MessageType.ENTER)
+                .roomId("direct").email(outsider.getEmail()).build();
+        ChatMessageRequestDto allowed = ChatMessageRequestDto.builder().type(MessageType.ENTER)
+                .roomId("direct").email(sender.getEmail()).build();
+        assertThat(chatSendApiFacade.messageSend(denied).getStatusCode().value()).isEqualTo(403);
+        assertThat(chatSendApiFacade.messageSend(allowed).getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(chatSendApiFacade.messageSend(allowed).getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(direct.getCount()).isEqualTo(2L);
         verify(roomMemberService).save(sender, direct);
         verify(producer).sendMessage(allowed);

@@ -42,7 +42,7 @@ public class ChatRoomMemberService {
 
     @Transactional(readOnly = true)
     public ChatRoomMember requireMembership(Member member, ChatRoom room) {
-        var membership = room == null ? null : find(member, room);
+        ChatRoomMember membership = room == null ? null : find(member, room);
         if (membership == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "참여 중인 채팅방이 없습니다.");
         return membership;
     }
@@ -79,22 +79,27 @@ public class ChatRoomMemberService {
 
     @Transactional(readOnly = true)
     public List<ChatRoomRow> directory(Member viewer) {
-        var rooms = chatRoomMemberRepository.roomsOf(viewer);
+        List<ChatRoom> rooms = chatRoomMemberRepository.roomsOf(viewer);
         if (rooms.isEmpty()) return List.of();
         return rows(viewer, rooms, chatRoomMemberRepository.unreadByRoom(viewer, ChatMessageStatus.ACTIVE));
     }
 
     @Transactional(readOnly = true)
+    public long unreadCount(Member viewer) {
+        return chatRoomMemberRepository.unreadCount(viewer, ChatMessageStatus.ACTIVE);
+    }
+
+    @Transactional(readOnly = true)
     public List<ChatRoomRow> unreadReplies(Member viewer) {
-        var replies = chatRoomMemberRepository.repliesByRoom(viewer, ChatMessageStatus.ACTIVE,
+        List<ChatRoomMemberRepository.ReplyRoom> replies = chatRoomMemberRepository.repliesByRoom(viewer, ChatMessageStatus.ACTIVE,
                 PageRequest.of(0, 5));
         if (replies.isEmpty()) return List.of();
         Map<Long, ChatRoom> rooms = new HashMap<>();
-        var ids = replies.stream().map(ChatRoomMemberRepository.ReplyRoom::getRoomKey).toList();
+        List<Long> ids = replies.stream().map(ChatRoomMemberRepository.ReplyRoom::getRoomKey).toList();
         chatRoomMemberRepository.withParticipants(ids).forEach(r -> rooms.put(r.getId(), r));
         return replies.stream().filter(hit -> rooms.containsKey(hit.getRoomKey())).map(hit -> {
-            var room = rooms.get(hit.getRoomKey());
-            var people = room.getChatRoomMembers().stream().map(ChatRoomMember::getMember)
+            ChatRoom room = rooms.get(hit.getRoomKey());
+            List<Member> people = room.getChatRoomMembers().stream().map(ChatRoomMember::getMember)
                     .filter(p -> !p.getId().equals(viewer.getId())).sorted(Comparator.comparing(Member::getId)).toList();
             return new ChatRoomRow(room, people, hit.getUnread(), hit.getMessageId());
         }).toList();
@@ -107,7 +112,7 @@ public class ChatRoomMemberService {
             participants.computeIfAbsent(peer.getRoom().getId(), key -> new ArrayList<>()).add(peer.getMember());
         }
         Map<Long, Long> unread = new HashMap<>();
-        for (var count : counts) {
+        for (ChatRoomMemberRepository.RoomUnread count : counts) {
             unread.put(count.getRoomKey(), count.getUnread());
         }
 
@@ -155,9 +160,9 @@ public class ChatRoomMemberService {
     }
 
     private void handOff(Member leaving, ChatRoom room) {
-        var others = chatRoomMemberRepository.remaining(room, leaving);
+        List<Member> others = chatRoomMemberRepository.remaining(room, leaving);
         if (others.isEmpty()) return;
-        var next = others.stream().filter(m -> m.getId().equals(room.getHostId())).findFirst()
+        Member next = others.stream().filter(m -> m.getId().equals(room.getHostId())).findFirst()
                 .orElseGet(() -> others.stream().filter(m -> m.getId().equals(room.getDeputyId())).findFirst().orElse(others.get(0)));
         if (room.groupName()!=null && others.stream().noneMatch(m->m.getId().equals(room.getHostId())))
             room.setHostId(next.getId());

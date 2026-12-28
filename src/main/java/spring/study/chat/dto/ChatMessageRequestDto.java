@@ -1,5 +1,7 @@
 package spring.study.chat.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatRoom;
@@ -20,7 +22,9 @@ public class ChatMessageRequestDto {
     private MessageType type;
     private String email;
     private String roomId;
+    @JsonIgnore
     private ChatRoom room;
+    @JsonIgnore
     private Member member;
     private LocalDateTime registerTime;
     private List<String> list;
@@ -39,6 +43,12 @@ public class ChatMessageRequestDto {
         this.member = member;
         this.registerTime = registerTime;
         this.list = list;
+    }
+
+    // The consumer attaches entities for persistence. STOMP only needs the sender summary.
+    @JsonProperty(value = "member", access = JsonProperty.Access.READ_ONLY)
+    public ChatMemberSummary sender() {
+        return ChatMemberSummary.from(member);
     }
 
     public ChatMessage toEntity() {

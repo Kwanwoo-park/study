@@ -1,11 +1,13 @@
 package spring.study.chat.repository;
 
 import org.hibernate.Session;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -15,6 +17,7 @@ import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.ChatPollResponse;
 import spring.study.chat.dto.ChatRoomRow;
+import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.dto.MobileChatRoomResponse;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageHidden;
@@ -39,6 +42,7 @@ import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,8 +54,8 @@ import static org.mockito.Mockito.mock;
 class ChatRecoveryPersistenceTest {
     @Test
     void adminRoomsReturnNewestFirstWithParticipantCounts() {
-        var older = roomService.createRoom("먼저 만든 방", 3L);
-        var newer = roomService.createRoom("나중에 만든 방", 1L);
+        ChatRoom older = roomService.createRoom("먼저 만든 방", 3L);
+        ChatRoom newer = roomService.createRoom("나중에 만든 방", 1L);
         assertThat(roomService.adminRooms()).containsExactly(
                 new AdminChatRoom(newer.getRoomId(), "나중에 만든 방", 1L),
                 new AdminChatRoom(older.getRoomId(), "먼저 만든 방", 3L));
@@ -86,7 +90,7 @@ class ChatRecoveryPersistenceTest {
         for (ChatRoom room : List.of(first, second)) {
             em.persist(ChatRoomMember.builder().room(room).member(friend).build());
         }
-        var mine = em.persist(ChatRoomMember.builder().room(first).member(viewer).build());
+        ChatRoomMember mine = em.persist(ChatRoomMember.builder().room(first).member(viewer).build());
         mine.markRead(at);
         em.persist(ChatRoomMember.builder().room(second).member(viewer).build());
         em.persist(ChatRoomMember.builder().room(alone).member(viewer).build());
@@ -96,7 +100,7 @@ class ChatRecoveryPersistenceTest {
         save("own", first, viewer, at.plusSeconds(1));
         save("incoming", first, friend, at.plusSeconds(1));
         save("removed", first, friend, at.plusSeconds(2)).setStatus(ChatMessageStatus.DELETED_FOR_ALL);
-        var hidden = save("hidden", first, friend, at.plusSeconds(3));
+        ChatMessage hidden = save("hidden", first, friend, at.plusSeconds(3));
         em.persist(ChatMessageHidden.builder().message(hidden).member(viewer).hiddenAt(at).build());
         save("new-1", second, friend, at.minusDays(1));
         save("new-2", second, friend, at.plusDays(1));
@@ -107,30 +111,31 @@ class ChatRecoveryPersistenceTest {
         em.clear();
 
         assertStatements(3, () -> {
-            var rows = roomMembers.directory(viewer);
+            List<ChatRoomRow> rows = roomMembers.directory(viewer);
             assertThat(rows).extracting(row -> row.room().getId())
                     .containsExactly(second.getId(), first.getId(), alone.getId());
             assertThat(rows).extracting(ChatRoomRow::unreadCount).containsExactly(2L, 1L, 0L);
             assertThat(rows).extracting(ChatRoomRow::previewName).containsExactly("friend", "friend", "");
         });
+        assertStatements(1, () -> assertThat(roomMembers.unreadCount(viewer)).isEqualTo(3L));
     }
 
     @Test
     void historyLoadsSendersAndOrderedPhotosInTwoQueriesAndSkipsEmptyLookups() {
-        var reader = chatMember("reader", "01090100001");
-        var sender = chatMember("sender", "01090100002");
-        var room = roomService.createRoom("photos", 2L);
-        var at = LocalDateTime.of(2026, 12, 1, 12, 30);
+        Member reader = chatMember("reader", "01090100001");
+        Member sender = chatMember("sender", "01090100002");
+        ChatRoom room = roomService.createRoom("photos", 2L);
+        LocalDateTime at = LocalDateTime.of(2026, 12, 1, 12, 30);
         save("first", room, reader, at).setType(MessageType.IMAGE);
         save("second", room, sender, at.plusSeconds(1)).setType(MessageType.IMAGE);
         save("missing", room, sender, at.plusSeconds(2)).setType(MessageType.IMAGE);
-        var hidden = save("hidden", room, sender, at.plusSeconds(3));
+        ChatMessage hidden = save("hidden", room, sender, at.plusSeconds(3));
         hidden.setType(MessageType.IMAGE);
         em.persist(ChatMessageHidden.builder().message(hidden).member(reader).hiddenAt(at).build());
-        var deleted = save("deleted", room, sender, at.minusSeconds(1));
+        ChatMessage deleted = save("deleted", room, sender, at.minusSeconds(1));
         deleted.setType(MessageType.IMAGE);
         deleted.deleteForAll();
-        var text = save("text", room, sender, at.minusSeconds(2));
+        ChatMessage text = save("text", room, sender, at.minusSeconds(2));
         photo("first", "z.jpg");
         photo("hidden", "hidden.jpg");
         photo("deleted", "deleted.jpg");
@@ -140,16 +145,19 @@ class ChatRecoveryPersistenceTest {
         em.clear();
 
         assertStatements(2, () -> {
-            var page = history.loadChatting(0, 3, room, reader);
+            List<ChatMessageResponseDto> page = history.loadChatting(0, 3, room, reader);
             assertThat(page).extracting(ChatMessageResponseDto::getId).containsExactly("missing", "second", "first");
-            assertThat(page).extracting(row -> row.getMember().getName()).containsExactly("sender", "sender", "reader");
-            var attachments = images.imagesByMessage(page);
+            assertThat(page).extracting(row -> row.getMember().name()).containsExactly("sender", "sender", "reader");
+            Map<String, List<ChatMessageImg>> attachments = images.imagesByMessage(page);
             assertThat(attachments).containsOnlyKeys("first", "second", "missing");
             assertThat(attachments.get("first")).extracting(ChatMessageImg::getImgSrc).containsExactly("z.jpg", "a.jpg");
             assertThat(attachments.get("second")).extracting(ChatMessageImg::getImgSrc).containsExactly("other.jpg");
             assertThat(attachments.get("missing")).isEmpty();
         });
-        var withoutPhotos = List.of(new ChatMessageResponseDto(text), new ChatMessageResponseDto(deleted));
+        assertStatements(1, () -> assertThat(history.visibleReferenceIds(room, reader,
+                List.of("first", "second", "hidden", "deleted", "missing", "text")))
+                .containsExactlyInAnyOrder("first", "second", "missing", "text"));
+        List<ChatMessageResponseDto> withoutPhotos = List.of(new ChatMessageResponseDto(text), new ChatMessageResponseDto(deleted));
         assertStatements(0, () -> assertThat(images.imagesByMessage(withoutPhotos)).isEmpty());
         assertThat(images.images(room, reader, null).images()).extracting(row -> row.imgSrc())
                 .containsExactly("a.jpg", "other.jpg", "z.jpg");
@@ -160,7 +168,7 @@ class ChatRecoveryPersistenceTest {
     }
 
     private void assertStatements(long expected, Runnable read) {
-        var stats = em.getEntityManager().unwrap(Session.class).getSessionFactory().getStatistics();
+        Statistics stats = em.getEntityManager().unwrap(Session.class).getSessionFactory().getStatistics();
         boolean enabled = stats.isStatisticsEnabled();
         stats.setStatisticsEnabled(true);
         try {
@@ -185,7 +193,7 @@ class ChatRecoveryPersistenceTest {
         LocalDateTime at = LocalDateTime.of(2026, 11, 20, 10, 0);
         save("a", room, member, at);
         ChatMessage hidden = save("b", room, member, at);
-        save("c", room, member, at);
+        ChatMessage cursor = save("c", room, member, at);
         save("d", room, member, at.plusSeconds(1));
         save("e", otherRoom, member, at.plusSeconds(1));
         em.persist(ChatMessageHidden.builder().message(hidden).member(member).hiddenAt(at).build());
@@ -193,11 +201,11 @@ class ChatRecoveryPersistenceTest {
         em.clear();
 
         assertThat(rooms.findForUpdateByRoomId(room.getRoomId()).getId()).isEqualTo(room.getId());
-        var first = messages.findVisibleAfter(room, member, at, "a", PageRequest.of(0, 1));
-        assertThat(first.getContent()).extracting(ChatMessage::getId).containsExactly("c");
+        Slice<ChatMessageResponseDto> first = messages.findVisibleAfter(room, member, at, "a", PageRequest.of(0, 1));
+        assertThat(first.getContent()).extracting(ChatMessageResponseDto::getId).containsExactly("c");
         assertThat(first.hasNext()).isTrue();
         assertThat(messages.existsVisibleAfter(room, member, at, "c")).isTrue();
-        var last = history.loadAfter(room, member, first.getContent().get(0), 1);
+        Slice<ChatMessageResponseDto> last = history.loadAfter(room, member, cursor, 1);
         assertThat(last.getContent()).extracting(ChatMessageResponseDto::getId).containsExactly("d");
         assertThat(last.hasNext()).isFalse();
         assertThat(messages.existsVisibleAfter(room, member, at.plusSeconds(1), "d")).isFalse();
@@ -241,16 +249,16 @@ class ChatRecoveryPersistenceTest {
         ChatRoom foreign = em.persist(ChatRoom.builder().roomId("foreign-room").name("room").count(1L).build());
         LocalDateTime now = LocalDateTime.of(2026, 12, 9, 12, 0);
         for (int i = 0; i < 51; i++) save("test-" + i, room, member, now.plusSeconds(i));
-        var hidden = save("hidden test", room, member, now);
+        ChatMessage hidden = save("hidden test", room, member, now);
         em.persist(ChatMessageHidden.builder().message(hidden).member(member).hiddenAt(now).build());
         save("deleted test", room, member, now).deleteForAll();
         save("foreign test", foreign, member, now);
         save("expired test", room, member, now.minusDays(1));
         em.flush();
 
-        var start = now.toLocalDate().atStartOfDay();
-        var first = history.search(room, member, "ㅅㄷㄴㅅ", start, null, 0);
-        var second = history.search(room, member, "ㅅㄷㄴㅅ", start, null, 1);
+        LocalDateTime start = now.toLocalDate().atStartOfDay();
+        Slice<ChatSearchResult> first = history.search(room, member, "ㅅㄷㄴㅅ", start, null, 0);
+        Slice<ChatSearchResult> second = history.search(room, member, "ㅅㄷㄴㅅ", start, null, 1);
         assertThat(first.hasNext()).isTrue();
         assertThat(first.getContent()).hasSize(50);
         assertThat(first.getContent().get(0).id()).isEqualTo("test-50");
@@ -267,11 +275,11 @@ class ChatRecoveryPersistenceTest {
 
     @Test
     void hubShowsOnlyVisibleUnreadRepliesToMyOwnMessageInTheSameRoom() {
-        var viewer = chatMember("reader","01090100001");
-        var other = chatMember("friend","01090100002");
-        var room = roomService.createRoom("fixture", 2L);
-        var elsewhere = roomService.createRoom("other", 2L);
-        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
+        Member viewer = chatMember("reader","01090100001");
+        Member other = chatMember("friend","01090100002");
+        ChatRoom room = roomService.createRoom("fixture", 2L);
+        ChatRoom elsewhere = roomService.createRoom("other", 2L);
+        LocalDateTime start = LocalDateTime.now().minusMinutes(3).withNano(0);
         roomMembers.save(viewer, room).markRead(start);
         roomMembers.save(viewer, elsewhere);
         roomMembers.save(other, room);
@@ -280,10 +288,10 @@ class ChatRecoveryPersistenceTest {
         save("normal", room, other, start.plusSeconds(1));
         save("not-for-me", room, other, start.plusSeconds(2)).setReplyToId("other");
         save("different-room", elsewhere, other, start.plusSeconds(3)).setReplyToId("mine");
-        var hidden = save("hidden", room, other, start.plusSeconds(4));
+        ChatMessage hidden = save("hidden", room, other, start.plusSeconds(4));
         hidden.setReplyToId("mine");
         em.persist(ChatMessageHidden.builder().message(hidden).member(viewer).hiddenAt(start).build());
-        var deleted = save("deleted", room, other, start.plusSeconds(5));
+        ChatMessage deleted = save("deleted", room, other, start.plusSeconds(5));
         deleted.setReplyToId("mine");
         deleted.setStatus(ChatMessageStatus.DELETED_FOR_ALL);
         assertThat(roomMembers.unreadReplies(viewer)).isEmpty();
@@ -296,17 +304,17 @@ class ChatRecoveryPersistenceTest {
 
     @Test
     void webAndAppReadPositionsConvergeEvenWithLateUpdatesForTheSameTimestamp() {
-        var viewer = chatMember("reader","01090100001");
-        var other = chatMember("friend","01090100002");
-        var room = roomService.createRoom("shared", 2L);
-        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
+        Member viewer = chatMember("reader","01090100001");
+        Member other = chatMember("friend","01090100002");
+        ChatRoom room = roomService.createRoom("shared", 2L);
+        LocalDateTime start = LocalDateTime.now().minusMinutes(3).withNano(0);
         roomMembers.save(viewer, room).markRead(start);
         roomMembers.save(other, room);
         save("a", room, other, start.plusMinutes(1));
         save("b", room, other, start.plusMinutes(1));
         em.flush();
-        var app = roomFacade();
-        var web = roomFacade();
+        ChatRoomApiFacade app = roomFacade();
+        ChatRoomApiFacade web = roomFacade();
         app.active(room.getRoomId(), viewer, null);
         em.clear();
         assertThat(roomMembers.directory(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(2L);
@@ -318,7 +326,7 @@ class ChatRecoveryPersistenceTest {
         app.active(room.getRoomId(), viewer, "a");
         assertThat(roomMembers.advance(viewer, room, start, "earlier")).isFalse();
         assertThat(roomMembers.directory(viewer)).extracting(ChatRoomRow::unreadCount).containsExactly(0L);
-        var body = (java.util.Map<?, ?>) app.rooms(viewer).getBody();
+        Map<?, ?> body = (Map<?, ?>) app.rooms(viewer).getBody();
         assertThat((List<?>) body.get("list"))
                 .singleElement().isInstanceOfSatisfying(MobileChatRoomResponse.class,
                         row -> assertThat(row.unreadCount()).isZero());
@@ -331,16 +339,16 @@ class ChatRecoveryPersistenceTest {
 
     @Test
     void cursorSurvivesHiddenMessagesAndIdenticalTimestamps() {
-        var reader = chatMember("reader","01090100001");
-        var sender = chatMember("sender","01090100002");
-        var room = roomService.createRoom("fixture", 2L);
+        Member reader = chatMember("reader","01090100001");
+        Member sender = chatMember("sender","01090100002");
+        ChatRoom room = roomService.createRoom("fixture", 2L);
         roomMembers.save(reader,room);
         roomMembers.save(sender,room);
-        var start = LocalDateTime.now().minusMinutes(3).withNano(0);
+        LocalDateTime start = LocalDateTime.now().minusMinutes(3).withNano(0);
         save("m1",room,sender,start);
         save("m2",room,sender,start.plusSeconds(1));
-        var boundary = save("m3",room,sender,start.plusSeconds(1));
-        var latest = save("m4",room,sender,start.plusSeconds(3));
+        ChatMessage boundary = save("m3",room,sender,start.plusSeconds(1));
+        ChatMessage latest = save("m4",room,sender,start.plusSeconds(3));
         em.flush();
         assertThat(history.loadChatting(0, 2, room, reader))
                 .extracting(ChatMessageResponseDto::getId).containsExactly("m4", "m3");

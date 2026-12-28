@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.dto.ActiveRoom;
+import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageStatus;
@@ -19,18 +20,27 @@ import spring.study.member.entity.Member;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, String> {
     // History keeps deletion placeholders. Only references and search require active messages.
-    String VISIBLE_IN_ROOM = """
-            from message m
+    String VISIBLE = """
             where m.room = :room
               and not exists (select h.id from ChatMessageHidden h where h.message = m and h.member = :member)
             """;
-    String VISIBLE_AFTER = VISIBLE_IN_ROOM + """
+    String VISIBLE_IN_ROOM = "from message m " + VISIBLE;
+    String AFTER = """
               and (m.registerTime > :time or (m.registerTime = :time and m.id > :id))
             """;
+    String HISTORY = """
+            select new spring.study.chat.dto.ChatMessageResponseDto(
+                m.id, m.replyToId, m.sharedBoardId, m.message, m.type,
+                new spring.study.chat.dto.ChatMemberSummary(
+                    sender.id, sender.email, sender.name, sender.role, sender.profile, sender.visibility),
+                m.registerTime, m.updateTime, m.status, m.edited, m.editedByAdmin, m.deletedByAdmin)
+            from message m left join m.member sender
+            """ + VISIBLE;
 
     @Query("select distinct h.message.room.id from ChatMessageHidden h where h.member=:me and h.message.registerTime=h.message.room.lastChatTime")
     java.util.Set<Long> hiddenPreviews(@Param("me") Member me);
@@ -51,39 +61,45 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
             @Param("censored") String censored, @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end, Pageable pageable);
 
-    @Query("select m " + VISIBLE_IN_ROOM + "and m.id = :id and m.status = spring.study.chat.entity.ChatMessageStatus.ACTIVE")
+    String REFERENCE = VISIBLE_IN_ROOM + """
+              and m.status = spring.study.chat.entity.ChatMessageStatus.ACTIVE
+              and m.type in (spring.study.chat.entity.MessageType.TALK, spring.study.chat.entity.MessageType.IMAGE)
+            """;
+
+    @Query("select m " + REFERENCE + "and m.id = :id")
     @EntityGraph(attributePaths = {"member", "room"})
     @Transactional(readOnly = true)
     Optional<ChatMessage> findVisibleReference(@Param("room") ChatRoom room, @Param("member") Member member, @Param("id") String id);
 
-    @Query("select m " + VISIBLE_IN_ROOM)
-    @EntityGraph(attributePaths = {"member", "room"})
+    @Query("select m.id " + REFERENCE + "and m.id in :ids")
+    Set<String> visibleReferenceIds(@Param("room") ChatRoom room, @Param("member") Member member,
+                                    @Param("ids") List<String> ids);
+
+    @Query(HISTORY + "order by m.registerTime desc, m.id desc")
     @Transactional(readOnly = true)
-    List<ChatMessage> findVisibleByRoom(@Param("room") ChatRoom room,
+    List<ChatMessageResponseDto> findVisibleByRoom(@Param("room") ChatRoom room,
                                         @Param("member") Member member,
                                         Pageable pageable);
 
-    @Query("select exists (select m.id " + VISIBLE_AFTER + ")")
+    @Query("select exists (select m.id " + VISIBLE_IN_ROOM + AFTER + ")")
     @Transactional(readOnly = true)
     boolean existsVisibleAfter(@Param("room") ChatRoom room, @Param("member") Member member,
                                @Param("time") LocalDateTime time, @Param("id") String id);
 
-    @Query("select m " + VISIBLE_AFTER + "order by m.registerTime, m.id")
-    @EntityGraph(attributePaths = {"member", "room"})
+    @Query(HISTORY + AFTER + "order by m.registerTime, m.id")
     @Transactional(readOnly = true)
-    Slice<ChatMessage> findVisibleAfter(@Param("room") ChatRoom room,
+    Slice<ChatMessageResponseDto> findVisibleAfter(@Param("room") ChatRoom room,
                                         @Param("member") Member member,
                                         @Param("time") LocalDateTime time,
                                         @Param("id") String id,
                                         Pageable pageable);
 
-    @Query("select m " + VISIBLE_IN_ROOM + """
+    @Query(HISTORY + """
               and (m.registerTime < :time or (m.registerTime = :time and m.id < :id))
             order by m.registerTime desc, m.id desc
             """)
-    @EntityGraph(attributePaths = {"member", "room"})
     @Transactional(readOnly = true)
-    List<ChatMessage> findVisibleBefore(@Param("room") ChatRoom room,
+    List<ChatMessageResponseDto> findVisibleBefore(@Param("room") ChatRoom room,
                                        @Param("member") Member member,
                                        @Param("time") LocalDateTime time,
                                        @Param("id") String id,

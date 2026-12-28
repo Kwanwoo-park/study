@@ -11,14 +11,14 @@ import java.security.Principal;
 @Component
 @RequiredArgsConstructor
 public class AudioCallDisconnectListener {
-    private final AudioCallApiFacade audioCallFacade;
+    private final AudioCallApiFacade audioCallApiFacade;
 
     @EventListener
     public void handleSessionDisconnect(SessionDisconnectEvent event) {
         Principal member = event.getUser();
 
         if (member != null) {
-            audioCallFacade.handleDisconnect(member.getName(), event.getSessionId());
+            audioCallApiFacade.handleDisconnect(member.getName(), event.getSessionId());
         }
     }
 }

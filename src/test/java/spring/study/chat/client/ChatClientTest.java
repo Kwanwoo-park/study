@@ -41,7 +41,8 @@ class ChatClientTest {
     final JwtManager auth=mock(JwtManager.class);
 
     @BeforeEach void prepare() {
-        var source = new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1");
+        DriverManagerDataSource source = new DriverManagerDataSource(
+                "jdbc:h2:mem:"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1");
         new ResourceDatabasePopulator(new FileSystemResource(
                 "src/main/resources/db/mysql/V20261219_01__chat_clients.sql")).execute(source);
         db=new JdbcTemplate(source);
@@ -72,7 +73,7 @@ class ChatClientTest {
         });
         assertEquals(101,changes.page(1,null).nextCursor());
         assertTrue(changes.page(2,0L).events().isEmpty());
-        var first=changes.page(1,0L);
+        ChatChanges.Page first = changes.page(1,0L);
         assertEquals(100,first.events().size());
         assertTrue(first.hasMore());
         assertEquals("100",changes.page(1,first.nextCursor()).events().get(0).id());
@@ -81,8 +82,8 @@ class ChatClientTest {
     }
 
     @Test void devicePreferencesAreSessionBoundAndRetainedOnHeartbeat() {
-        var devices=new ChatDevices(db,new MockEnvironment());
-        var request=new MockHttpServletRequest();
+        ChatDevices devices = new ChatDevices(db,new MockEnvironment());
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-Chat-Platform","MACOS");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         assertThrows(ResponseStatusException.class,()->devices.register(me,null));
@@ -97,11 +98,11 @@ class ChatClientTest {
     }
 
     @Test void draftConflictDoesNotOverwriteAnotherDevice() {
-        var client=new ChatClientApiFacade(rooms,members,null,null,changes,null,null,null);
-        var controller=new ClientController(auth,null,null,client,null,changes,db,null);
-        var first=tx.execute(s->controller.save("room",new ClientController.Draft("one",0)));
+        ChatClientApiFacade client = new ChatClientApiFacade(rooms,members,null,null,changes,null,null,null);
+        ClientController controller = new ClientController(auth,null,null,client,null,changes,db,null);
+        ClientController.Draft first = tx.execute(s->controller.save("room",new ClientController.Draft("one",0)));
         assertEquals(1,first.revision());
-        var error=assertThrows(ResponseStatusException.class,()->tx.execute(s->
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,()->tx.execute(s->
                 controller.save("room",new ClientController.Draft("two",0))));
         assertEquals(HttpStatus.CONFLICT,error.getStatusCode());
         assertEquals(first,controller.draft("room"));
@@ -110,12 +111,12 @@ class ChatClientTest {
     }
 
     @Test void otherDevicesStopRingingOnlyAfterTheAnswerCommits() {
-        try (var context = new AnnotationConfigApplicationContext()) {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.register(TransactionalEventListenerFactory.class);
             context.registerBean(ChatChanges.class, () -> changes);
             context.refresh();
-            var ledger = new CallLedger(db, context, mock(AudioCallStateStore.class));
-            var call = new AudioCall("call", "room", me.getEmail(), "One", "s",
+            CallLedger ledger = new CallLedger(db, context, mock(AudioCallStateStore.class));
+            AudioCall call = new AudioCall("call", "room", me.getEmail(), "One", "s",
                     other.getEmail(), "Two", null, AudioCallState.RINGING);
             ledger.start(call, me, List.of(other));
 
@@ -134,21 +135,21 @@ class ChatClientTest {
     }
 
     @Test void historyKeepsMissedAndAnsweredCallsSeparate() {
-        var store=mock(AudioCallStateStore.class);
-        var ledger=new CallLedger(db,mock(org.springframework.context.ApplicationEventPublisher.class),store);
-        var call=new AudioCall("call","room",me.getEmail(),"One","s",other.getEmail(),"Two",null,AudioCallState.RINGING);
+        AudioCallStateStore store = mock(AudioCallStateStore.class);
+        CallLedger ledger = new CallLedger(db,mock(org.springframework.context.ApplicationEventPublisher.class),store);
+        AudioCall call = new AudioCall("call","room",me.getEmail(),"One","s",other.getEmail(),"Two",null,AudioCallState.RINGING);
         ledger.start(call,me,List.of(other));
         ledger.leave(call,me,true,"CANCELED");
         assertEquals("MISSED",ledger.history(other).get(0).outcome());
         assertEquals("CANCELED",ledger.history(me).get(0).outcome());
-        var next=new AudioCall("next","room",me.getEmail(),"One","s",other.getEmail(),"Two",null,AudioCallState.RINGING);
+        AudioCall next = new AudioCall("next","room",me.getEmail(),"One","s",other.getEmail(),"Two",null,AudioCallState.RINGING);
         ledger.start(next,me,List.of(other));
         ledger.answer(next,other,false);
         ledger.answer(next,other,true);
         ledger.refresh(next,other,true);
         ledger.quality(other,"next",new CallLedger.Quality(45,0.5));
         ledger.leave(next,other,true,"ENDED");
-        var row=ledger.history(other).stream().filter(r->r.id().equals("next")).findFirst().orElseThrow();
+        CallLedger.Entry row = ledger.history(other).stream().filter(r->r.id().equals("next")).findFirst().orElseThrow();
         assertEquals(1,row.transfers());
         assertEquals(1,row.recoveries());
         assertEquals(45,row.rttMs());
@@ -158,35 +159,42 @@ class ChatClientTest {
     }
 
     @Test void filesResumeOnceAndRespectVisibility(@TempDir Path root) throws Exception {
-        var service=mock(ChatMessageService.class);
-        var sender=mock(ChatSendApiFacade.class);
+        ChatMessageService service = mock(ChatMessageService.class);
+        ChatSendApiFacade sender = mock(ChatSendApiFacade.class);
         doReturn(ResponseEntity.ok().build()).when(sender).messageSend(any());
-        var client=new ChatClientApiFacade(rooms,members,service,null,changes,null,null,null);
-        var storage=new AttachmentStorage(new MockEnvironment().withProperty("chat.files.root",root.toString()));
-        var files=new ChatFiles(client,sender,auth,db,storage);
-        var id=UUID.randomUUID().toString();
-        var request=new ChatFiles.Start(id,"report.pdf",1048577);
+        ChatClientApiFacade client = new ChatClientApiFacade(rooms,members,service,null,changes,null,null,null);
+        AttachmentStorage storage = new AttachmentStorage(new MockEnvironment().withProperty("chat.files.root",root.toString()));
+        ChatFiles files = new ChatFiles(client,sender,auth,db,storage);
+        String id = UUID.randomUUID().toString();
+        ChatFiles.Start request = new ChatFiles.Start(id,"report.pdf",1048577);
         assertEquals(0,files.start("room",request).offset());
         byte[] data=Arrays.copyOf("%PDF-1.7".getBytes(),1048576);
-        var input=new MockHttpServletRequest();
+        MockHttpServletRequest input = new MockHttpServletRequest();
         input.setContent(data);
         assertFalse(files.put("room",id,0,input).ready());
         assertEquals(1048576,files.start("room",request).offset());
-        var retry=new MockHttpServletRequest();
+        MockHttpServletRequest retry = new MockHttpServletRequest();
         retry.setContent(data);
         assertThrows(ResponseStatusException.class,()->files.put("room",id,0,retry));
-        var last=new MockHttpServletRequest();
+        MockHttpServletRequest last = new MockHttpServletRequest();
         last.setContent(new byte[]{1});
         assertTrue(files.put("room",id,1048576,last).ready());
         verify(sender,times(1)).messageSend(any());
         assertTrue(files.list("room").isEmpty());
         assertThrows(ResponseStatusException.class,()->files.get("room",id,0));
-        var message=mock(ChatMessage.class);
-        when(message.getStatus()).thenReturn(ChatMessageStatus.ACTIVE);
-        when(service.findReference(room,me,id)).thenReturn(Optional.of(message));
+        when(service.visibleReferenceIds(room, me, List.of(id))).thenReturn(Set.of(id));
         assertArrayEquals(new byte[]{1},files.get("room",id,1048576).getBody());
-        when(message.getStatus()).thenReturn(ChatMessageStatus.DELETED_FOR_ALL);
+        when(service.visibleReferenceIds(room, me, List.of(id))).thenReturn(Set.of());
         assertThrows(ResponseStatusException.class,()->files.get("room",id,0));
+        String another = UUID.randomUUID().toString();
+        db.update("""
+                insert into chat_attachment(file_key, owner_id, room_key, display_name, kind, bytes_total,
+                    bytes_saved, ready, expires_at) values (?, 1, 'room', 'note.txt', 'FILE', 1, 1, true, ?)
+                """, another, System.currentTimeMillis() + 60_000L);
+        List<String> ids = List.of(id, another);
+        when(service.visibleReferenceIds(room, me, ids)).thenReturn(Set.of(another));
+        assertEquals(List.of(another), files.list("room").stream().map(ChatFiles.Item::id).toList());
+        verify(service).visibleReferenceIds(room, me, ids);
         assertThrows(IllegalArgumentException.class,()->ChatFiles.kind("../report.pdf"));
         assertFalse(ChatFiles.matches("fake.pdf","text".getBytes()));
     }

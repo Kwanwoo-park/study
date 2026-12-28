@@ -4,8 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 import spring.study.chat.entity.ChatMessage;
-import spring.study.chat.entity.ChatRoom;
-import spring.study.member.entity.Member;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.entity.ChatMessageStatus;
 
@@ -20,8 +18,7 @@ public class ChatMessageResponseDto {
     private Long sharedBoardId;
     private String message;
     private MessageType type;
-    private Member member;
-    private ChatRoom room;
+    private ChatMemberSummary member;
     private LocalDateTime registerTime;
     private LocalDateTime updateTime;
     private ChatMessageStatus status;
@@ -34,35 +31,33 @@ public class ChatMessageResponseDto {
     private List<String> list;
 
     public ChatMessageResponseDto(ChatMessage entity) {
-        this.id = entity.getId();
-        this.replyToId = entity.getReplyToId();
-        this.sharedBoardId = entity.getStatus() == ChatMessageStatus.DELETED_FOR_ALL ? null : entity.getSharedBoardId();
-        this.message = entity.displayMessage();
-        this.type = entity.getType();
-        this.member = entity.getMember();
-        this.room = entity.getRoom();
-        this.registerTime = entity.getRegisterTime();
-        this.updateTime = entity.getUpdateTime();
-        this.status = entity.getStatus();
-        this.edited = entity.isEdited();
-        this.censored = entity.isCensored();
-        this.editedByAdmin = entity.isEditedByAdmin();
-        this.deletedByAdmin = entity.isDeletedByAdmin();
+        this(entity.getId(), entity.getReplyToId(), entity.getSharedBoardId(), entity.getMessage(),
+                entity.getType(), ChatMemberSummary.from(entity.getMember()), entity.getRegisterTime(),
+                entity.getUpdateTime(), entity.getStatus(), entity.isEdited(), entity.isEditedByAdmin(),
+                entity.isDeletedByAdmin());
+    }
+
+    public ChatMessageResponseDto(String id, String replyToId, Long sharedBoardId, String message,
+                                  MessageType type, ChatMemberSummary member, LocalDateTime registerTime,
+                                  LocalDateTime updateTime, ChatMessageStatus status, boolean edited,
+                                  boolean editedByAdmin, boolean deletedByAdmin) {
+        this.id = id;
+        this.replyToId = replyToId;
+        this.sharedBoardId = status == ChatMessageStatus.DELETED_FOR_ALL ? null : sharedBoardId;
+        this.message = ChatMessage.displayMessage(message, status, deletedByAdmin);
+        this.type = type;
+        this.member = member != null && member.id() != null ? member : null;
+        this.registerTime = registerTime;
+        this.updateTime = updateTime;
+        this.status = status == null ? ChatMessageStatus.ACTIVE : status;
+        this.edited = edited;
+        this.censored = ChatMessage.CENSORED_MESSAGE.equals(message);
+        this.editedByAdmin = editedByAdmin;
+        this.deletedByAdmin = deletedByAdmin;
     }
 
     public boolean hasVisibleImages() {
         return type == MessageType.IMAGE && status != ChatMessageStatus.DELETED_FOR_ALL;
     }
 
-    @Override
-    public String toString() {
-        return "ChatMessageResponseDto{" +
-                ", id='" + id + '\'' +
-                ", message=" + message +
-                ", type=" + type +
-                ", member=" + member +
-                ", room=" + room +
-                ", registerTime=" + registerTime +
-                '}';
-    }
 }

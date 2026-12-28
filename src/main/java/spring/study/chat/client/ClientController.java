@@ -6,7 +6,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.chat.entity.ChatRoom;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 import java.util.*;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -26,7 +28,7 @@ public class ClientController {
 
     @PostMapping(value="/message/outbox",consumes=MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> deliver(@RequestBody Pending body) {
-        var me=auth.requireMember();
+        Member me = auth.requireMember();
         if(body.id()==null || !UUID.fromString(body.id()).toString().equals(body.id()))
             throw new IllegalArgumentException("전송 ID 오류");
         return sender.messageSend(spring.study.chat.dto.ChatMessageRequestDto.builder()
@@ -35,10 +37,8 @@ public class ClientController {
     }
 
     @GetMapping("/client/badge")
-    public Map<String,Long> badge() {
-        var me=auth.requireMember();
-        long count=client.unread(me);
-        return Map.of("unread",count);
+    public ResponseEntity<Map<String, Object>> badge() {
+        return ApiResponses.ok(Map.of("unread", client.unread(auth.requireMember())));
     }
 
     public record Alert(String action,String key,String text,String through,Long notification) {}
@@ -50,7 +50,8 @@ public class ClientController {
         client.readAlert(room,me,request.notification(),request.through());
         if("KW_REPLY".equals(request.action())) {
             if(request.key()==null || !UUID.fromString(request.key()).toString().equals(request.key())) throw new IllegalArgumentException();
-            var reply=sender.messageSend(spring.study.chat.dto.ChatMessageRequestDto.builder().id(request.key()).roomId(room)
+            ResponseEntity<?> reply = sender.messageSend(
+                    spring.study.chat.dto.ChatMessageRequestDto.builder().id(request.key()).roomId(room)
                     .type(spring.study.chat.entity.MessageType.TALK).email(me.getEmail()).message(request.text()).build());
             if(!reply.getStatusCode().is2xxSuccessful()) throw new ResponseStatusException(reply.getStatusCode());
         } else if(!"KW_READ".equals(request.action())) throw new IllegalArgumentException();
@@ -80,7 +81,7 @@ public class ClientController {
     }
 
     @GetMapping("/client/release")
-    public ChatDevices.Release release() {
+    public ResponseEntity<ApiResponses.Payload<ChatDevices.Release>> release() {
         auth.requireMember();
         return client.release();
     }
@@ -92,22 +93,22 @@ public class ClientController {
 
     @PostMapping("/client/issue")
     public void report(@RequestBody Map<String,String> body) {
-        var me = auth.requireMember();
+        Member me = auth.requireMember();
         if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent("chat:issue:"+me.getId(),"1",Duration.ofMinutes(1))))
             devices.issue(body.get("category"),body.get("version"));
     }
 
     @PostMapping("/rooms/{room}/typing")
     public void typing(@PathVariable String room) {
-        var me = auth.requireMember();
-        var entity=client.require(room,me);
+        Member me = auth.requireMember();
+        ChatRoom entity = client.require(room,me);
         if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent("chat:typing:"+me.getId()+":"+room,"1",Duration.ofSeconds(2)))) return;
         client.typing(entity,me);
     }
 
     @GetMapping("/rooms/{room}/online")
     public List<String> online(@PathVariable String room) {
-        var me=auth.requireMember();
+        Member me = auth.requireMember();
         return client.online(room,me);
     }
 
@@ -115,7 +116,7 @@ public class ClientController {
 
     @GetMapping("/rooms/{room}/draft")
     public Draft draft(@PathVariable String room) {
-        var me=auth.requireMember();
+        Member me = auth.requireMember();
         client.require(room,me);
         return db.query("select content,revision from chat_cloud_draft where owner_id=? and room_key=?",
                 r->r.next()?new Draft(r.getString(1),r.getLong(2)):new Draft("",0),me.getId(),room);
@@ -124,7 +125,7 @@ public class ClientController {
     @PutMapping("/rooms/{room}/draft")
     @Transactional
     public Draft save(@PathVariable String room,@RequestBody Draft body) {
-        var me=auth.requireMember();
+        Member me = auth.requireMember();
         client.require(room,me);
         if(body.content()==null || body.content().length()>255) throw new IllegalArgumentException("255자 이내로 입력해 주세요.");
         db.update("insert into chat_cloud_draft(owner_id,room_key,content,revision,changed_at) values(?,?,'',0,?) on duplicate key update revision=revision",

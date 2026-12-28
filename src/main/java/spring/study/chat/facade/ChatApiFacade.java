@@ -2,6 +2,7 @@ package spring.study.chat.facade;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,17 +13,21 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.aws.service.ImageS3Service;
+import spring.study.chat.dto.ChatMemberSummary;
 import spring.study.chat.dto.ChatMessageEventDto;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.dto.ChatMessageResponseDto;
+import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageDeleteScope;
 import spring.study.chat.entity.ChatMessageImg;
 import spring.study.chat.entity.ChatRoom;
+import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.service.*;
 import spring.study.common.component.ImageFiles;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -58,7 +63,7 @@ public class ChatApiFacade {
         if (page < 0 || page > Integer.MAX_VALUE / 50 || keyword.isEmpty() || keyword.length() > 80 || (from != null && to != null && from.isAfter(to))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어 또는 조회 기간을 확인해 주세요");
         }
-        var hits = messageService.search(room, member, keyword, from == null ? null : from.atStartOfDay(),
+        Slice<ChatSearchResult> hits = messageService.search(room, member, keyword, from == null ? null : from.atStartOfDay(),
                 to == null ? null : to.atTime(LocalTime.MAX), page);
         // Preserve the array response expected by clients that only request the first page.
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -83,30 +88,32 @@ public class ChatApiFacade {
         limit = Math.max(1, Math.min(limit, 100));
         ChatRoom room = roomService.find(roomId);
         if (room == null) {
-            return ResponseEntity.badRequest().body(Map.of("result", -10L, "message", "채팅방이 존재하지 않습니다"));
+            return ApiResponses.badRequest(Map.of("message", "채팅방이 존재하지 않습니다"));
         }
-        requireParticipant(room, member);
+        ChatRoomMember membership = page == HistoryPage.CURRENT ? roomMemberService.find(member, room) : null;
+        if (page == HistoryPage.CURRENT ? membership == null : !roomMemberService.exist(member, room)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "참여 중인 채팅방만 조회할 수 있습니다");
+        }
 
         // Both endpoints use the repository's descending timestamp and ID order.
-        var messages = before == null ? messageService.loadChatting(cursor, limit, room, member)
+        List<ChatMessageResponseDto> messages = before == null ? messageService.loadChatting(cursor, limit, room, member)
                 : messageService.loadBefore(room, member, before, limit);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("result", room.getId());
-        result.put("member", member);
+        result.put("member", ChatMemberSummary.from(member));
         result.put("message", messages);
         result.put("nextCursor", messages.isEmpty() ? 0 : cursor + 2);
         if (!messages.isEmpty()) {
-            var oldest = messages.get(messages.size() - 1);
+            ChatMessageResponseDto oldest = messages.get(messages.size() - 1);
             result.put("before", oldest.getRegisterTime() + "|" + oldest.getId());
         }
-        if (page == HistoryPage.CURRENT) {
-            var membership = roomMemberService.find(member, room);
-            result.put("lastReadAt", membership == null || membership.getLastReadAt() == null ? "" : membership.getLastReadAt().toString());
-            result.put("lastReadId", membership == null ? null : membership.getLastReadId());
+        if (membership != null) {
+            result.put("lastReadAt", membership.getLastReadAt() == null ? "" : membership.getLastReadAt().toString());
+            result.put("lastReadId", membership.getLastReadId());
             result.put("serverTime", LocalDateTime.now().toString());
         }
         result.put("img", messageImgService.imagesByMessage(messages));
-        return ResponseEntity.ok(result);
+        return ApiResponses.ok(result);
     }
 
     public ResponseEntity<?> loadMissedChatting(String roomId, String after, Member member) {
@@ -115,8 +122,8 @@ public class ChatApiFacade {
         if (!room.getId().equals(cursor.getRoom().getId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "채팅 기록을 찾을 수 없습니다");
         }
-        var page = messageService.loadAfter(room, member, cursor, CHAT_RECOVERY_PAGE_SIZE);
-        return ResponseEntity.ok(Map.of(
+        Slice<ChatMessageResponseDto> page = messageService.loadAfter(room, member, cursor, CHAT_RECOVERY_PAGE_SIZE);
+        return ApiResponses.ok(Map.of(
                 "message", page.getContent(),
                 "img", messageImgService.imagesByMessage(page.getContent()),
                 "hasMore", page.hasNext()
@@ -138,7 +145,7 @@ public class ChatApiFacade {
         if (message.hasVisibleImages()) {
             message.setList(messageImgService.findMessage(id).stream().map(ChatMessageImg::getImgSrc).toList());
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(message);
+        return ApiResponses.object(message);
     }
 
     public ResponseEntity<?> messageReference(String roomId, String id, Member member) {
@@ -146,7 +153,7 @@ public class ChatApiFacade {
         ChatMessage source = messageService.findReference(room, member, id).orElse(null);
         if (source == null) return ResponseEntity.notFound().build();
         ChatMessageResponseDto message = new ChatMessageResponseDto(source);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+        return ApiResponses.ok(Map.of(
                 "message", message, "img", messageImgService.imagesByMessage(List.of(message))));
     }
 
@@ -165,7 +172,7 @@ public class ChatApiFacade {
         roomMemberService.save(member, room);
         if (changes!=null) changes.personal(member,room.getRoomId(),"ROOM",null);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", room.getId(),
                 "roomId", room.getRoomId()
         ));
@@ -180,7 +187,7 @@ public class ChatApiFacade {
         } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
             // A concurrent insert may have won the unique key during a rolling deployment.
             return transactions.write(() -> {
-                var existing=directRoom(member,peer,false);
+                ResponseEntity<?> existing = directRoom(member,peer,false);
                 if(existing==null) throw conflict;
                 return existing;
             });
@@ -214,7 +221,7 @@ public class ChatApiFacade {
             if(changes!=null) changes.room(room,member,"ROOM",null);
             room.addCount();
         }
-        return ResponseEntity.ok(Map.of("result", room.getId(), "room", room));
+        return ApiResponses.ok(Map.of("result", room.getId(), "room", room));
     }
 
     public ResponseEntity<?> sendImage(List<MultipartFile> files, String roomId, Member member) {
@@ -227,7 +234,7 @@ public class ChatApiFacade {
             case OK -> null;
         };
         if (problem != null) {
-            return ResponseEntity.badRequest().body(Map.of("result", -99, "message", problem));
+            return ApiResponses.badRequest(Map.of("result", -99, "message", problem));
         }
 
         List<ChatMessageImg> list = new ArrayList<>();
@@ -253,7 +260,7 @@ public class ChatApiFacade {
             if (!imageUploads.markReady(messageId)) {
                 throw new IllegalStateException("Chat image upload expired before it completed");
             }
-            return ResponseEntity.ok(Map.of(
+            return ApiResponses.ok(Map.of(
                     "result", 1,
                     "messageId", messageId,
                     "list", list.stream().map(ChatMessageImg::getImgSrc).toList()
@@ -261,7 +268,7 @@ public class ChatApiFacade {
         } catch (Exception e) {
             imageUploads.abandon(messageId);
             log.error("Chat image upload failed", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+            return ApiResponses.status(HttpStatus.INTERNAL_SERVER_ERROR, Map.of(
                     "result", -1,
                     "message", "오류가 발생하였습니다"
             ));
@@ -282,7 +289,7 @@ public class ChatApiFacade {
         if (changes != null) changes.room(message.getRoom(), member, "UPDATED", messageId);
         broadcast(event);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", messageId,
                 "event", event
         ));
@@ -296,7 +303,7 @@ public class ChatApiFacade {
             messageHiddenService.hideForMember(message, member);
             if (changes != null) changes.personal(member,message.getRoom().getRoomId(),"HIDDEN",messageId);
 
-            return ResponseEntity.ok(Map.of(
+            return ApiResponses.ok(Map.of(
                     "result", messageId,
                     "scope", scope
             ));
@@ -309,7 +316,7 @@ public class ChatApiFacade {
         if (changes != null) changes.room(message.getRoom(), member, "DELETED_FOR_ALL",messageId);
         broadcast(event);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", messageId,
                 "scope", scope,
                 "event", event

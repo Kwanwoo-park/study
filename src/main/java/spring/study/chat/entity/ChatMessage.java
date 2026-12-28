@@ -118,6 +118,10 @@ public class ChatMessage extends BasetimeEntity implements Serializable, Persist
     }
 
     public String displayMessage() {
+        return displayMessage(message, status, deletedByAdmin);
+    }
+
+    public static String displayMessage(String message, ChatMessageStatus status, boolean deletedByAdmin) {
         if (status != ChatMessageStatus.DELETED_FOR_ALL) return message;
         if (deletedByAdmin) return "관리자에 의해 삭제된 메시지입니다";
         return "삭제된 메시지입니다";

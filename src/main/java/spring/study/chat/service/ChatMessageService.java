@@ -7,7 +7,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Page;
 import spring.study.admin.dto.ActiveRoom;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -127,8 +126,12 @@ public class ChatMessageService {
     @Transactional(readOnly = true)
     public Optional<ChatMessage> findReference(ChatRoom room, Member member, String id) {
         if (id == null || id.isBlank() || id.length() > 255) return Optional.empty();
-        return chatMessageRepository.findVisibleReference(room, member, id)
-                .filter(message -> message.getType() == MessageType.TALK || message.getType() == MessageType.IMAGE);
+        return chatMessageRepository.findVisibleReference(room, member, id);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<String> visibleReferenceIds(ChatRoom room, Member member, List<String> ids) {
+        return ids.isEmpty() ? Set.of() : chatMessageRepository.visibleReferenceIds(room, member, ids);
     }
 
     @Transactional(readOnly = true)
@@ -143,14 +146,7 @@ public class ChatMessageService {
 
     @Transactional(readOnly = true)
     public List<ChatMessageResponseDto> loadChatting(int cursor, int limit, ChatRoom room, Member member) {
-        return chatMessageRepository.findVisibleByRoom(
-                        room,
-                        member,
-                        PageRequest.of(cursor, limit, Sort.by("registerTime", "id").descending())
-                )
-                .stream()
-                .map(ChatMessageResponseDto::new)
-                .toList();
+        return chatMessageRepository.findVisibleByRoom(room, member, PageRequest.of(cursor, limit));
     }
 
     @Transactional(readOnly = true)
@@ -159,9 +155,8 @@ public class ChatMessageService {
         if (split < 1 || cursor.length() > 300 || split == cursor.length() - 1)
             throw new IllegalArgumentException("채팅 조회 기준을 확인해 주세요");
         try {
-            var time = LocalDateTime.parse(cursor.substring(0, split));
-            return chatMessageRepository.findVisibleBefore(room, member, time, cursor.substring(split + 1), PageRequest.of(0, limit))
-                    .stream().map(ChatMessageResponseDto::new).toList();
+            LocalDateTime time = LocalDateTime.parse(cursor.substring(0, split));
+            return chatMessageRepository.findVisibleBefore(room, member, time, cursor.substring(split + 1), PageRequest.of(0, limit));
         } catch (java.time.format.DateTimeParseException invalid) {
             throw new IllegalArgumentException("채팅 조회 기준을 확인해 주세요");
         }
@@ -174,8 +169,7 @@ public class ChatMessageService {
 
     @Transactional(readOnly = true)
     public Slice<ChatMessageResponseDto> loadAfter(ChatRoom room, Member member, ChatMessage cursor, int limit) {
-        return chatMessageRepository.findVisibleAfter(room, member, cursor.getRegisterTime(), cursor.getId(), PageRequest.of(0, limit))
-                .map(ChatMessageResponseDto::new);
+        return chatMessageRepository.findVisibleAfter(room, member, cursor.getRegisterTime(), cursor.getId(), PageRequest.of(0, limit));
     }
 
     @Transactional
@@ -219,7 +213,7 @@ public class ChatMessageService {
         if (message.getType() == MessageType.ENTER || message.getType() == MessageType.QUIT) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입장 및 퇴장 메시지는 삭제할 수 없습니다.");
         }
-        var sentAt = message.getRegisterTime();
+        LocalDateTime sentAt = message.getRegisterTime();
         if (!admin && (sentAt == null || !sentAt.isAfter(LocalDateTime.now().minusMinutes(30)))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "전송 후 30분이 지난 메시지는 모두에게 삭제할 수 없습니다.");
         }

@@ -41,7 +41,7 @@ public class ChatPollApiFacade {
 
     public void create(String roomId, ChatPollRequest request, Member member) {
         transactions.write(() -> {
-            var poll = polls.create(requireParticipant(roomId, member), request);
+            ChatPoll poll = polls.create(requireParticipant(roomId, member), request);
             poll.createdBy(member.getId());
             return poll;
         });

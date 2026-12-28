@@ -93,6 +93,9 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     @Query(COUNTS + UNREAD + " group by r.id")
     List<RoomUnread> unreadByRoom(@Param("viewer") Member viewer, @Param("active") ChatMessageStatus active);
 
+    @Query("select count(m) " + UNREAD)
+    long unreadCount(@Param("viewer") Member viewer, @Param("active") ChatMessageStatus active);
+
     String REPLIES = UNREAD + """
               and exists (select original.id from message original
                   where original.id = m.replyToId and original.room = r and original.member = :viewer

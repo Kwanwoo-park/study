@@ -1,9 +1,11 @@
 package spring.study.chat.facade;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
+import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.service.ChatRoomMemberService;
@@ -31,7 +33,7 @@ public class ChatViewFacade {
         MemberNavigation.addTo(model, member);
 
         if (member.getRole() == Role.ADMIN) {
-            var result = roomService.adminRooms(query, page);
+            Slice<AdminChatRoom> result = roomService.adminRooms(query, page);
             model.addAttribute("roomList", result.getContent());
             model.addAttribute("query", query);
             model.addAttribute("page", page);

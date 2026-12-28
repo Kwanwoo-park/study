@@ -20,6 +20,7 @@ import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.ApiResponses;
 import spring.study.common.web.ModeratedContent;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
@@ -34,29 +35,29 @@ import java.util.Map;
 @RequestMapping("/api/chat")
 public class ChatApiController {
     private final JwtManager jwtManager;
-    private final CommonApiFacade commonFacade;
-    private final ChatApiFacade chatFacade;
-    private final ChatRoomApiFacade chatRoomFacade;
-    private final AudioCallApiFacade audioCallFacade;
+    private final CommonApiFacade commonApiFacade;
+    private final ChatApiFacade chatApiFacade;
+    private final ChatRoomApiFacade chatRoomApiFacade;
+    private final AudioCallApiFacade audioCallApiFacade;
     private final ModerationFacade moderationFacade;
-    private final ChatSendApiFacade chatSendFacade;
+    private final ChatSendApiFacade chatSendApiFacade;
 
     @GetMapping("/rooms")
     public ResponseEntity<?> rooms() {
         Member member = jwtManager.requireMember();
-        return chatRoomFacade.rooms(member);
+        return chatRoomApiFacade.rooms(member);
     }
 
     @GetMapping("/audio/ice-servers")
     public ResponseEntity<?> getAudioIceServers() {
         Member member = jwtManager.requireMember();
-        return audioCallFacade.iceServers(member);
+        return audioCallApiFacade.iceServers(member);
     }
 
     @GetMapping("/audio/preference")
     public ResponseEntity<?> getCallPreference() {
         Member member = jwtManager.requireMember();
-        return audioCallFacade.preference(member);
+        return audioCallApiFacade.preference(member);
     }
 
     @PatchMapping("/audio/preference")
@@ -64,19 +65,19 @@ public class ChatApiController {
             @RequestBody AudioCallPreferenceRequest preference
     ) {
         Member member = jwtManager.requireMember();
-        return audioCallFacade.updatePreference(preference, member);
+        return audioCallApiFacade.updatePreference(preference, member);
     }
 
     @GetMapping("/audio/incoming")
     public ResponseEntity<?> getIncomingAudioCall(@RequestParam(required = false) String roomId) {
         Member member = jwtManager.requireMember();
-        return audioCallFacade.incoming(roomId, member);
+        return audioCallApiFacade.incoming(roomId, member);
     }
 
     @PostMapping("/audio/{callId}/reject")
     public ResponseEntity<?> rejectIncomingCall(@PathVariable String callId) {
         Member member = jwtManager.requireMember();
-        return audioCallFacade.reject(callId, member);
+        return audioCallApiFacade.reject(callId, member);
     }
 
     @GetMapping("/load")
@@ -85,7 +86,7 @@ public class ChatApiController {
             @RequestParam(defaultValue = "0", name = "cursor") int cursor,
             @RequestParam(defaultValue = "100", name = "limit") int limit) {
         Member member = jwtManager.requireMember();
-        return chatFacade.loadChatting(roomId, member, cursor, limit);
+        return chatApiFacade.loadChatting(roomId, member, cursor, limit);
     }
 
     @GetMapping("/previous/load")
@@ -95,26 +96,26 @@ public class ChatApiController {
             @RequestParam(defaultValue = "0", name = "cursor") int cursor,
             @RequestParam(defaultValue = "100", name = "limit") int limit) {
         Member member = jwtManager.requireMember();
-        if (before != null) return chatFacade.loadBefore(roomId, member, before, limit);
-        return chatFacade.loadPreviousChatting(roomId, member, cursor, limit);
+        if (before != null) return chatApiFacade.loadBefore(roomId, member, before, limit);
+        return chatApiFacade.loadPreviousChatting(roomId, member, cursor, limit);
     }
 
     @GetMapping("/missed")
     public ResponseEntity<?> loadMissedChatting(@RequestParam String roomId, @RequestParam String after) {
         Member member = jwtManager.requireMember();
-        return chatFacade.loadMissedChatting(roomId, after, member);
+        return chatApiFacade.loadMissedChatting(roomId, after, member);
     }
 
     @GetMapping("/message/{id}/receipt")
     public ResponseEntity<?> messageReceipt(@PathVariable String id, @RequestParam String roomId) {
         Member member = jwtManager.requireMember();
-        return chatFacade.messageReceipt(roomId, id, member);
+        return chatApiFacade.messageReceipt(roomId, id, member);
     }
 
     @PostMapping(value = "/message/share-board", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> shareBoard(@Valid @RequestBody BoardShareRequest share) {
         Member member = jwtManager.requireMember();
-        return chatSendFacade.messageSend(ChatMessageRequestDto.builder()
+        return chatSendApiFacade.messageSend(ChatMessageRequestDto.builder()
                 .id(share.id().toString()).roomId(share.roomId()).email(member.getEmail())
                 .type(MessageType.TALK).sharedBoardId(share.boardId()).build());
     }
@@ -122,7 +123,7 @@ public class ChatApiController {
     @GetMapping("/message/{id}/reference")
     public ResponseEntity<?> messageReference(@PathVariable String id, @RequestParam String roomId) {
         Member member = jwtManager.requireMember();
-        return chatFacade.messageReference(roomId, id, member);
+        return chatApiFacade.messageReference(roomId, id, member);
     }
 
     @GetMapping("/messages/search")
@@ -131,43 +132,43 @@ public class ChatApiController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         Member member = jwtManager.requireMember();
-        return chatFacade.search(roomId, member, query, from, to, page);
+        return chatApiFacade.search(roomId, member, query, from, to, page);
     }
 
     @PostMapping("/createRoom")
     public ResponseEntity<?> createRoom(@RequestParam String name) {
         Member member = jwtManager.requireMember();
-        return chatFacade.createRoom(name, member);
+        return chatApiFacade.createRoom(name, member);
     }
 
     @PostMapping("/create")
     public ResponseEntity<?> createRoomByOneToOne(@RequestBody MemberRequestDto memberRequestDto) {
         Member member = jwtManager.requireMember();
-        return chatFacade.createRoom(memberRequestDto, member);
+        return chatApiFacade.createRoom(memberRequestDto, member);
     }
 
     @PutMapping("/rooms/{roomId}/membership")
     public ResponseEntity<?> joinRoom(@PathVariable String roomId) {
         Member member = jwtManager.requireMember();
-        return chatSendFacade.messageSend(ChatMessageRequestDto.builder()
+        return chatSendApiFacade.messageSend(ChatMessageRequestDto.builder()
                 .type(MessageType.ENTER).roomId(roomId).email(member.getEmail()).build());
     }
 
     @DeleteMapping("/rooms/{roomId}/membership")
     public ResponseEntity<?> leaveRoom(@PathVariable String roomId) {
         Member member = jwtManager.requireMember();
-        return chatSendFacade.messageSend(ChatMessageRequestDto.builder()
+        return chatSendApiFacade.messageSend(ChatMessageRequestDto.builder()
                 .type(MessageType.QUIT).roomId(roomId).email(member.getEmail()).build());
     }
 
     @GetMapping("/message/check")
     public ResponseEntity<?> messageCheck(@RequestParam String message, HttpServletResponse response) {
         Member member = jwtManager.requireMember();
-        var rejection = ModeratedContent.CHAT.rejectionFor(
+        ResponseEntity<?> rejection = ModeratedContent.CHAT.rejectionFor(
                 moderationFacade.validate(message, member, response));
         if (rejection != null) return rejection;
 
-        return ResponseEntity.ok(Map.of("result", 1L));
+        return ApiResponses.ok(Map.of("result", 1L));
     }
 
     @PostMapping("/message/check")
@@ -180,7 +181,7 @@ public class ChatApiController {
             @RequestPart List<MultipartFile> file,
             @RequestParam(required = false) String roomId) {
         Member member = jwtManager.requireMember();
-        return chatFacade.sendImage(file, roomId, member);
+        return chatApiFacade.sendImage(file, roomId, member);
     }
 
     @DeleteMapping("/message/delete")
@@ -188,10 +189,10 @@ public class ChatApiController {
         Member member = jwtManager.requireMember();
         if (member.getRole() != Role.ADMIN) {
             jwtManager.logout();
-            return commonFacade.wrongAccess();
+            return commonApiFacade.wrongAccess();
         }
 
-        return chatFacade.deleteMessage(id, ChatMessageDeleteScope.ALL, member);
+        return chatApiFacade.deleteMessage(id, ChatMessageDeleteScope.ALL, member);
     }
 
     @PatchMapping("/message/{id}")
@@ -200,13 +201,13 @@ public class ChatApiController {
             @RequestBody ChatMessageRequestDto message,
             HttpServletResponse response) {
         Member member = jwtManager.requireMember();
-        chatFacade.validateMessageUpdate(id, member);
+        chatApiFacade.validateMessageUpdate(id, member);
 
-        var rejection = ModeratedContent.CHAT.rejectionFor(
+        ResponseEntity<?> rejection = ModeratedContent.CHAT.rejectionFor(
                 moderationFacade.validate(message.getMessage(), member, response));
         if (rejection != null) return rejection;
 
-        return chatFacade.updateMessage(id, message, member);
+        return chatApiFacade.updateMessage(id, message, member);
     }
 
     @DeleteMapping("/message/{id}")
@@ -214,18 +215,18 @@ public class ChatApiController {
             @PathVariable String id,
             @RequestParam(defaultValue = "ME") ChatMessageDeleteScope scope) {
         Member member = jwtManager.requireMember();
-        return chatFacade.deleteMessage(id, scope, member);
+        return chatApiFacade.deleteMessage(id, scope, member);
     }
 
     @PostMapping("/presence/active")
     public ResponseEntity<?> activeRoom(@RequestParam String roomId, @RequestParam(required = false) String through) {
         Member member = jwtManager.requireMember();
-        return chatRoomFacade.active(roomId, member, through);
+        return chatRoomApiFacade.active(roomId, member, through);
     }
 
     @PostMapping("/presence/inactive")
     public ResponseEntity<?> inactiveRoom(@RequestParam String roomId) {
         Member member = jwtManager.requireMember();
-        return chatRoomFacade.inactive(roomId, member);
+        return chatRoomApiFacade.inactive(roomId, member);
     }
 }

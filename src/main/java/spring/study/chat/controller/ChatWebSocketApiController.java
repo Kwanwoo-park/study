@@ -18,8 +18,8 @@ import java.security.Principal;
 @RequiredArgsConstructor
 @Slf4j
 public class ChatWebSocketApiController {
-    private final ChatSendApiFacade chatSendFacade;
-    private final AudioCallApiFacade audioCallFacade;
+    private final ChatSendApiFacade chatSendApiFacade;
+    private final AudioCallApiFacade audioCallApiFacade;
     @org.springframework.beans.factory.annotation.Autowired
     private spring.study.chat.client.ChatChanges changes;
 
@@ -27,7 +27,7 @@ public class ChatWebSocketApiController {
     public ResponseEntity<?> sendMessage(@RequestBody ChatMessageRequestDto message, Principal principal) {
         if (principal == null) return ResponseEntity.status(401).build();
         message.setEmail(principal.getName());
-        var response = chatSendFacade.messageSend(message);
+        ResponseEntity<?> response = chatSendApiFacade.messageSend(message);
         if (changes != null && message.getId() != null && message.getId().length() <= 128)
             changes.emit(principal.getName(),new spring.study.chat.client.ChatChanges.Event(0,message.getRoomId(),
                     response.getStatusCode().is2xxSuccessful() ? "ACK" : "SEND_FAILED",message.getId(),null,true));
@@ -37,6 +37,6 @@ public class ChatWebSocketApiController {
     @MessageMapping("/audio/signal")
     public void signalAudioCall(@RequestBody AudioCallSignalRequest signal, Principal principal, SimpMessageHeaderAccessor headers) {
         if (principal == null) return;
-        audioCallFacade.signal(principal.getName(), headers.getSessionId(), signal);
+        audioCallApiFacade.signal(principal.getName(), headers.getSessionId(), signal);
     }
 }

@@ -3,6 +3,7 @@ package spring.study.chat.facade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import spring.study.chat.domain.AudioCall;
@@ -68,8 +69,8 @@ class AudioCallFacadeTest {
         third = member(3L, "third@test.com", "세 번째");
 
         when(roomService.find("room-1")).thenReturn(room);
-        var participants = List.of(caller, receiver, third);
-        for (var member : participants) {
+        List<Member> participants = List.of(caller, receiver, third);
+        for (Member member : participants) {
             when(memberService.findMember(member.getEmail())).thenReturn(member);
             when(roomMemberService.exist(member, room)).thenReturn(true);
         }
@@ -90,7 +91,7 @@ class AudioCallFacadeTest {
         facade.signal(caller.getEmail(), CALLER_SESSION,
                 signal(AudioCallSignalType.OFFER, receiver.getEmail(), "offer-sdp"));
 
-        var offer = assertSessionSignal(receiver, AudioCallSignalType.OFFER, caller.getEmail());
+        AudioCallSignalResponse offer = assertSessionSignal(receiver, AudioCallSignalType.OFFER, caller.getEmail());
         assertEquals(receiver.getEmail(), offer.targetEmail());
         assertEquals("offer-sdp", offer.sdp());
         verify(messagingTemplate, never()).convertAndSendToUser(
@@ -106,7 +107,7 @@ class AudioCallFacadeTest {
         verify(messagingTemplate).convertAndSendToUser(
                 eq(receiver.getEmail()), eq("/queue/audio-call"), invitation.capture());
         assertTrue(invitation.getValue().video());
-        assertEquals(invitation.getValue(), facade.incoming("room-1", receiver).getBody());
+        assertEquals(invitation.getValue(), facade.incoming("room-1", receiver).getBody().fields());
         verify(notificationService).createNotification(receiver, "발신자님이 영상 통화를 요청했습니다.",
                 Group.CALL, "/chat/chatRoom?roomId=room-1&callId=call-1");
 
@@ -120,7 +121,7 @@ class AudioCallFacadeTest {
         AudioCall active = callStateStore.find("call-1").orElseThrow();
         assertTrue(active.video());
         assertTrue(active.ownsSession(receiver.getEmail(), RECEIVER_SESSION));
-        assertTrue(((AudioCallSignalResponse) facade.incoming("room-1", third).getBody()).video());
+        assertTrue(facade.incoming("room-1", third).getBody().fields().video());
     }
 
     @Test
@@ -138,7 +139,7 @@ class AudioCallFacadeTest {
     void adminCanEndGroupCall() {
         startGroupCall();
 
-        var response = facade.forceEndAsAdmin("call-1");
+        ResponseEntity<?> response = facade.forceEndAsAdmin("call-1");
 
         assertEquals(org.springframework.http.HttpStatus.OK, response.getStatusCode());
         assertEquals(1L, ((Map<?, ?>) response.getBody()).get("result"));
@@ -163,9 +164,9 @@ class AudioCallFacadeTest {
         facade.signal(caller.getEmail(), CALLER_SESSION, new AudioCallSignalRequest(
                 "call-1", "room-1", AudioCallSignalType.CALL, null, null, null, null, null, false, key));
         accept(receiver, RECEIVER_SESSION);
-        var wrong = new AudioCallSignalRequest("call-1", "room-1", AudioCallSignalType.RESUME,
+        AudioCallSignalRequest wrong = new AudioCallSignalRequest("call-1", "room-1", AudioCallSignalType.RESUME,
                 null, null, null, null, null, null, "a".repeat(64));
-        var valid = new AudioCallSignalRequest("call-1", "room-1", AudioCallSignalType.RESUME,
+        AudioCallSignalRequest valid = new AudioCallSignalRequest("call-1", "room-1", AudioCallSignalType.RESUME,
                 null, null, null, null, null, null, key);
         facade.signal(caller.getEmail(), "other", wrong);
         facade.signal(receiver.getEmail(), "other", valid);

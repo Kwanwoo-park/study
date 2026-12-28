@@ -43,7 +43,7 @@ class ChatFacadeMessageMutationTest {
     @Mock private MemberService memberService;
     @Mock private ImageS3Service imageS3Service;
     @Mock private SimpMessagingTemplate messagingTemplate;
-    @InjectMocks private ChatApiFacade chatFacade;
+    @InjectMocks private ChatApiFacade chatApiFacade;
     private final Member member = Member.builder().id(1L).email("member@example.test").role(Role.USER).build();
     private final ChatRoom room = ChatRoom.builder().id(1L).roomId("room-1").name("room").count(2L).build();
     private final ChatMessage message = ChatMessage.builder().id("message-1").message("원본")
@@ -57,15 +57,15 @@ class ChatFacadeMessageMutationTest {
 
     @Test
     void loadingHistoryOnlyReportsThePreviousBoundary() {
-        var boundary = LocalDateTime.of(2026, 12, 1, 9, 30);
+        LocalDateTime boundary = LocalDateTime.of(2026, 12, 1, 9, 30);
         when(roomService.find(room.getRoomId())).thenReturn(room);
-        var membership = new ChatRoomMember(member, room);
+        ChatRoomMember membership = new ChatRoomMember(member, room);
         membership.markRead(boundary);
         when(roomMemberService.find(member, room)).thenReturn(membership);
         doReturn(List.of(new ChatMessageResponseDto(message))).when(messageService).loadChatting(0, 10, room, member);
 
-        var first = (Map<?, ?>) chatFacade.loadChatting(room.getRoomId(), member, 0, 10).getBody();
-        var previous = (Map<?, ?>) chatFacade.loadPreviousChatting(room.getRoomId(), member, 1, 10).getBody();
+        Map<?, ?> first = (Map<?, ?>) chatApiFacade.loadChatting(room.getRoomId(), member, 0, 10).getBody();
+        Map<?, ?> previous = (Map<?, ?>) chatApiFacade.loadPreviousChatting(room.getRoomId(), member, 1, 10).getBody();
 
         assertThat(first.get("lastReadAt")).isEqualTo(boundary.toString());
         assertThat(first.get("nextCursor")).isEqualTo(2);
@@ -76,13 +76,14 @@ class ChatFacadeMessageMutationTest {
 
     @Test
     void roomMemberCannotEditOrBroadcastAnotherAuthorsMessage() {
-        var author = Member.builder().id(2L).role(Role.USER).build();
-        var other = ChatMessage.builder().id("other").member(author).room(room).message("원본").type(MessageType.TALK).build();
+        Member author = Member.builder().id(2L).role(Role.USER).build();
+        ChatMessage other = ChatMessage.builder().id("other").member(author).room(room)
+                .message("원본").type(MessageType.TALK).build();
         other.changeRegisterTime(LocalDateTime.now());
         when(messages.findById(other.getId())).thenReturn(Optional.of(other));
-        var edit = ChatMessageRequestDto.builder().message("변경").build();
+        ChatMessageRequestDto edit = ChatMessageRequestDto.builder().message("변경").build();
 
-        assertThatThrownBy(() -> chatFacade.updateMessage(other.getId(), edit, member))
+        assertThatThrownBy(() -> chatApiFacade.updateMessage(other.getId(), edit, member))
                 .isInstanceOfSatisfying(ResponseStatusException.class, error ->
                         assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         assertThat(other.getMessage()).isEqualTo("원본");
@@ -93,7 +94,7 @@ class ChatFacadeMessageMutationTest {
     void deleteForMeShouldOnlyCreatePersonalHiddenState() {
         when(messages.findById(message.getId())).thenReturn(Optional.of(message));
 
-        chatFacade.deleteMessage(message.getId(), ChatMessageDeleteScope.ME, member);
+        chatApiFacade.deleteMessage(message.getId(), ChatMessageDeleteScope.ME, member);
 
         verify(messageHiddenService).hideForMember(message, member);
         assertThat(message.getStatus()).isEqualTo(ChatMessageStatus.ACTIVE);
@@ -107,7 +108,7 @@ class ChatFacadeMessageMutationTest {
     void deletingForAllBroadcastsAndKeepsImage() {
         when(messages.findById(message.getId())).thenReturn(Optional.of(message));
 
-        chatFacade.deleteMessage(message.getId(), ChatMessageDeleteScope.ALL, member);
+        chatApiFacade.deleteMessage(message.getId(), ChatMessageDeleteScope.ALL, member);
 
         verify(messagingTemplate).convertAndSend(
                 eq("/sub/chat/room/room-1"),
