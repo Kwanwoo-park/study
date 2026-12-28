@@ -34,7 +34,7 @@ class MemberRegistrationRegressionTest {
     @Mock NotificationService notificationService;
     @Mock EmailVerificationService emailVerification;
     @Mock spring.study.member.component.CompromisedPasswords compromisedPasswords;
-    @InjectMocks MemberApiFacade memberFacade;
+    @InjectMocks MemberApiFacade memberApiFacade;
 
     @Test
     void missingEmailProofPreventsRegistration() {
@@ -43,7 +43,7 @@ class MemberRegistrationRegressionTest {
                 .phone("010-1111-2222").birth("2000-01-01").build();
 
         request.setVerificationToken("password-recovery-proof");
-        assertThat(memberFacade.register(request, null).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(memberApiFacade.register(request, null).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verifyNoInteractions(userService);
     }
 
@@ -53,7 +53,7 @@ class MemberRegistrationRegressionTest {
                 .email("new@test.com").password("a longer test phrase").name("   ")
                 .phone("010-1111-2222").birth("2000-01-01").build();
 
-        ResponseEntity<?> result = memberFacade.register(request, null);
+        ResponseEntity<?> result = memberApiFacade.register(request, null);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(result.getBody()).isEqualTo(Map.of("result", -10L, "message", "이름이 입력되지 않았습니다"));

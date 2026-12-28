@@ -3,8 +3,10 @@ package spring.study.member.facade;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import spring.study.common.web.ApiResponses;
 import spring.study.jwt.component.AdminLogin;
 import spring.study.jwt.component.JwtAuthenticationFilter;
+import org.springframework.data.domain.Slice;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.member.entity.Role;
 import spring.study.common.component.BusinessResponse;
@@ -33,6 +35,7 @@ import spring.study.member.component.PasswordPolicy;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.MemberResponseDto;
 import spring.study.member.dto.MemberSearchPage;
+import spring.study.member.dto.MemberSearchResponseDto;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 import spring.study.member.service.UserService;
@@ -110,7 +113,7 @@ public class MemberApiFacade {
         }
 
         notificationService.createNotification(memberService.findAdministrator(), dto.getName() + "님이 회원가입 하였습니다", Group.ADMIN);
-        return ResponseEntity.ok(Map.of("result", response.getId()));
+        return ApiResponses.ok(Map.of("result", response.getId()));
     }
 
     public ResponseEntity<?> duplicateCheck(String email) {
@@ -118,7 +121,7 @@ public class MemberApiFacade {
         if (memberService.existEmail(email)) {
             return BusinessResponse.DUPLICATE_EMAIL.expected(failure(HttpStatus.CONFLICT, -10L, "이미 존재하는 이메일입니다"));
         }
-        return ResponseEntity.ok(Map.of("result", 10L));
+        return ApiResponses.ok();
     }
 
     public ResponseEntity<?> changeProfileImage(MultipartFile file, Member member) {
@@ -142,7 +145,7 @@ public class MemberApiFacade {
 
         imageS3Service.deleteImage(oldProfile);
 
-        return ResponseEntity.ok(Map.of("result", member.getId()));
+        return ApiResponses.ok(Map.of("result", member.getId()));
     }
 
     public ResponseEntity<?> findEmail(String email) {
@@ -159,15 +162,14 @@ public class MemberApiFacade {
         if (member == null) {
             return failure(HttpStatus.NOT_FOUND, -10L, "존재하지 않는 회원 정보입니다");
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Map.of("result", 10L, "member", Map.of("email", member.getEmail())));
+        return ApiResponses.ok(Map.of("member", Map.of("email", member.getEmail())));
     }
 
     public ResponseEntity<?> updatePassword(String password, Member member) {
         if (!StringUtils.hasText(password)) return invalidInput("비밀번호가 입력되지 않았습니다");
         compromisedPasswords.check(password);
 
-        return ResponseEntity.ok(Map.of("result", userService.updatePwd(member.getId(), password)));
+        return ApiResponses.ok(Map.of("result", userService.updatePwd(member.getId(), password)));
     }
 
     public ResponseEntity<?> updateVisibility(CommonVisibility visibility, Member member) {
@@ -177,7 +179,7 @@ public class MemberApiFacade {
 
         long memberId = memberService.updateVisibility(member.getId(), visibility);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", memberId,
                 "visibility", visibility
         ));
@@ -200,11 +202,11 @@ public class MemberApiFacade {
         if (result == -2) {
             return BusinessResponse.DUPLICATE_PHONE.expected(failure(HttpStatus.CONFLICT, -2L, "이미 존재하는 전화번호입니다"));
         }
-        return ResponseEntity.ok(Map.of("result", member.getId()));
+        return ApiResponses.ok(Map.of("result", member.getId()));
     }
 
     public ResponseEntity<MemberSearchPage> search(String name, Member viewer, Long beforeId) {
-        var page = memberService.findMembersByName(viewer, name, beforeId);
+        Slice<MemberSearchResponseDto> page = memberService.findMembersByName(viewer, name, beforeId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(MemberSearchPage.from(page));
     }
 
@@ -213,17 +215,17 @@ public class MemberApiFacade {
     }
 
     private ResponseEntity<?> failure(HttpStatus status, long result, String message) {
-        return ResponseEntity.status(status).body(Map.of("result", result, "message", message));
+        return ApiResponses.status(status, Map.of("result", result, "message", message));
     }
 
     private ResponseEntity<?> memberResponse(Member member) {
-        return ResponseEntity.ok(Map.of("result", member.getId(), "member", member));
+        return ApiResponses.ok(Map.of("result", member.getId(), "member", member));
     }
 
     public ResponseEntity<?> logout(Member member, HttpServletRequest request, HttpServletResponse response) {
         sessions.endWeb(request, response);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", member == null ? 0L : member.getId()
         ));
     }
@@ -256,7 +258,7 @@ public class MemberApiFacade {
         limits.check(RateLimit.SEND_CODE, RateLimit.email(member.getEmail()));
         emailVerification.send(EmailVerificationPurpose.PASSWORD_CHANGE, member.getId().toString(), member.getEmail(), passwordSession(request));
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", member.getId(),
                 "message", "인증번호를 이메일로 발송했습니다"
         ));
@@ -266,7 +268,7 @@ public class MemberApiFacade {
         limits.check(RateLimit.VERIFY_CODE, RateLimit.email(member.getEmail()));
         emailVerification.verifyPasswordChange(member.getId().toString(), member.getEmail(), code, passwordSession(request));
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", member.getId(),
                 "message", "이메일 인증이 완료되었습니다"
         ));

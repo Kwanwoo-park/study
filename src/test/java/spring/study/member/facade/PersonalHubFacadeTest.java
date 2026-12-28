@@ -45,12 +45,12 @@ class PersonalHubFacadeTest {
 
     @Test
     void blankQueryReturnsDueTasksRepliesAndRecentMemosInOrder() {
-        var today = LocalDate.of(2026, 12, 18);
-        var due = new TodoResponseDto(1L, "발표", false, null, null, today);
-        var overdue = new TodoResponseDto(2L, "검토", false, null, null, today.minusDays(1));
+        LocalDate today = LocalDate.of(2026, 12, 18);
+        TodoResponseDto due = new TodoResponseDto(1L, "발표", false, null, null, today);
+        TodoResponseDto overdue = new TodoResponseDto(2L, "검토", false, null, null, today.minusDays(1));
         when(todos.findByDueDate(viewer, TodoDueFilter.TODAY, 0, 5)).thenReturn(new PageImpl<>(List.of(due)));
         when(todos.findByDueDate(viewer, TodoDueFilter.OVERDUE, 0, 5)).thenReturn(new PageImpl<>(List.of(overdue)));
-        var room = ChatRoom.builder().roomId("room").build();
+        ChatRoom room = ChatRoom.builder().roomId("room").build();
         when(rooms.unreadReplies(viewer)).thenReturn(List.of(new ChatRoomRow(room, List.of(), 3, "message")));
         when(memos.recent(viewer)).thenReturn(List.of(memo));
 
@@ -64,7 +64,7 @@ class PersonalHubFacadeTest {
 
     @Test
     void searchTrimsTheQueryAndOmitsEmptySections() {
-        var hits = new SliceImpl<>(List.of(new BoardSearchHit(5L, "작성자", "회의 공지")));
+        SliceImpl<BoardSearchHit> hits = new SliceImpl<>(List.of(new BoardSearchHit(5L, "작성자", "회의 공지")));
         when(boards.searchCards(viewer, "회의", true, null, 0))
                 .thenReturn(List.of(new BoardSearchCard(BoardSearchGroup.CONTENT, hits)));
         when(todos.searchOwn(viewer, "회의")).thenReturn(List.of(

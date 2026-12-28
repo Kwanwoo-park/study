@@ -33,9 +33,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class MemberPasswordChangeControllerTest {
     @Mock private JwtManager jwtManager;
-    @Mock private CommonApiFacade commonFacade;
+    @Mock private CommonApiFacade commonApiFacade;
     @Mock private RequestRateLimiter limits;
-    @Spy @InjectMocks private MemberApiFacade memberFacade;
+    @Spy @InjectMocks private MemberApiFacade memberApiFacade;
     @Mock private MemberService memberService;
     @Mock private LoginSessions sessions;
     @Mock private EmailVerificationService emailVerification;
@@ -49,8 +49,8 @@ class MemberPasswordChangeControllerTest {
     void setUp() {
         controller = new MemberApiController(
                 jwtManager,
-                commonFacade,
-                memberFacade,
+                commonApiFacade,
+                memberApiFacade,
                 mock(MemberWithdrawalApiFacade.class)
         );
         member = Member.builder().id(7L).email("member@example.com").build();
@@ -66,7 +66,7 @@ class MemberPasswordChangeControllerTest {
         ResponseEntity<?> response = controller.changeOwnPassword(request, httpRequest, httpResponse);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        verify(memberFacade, never()).updatePassword("a new test password", member);
+        verify(memberApiFacade, never()).updatePassword("a new test password", member);
         verify(sessions, never()).endWeb(httpRequest, httpResponse);
     }
 

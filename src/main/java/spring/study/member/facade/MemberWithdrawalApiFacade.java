@@ -11,6 +11,7 @@ import spring.study.aws.service.ImageS3Service;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.web.ApiResponses;
 import spring.study.jwt.component.LoginSessions;
 import spring.study.member.entity.Member;
 import spring.study.member.component.*;
@@ -43,7 +44,7 @@ public class MemberWithdrawalApiFacade {
     private ResponseEntity<?> deleteMember(Member member) {
         removeMemberData(member);
 
-        return ResponseEntity.ok(Map.of("result", member.getId()));
+        return ApiResponses.ok(Map.of("result", member.getId()));
     }
 
     @Transactional

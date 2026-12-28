@@ -42,7 +42,7 @@ public class PersonalHubApiFacade {
     }
 
     private List<HubSection> today(Member viewer) {
-        var sections = new ArrayList<HubSection>();
+        ArrayList<HubSection> sections = new ArrayList<>();
         add(sections, "오늘 할 일", dueItems(viewer, TodoDueFilter.TODAY));
         add(sections, "기한이 지난 할 일", dueItems(viewer, TodoDueFilter.OVERDUE));
         add(sections, "내 메시지에 온 답장", rooms.unreadReplies(viewer).stream()
@@ -52,7 +52,7 @@ public class PersonalHubApiFacade {
     }
 
     private List<HubSection> search(Member viewer, String query, SearchScope scope) {
-        var sections = new ArrayList<HubSection>();
+        ArrayList<HubSection> sections = new ArrayList<>();
         scope.collect(SearchScope.SAVED,()->add(sections,"저장한 글",
                 HubSection.boardItems(boards.searchCards(viewer,query,true,null,0))));
         scope.collect(SearchScope.TODO,()->add(sections,"할 일",todoItems(todos.searchOwn(viewer,query),"TODO")));
