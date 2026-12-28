@@ -1,27 +1,23 @@
 package spring.study.common.service;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import spring.study.common.repository.EmitterRepository;
 import spring.study.notification.dto.NotificationReadState;
+import spring.study.notification.dto.NotificationRealtimeEvent;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class EmitterService {
     private final EmitterRepository emitterRepository;
 
-    public Map<String, SseEmitter> find(String id) {
-        return emitterRepository.findMemberEmitters(id);
-    }
-
-    public Object saveEventCache(String id, Object notification) {
+    public NotificationRealtimeEvent saveEventCache(String id, NotificationRealtimeEvent notification) {
         return emitterRepository.saveEventCache(id, notification);
     }
 
@@ -36,7 +32,7 @@ public class EmitterService {
         return emitterRepository.findMemberEmitters(id);
     }
 
-    public Map<String, Object> findCachedEvents(String id) {
+    public List<NotificationRealtimeEvent> findCachedEvents(String id) {
         return emitterRepository.findCachedEvents(id);
     }
 
@@ -58,7 +54,7 @@ public class EmitterService {
         emitterRepository.deleteById(emitterId);
     }
 
-    public void deleteAll(String id) {
+    public void clearMemberEvents(String id) {
         emitterRepository.clearMemberEvents(id);
     }
 }

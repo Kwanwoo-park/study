@@ -19,27 +19,27 @@ import java.time.LocalDateTime;
 @RequestMapping("/api/notification")
 public class NotificationApiController {
     private final JwtManager jwtManager;
-    private final NotificationApiFacade notificationFacade;
+    private final NotificationApiFacade notificationApiFacade;
 
     @GetMapping(value = "/stream", produces = "text/event-stream")
     public SseEmitter streamNotification(HttpServletRequest request) {
         Member member = jwtManager.getLoginMember();
         if (member == null) return null;
 
-        return notificationFacade.stream(member, request);
+        return notificationApiFacade.stream(member, request);
     }
 
     @GetMapping("/load")
     public ResponseEntity<?> loadNotification(@RequestParam(defaultValue = "0") int cursor,
                                               @RequestParam(defaultValue = "100") int limit) {
         Member member = jwtManager.requireMember();
-        return notificationFacade.load(member, cursor, limit);
+        return notificationApiFacade.load(member, cursor, limit);
     }
 
     @GetMapping({"/count/unread", "/count/Unread"})
     public ResponseEntity<?> countUnread() {
         Member member = jwtManager.requireMember();
-        return notificationFacade.count(member);
+        return notificationApiFacade.count(member);
     }
 
     @GetMapping("/history")
@@ -49,30 +49,30 @@ public class NotificationApiController {
                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime beforeTime,
                                      @RequestParam(required = false) Long beforeId) {
         Member member = jwtManager.requireMember();
-        return notificationFacade.history(member, group, period, asOf, beforeTime, beforeId);
+        return notificationApiFacade.history(member, group, period, asOf, beforeTime, beforeId);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id) {
         Member member = jwtManager.requireMember();
-        return notificationFacade.delete(id, member);
+        return notificationApiFacade.delete(id, member);
     }
 
     @GetMapping("/sort/{group}")
     public ResponseEntity<?> sortGroup(@PathVariable Group group) {
         Member member = jwtManager.requireMember();
-        return notificationFacade.loadByGroup(member, group);
+        return notificationApiFacade.loadByGroup(member, group);
     }
 
     @PatchMapping("/mark-as-read")
     public ResponseEntity<?> updateAsRead(@RequestParam Long id) {
         Member member = jwtManager.requireMember();
-        return notificationFacade.updateAsRead(id, member);
+        return notificationApiFacade.updateAsRead(id, member);
     }
 
     @PatchMapping("/mark-all-as-read")
     public ResponseEntity<?> updateAllAsRead() {
         Member member = jwtManager.requireMember();
-        return notificationFacade.updateAllAsRead(member);
+        return notificationApiFacade.updateAllAsRead(member);
     }
 }

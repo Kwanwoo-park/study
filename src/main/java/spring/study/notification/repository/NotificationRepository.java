@@ -1,5 +1,6 @@
 package spring.study.notification.repository;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +16,7 @@ import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Status;
 import spring.study.notification.dto.NotificationGroupCount;
+import spring.study.notification.dto.NotificationItem;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,19 +24,32 @@ import java.util.Optional;
 
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
-    @Transactional(readOnly = true)
-    @Query("""
-            select n from Notification n
+    String INBOX_FILTER = """
+            from Notification n
             where n.member = :member and (:group is null or n.notiGroup = :group)
+            """;
+    String INBOX_ITEMS = """
+            select new spring.study.notification.dto.NotificationItem(
+                n.id, n.message, n.readStatus, n.notiGroup, n.url,
+                n.registerTime, n.updateTime, n.commentId, n.replyId, n.targetId)
+            """ + INBOX_FILTER;
+
+    @Transactional(readOnly = true)
+    @Query(value = INBOX_ITEMS + "order by n.updateTime desc, n.id desc",
+            countQuery = "select count(n) " + INBOX_FILTER)
+    Page<NotificationItem> findInbox(@Param("member") Member member, @Param("group") Group group, Pageable pageable);
+
+    @Transactional(readOnly = true)
+    @Query(INBOX_ITEMS + """
             and (:since is null or n.updateTime >= :since) and n.updateTime <= :asOf
             and (:beforeTime is null or n.updateTime < :beforeTime
                  or (n.updateTime = :beforeTime and n.id < :beforeId))
             order by n.updateTime desc, n.id desc
             """)
-    Slice<Notification> findHistory(@Param("member") Member member, @Param("group") Group group,
-                                   @Param("since") LocalDateTime since, @Param("asOf") LocalDateTime asOf,
-                                   @Param("beforeTime") LocalDateTime beforeTime, @Param("beforeId") Long beforeId,
-                                   Pageable pageable);
+    Slice<NotificationItem> findHistory(@Param("member") Member member, @Param("group") Group group,
+                                       @Param("since") LocalDateTime since, @Param("asOf") LocalDateTime asOf,
+                                       @Param("beforeTime") LocalDateTime beforeTime, @Param("beforeId") Long beforeId,
+                                       Pageable pageable);
 
     @Transactional(readOnly = true)
     @Query("""
@@ -74,12 +89,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     );
 
     @Transactional(readOnly = true)
-    List<Notification> findByMemberOrderByUpdateTimeDesc(Member member, Pageable pageable);
-
-    @Transactional(readOnly = true)
-    List<Notification> findByMemberAndNotiGroupOrderByUpdateTimeDesc(Member member, Group group, Pageable pageable);
-
-    @Transactional(readOnly = true)
     List<Notification> findByMember(Member member);
 
     @Transactional(readOnly = true)
@@ -97,9 +106,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     @Transactional(readOnly = true)
     long countByMember(Member member);
-
-    @Transactional(readOnly = true)
-    long countByMemberAndNotiGroup(Member member, Group group);
 
     @Transactional
     void deleteByMember(Member member);

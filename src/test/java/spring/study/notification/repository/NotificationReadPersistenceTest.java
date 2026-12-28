@@ -1,27 +1,35 @@
 package spring.study.notification.repository;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import spring.study.H2JpaTest;
+import spring.study.common.config.JacksonConfig;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
+import spring.study.notification.component.NotificationStreams;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.Status;
 import spring.study.notification.entity.NotificationPeriod;
 import spring.study.notification.dto.NotificationHistoryResponse;
 import spring.study.notification.dto.NotificationRealtimeEvent;
+import spring.study.notification.facade.NotificationApiFacade;
 import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 @H2JpaTest
 @Import(NotificationService.class)
@@ -30,6 +38,10 @@ class NotificationReadPersistenceTest {
     @Autowired MemberRepository members;
     @Autowired EntityManager entityManager;
     @Autowired NotificationService service;
+
+    private NotificationApiFacade inbox() {
+        return new NotificationApiFacade(service, mock(NotificationStreams.class));
+    }
 
     @Test
     void groupedRepliesKeepTheNewestTargetAndBoardReadKey() {
@@ -88,7 +100,10 @@ class NotificationReadPersistenceTest {
         LocalDateTime eventTime = LocalDateTime.now().minusMonths(2).withNano(0);
         Notification notification = create(owner, "old-room", eventTime);
 
-        service.updateRead(notification.getId());
+        NotificationApiFacade api = inbox();
+        assertThat(api.updateAsRead(notification.getId(), other).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(service.countUnread(owner)).isOne();
+        assertThat(api.updateAsRead(notification.getId(), owner).getStatusCode()).isEqualTo(HttpStatus.OK);
         entityManager.flush();
         entityManager.clear();
         Notification read = notifications.findById(notification.getId()).orElseThrow();
@@ -131,23 +146,47 @@ class NotificationReadPersistenceTest {
     }
 
     @Test
-    void derivedQueriesOrderAndPageWithinTheRequestedMemberAndGroup() {
-        Member owner = members.saveAndFlush(Member.builder().email("owner@example.test").pwd("unused")
-                .name("owner").role(Role.USER).phone("01011112222").birth("20000101").profile("profile.png").build());
-        Member other = members.saveAndFlush(Member.builder().email("other@example.test").pwd("unused")
-                .name("other").role(Role.USER).phone("01033334444").birth("20000101").profile("profile.png").build());
+    void inboxQueriesKeepPaginationAndGroupScopeWithoutLoadingOrReturningMemberEntities() {
+        Member owner = member("owner@example.test");
+        Member other = member("other@example.test");
         LocalDateTime revision = LocalDateTime.of(2026, 11, 15, 12, 0);
         Notification older = create(owner, "room-old", revision.minusMinutes(2));
         Notification newer = create(owner, "room-new", revision.minusMinutes(1));
         Notification otherGroup = create(owner, Group.ADMIN, "admin", revision);
         create(other, "room-other", revision.plusMinutes(1));
 
-        assertThat(notifications.findByMemberOrderByUpdateTimeDesc(owner, PageRequest.of(0, 2)))
-                .extracting(Notification::getId).containsExactly(otherGroup.getId(), newer.getId());
-        assertThat(notifications.findByMemberOrderByUpdateTimeDesc(owner, PageRequest.of(1, 2)))
-                .extracting(Notification::getId).containsExactly(older.getId());
-        assertThat(notifications.findByMemberAndNotiGroupOrderByUpdateTimeDesc(owner, Group.CHAT, PageRequest.of(0, 100)))
-                .extracting(Notification::getId).containsExactly(newer.getId(), older.getId());
+        NotificationApiFacade api = inbox();
+        ObjectMapper mapper = new JacksonConfig().objectMapper();
+        Statistics stats = entityManager.unwrap(Session.class).getSessionFactory().getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long loaded = stats.getEntityLoadCount();
+            JsonNode first = mapper.valueToTree(api.load(owner, 0, 2).getBody());
+            assertThat(first.path("list").findValuesAsText("id"))
+                    .containsExactly(otherGroup.getId().toString(), newer.getId().toString());
+            assertThat(first.path("totalCount").asLong()).isEqualTo(3);
+            assertThat(first.path("nextCursor").asInt()).isEqualTo(2);
+            assertThat(first.at("/list/0").has("member")).isFalse();
+
+            long before = stats.getPrepareStatementCount();
+            JsonNode last = mapper.valueToTree(api.load(owner, 1, 2).getBody());
+            assertThat(last.path("list").findValuesAsText("id")).containsExactly(older.getId().toString());
+            assertThat(last.path("totalCount").asLong()).isEqualTo(3);
+            assertThat(last.path("nextCursor").asInt()).isZero();
+            JsonNode chat = mapper.valueToTree(api.loadByGroup(owner, Group.CHAT).getBody());
+            assertThat(chat.path("list").findValuesAsText("id"))
+                    .containsExactly(newer.getId().toString(), older.getId().toString());
+            assertThat(chat.path("totalCount").asLong()).isEqualTo(2);
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2);
+
+            NotificationHistoryResponse history = service.findHistory(owner, Group.CHAT, NotificationPeriod.ALL,
+                    revision.plusDays(1), null, null);
+            assertThat(history.list()).extracting(NotificationRealtimeEvent::memberId).containsOnly(owner.getId());
+            assertThat(stats.getEntityLoadCount()).isEqualTo(loaded);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
     }
 
     private Notification create(Member member, String url, LocalDateTime revision) {

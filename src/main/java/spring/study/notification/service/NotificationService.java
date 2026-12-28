@@ -1,7 +1,9 @@
 package spring.study.notification.service;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,7 @@ import spring.study.notification.repository.NotificationRepository;
 import spring.study.notification.dto.NotificationReadState;
 import spring.study.notification.dto.NotificationDispatch;
 import spring.study.notification.dto.NotificationGroupCount;
+import spring.study.notification.dto.NotificationItem;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import spring.study.notification.dto.NotificationRealtimeEvent;
@@ -87,7 +90,7 @@ public class NotificationService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Notification lockUnread(Member owner, long id, Group group) {
-        var alert = notificationRepository.findForReadById(id)
+        Notification alert = notificationRepository.findForReadById(id)
                 .filter(item -> item.getMember().getId().equals(owner.getId()))
                 .orElseThrow(this::missingAlert);
         if (alert.getReadStatus() != Status.UNREAD)
@@ -150,6 +153,15 @@ public class NotificationService {
         markAsRead(notification);
     }
 
+    @Transactional
+    public boolean markReadIfOwner(Long id, Member member) {
+        Notification notification = notificationRepository.findForReadById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("알림을 찾을 수 없습니다"));
+        if (notification.getMember() == null || !notification.getMember().getId().equals(member.getId())) return false;
+        markAsRead(notification);
+        return true;
+    }
+
     private void markAsRead(Notification notification) {
         coordinateRead(notification);
         notificationRepository.updateReadStatus(notification.getId(), Status.READ);
@@ -176,9 +188,9 @@ public class NotificationService {
         if (asOf == null)
             asOf = LocalDateTime.now();
 
-        var page = notificationRepository.findHistory(member, group, period.since(asOf), asOf,
-                beforeTime, beforeId, PageRequest.of(0, 30)).map(NotificationRealtimeEvent::from);
-        var list = page.getContent();
+        Slice<NotificationItem> page = notificationRepository.findHistory(member, group, period.since(asOf), asOf,
+                beforeTime, beforeId, PageRequest.of(0, 30));
+        List<NotificationRealtimeEvent> list = page.stream().map(item -> item.toEvent(member.getId())).toList();
 
         // Clients can extend the period from the last row even when this period is exhausted.
         if (!list.isEmpty()) {
@@ -223,28 +235,11 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<Notification> findByMember(Member member) {
-        return findByMember(member, 0, 100);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Notification> findByMember(Member member, int page, int size) {
-        return notificationRepository.findByMemberOrderByUpdateTimeDesc(member, PageRequest.of(page, Math.min(Math.max(size, 1), 100)));
-    }
-
-    @Transactional(readOnly = true)
-    public List<Notification> findByMemberAndGroup(Member member, Group group) {
-        return notificationRepository.findByMemberAndNotiGroupOrderByUpdateTimeDesc(member, group, PageRequest.of(0, 100));
-    }
-
-    @Transactional(readOnly = true)
-    public long countByMember(Member member) {
-        return notificationRepository.countByMember(member);
-    }
-
-    @Transactional(readOnly = true)
-    public long countByMemberAndGroup(Member member, Group group) {
-        return notificationRepository.countByMemberAndNotiGroup(member, group);
+    public Page<NotificationItem> findInbox(Member member, Group group, int page, int size) {
+        int limit = Math.min(Math.max(size, 1), 100);
+        if (page > Integer.MAX_VALUE / limit)
+            throw new IllegalArgumentException("알림 조회 커서를 확인해주세요");
+        return notificationRepository.findInbox(member, group, PageRequest.of(Math.max(page, 0), limit));
     }
 
     @Transactional(readOnly = true)
