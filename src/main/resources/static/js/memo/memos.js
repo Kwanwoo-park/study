@@ -503,14 +503,14 @@
 
     async function deleteMemo() {
         if (busy || saving || retryRequest || !active?.id) return;
-        if (!window.confirm('이 메모를 영구 삭제할까요? 저장하지 않은 변경사항도 사라지며 복구할 수 없습니다.')) return;
+        if (!window.confirm('이 메모를 휴지통으로 옮길까요? 저장된 메모는 30일 동안 복원할 수 있어요. 저장하지 않은 변경사항은 사라집니다.')) return;
         busy = true;
         updateControls();
         try {
             await request(`/${encodeURIComponent(active.id)}?version=${encodeURIComponent(active.version)}`, {method: 'DELETE'});
             clearEditor();
             const listed = await loadList();
-            status(listed ? '메모를 삭제했어요.' : '메모는 삭제됐지만 목록을 불러오지 못했어요. 목록을 새로고침해 주세요.', !listed);
+            status(listed ? '휴지통으로 옮겼어요. 30일 동안 복원할 수 있어요.' : '휴지통으로 옮겼지만 목록을 불러오지 못했어요. 목록을 새로고침해 주세요.', !listed);
             byId('new').focus();
         } catch (error) {
             status(error.message, true);
