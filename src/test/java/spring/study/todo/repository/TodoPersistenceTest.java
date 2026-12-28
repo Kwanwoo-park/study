@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -23,6 +24,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
 import spring.study.organizer.CalendarService;
+import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.entity.Todo;
 import spring.study.todo.entity.TodoDueFilter;
 import spring.study.todo.controller.TodoApiController;
@@ -61,27 +63,27 @@ class TodoPersistenceTest {
     }
 
     private MockMvc todoApi() {
-        var facade = new TodoApiFacade(service, series, null, null, null, null, null);
+        TodoApiFacade facade = new TodoApiFacade(service, series, null, null, null, null, null);
         return MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonApiFacade()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
     @Test
     void oneTaskSpansLeapDayAndMonthEndWithOneCompletionAndReview() throws Exception {
-        var calendar = new CalendarService(entityManager);
-        var feb = YearMonth.of(2028, 2);
+        CalendarService calendar = new CalendarService(entityManager);
+        YearMonth feb = YearMonth.of(2028, 2);
         when(auth.getLoginMember()).thenReturn(owner);
-        var mvc = todoApi();
+        MockMvc mvc = todoApi();
         mvc.perform(post("/api/todo").contentType(MediaType.APPLICATION_JSON).content("""
                 {"content":"자료 준비","startDate":"2028-02-28","dueDate":"2028-03-01"}
                 """)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.todo.startDate").value("2028-02-28"))
                 .andExpect(jsonPath("$.todo.dueDate").value("2028-03-01"));
         reloadFromDatabase();
-        var tasks = service.findByMember(owner, false, 0, 10);
+        Page<TodoResponseDto> tasks = service.findByMember(owner, false, 0, 10);
         assertThat(tasks.getTotalElements()).isOne();
-        var id = tasks.getContent().get(0).id();
-        var path = "/api/todo/" + id;
+        Long id = tasks.getContent().get(0).id();
+        String path = "/api/todo/" + id;
         assertThat(calendar.month(owner, feb)).extracting(CalendarService.Entry::day)
                 .containsExactly(feb.atDay(28), feb.atDay(29));
         assertThat(calendar.month(owner, feb.plusMonths(1))).containsExactly(new CalendarService.Entry(
@@ -93,7 +95,7 @@ class TodoPersistenceTest {
         assertThat(calendar.month(owner, feb)).hasSize(2)
                 .allMatch(entry -> entry.kind().equals("완료") && entry.link().equals("/todo?task=" + id));
         assertThat(calendar.month(owner, feb.plusMonths(1))).extracting(CalendarService.Entry::kind).containsExactly("완료");
-        var today = ServiceTime.today();
+        LocalDate today = ServiceTime.today();
         assertThat(service.findCompletedForWeek(owner, today, today.plusDays(1))).extracting(t -> t.id()).containsExactly(id);
 
         when(auth.getLoginMember()).thenReturn(other);
@@ -129,16 +131,16 @@ class TodoPersistenceTest {
 
     @Test
     void onlyTheOwnerCanStopARecurringTask() throws Exception {
-        var mvc = todoApi();
-        var path = "/api/todo/series";
-        var payload = """
+        MockMvc mvc = todoApi();
+        String path = "/api/todo/series";
+        String payload = """
                 {"content":"독서 회고","dueDate":"2027-01-03","frequency":"WEEKLY"}
                 """;
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isUnauthorized());
         when(auth.getLoginMember()).thenReturn(owner);
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.todo.frequency").value("WEEKLY")).andExpect(jsonPath("$.todo.repeatActive").value(true));
-        var first = service.findByMember(owner, null, 0, 10).getContent().get(0);
+        TodoResponseDto first = service.findByMember(owner, null, 0, 10).getContent().get(0);
         mvc.perform(patch("/api/todo/" + first.id() + "/due-date").contentType(MediaType.APPLICATION_JSON).content("""
                 {"startDate":"2027-01-01","dueDate":"2027-01-03"}
                 """)).andExpect(status().isBadRequest());
@@ -222,9 +224,9 @@ class TodoPersistenceTest {
 
     @Test
     void dueFiltersIncludeBothEndsOfAPeriodAndExcludeOtherMembersAndCompletedTasks() {
-        var today = ServiceTime.today();
-        var yesterday = today.minusDays(1);
-        var tomorrow = today.plusDays(1);
+        LocalDate today = ServiceTime.today();
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate tomorrow = today.plusDays(1);
         service.create("종료", yesterday, today, owner, null);
         service.create("진행 중", yesterday, tomorrow, owner, null);
         service.create("시작", today, tomorrow, owner, null);

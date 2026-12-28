@@ -2,21 +2,23 @@ package spring.study.todo.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 import spring.study.board.service.BoardService;
+import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 import spring.study.todo.dto.TodoRequestDto;
 import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.entity.TodoDueFilter;
+import spring.study.todo.entity.TodoSeries;
 import spring.study.todo.service.TodoSeriesService;
 import spring.study.todo.service.TodoService;
 
@@ -39,8 +41,7 @@ public class TodoApiFacade {
                 ? todoService.findByMember(member, completed, page, size)
                 : todoService.findByDueDate(member, due, page, size);
 
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
-                "result", 10L,
+        return ApiResponses.ok(Map.of(
                 "list", todos.getContent(),
                 "page", todos.getNumber(),
                 "totalPages", todos.getTotalPages(),
@@ -64,7 +65,7 @@ public class TodoApiFacade {
             source = "/board/view?id=" + request.boardId();
         } else if (request.roomId() != null || request.messageId() != null) {
             if (request.roomId() == null || request.messageId() == null) throw new IllegalArgumentException("채팅방과 메시지를 확인해 주세요");
-            var room = rooms.find(request.roomId());
+            ChatRoom room = rooms.find(request.roomId());
             if (room == null || !participants.exist(member, room)
                     || messages.findReference(room, member, request.messageId()).isEmpty()) {
                 throw new ResourceNotFoundException("메시지 원문을 열 수 없습니다");
@@ -75,7 +76,7 @@ public class TodoApiFacade {
         }
         if (request.frequency() != null) {
             if (request.startDate() != null) throw new IllegalArgumentException("반복 할 일에는 기간을 지정할 수 없습니다");
-            var series = seriesService.start(member, request.content(), source, request.frequency(), request.dueDate());
+            TodoSeries series = seriesService.start(member, request.content(), source, request.frequency(), request.dueDate());
             return todoResponse(todoService.createOccurrence(series, request.dueDate()));
         }
         return todoResponse(todoService.create(request.content(), request.startDate(), request.dueDate(), member, source));
@@ -83,7 +84,7 @@ public class TodoApiFacade {
 
     public ResponseEntity<?> stopSeries(long id, Member member) {
         seriesService.stop(id, member);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", id));
+        return ApiResponses.ok(Map.of("result", id));
     }
 
     public ResponseEntity<?> updateDates(Long id, LocalDate startDate, LocalDate dueDate, Member member) {
@@ -101,10 +102,10 @@ public class TodoApiFacade {
     public ResponseEntity<?> delete(Long id, Member member) {
         todoService.delete(id, member);
 
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", id));
+        return ApiResponses.ok(Map.of("result", id));
     }
 
     private ResponseEntity<?> todoResponse(TodoResponseDto todo) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", todo.id(), "todo", todo));
+        return ApiResponses.ok(Map.of("result", todo.id(), "todo", todo));
     }
 }
