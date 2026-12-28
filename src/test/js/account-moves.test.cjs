@@ -67,3 +67,47 @@ test('a late response cannot erase the key of a newer identical transaction', as
     assert.notEqual(ids[1], ids[2]);
     assert.deepEqual([...stored.values()], [ids[2]]);
 });
+
+test('the account page shares a submission lock and refreshes only confirmed transfers and deposits', async () => {
+    const fields = {};
+    const field = id => fields[id] ??= {
+        value: '', classList: {toggle() {}},
+        addEventListener(event, listener) { this[event] = listener; },
+    };
+    const moves = [], refreshes = [], alerts = [];
+    let finish;
+    const window = {
+        AccountFormat: {}, addEventListener() {},
+        AccountMoves: {send(owner, path, details) {
+            moves.push([owner, path, {...details}]);
+            if (moves.length === 1) return new Promise(resolve => { finish = resolve; });
+            return {result: 10};
+        }},
+    };
+    runInNewContext(readFileSync('src/main/resources/static/js/account/page.js', 'utf8'), {
+        window, alert: message => alerts.push(message),
+        document: {getElementById: field, querySelector: () => ({dataset: {owner: '7'}})},
+        fetch: async url => {
+            refreshes.push(url);
+            return {json: async () => ({result: 1, list: []})};
+        },
+    });
+    const submit = action => field('accountPageBody').click({
+        target: {closest: () => ({dataset: {action, account: '123'}})},
+    });
+    field('transferAccount123').value = '45-67';
+    field('transferAmount123').value = '20000';
+    field('depositAmount123').value = '10000';
+    const pending = submit('transfer-submit');
+    await submit('deposit-submit');
+    assert.deepEqual(moves, [['7', 'tran', {account: '123', tranAccount: '4567', amount: 20000}]]);
+    finish({result: -1, message: '잔액 부족'});
+    await pending;
+    assert.deepEqual(refreshes, []);
+    await submit('deposit-submit');
+    await submit('transfer-submit');
+    assert.deepEqual(moves[1], ['7', 'deposit', {account: '123', amount: 10000}]);
+    assert.deepEqual(moves[2], moves[0]);
+    assert.deepEqual(refreshes, ['/api/account/list', '/api/account/list']);
+    assert.deepEqual(alerts, ['잔액 부족', '입금 결과 메시지가 없습니다', '거래 결과 메시지가 없습니다']);
+});

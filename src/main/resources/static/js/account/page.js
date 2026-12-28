@@ -64,12 +64,12 @@
         }
 
         if (action === 'transfer-submit') {
-            await transferAccount(account, actionTarget.dataset.tranAccount);
+            await submitMove('tran', account, actionTarget.dataset.tranAccount);
             return;
         }
 
         if (action === 'deposit-submit') {
-            await depositAccount(account);
+            await submitMove('deposit', account);
             return;
         }
 
@@ -480,70 +480,39 @@
         targetForm.classList.toggle('hidden');
     }
 
-    async function transferAccount(account, targetAccount) {
-        if (isLoading) {
-            return;
+    async function submitMove(path, account, targetAccount) {
+        if (isLoading) return;
+
+        const transfer = path === 'tran';
+        const label = transfer ? '이체' : '입금';
+        const details = {account};
+        if (transfer) {
+            const target = targetAccount || document.getElementById(`transferAccount${account}`).value;
+            details.tranAccount = target.replace(/\D/g, '');
+            if (!details.tranAccount) {
+                alert('받는 계좌번호를 입력해주세요');
+                return;
+            }
         }
 
-        const tranAccountInput = document.getElementById(`transferAccount${account}`);
-        const amountInput = document.getElementById(`transferAmount${account}`);
-        const tranAccount = (targetAccount || tranAccountInput.value).replace(/\D/g, '');
-        const amount = Number(amountInput.value);
-
-        if (!tranAccount) {
-            alert('받는 계좌번호를 입력해주세요');
-            return;
-        }
-
-        if (!amount || amount < 1) {
-            alert('이체 금액을 입력해주세요');
+        const amountField = transfer ? 'transferAmount' : 'depositAmount';
+        details.amount = Number(document.getElementById(amountField + account).value);
+        if (!details.amount || details.amount < 1) {
+            alert(`${label} 금액을 입력해주세요`);
             return;
         }
 
         isLoading = true;
-
         try {
-            const json = await window.AccountMoves.send(page.dataset.owner, 'tran', {account, tranAccount, amount});
-            alert(json.message || '거래 결과 메시지가 없습니다');
-
+            const json = await window.AccountMoves.send(page.dataset.owner, path, details);
+            alert(json.message || (transfer ? '거래 결과 메시지가 없습니다' : '입금 결과 메시지가 없습니다'));
             if (json.result > 0) {
                 isLoading = false;
                 await loadAccounts();
             }
         } catch (error) {
             console.error(error);
-            alert('이체 결과를 확인하지 못했어요. 거래 내역을 확인하고, 같은 기기에서 같은 내용으로 다시 시도해 주세요.');
-        } finally {
-            isLoading = false;
-        }
-    }
-
-    async function depositAccount(account) {
-        if (isLoading) {
-            return;
-        }
-
-        const amountInput = document.getElementById(`depositAmount${account}`);
-        const amount = Number(amountInput.value);
-
-        if (!amount || amount < 1) {
-            alert('입금 금액을 입력해주세요');
-            return;
-        }
-
-        isLoading = true;
-
-        try {
-            const json = await window.AccountMoves.send(page.dataset.owner, 'deposit', {account, amount});
-            alert(json.message || '입금 결과 메시지가 없습니다');
-
-            if (json.result > 0) {
-                isLoading = false;
-                await loadAccounts();
-            }
-        } catch (error) {
-            console.error(error);
-            alert('입금 결과를 확인하지 못했어요. 거래 내역을 확인하고, 같은 기기에서 같은 내용으로 다시 시도해 주세요.');
+            alert(`${label} 결과를 확인하지 못했어요. 거래 내역을 확인하고, 같은 기기에서 같은 내용으로 다시 시도해 주세요.`);
         } finally {
             isLoading = false;
         }
