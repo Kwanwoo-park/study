@@ -2,7 +2,7 @@
 
 사진 게시글을 공유하고, 채팅방에서 모임을 정한 뒤, 프로젝트와 할 일을 함께 관리하는 커뮤니티 서비스입니다. Spring Boot 4.0.10과 Java 17을 사용하며, 이 저장소에 Thymeleaf 웹 화면과 모바일 앱용 API가 함께 있습니다.
 
-[운영 서비스](https://www.kwanwoo.site) · [로컬 실행](#실행-방법) · [테스트](#테스트) · [모바일 OpenAPI](docs/mobile.openapi.json) · [배포 전 확인](#배포-전-확인)
+[운영 서비스](https://www.kwanwoo.site) · [Redis와 Kafka의 역할](#redis와-kafka의-역할) · [로컬 실행](#실행-방법) · [테스트](#테스트) · [모바일 OpenAPI](docs/mobile.openapi.json) · [배포 전 확인](#배포-전-확인)
 
 ## 프로젝트 핵심
 
@@ -18,7 +18,7 @@
 ## 목차
 
 - [프로젝트 핵심](#프로젝트-핵심) · [주요 기능](#주요-기능) · [계좌](#계좌) · [거래 승인](#거래-승인) · [템플릿 스토어](#템플릿-스토어) · [옥상 놀이터](#옥상-놀이터)
-- [시스템 아키텍처](#시스템-아키텍처) · [채팅 및 알림 처리 흐름](#채팅-및-알림-처리-흐름) · [활동 분석과 검색](#활동-분석과-검색) · [음성 통화 흐름](#음성-통화-흐름)
+- [시스템 아키텍처](#시스템-아키텍처) · [Redis와 Kafka의 역할](#redis와-kafka의-역할) · [채팅 및 알림 처리 흐름](#채팅-및-알림-처리-흐름) · [활동 분석과 검색](#활동-분석과-검색) · [음성 통화 흐름](#음성-통화-흐름)
 - [웹과 모바일 인증](#웹과-모바일-인증) · [관리자 인증과 복구](#관리자-인증과-복구) · [접속 경로와 로그인 보호](#접속-경로와-로그인-보호) · [주요 경로](#주요-경로)
 - [기술 스택](#기술-스택) · [실행 방법](#실행-방법) · [개발 전 검사](#개발-전-검사) · [테스트](#테스트)
 - [배포 전 확인](#배포-전-확인) · [TURN 배포 설정](#turn-배포-설정) · [운영 및 장애 대응](#운영-및-장애-대응)
@@ -283,6 +283,85 @@ Facade 이름으로 응답 용도를 구분합니다.
 | 게시글 피드·상세·프로필 | `fragments/board-feed`, `fragments/board-modal` | `styles`와 `interactions`에서 댓글·반응·공유에 필요한 리소스를 함께 관리합니다. 프로필만 `withFollow=true`로 팔로우 모달을 추가합니다. |
 | 모바일 로그인 | `MobileAuthApiFacade`, `LoginSessions` | 비밀번호와 OAuth 인증 후 같은 절차로 세션을 시작합니다. 관리자는 추가 인증을 마쳐야 로그인 시각과 접속 상태를 갱신합니다. |
 | 팔로워·팔로잉·게시글 반응 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
+
+## Redis와 Kafka의 역할
+
+**친구 두 명이 있는 채팅방에 공개 게시글을 공유하면** 두 사람의 대화창에 같은 메시지가 표시됩니다. 한 명이 휴대폰으로 방의 최신 메시지를 보고 있고 다른 한 명은 자리를 비웠다면, 서버는 자리를 비운 친구에게만 별도 채팅 알림을 만듭니다. 공유한 글은 인기 순위 집계에도 반영됩니다.
+
+[채팅 전송 코드](src/main/java/spring/study/chat/facade/ChatSendApiFacade.java)는 **Redis**에서 기기별 접속 상태를 확인합니다. 메시지와 필요한 알림, 발행할 이벤트를 **MySQL**에 함께 저장한 뒤 **Kafka**를 통해 채팅 전달, 알림 전송, 활동 분석을 각각 처리합니다.
+
+```text
+게시글 공유 → MySQL 커밋 → outbox 발행
+  ├─ topic              TALK + 게시글 ID → 채팅방 WebSocket
+  ├─ topic2             수신자별 채팅 알림
+  │   ├─ 웹 소비자     → Redis Pub/Sub → 각 서버에 연결된 브라우저로 SSE 전송
+  │   └─ 푸시 소비자   → 방별 무음·방해 금지·기기 설정 확인 → 기기 푸시
+  └─ study.activity.v1  Kafka Streams → MySQL 활동 이력 → Redis 집계 갱신
+      ├─ TALK          → 활동 중인 채팅방 수와 시간대별 전송량 집계
+      ├─ SHARE         → 인기 글 점수에 10점 반영 (집계 기간 내 같은 회원·글당 한 번)
+      └─ NOTIFICATION  → 알림 발행 요청 수 (알림을 만든 경우)
+```
+
+### Kafka가 처리하는 이벤트
+
+| [토픽](src/main/java/spring/study/kafka/config/KafkaTopics.java) | 파티션 키 | 이벤트와 처리 결과 |
+| --- | --- | --- |
+| `topic` | 채팅방 ID | 같은 방의 입장·퇴장(`ENTER`, `QUIT`), 대화·답장·게시글 공유(`TALK`), 사진(`IMAGE`)을 같은 파티션으로 보냅니다. [채팅 소비자](src/main/java/spring/study/kafka/component/MessageConsumer.java)가 배치로 저장 상태를 확인하고 방 구독자에게 전달합니다. |
+| `topic2` | 수신 회원 ID | 반응·댓글·답글·팔로우, 채팅·통화, 모임·그룹 할 일, 거래, 관리자 알림을 처리합니다. 웹과 푸시 소비자 그룹은 각각 최신 상태를 조회합니다. 푸시 그룹은 [기기별 전송 조건](src/main/java/spring/study/notification/push/PushDelivery.java)에 맞는 알림만 보냅니다. |
+| `study.activity.v1` | 회원·글·방·신고·거래별 키 | [Kafka Streams](src/main/java/spring/study/activity/ActivityStream.java)가 활동 22종을 읽습니다. 이를 바탕으로 인기 글과 개인 추천, 검색 자동완성, 활동 달력, 관리자 통계와 검토 알림을 제공합니다. |
+
+<details>
+<summary>활동 이벤트 22종과 서비스에서 쓰이는 곳</summary>
+
+| 활동 | 이벤트 이름 | 활용 |
+| --- | --- | --- |
+| 가입·로그인 | `SIGNUP`, `LOGIN` | 활성 회원, 전일 재방문, 가입 후 글을 쓴 회원 수 |
+| 글 작성·수정 | `BOARD`, `EDIT` | 공개 무료 게시글의 검색어 색인 갱신 |
+| 조회·반응·댓글 | `VIEW`, `LIKE`, `UNLIKE`, `COMMENT`, `REMOVE_COMMENT` | 인기 점수와 개인 관심도 계산, 반응 취소·댓글 삭제 반영 |
+| 저장·공유 | `SAVE`, `UNSAVE`, `SHARE` | 북마크 추가·취소와 채팅방 공유를 추천에 반영 |
+| 대화·사진 | `TALK`, `IMAGE` | 최근 1시간의 활동 채팅방·작성자 수, 24시간 전송 추이 |
+| 개인 기록 | `TODO`, `DIARY`, `MEMO` | 할 일 완료, 일기·메모 생성 횟수와 활동일 |
+| 신고 | `REPORT`, `CLOSE_REPORT` | 동일 대상에 집중된 신고 감지, 처리·반려·취소된 신고 제외 |
+| 이체·결제 | `TRANSFER`, `REVERSE` | 단시간 반복 거래와 거래 상대 수 집계, 취소된 거래 제외 |
+| 알림 | `NOTIFICATION` | 알림 발행을 요청한 횟수 집계 |
+
+[활동 이벤트](src/main/java/spring/study/activity/Activity.java)에는 이벤트 ID, 버전, 종류, 발생 시각과 내부 식별자만 담습니다. 채팅·일기·메모 본문이나 계좌번호·금액은 이 토픽에 넣지 않습니다.
+
+</details>
+
+**푸시 전송만 실패했다면** 웹 알림을 다시 보내지 않고 푸시만 재처리할 수 있습니다. 최종 소비 실패는 채팅 `topic.DLT`, 웹 알림 `topic2.DLT`, 기기 푸시 `topic2.push.DLT`, 활동 분석 `study.activity.v1.DLT`에 나눠 보관합니다. 관리자는 `/admin/kafka`에서 [발행 전 실패와 소비 실패](#kafka-outbox-복구-정책)를 구분해 복구합니다.
+
+**[활동 집계 복구](src/main/java/spring/study/activity/ActivityReplay.java)** 작업은 Kafka에 남아 있는 이벤트 중 처리가 끝난 구간을 다시 읽습니다. 실시간 소비 위치를 그대로 유지하면서 누락된 활동을 복원하고, 현재 게시글로 검색어 색인을 다시 만듭니다. 이 과정에서 거래를 실행하거나 관리자 검토 알림을 다시 보내지 않습니다.
+
+### Redis가 전달하는 실시간 이벤트
+
+Redis Pub/Sub는 **현재 채널을 구독 중인 서버**에 변경을 알립니다. 채널에는 과거 이벤트가 남지 않습니다. 재접속한 기기는 미수신 메시지 API로 채팅을 복구하고, 웹 알림은 SSE 연결을 맺은 서버의 [메모리 캐시](docs/notification-read-cache.md)에서 읽지 않은 항목을 다시 받습니다. 전체 알림 이력과 읽음 상태는 MySQL에 보관합니다.
+
+| 채널 | 발행 시점 | 구독 서버가 하는 일 |
+| --- | --- | --- |
+| `notification-events` | Kafka 웹 소비자가 새 알림이나 갱신된 알림을 처리할 때 | 해당 회원의 SSE 연결로 알림을 보냅니다. |
+| `notification-read-events` | 단건·그룹·전체 읽음 처리나 알림 삭제가 DB에 커밋될 때 | Kafka를 거치지 않고 서버별 알림 캐시와 연결된 브라우저 탭에 읽음 범위와 시각을 전파해 이전 알림이 다시 뜨는 것을 막습니다. |
+| `study:chat:cluster:v1` | 채팅방 메시지·수정·삭제·투표 갱신이나 통화 신호를 보낼 때 | 다른 서버에 연결된 방 구독자나 통화 대상 기기로 전달합니다. 통화 미디어는 WebRTC로 흐릅니다. |
+| `study:chat:cluster:v1:session-revoked` | 기기 세션 폐기가 DB에 커밋될 때 | 다른 서버에 남아 있는 해당 세션의 WebSocket·SSE 연결을 종료합니다. |
+
+웹 알림은 [Lua 스크립트](src/main/java/spring/study/notification/component/NotificationRealtimePublisher.java)에서 중복 검사와 발행을 한 번에 처리합니다. 구독 서버가 있을 때만 전달 표시를 남깁니다. 채팅과 세션 종료 채널은 [다중 서버 중계](src/main/java/spring/study/chat/config/ChatClusterConfig.java)를 켰을 때의 기본 이름입니다.
+
+### Redis로 관리하는 상태와 집계
+
+| 기능 | Redis 활용 방식 | 서비스에서의 효과 |
+| --- | --- | --- |
+| [채팅방 접속](src/main/java/spring/study/chat/service/ChatPresenceService.java)·통화 | Sorted Set에 기기별 접속 만료 시각을 기록하고 Lua로 통화와 참여자 상태를 함께 갱신합니다. | 최신 메시지를 보고 있는 기기를 구분하고, 한 회원이 두 통화에 동시에 참여하는 것을 막습니다. |
+| [메모 자동 저장](docs/memo-service.md) | 초안과 DB에 반영할 시각을 Lua로 함께 저장하고 Sorted Set에서 반영할 차례가 된 메모를 찾습니다. | 입력이 10초 멈추거나 첫 변경 후 60초가 지나면 DB 반영 대상이 됩니다. 미반영 초안에는 만료 시간을 두지 않습니다. |
+| [공동 편집](src/main/java/spring/study/studio/project/ProjectEditors.java) | 프로젝트별로 편집 중인 탭을 기록하고 35초간 갱신이 없으면 표시에서 제외합니다. | 누가 편집 중인지 보여 주고 저장 충돌은 DB 버전으로 판정합니다. |
+| [인기 글·개인 추천](src/main/java/spring/study/activity/DiscoverPosts.java) | 기간별 상위 300개 글을 Sorted Set에 45초간 캐시하고 활동이 바뀐 글 ID를 Set에 모읍니다. | 캐시가 유효하면 다음 조회 때 변경된 글의 점수만 다시 계산합니다. 반응·저장 취소도 반영합니다. |
+| [검색 기록과 인기 검색어](src/main/java/spring/study/activity/SearchMemory.java) | 최근 기록은 List에 담고, 인기 검색어는 Set으로 중복을 거른 뒤 Sorted Set으로 순위를 매깁니다. | 최근 기록은 저장을 켠 회원에게만 제공합니다. 인기 검색어에는 같은 회원이 같은 날 검색한 단어를 한 번만 반영합니다. |
+| [팔로우 추천](src/main/java/spring/study/activity/PeopleDiscovery.java) | `SINTERCARD`로 두 회원이 공통으로 팔로우하는 공개 계정 수를 셉니다. | 공통 관심사가 많은 후보를 먼저 추린 뒤 DB에서 공개 여부와 숨김·차단 상태를 다시 확인합니다. |
+| [예약 게시글](src/main/java/spring/study/studio/social/PostScheduler.java) | 2분짜리 분산 잠금으로 여러 서버가 같은 발행 작업을 동시에 시작하는 경우를 줄입니다. | 게시 직전에는 DB에서 해당 행을 잠그고 예약 시각과 상태를 다시 확인합니다. |
+| [활동 통계와 달력](src/main/java/spring/study/activity/ActivitySignals.java) | 활동 저장 후 HyperLogLog로 1·7·30일 활성 회원 수를 추정하고 Bitmap에 회원별 활동일을 기록합니다. | 관리자는 기간별 활성 회원 추정치를, 회원은 이번 달에 활동한 날짜를 확인합니다. 정확한 인원은 MySQL에서 집계합니다. |
+| 신고·거래 집중 감지 | Lua와 Sorted Set으로 최근 5분·10분·1시간의 건수와 서로 다른 참여자 수를 추적합니다. | 예를 들어 10분 안에 같은 대상을 5명이 신고하면 검토 신호가 잡힙니다. 실제 관리자 알림은 [DB 집계](src/main/java/spring/study/activity/ActivityQueries.java)를 기준으로 보냅니다. |
+| [로그인·요청 제한](#접속-경로와-로그인-보호)과 중복 방지 | Lua로 시간 구간별 요청 수를 검사하고 만료 키로 중복 조회를 거릅니다. | 여러 기기의 요청을 회원별로 합산합니다. 같은 회원의 같은 글 조회는 10분, 추천 영상 재생은 30초 동안 중복 집계를 제한합니다. |
+
+관리자는 `/admin/redis`에서 기능별 캐시 적중률과 오류를, `/admin/kafka#activity`에서 활동 통계와 검토 대상을 확인합니다. [Redis 키별 보관 기간과 장애 대응](docs/redis-features.md) · [Kafka 집계와 복구](docs/kafka-operations.md#집계와-복구)
 
 ## 채팅 및 알림 처리 흐름
 
