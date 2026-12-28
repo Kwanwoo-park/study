@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
@@ -28,11 +29,15 @@ import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
+import spring.study.account.controller.AccountViewController;
+import spring.study.account.dto.TransferRecipient;
+import spring.study.account.facade.AccountViewFacade;
 import spring.study.account.service.AccountService;
 import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.controller.AdminViewController;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.facade.AdminViewFacade;
+import spring.study.admin.service.LedgerCheck;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.appeal.controller.AppealViewController;
@@ -40,6 +45,7 @@ import spring.study.board.component.BoardDetailReader;
 import spring.study.board.component.BoardPurchases;
 import spring.study.board.controller.BoardPaymentController;
 import spring.study.board.facade.BoardPaymentApiFacade;
+import spring.study.board.facade.BoardPaymentViewFacade;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.dto.BoardSearchCard;
@@ -50,6 +56,7 @@ import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkApiFacade;
 import spring.study.board.facade.BoardViewFacade;
+import spring.study.notification.push.PushDelivery;
 import spring.study.playground.component.RooftopJournal;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardBookmarkService;
@@ -81,7 +88,7 @@ import spring.study.report.controller.ReportViewController;
 import spring.study.follow.controller.FollowViewController;
 import spring.study.follow.service.FollowService;
 import spring.study.diary.controller.DiaryViewController;
-import spring.study.diary.facade.DiaryApiFacade;
+import spring.study.diary.facade.DiaryViewFacade;
 import spring.study.diary.service.DiaryService;
 import spring.study.member.controller.MemberViewController;
 import spring.study.member.dto.MemberResponseDto;
@@ -93,7 +100,8 @@ import spring.study.memo.controller.MemoViewController;
 import spring.study.todo.controller.TodoViewController;
 import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.entity.TodoFrequency;
-import spring.study.todo.facade.WeekReviewApiFacade;
+import spring.study.todo.component.WeekReview;
+import spring.study.todo.facade.TodoViewFacade;
 import spring.study.todo.service.TodoService;
 
 import spring.study.account.entity.AccountTransactionType;
@@ -154,7 +162,7 @@ class StandalonePageViewTest {
     }
 
     private static void writePage(String name, String html) throws IOException {
-        var output = Files.createDirectories(Path.of("build", "standalone-pages"));
+        Path output = Files.createDirectories(Path.of("build", "standalone-pages"));
         Files.writeString(output.resolve(name + ".html"), html);
     }
 
@@ -219,8 +227,8 @@ class StandalonePageViewTest {
 
     @Test
     void personalRecordsKeepTheMemoExitGuardAndPrivateDiary() throws Exception {
-        var viewer = Member.builder().id(17L).email("records@example.test").role(Role.USER).profile("/img/user.png").build();
-        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        Member viewer = Member.builder().id(17L).email("records@example.test").role(Role.USER).profile("/img/user.png").build();
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         String memo = mvc.perform(get("/memos").flashAttr("member", viewer))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("email", viewer.getEmail()))
@@ -238,6 +246,7 @@ class StandalonePageViewTest {
                 .containsPattern("href=\"/studio\\?review=1#month\"[^>]*data-memo-navigation");
         Files.writeString(Files.createDirectories(Path.of("build", "standalone-pages")).resolve("memo.html"), memo);
         when(jwtManager.getLoginMember()).thenReturn(viewer);
+        when(diaries.findPage(viewer, null, 0, DiaryService.LIST_PAGE_SIZE)).thenReturn(Page.empty());
         String diary = mvc.perform(get("/diary/list"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(diary).containsOnlyOnce("id=\"records-menu\"")
@@ -247,9 +256,9 @@ class StandalonePageViewTest {
 
     @Test
     void standaloneMemberPagesLoadOnlyTheTitleFeed() {
-        var engine = context.getBean(SpringTemplateEngine.class);
-        var model = new Context();
-        for (var view : List.of("member/devices", "playground/rooftop")) {
+        SpringTemplateEngine engine = context.getBean(SpringTemplateEngine.class);
+        Context model = new Context();
+        for (String view : List.of("member/devices", "playground/rooftop")) {
             assertThat(engine.process(view, model)).as(view)
                     .containsSubsequence("/js/common/read.js", "/js/common/common.js", "data-title-only")
                     .containsOnlyOnce("/js/common/common.js")
@@ -259,30 +268,45 @@ class StandalonePageViewTest {
 
     @Test
     void workspaceHasOneCalendarAndOneNotificationFeedInBothLayouts() throws Exception {
-        var viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
-        var html = render(get("/studio").flashAttr("member", viewer));
+        Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
+        String html = render(get("/studio").flashAttr("member", viewer));
         assertThat(html).contains("href=\"#month\"", "href=\"/todo\"", "href=\"#rooms\"", "href=\"#folders\"")
                 .containsOnlyOnce("/js/common/calendar.js").containsOnlyOnce("/js/common/common.js")
                 .doesNotContain("data-title-only", "href=\"#ops\"");
-        var embedded = render(get("/studio").flashAttr("member", viewer).param("embedded", "1"));
+        String embedded = render(get("/studio").flashAttr("member", viewer).param("embedded", "1"));
         assertThat(embedded).contains("data-title-only", "id=\"studio-nav\"")
                 .containsOnlyOnce("/js/common/common.js").doesNotContain("id=\"notification-nav-icon\"");
     }
 
     @Test
+    void transferSelectorRendersTheDestinationsWithoutTheRecipientsBalance() throws Exception {
+        Member viewer = Member.builder().id(1L).email("sender@example.test").role(Role.USER).build();
+        Member recipient = Member.builder().id(2L).email("recipient@example.test").name("받는 사람").role(Role.USER).build();
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
+        when(context.getBean(MemberService.class).findMember(recipient.getEmail())).thenReturn(recipient);
+        when(context.getBean(AccountService.class).transferRecipients(recipient)).thenReturn(List.of(
+                new TransferRecipient("100", "생활비", "입출금"), new TransferRecipient("101", "여행", "적금")));
+
+        String html = render(get("/account/transfer").param("email", recipient.getEmail()));
+        assertThat(html).contains("생활비", "여행", "입출금", "적금", "value=\"100\"", "value=\"101\"")
+                .doesNotContain("account-page-amount");
+    }
+
+    @Test
     void profileGalleryKeepsViewerAndAuthorSeparate() throws Exception {
-        var viewer = Member.builder().id(1L).email("viewer@example.test").profile("/viewer.png").role(Role.USER).build();
-        var author = Member.builder().id(2L).email("author@example.test").profile("/author.png").role(Role.USER).build();
+        Member viewer = Member.builder().id(1L).email("viewer@example.test").profile("/viewer.png").role(Role.USER).build();
+        Member author = Member.builder().id(2L).email("author@example.test").profile("/author.png").role(Role.USER).build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         when(context.getBean(MemberService.class).findById(2L)).thenReturn(author);
         when(visibility.boardScope(author, viewer, author.getVisibility())).thenReturn(BoardScope.PUBLIC_ONLY);
         when(boards.countByMember(author, false)).thenReturn(3L);
-        var own = render(get("/member/detail").param("email", viewer.getEmail()));
+        when(context.getBean(AccountService.class).hasTransferRecipient(author)).thenReturn(true);
+        String own = render(get("/member/detail").param("email", viewer.getEmail()));
         assertThat(own).contains("id=\"studio-profile-card\"", "gallery-empty").doesNotContain("data-owner=", "id=\"follow\"");
-        var gallery = render(get("/member/search/detail").param("id", "2"),
+        String gallery = render(get("/member/search/detail").param("id", "2"),
                 model().attribute("email", viewer.getEmail()), model().attribute("member", author),
                 model().attribute("board_count", 3L));
-        assertThat(gallery).contains("data-owner=\"2\"", "id=\"follow\"").doesNotContain("gallery-empty");
+        assertThat(gallery).contains("data-owner=\"2\"", "id=\"follow\"", "id=\"memberTransferBtn\"").doesNotContain("gallery-empty");
         for (String modal : List.of("followerModal", "followingModal", "favoriteModal", "commentModal")) {
             assertThat(gallery).containsOnlyOnce("id=\"" + modal + "\"");
         }
@@ -290,8 +314,8 @@ class StandalonePageViewTest {
 
     @Test
     void profileCountsUseTheSameVisibilityScopeAsTheAuthorsFeed() throws Exception {
-        var viewer = Member.builder().id(7L).email("reader@example.test").role(Role.USER).build();
-        var author = Member.builder().id(9L).email("private@example.test").profile("/private.png")
+        Member viewer = Member.builder().id(7L).email("reader@example.test").role(Role.USER).build();
+        Member author = Member.builder().id(9L).email("private@example.test").profile("/private.png")
                 .visibility(CommonVisibility.PRIVATE).role(Role.USER).build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         when(context.getBean(MemberService.class).findMember(author.getEmail())).thenReturn(author);
@@ -342,10 +366,10 @@ class StandalonePageViewTest {
 
     @Test
     void paidPostHtmlOnlyIncludesTheIntroBeforePurchase() throws Exception {
-        var viewer = Member.builder().id(11L).email("buyer@example.test").profile("/img/viewer.png").role(Role.USER).build();
-        var author = Member.builder().id(12L).email("seller@example.test").profile("/img/author.png").name("작성자").build();
+        Member viewer = Member.builder().id(11L).email("buyer@example.test").profile("/img/viewer.png").role(Role.USER).build();
+        Member author = Member.builder().id(12L).email("seller@example.test").profile("/img/author.png").name("작성자").build();
         author.receiveSupportIn("91988888");
-        var post = Board.builder().id(91L).member(author).content("구매자에게만 보이는 본문").build();
+        Board post = Board.builder().id(91L).member(author).content("구매자에게만 보이는 본문").build();
         post.setPrice(1250);
         post.setPreview("오늘의 여행 기록");
         post.setPayoutAccount("91999999");
@@ -385,8 +409,8 @@ class StandalonePageViewTest {
         mvc.perform(get("/board/main").param("query", "C++ & Java").param("savedOnly", "true"))
                 .andExpect(redirectedUrl("/search?query=C%2B%2B+%26+Java&scope=SAVED"));
 
-        var hit = new BoardSearchHit(42L, "작성자", "C++ & Java 댓글");
-        var matches = new org.springframework.data.domain.SliceImpl<>(List.of(hit), PageRequest.of(0, 10), true);
+        BoardSearchHit hit = new BoardSearchHit(42L, "작성자", "C++ & Java 댓글");
+        SliceImpl<BoardSearchHit> matches = new SliceImpl<>(List.of(hit), PageRequest.of(0, 10), true);
         when(boards.searchCards(viewer, "C++ & Java", true, null, 0))
                 .thenReturn(List.of(new BoardSearchCard(BoardSearchGroup.COMMENT, matches)));
         String search = render(get("/board/search").param("query", "C++ & Java").param("savedOnly", "true")
@@ -397,7 +421,7 @@ class StandalonePageViewTest {
 
     @Test
     void unifiedSearchSupportsAllScopesAndLegacyProfileLinks() throws Exception {
-        var viewer = Member.builder().id(14L).email("search@example.test").profile("/img/viewer.png").role(Role.USER).build();
+        Member viewer = Member.builder().id(14L).email("search@example.test").profile("/img/viewer.png").role(Role.USER).build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         for (String scope : List.of("ALL", "MEMBER", "BOARD", "SAVED", "DIARY", "CHAT", "MEMO", "TODO", "VIDEO")) {
             String page = render(get("/search").param("scope", scope).param("query", "C++ & Java"),
@@ -464,9 +488,9 @@ class StandalonePageViewTest {
     void accountFlowMasksNumbersAndKeepsPageFilters() throws Exception {
         signInAdmin();
         LocalDate date = LocalDate.of(2026, 12, 10);
-        var row = new AccountFlowRow(7L, date.atStartOfDay(), AccountTransactionType.TRANSFER,
+        AccountFlowRow row = new AccountFlowRow(7L, date.atStartOfDay(), AccountTransactionType.TRANSFER,
                 AccountTransactionStatus.COMPLETED, "9191234", "9195678", 1000, 0);
-        var report = new AccountFlowService.Report(date.minusDays(29), date,
+        AccountFlowService.Report report = new AccountFlowService.Report(date.minusDays(29), date,
                 new PageImpl<>(List.of(row), PageRequest.of(1, 30), 61),
                 new AccountFlowTotals(BigDecimal.valueOf(1000), BigDecimal.ZERO, BigDecimal.ZERO));
         when(flow.report(30, AccountTransactionType.TRANSFER, 1)).thenReturn(report);
@@ -493,7 +517,9 @@ class StandalonePageViewTest {
                         "/admin/recommendation", "/admin/kafka", "/admin/redis")
                 .doesNotContain("/js/admin/operations.js", "/admin/github");
         assertThat(render(get("/admin/operations").param("trace", "sample"), NO_STORE))
-                .contains("id=\"admin-operations\"", "href=\"#traces\"", "/js/admin/operations.js")
+                .contains("id=\"admin-operations\"", "href=\"#traces\"", "/js/admin/operations.js",
+                        "href=\"#audits\"", "href=\"#review\"", "href=\"#usage\"", "/js/admin/work-review.js",
+                        "/js/admin/audit-history.js", "/js/admin/ops-statistics.js", "/css/admin/operations.css")
                 .doesNotContain("/js/admin/system-status.js", "id=\"system-status\"");
         assertThat(render(get("/admin/service-review"), NO_STORE, model().attributeExists("pushRows", "days", "audit")))
                 .doesNotContain("/js/admin/operations.js", "/js/admin/system-status.js");
@@ -516,9 +542,9 @@ class StandalonePageViewTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void incidentHistoryShowsCachedLocationsAndOnlyOffersLookupsForUncachedAddresses(boolean externalLookup) throws Exception {
-        var cached = incident(11L, "192.0.2.10");
-        var uncached = incident(12L, "192.0.2.11");
-        var unknown = incident(13L, "UNKNOWN");
+        SystemIncident cached = incident(11L, "192.0.2.10");
+        SystemIncident uncached = incident(12L, "192.0.2.11");
+        SystemIncident unknown = incident(13L, "UNKNOWN");
         when(ipLocations.incidentLookupEnabled()).thenReturn(externalLookup);
         when(incidents.findHistory(0, null)).thenReturn(new PageImpl<>(List.of(cached, uncached, unknown),
                 PageRequest.of(0, 30), 3_000));
@@ -543,7 +569,7 @@ class StandalonePageViewTest {
 
     @Test
     void singleIncidentShowsFullIpv6AndRequestsLocationById() throws Exception {
-        var incident = incident(14L, "2001:db8::14");
+        SystemIncident incident = incident(14L, "2001:db8::14");
         when(incidents.findOne(14L)).thenReturn(new PageImpl<>(List.of(incident)));
         when(ipLocations.incidentLookupEnabled()).thenReturn(true);
         when(ipLocations.cachedLocations(Set.of(incident.getRequestIp()))).thenReturn(Map.of());
@@ -554,7 +580,7 @@ class StandalonePageViewTest {
     }
 
     private static SystemIncident incident(long id, String ip) {
-        var incident = SystemIncident.builder().httpStatus(500).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
+        SystemIncident incident = SystemIncident.builder().httpStatus(500).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
                 .requestMethod("GET").requestPath("/test").requestIp(ip).exceptionType("HTTP").errorMessage("Error").build();
         ReflectionTestUtils.setField(incident, "id", id);
         return incident;
@@ -562,7 +588,7 @@ class StandalonePageViewTest {
 
     @Test
     void historyLinksKeepStatusFilter() throws Exception {
-        var incident = SystemIncident.builder().httpStatus(503).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
+        SystemIncident incident = SystemIncident.builder().httpStatus(503).occurredAt(LocalDateTime.of(2026, 12, 6, 9, 0))
                 .requestMethod("GET").requestPath("/test").exceptionType("HTTP").errorMessage("Unavailable").build();
         when(incidents.findHistory(1, HttpStatus.Series.SERVER_ERROR))
                 .thenReturn(new PageImpl<>(List.of(incident), PageRequest.of(1, 30), 61));
@@ -579,8 +605,8 @@ class StandalonePageViewTest {
     void adminListsPreservePageAndSizeWhenNavigating() throws Exception {
         Member admin = Member.builder().id(4L).email("admin@example.test").name("관리자").role(Role.ADMIN).build();
         when(jwtManager.getLoginMember()).thenReturn(admin);
-        var page = PageRequest.of(1, 2);
-        var board = Board.builder().id(9L).member(admin).content("내용").build();
+        PageRequest page = PageRequest.of(1, 2);
+        Board board = Board.builder().id(9L).member(admin).content("내용").build();
         when(boards.findAll(1, 2)).thenReturn(new PageView<>(List.of(new BoardResponseDto(board)), page, 3, 2));
         when(context.getBean(MemberService.class).findAll(1, 2))
                 .thenReturn(new PageView<>(List.of(new MemberResponseDto(admin)), page, 3, 2));
@@ -596,9 +622,9 @@ class StandalonePageViewTest {
     void chatListShowsFourProfilesAtMostAndOnlyPositiveUnreadCounts() throws Exception {
         Member viewer = Member.builder().id(1L).email("viewer@example.test").profile("/viewer.png").role(Role.USER).build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
-        var peers = java.util.stream.IntStream.rangeClosed(1, 5)
+        List<Member> peers = java.util.stream.IntStream.rangeClosed(1, 5)
                 .mapToObj(i -> Member.builder().name("친구" + i).profile("/peer-" + i + ".png").build()).toList();
-        var rows = java.util.stream.IntStream.rangeClosed(0, 5)
+        List<ChatRoomRow> rows = java.util.stream.IntStream.rangeClosed(0, 5)
                 .mapToObj(i -> new ChatRoomRow(ChatRoom.builder().roomId("sample-" + i).build(),
                         peers.subList(0, i), i == 1 ? 0 : i * 25L)).toList();
         when(context.getBean(ChatRoomMemberService.class).directory(viewer)).thenReturn(rows);
@@ -609,20 +635,21 @@ class StandalonePageViewTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({SearchViewController.class, BoardPaymentController.class, ChatViewController.class, ChatViewFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkApiFacade.class, CommentViewController.class,
+    @Import({SearchViewController.class, BoardPaymentController.class, BoardPaymentViewFacade.class, ChatViewController.class, ChatViewFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkApiFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
-            MemberViewController.class, MemberViewFacade.class,
-            TodoViewController.class, WeekReviewApiFacade.class, DiaryViewController.class, MemoViewController.class, AppealViewController.class,
+            MemberViewController.class, MemberViewFacade.class, AccountViewController.class, AccountViewFacade.class,
+            TodoViewController.class, TodoViewFacade.class, WeekReview.class, DiaryViewController.class, DiaryViewFacade.class, MemoViewController.class, AppealViewController.class,
             ReportViewController.class, ForbiddenViewController.class,
             AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {
         @Bean spring.study.admin.controller.ServiceReviewController serviceReview(DeploymentMetadata deployment) {
-            var ledger = mock(spring.study.admin.service.LedgerCheck.class);
+            LedgerCheck ledger = mock(LedgerCheck.class);
             when(ledger.latest()).thenReturn(new spring.study.admin.dto.Audit(LocalDateTime.now(), 1, 0, List.of()));
-            var push = mock(spring.study.notification.push.PushDelivery.class);
+            PushDelivery push = mock(PushDelivery.class);
             when(push.summary(any())).thenReturn(new spring.study.notification.push.PushDelivery.Summary("ANDROID", 0, 0, 0, 0, 0));
             return new spring.study.admin.controller.ServiceReviewController(new spring.study.admin.facade.ServiceReviewViewFacade(
-                    ledger, push, mock(spring.study.admin.component.ActivitySummary.class), deployment));
+                    new spring.study.admin.component.ServiceReview(ledger, push,
+                            mock(spring.study.admin.component.ActivitySummary.class), deployment)));
         }
         @Bean spring.study.studio.StudioPage studioPage() {
             return new spring.study.studio.StudioPage(mock(spring.study.studio.ops.Maintenance.class));
@@ -639,11 +666,10 @@ class StandalonePageViewTest {
             return new spring.study.payment.PaymentController(jwt, mock(spring.study.payment.SupportApiFacade.class),
                     mock(spring.study.payment.SplitBillApiFacade.class), mock(spring.study.common.facade.ModerationFacade.class));
         }
-        @Bean BoardPaymentApiFacade paymentFacade() { return new BoardPaymentApiFacade(boards(), visibility(), purchases(), null, null, null); }
+        @Bean BoardPaymentApiFacade paymentFacade() { return mock(BoardPaymentApiFacade.class); }
         @Bean BoardBookmarkService bookmarks() { return mock(BoardBookmarkService.class); }
         @Bean TodoService todos() { return mock(TodoService.class); }
         @Bean DiaryService diaries() { return mock(DiaryService.class); }
-        @Bean DiaryApiFacade diaryFacade() { return mock(DiaryApiFacade.class); }
         @Bean FavoriteService favorites() { return mock(FavoriteService.class); }
         @Bean CommentService comments() { return mock(CommentService.class); }
         @Bean FollowService follows() { return mock(FollowService.class); }
