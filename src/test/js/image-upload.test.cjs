@@ -96,7 +96,7 @@ class Element {
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
 }
 
-function loadPage(path) {
+function loadPage(path, globals = {}) {
     const nodes = new Map();
     const element = id => {
         if (!nodes.has(id)) nodes.set(id, new Element());
@@ -131,6 +131,7 @@ function loadPage(path) {
             calls.push({ url, ...options });
             return { ok: true, json: async () => ({ result: 1, imgSrc: '/test.jpg', messageId: 'test', list: ['/test.jpg'], imageUrls: ['/test.jpg'] }) };
         },
+        ...globals,
     });
     context.window = context;
     vm.runInContext(helper, context);
@@ -176,6 +177,36 @@ test('diary Cmd/Ctrl+S submits the same form for writing and editing without rep
         assert.equal(Object.hasOwn(payload, 'visibility'), false);
         assert.equal(page.context.location.href, '/diary/list');
     }
+});
+
+test('diary deletion blocks concurrent saves and preserves the draft until successful retry', async () => {
+    const first = deferred();
+    const calls = [];
+    let cleared = 0;
+    const page = loadPage('diary/write.js', {
+        confirm: () => true,
+        TextDraft: {bind: () => ({clear() { cleared++; }})},
+        fetch(url, {method}) {
+            calls.push([url, method]);
+            return calls.length === 1 ? first.promise : {ok: true, json: async () => ({})};
+        },
+    });
+    const form = page.element('diaryForm');
+    form.dataset.diaryId = '42';
+    const remove = page.element('diaryDeleteButton');
+    const pending = remove.click();
+    assert.equal(page.element('submit').disabled, true);
+    await form.emit('submit');
+    assert.deepEqual(calls, [['/api/diary/42', 'DELETE']]);
+
+    first.resolve({ok: false, json: async () => ({message: '다시 시도'})});
+    await pending;
+    assert.equal(cleared, 0);
+    assert.equal(page.element('diaryMessage').textContent, '다시 시도');
+    assert.equal(remove.disabled, false);
+    await remove.click();
+    assert.equal(cleared, 1);
+    assert.equal(page.context.location.href, '/diary/list');
 });
 
 test('paid post publishing includes the selected payout account and changing price creates a new publish ID', async () => {

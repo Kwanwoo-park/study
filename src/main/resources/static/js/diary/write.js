@@ -102,59 +102,55 @@ document.addEventListener('DOMContentLoaded', function() {
         messageElement.textContent = message;
     }
 
-    function uploadImages() {
-        if (selectedFiles.length === 0) {
-            return Promise.resolve([]);
-        }
-
-        const imageFormData = ImageUpload.buildFormData(selectedFiles);
-
-        return fetch('/api/diary/image/upload', {
-            method: 'POST',
-            credentials: 'include',
-            body: imageFormData
-        })
-        .then(async function(response) {
-            const body = await response.json();
-            if (!response.ok) {
-                throw new Error(body.message || '이미지를 업로드하지 못했습니다');
-            }
-            return body.imageUrls;
-        });
+    async function requestDiary(url, options, fallback) {
+        const response = await fetch(url, {credentials: 'include', ...options});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message || fallback);
+        return body;
     }
 
-    form.addEventListener('submit', async function(event) {
-        event.preventDefault();
-        if (isPreparingImages || isSaving) return;
+    async function uploadImages() {
+        if (selectedFiles.length === 0) return [];
+        const body = await requestDiary('/api/diary/image/upload', {
+            method: 'POST',
+            body: ImageUpload.buildFormData(selectedFiles)
+        }, '이미지를 업로드하지 못했습니다');
+        return body.imageUrls;
+    }
 
+    async function saveDiary(diaryId) {
+        const uploadedImageUrls = await uploadImages();
+        const existingImageUrls = Array.from(imagePreviewList.querySelectorAll('[data-existing-url]'))
+                .map(item => item.dataset.existingUrl);
+        const payload = {
+            title: titleField.value.trim(),
+            content: contentField.value,
+            images: existingImageUrls.concat(uploadedImageUrls).map(imageUrl => ({imageUrl}))
+        };
+        if (diaryId) payload.id = Number(diaryId);
+
+        return requestDiary(diaryId ? '/api/diary/update' : '/api/diary/write', {
+            method: diaryId ? 'PATCH' : 'POST',
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: JSON.stringify(payload)
+        }, '일기를 저장하지 못했습니다');
+    }
+
+    async function submitDiary(action) {
+        if (isPreparingImages || isSaving) return;
         const diaryId = form.dataset.diaryId;
+        const deleting = action === 'delete';
+        if (deleting && (!diaryId || !confirm('이 일기를 삭제하시겠습니까?'))) return;
+
         isSaving = true;
         updateImageCount();
-
         try {
-            const uploadedImageUrls = await uploadImages();
-            const existingImageUrls = Array.from(imagePreviewList.querySelectorAll('[data-existing-url]'))
-                    .map(item => item.dataset.existingUrl);
-            const payload = {
-                title: titleField.value.trim(),
-                content: contentField.value,
-                images: existingImageUrls.concat(uploadedImageUrls)
-                        .map(imageUrl => ({ imageUrl }))
-            };
-
-            if (diaryId) payload.id = Number(diaryId);
-
-            const response = await fetch(diaryId ? '/api/diary/update' : '/api/diary/write', {
-                method: diaryId ? 'PATCH' : 'POST',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8'
-                },
-                credentials: 'include',
-                body: JSON.stringify(payload)
-            });
-            const body = await response.json();
-            if (!response.ok) {
-                throw new Error(body.message || '일기를 저장하지 못했습니다');
+            if (deleting) {
+                await requestDiary(`/api/diary/${encodeURIComponent(diaryId)}`, {
+                    method: 'DELETE'
+                }, '일기를 삭제하지 못했습니다');
+            } else {
+                await saveDiary(diaryId);
             }
             draft?.clear();
             window.location.href = '/diary/list';
@@ -164,7 +160,14 @@ document.addEventListener('DOMContentLoaded', function() {
             isSaving = false;
             updateImageCount();
         }
+    }
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        return submitDiary('save');
     });
+
+    deleteButton?.addEventListener('click', () => submitDiary('delete'));
 
     document.addEventListener('keydown', function(event) {
         const saveShortcut = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey
@@ -174,35 +177,6 @@ document.addEventListener('DOMContentLoaded', function() {
         event.preventDefault();
         if (!event.repeat && !event.isComposing) submitButton.click();
     });
-
-    if (deleteButton) {
-        deleteButton.addEventListener('click', async function() {
-            if (isPreparingImages || isSaving) return;
-            const diaryId = form.dataset.diaryId;
-            if (!diaryId || !confirm('이 일기를 삭제하시겠습니까?')) return;
-
-            isSaving = true;
-            updateImageCount();
-
-            try {
-                const response = await fetch(`/api/diary/${encodeURIComponent(diaryId)}`, {
-                    method: 'DELETE',
-                    credentials: 'include'
-                });
-                const body = await response.json();
-                if (!response.ok) {
-                    throw new Error(body.message || '일기를 삭제하지 못했습니다');
-                }
-                draft?.clear();
-                window.location.href = '/diary/list';
-            } catch (error) {
-                showMessage(error.message);
-            } finally {
-                isSaving = false;
-                updateImageCount();
-            }
-        });
-    }
 
     updateImageCount();
 });
