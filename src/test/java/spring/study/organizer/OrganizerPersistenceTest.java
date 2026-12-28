@@ -28,6 +28,7 @@ import spring.study.memo.dto.*;
 import spring.study.memo.entity.MemoColor;
 import spring.study.memo.service.MemoService;
 import spring.study.notification.entity.Group;
+import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.Status;
 import spring.study.notification.service.NotificationService;
 import spring.study.organizer.facade.ReminderApiFacade;
@@ -36,6 +37,7 @@ import spring.study.todo.entity.Todo;
 
 import java.time.*;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -81,10 +83,10 @@ class OrganizerPersistenceTest {
 
     @Test
     void ledgerNetsReversalsAndFeesAndNeverChangesBalances() {
-        var owner = member("ledger");
-        var debit = Account.builder().account("10101234").member(owner).name("출금")
+        Member owner = member("ledger");
+        Account debit = Account.builder().account("10101234").member(owner).name("출금")
                 .accountType(AccountType.DEPOSIT_WITHDRAWAL).amount(998).build();
-        var credit = Account.builder().account("20205678").member(owner).name("입금")
+        Account credit = Account.builder().account("20205678").member(owner).name("입금")
                 .accountType(AccountType.DEPOSIT_WITHDRAWAL).amount(1).build();
         em.persist(debit);
         em.persist(credit);
@@ -110,9 +112,9 @@ class OrganizerPersistenceTest {
 
     @Test
     void trashRestoresOneCopyAndNeverExposesOtherAccounts() {
-        var me = member("memo-owner");
-        var other = member("memo-other");
-        var memo = memos.create(new MemoRequestDto("note", "body", MemoColor.MINT, true, null), me);
+        Member me = member("memo-owner");
+        Member other = member("memo-other");
+        MemoResponseDto memo = memos.create(new MemoRequestDto("note", "body", MemoColor.MINT, true, null), me);
         memos.trash(MemoDraft.persisted(memo, me.getId()));
         em.flush();
         em.clear();
@@ -126,12 +128,12 @@ class OrganizerPersistenceTest {
 
     @Test
     void pushActionsAndCalendarRespectOwnership() {
-        var me = member("tasks");
-        var other = member("outsider");
-        var task = Todo.builder().content("읽기").member(me).build();
+        Member me = member("tasks");
+        Member other = member("outsider");
+        Todo task = Todo.builder().content("읽기").member(me).build();
         task.changeDueDate(ServiceTime.today());
         em.persist(task);
-        var alert = alerts.createUngrouped(me, "테스트", Group.ADMIN, "/todo");
+        Notification alert = alerts.createUngrouped(me, "테스트", Group.ADMIN, "/todo");
         alert.setTargetId(task.getId().toString());
         reminders.respond(me, alert.getId(), "HOUR");
         task = em.find(Todo.class, task.getId());
@@ -148,7 +150,7 @@ class OrganizerPersistenceTest {
 
     @Test
     void quietWindowCanCrossMidnightAndEndsExactlyOnTime() {
-        var me = member("quiet");
+        Member me = member("quiet");
         personal.quiet(me, new PersonalOrganizer.Quiet("22:00", "08:00"));
         assertThat(me.quietAt(LocalTime.MIDNIGHT)).isTrue();
         assertThat(me.quietAt(LocalTime.of(22, 0))).isTrue();
@@ -157,14 +159,14 @@ class OrganizerPersistenceTest {
 
     @Test
     void roomPreferencesNoticesReservationsAndConfirmedMeetingsStayScoped() {
-        var me = member("room");
-        var room = ChatRoom.builder().roomId("r").name("모임").count(1L).build();
+        Member me = member("room");
+        ChatRoom room = ChatRoom.builder().roomId("r").name("모임").count(1L).build();
         em.persist(room);
         em.persist(ChatRoomMember.builder().member(me).room(room).build());
         em.persist(ChatMessage.builder().id("test").room(room).member(me).type(MessageType.TALK).message("모여요").build());
         rooms.settings(me, "r", new RoomPlanner.Settings("PINNED", true));
         rooms.notice(me, "r", "test");
-        var choice = new ChatPoll(room, "언제", LocalDateTime.now().minusHours(1), List.of("아침", "저녁"));
+        ChatPoll choice = new ChatPoll(room, "언제", LocalDateTime.now().minusHours(1), List.of("아침", "저녁"));
         choice.createdBy(me.getId());
         em.persist(choice);
         em.persist(new ChatPollVote(choice, me, 1));
@@ -175,17 +177,17 @@ class OrganizerPersistenceTest {
             assertThat(row.notice()).isEqualTo("모여요");
             assertThat(row.bypassQuiet()).isTrue();
         });
-        var detail = rooms.detail(me, "r");
+        Map<String, Object> detail = rooms.detail(me, "r");
         assertThat(detail.get("canConfirm")).isEqualTo(List.of(choice.getId()));
         assertThat((List<?>) detail.get("polls")).singleElement().isInstanceOfSatisfying(ChatPollResponse.class, poll -> {
             assertThat(poll.counts()).containsExactly(0L, 1L);
             assertThat(poll.myChoice()).isEqualTo(1);
         });
-        var time = ServiceTime.now().plusDays(1);
+        LocalDateTime time = ServiceTime.now().plusDays(1);
         rooms.confirm(me, "r", new RoomPlanner.Meeting(choice.getId(), 1, time));
         assertThat(calendar.month(me, YearMonth.from(time))).singleElement().satisfies(entry -> assertThat(entry.title()).contains("저녁"));
         rooms.schedule(me, "r", new RoomPlanner.Schedule("안녕하세요", time));
-        var pending = personal.summary(me).pending();
+        List<PersonalOrganizer.Pending> pending = personal.summary(me).pending();
         assertThat(pending).hasSize(1);
         personal.cancel(me, pending.get(0).id());
         assertThat(personal.summary(me).pending()).isEmpty();
@@ -202,11 +204,11 @@ class OrganizerPersistenceTest {
 
     @Test
     void chatReplyUsesTheAlertRoomAndMarksItReadOnlyAfterSending() {
-        var me = member("replier");
-        var room = ChatRoom.builder().roomId("reply-room").name("모임").count(1L).build();
+        Member me = member("replier");
+        ChatRoom room = ChatRoom.builder().roomId("reply-room").name("모임").count(1L).build();
         em.persist(room);
         em.persist(ChatRoomMember.builder().member(me).room(room).build());
-        var alert = alerts.createUngrouped(me, "새 메시지", Group.CHAT, room.getRoomId());
+        Notification alert = alerts.createUngrouped(me, "새 메시지", Group.CHAT, room.getRoomId());
         String key = UUID.randomUUID().toString();
 
         sender.replyToNotification(me, alert.getId(), key, "네");
@@ -223,8 +225,8 @@ class OrganizerPersistenceTest {
 
     @Test
     void failedReplyDoesNotConsumeTheAlert() {
-        var me = member("leftChat");
-        var alert = alerts.createUngrouped(me, "새 메시지", Group.CHAT, "deleted-room");
+        Member me = member("leftChat");
+        Notification alert = alerts.createUngrouped(me, "새 메시지", Group.CHAT, "deleted-room");
         assertThatThrownBy(() -> sender.replyToNotification(me, alert.getId(), UUID.randomUUID().toString(), "네"))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(alerts.findById(alert.getId()).getReadStatus()).isEqualTo(Status.UNREAD);

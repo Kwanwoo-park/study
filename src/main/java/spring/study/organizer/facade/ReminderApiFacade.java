@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
+import spring.study.notification.entity.Notification;
 import spring.study.notification.service.NotificationService;
 import spring.study.organizer.PersonalOrganizer;
 
@@ -18,7 +19,7 @@ public class ReminderApiFacade {
 
     @Transactional
     public void respond(Member owner, long id, String action) {
-        var alert = notifications.lockUnread(owner, id, Group.ADMIN);
+        Notification alert = notifications.lockUnread(owner, id, Group.ADMIN);
         if (!"/todo".equals(alert.getUrl()) || alert.getTargetId() == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "내 항목을 찾을 수 없습니다.");
         }

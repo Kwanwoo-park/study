@@ -9,8 +9,10 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
+import spring.study.admin.dto.DeploymentInfo;
 import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 import spring.study.organizer.facade.ReminderApiFacade;
 import spring.study.organizer.facade.RoomPlannerApiFacade;
@@ -32,7 +34,7 @@ public class OrganizerController {
     @ModelAttribute("viewer")
     Member viewer(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        var me = auth.getLoginMember();
+        Member me = auth.getLoginMember();
         if (me == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         if (!"GET".equals(request.getMethod()) && !"1".equals(request.getHeader("X-Study-Action")))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -49,7 +51,7 @@ public class OrganizerController {
             case "folders", "trash", "quiet", "reports" -> tab;
             default -> "month";
         };
-        var destination = UriComponentsBuilder.fromPath("/studio");
+        UriComponentsBuilder destination = UriComponentsBuilder.fromPath("/studio");
         if (section.equals("chat") && room != null && !room.isBlank()) {
             destination.queryParam("room", "{room}");
         }
@@ -64,8 +66,8 @@ public class OrganizerController {
     @GetMapping("/api/organizer/compatibility")
     @ResponseBody
     public Object compatibility() {
-        var build = deployment.snapshot();
-        var commit = build.commit();
+        DeploymentInfo build = deployment.snapshot();
+        String commit = build.commit();
         return Map.of("version", commit.isBlank() ? "개발 빌드" : commit.substring(0, Math.min(commit.length(), 12)),
                 "features", spring.study.member.dto.MobileCapabilities.CURRENT.features());
     }
@@ -90,8 +92,10 @@ public class OrganizerController {
     public Object rooms(@ModelAttribute(value = "viewer", binding = false) Member me) { return rooms.list(me); }
 
     @GetMapping("/api/organizer/rooms/{room}")
-    @ResponseBody
-    public Object detail(@ModelAttribute(value = "viewer", binding = false) Member me, @PathVariable String room) { return rooms.detail(me, room); }
+    public ResponseEntity<Map<String, Object>> detail(@ModelAttribute(value = "viewer", binding = false) Member me,
+                                                       @PathVariable String room) {
+        return ApiResponses.ok(rooms.detail(me, room));
+    }
 
     @PostMapping(value = "/api/organizer/quiet", consumes = "application/json")
     @ResponseBody

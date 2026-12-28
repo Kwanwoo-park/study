@@ -26,7 +26,8 @@ class OrganizerHttpTest {
 
     @BeforeEach
     void setup() {
-        var controller = new OrganizerController(session, personal, mock(RoomPlannerApiFacade.class), reminders, chat,
+        OrganizerController controller = new OrganizerController(session, personal,
+                mock(RoomPlannerApiFacade.class), reminders, chat,
                 mock(CalendarService.class), mock(DeploymentMetadata.class));
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
