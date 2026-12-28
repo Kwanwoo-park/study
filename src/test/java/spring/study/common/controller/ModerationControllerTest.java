@@ -39,11 +39,11 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ModerationControllerTest {
     @Mock private JwtManager jwtManager;
-    @Mock private CommonApiFacade commonFacade;
+    @Mock private CommonApiFacade commonApiFacade;
     @Mock private ModerationFacade moderationFacade;
-    @Mock private BoardApiFacade boardFacade;
-    @Mock private ChatApiFacade chatFacade;
-    @Mock private ReplyApiFacade replyFacade;
+    @Mock private BoardApiFacade boardApiFacade;
+    @Mock private ChatApiFacade chatApiFacade;
+    @Mock private ReplyApiFacade replyApiFacade;
     @InjectMocks private BoardApiController boardController;
     @InjectMocks private ChatApiController chatController;
     @InjectMocks private ReplyApiController replyController;
@@ -57,12 +57,12 @@ class ModerationControllerTest {
         when(jwtManager.requireMember()).thenReturn(member);
         when(moderationFacade.validate(dto.getContent(), member, response)).thenReturn(3);
 
-        var photo = new MockMultipartFile("file", "photo.png", "image/png", new byte[]{1});
+        MockMultipartFile photo = new MockMultipartFile("file", "photo.png", "image/png", new byte[]{1});
         ResponseEntity<?> result = boardController.boardWriteAction(dto.getContent(), null, List.of(photo), null, false, null, 0, null, null, response);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(result.getBody()).isEqualTo(Map.of("result", -3, "message", "금칙어를 사용하였습니다"));
-        verifyNoInteractions(boardFacade);
+        verifyNoInteractions(boardApiFacade);
     }
 
     @Test
@@ -71,28 +71,28 @@ class ModerationControllerTest {
         ResponseEntity<?> forbidden = ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(Map.of("result", -1, "message", "본인 게시글만 수정할 수 있습니다"));
         when(jwtManager.requireMember()).thenReturn(member);
-        doReturn(forbidden).when(boardFacade).validateUpdate(dto.getId(), member);
+        doReturn(forbidden).when(boardApiFacade).validateUpdate(dto.getId(), member);
 
         assertThat(boardController.boardViewAction(dto, response)).isSameAs(forbidden);
 
         verifyNoInteractions(moderationFacade);
-        verify(boardFacade, never()).update(dto, member);
+        verify(boardApiFacade, never()).update(dto, member);
     }
 
     @Test
     void blankReplyKeepsDistinctCreateAndEditResults() {
-        var dto = ReplyRequestDto.builder().reply(" ").build();
+        ReplyRequestDto dto = ReplyRequestDto.builder().reply(" ").build();
         when(jwtManager.requireMember()).thenReturn(member);
         when(moderationFacade.validate(dto.getReply(), member, response)).thenReturn(-99);
 
-        var created = replyController.replyAPI(dto, response);
-        var edited = replyController.updateReply(7L, dto, response);
+        ResponseEntity<?> created = replyController.replyAPI(dto, response);
+        ResponseEntity<?> edited = replyController.updateReply(7L, dto, response);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(edited.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(created.getBody()).isEqualTo(Map.of("result", -99, "message", "답글이 없습니다"));
         assertThat(edited.getBody()).isEqualTo(Map.of("result", -10, "message", "답글이 없습니다"));
-        verify(replyFacade, never()).saveReply(dto, member);
-        verify(replyFacade, never()).updateReply(7L, dto, member);
+        verify(replyApiFacade, never()).saveReply(dto, member);
+        verify(replyApiFacade, never()).updateReply(7L, dto, member);
     }
 
     @Test
@@ -101,13 +101,13 @@ class ModerationControllerTest {
         ResponseEntity<?> updated = ResponseEntity.ok(Map.of("result", "message-1"));
         when(jwtManager.requireMember()).thenReturn(member);
         when(moderationFacade.validate(dto.getMessage(), member, response)).thenReturn(0);
-        doReturn(updated).when(chatFacade).updateMessage("message-1", dto, member);
+        doReturn(updated).when(chatApiFacade).updateMessage("message-1", dto, member);
 
         assertThat(chatController.updateMessage("message-1", dto, response)).isSameAs(updated);
 
-        InOrder order = inOrder(chatFacade, moderationFacade);
-        order.verify(chatFacade).validateMessageUpdate("message-1", member);
+        InOrder order = inOrder(chatApiFacade, moderationFacade);
+        order.verify(chatApiFacade).validateMessageUpdate("message-1", member);
         order.verify(moderationFacade).validate(dto.getMessage(), member, response);
-        order.verify(chatFacade).updateMessage("message-1", dto, member);
+        order.verify(chatApiFacade).updateMessage("message-1", dto, member);
     }
 }

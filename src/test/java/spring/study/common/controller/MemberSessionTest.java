@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.ui.ExtendedModelMap;
 import spring.study.account.controller.AccountApiController;
@@ -34,8 +35,8 @@ class MemberSessionTest {
 
     @Test
     void anonymousAndBlockedMembersGetTheSameApiErrorBeforeAnyAccountLookup() throws Exception {
-        var accounts = mock(AccountApiFacade.class);
-        var mvc = MockMvcBuilders.standaloneSetup(new AccountApiController(session, accounts))
+        AccountApiFacade accounts = mock(AccountApiFacade.class);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AccountApiController(session, accounts))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
 
         mvc.perform(get("/api/account/list")).andExpect(status().isUnauthorized())
@@ -52,9 +53,9 @@ class MemberSessionTest {
 
     @Test
     void adminPagesPreserveReturnPathsAndClearUnauthorizedMemberSessions() {
-        var members = mock(MemberService.class);
-        var admin = new AdminViewFacade(members, session, null, null, null, null, null);
-        var model = new ExtendedModelMap();
+        MemberService members = mock(MemberService.class);
+        AdminViewFacade admin = new AdminViewFacade(members, session, null, null, null, null, null);
+        ExtendedModelMap model = new ExtendedModelMap();
         assertThat(admin.memberCheck(model, 0, 5))
                 .isEqualTo("redirect:/member/login?error=true&exception=Not Found&url=/admin/memberCheck");
         signIn(Role.USER);
@@ -64,7 +65,7 @@ class MemberSessionTest {
     }
 
     private void signIn(Role role) {
-        var member = Member.builder().id(7L).role(role).build();
+        Member member = Member.builder().id(7L).role(role).build();
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(member, null, List.of()));
     }

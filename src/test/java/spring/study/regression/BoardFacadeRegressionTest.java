@@ -3,10 +3,12 @@ package spring.study.regression;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import spring.study.board.component.BoardCleanup;
 import spring.study.board.entity.Board;
 import spring.study.board.facade.BoardApiFacade;
@@ -33,7 +35,7 @@ class BoardFacadeRegressionTest {
 
     @Test
     void nonOwnerGetsForbiddenOnDelete() {
-        var response = facade.deleteBoard(board.getId(), member(2L, Role.USER));
+        ResponseEntity<?> response = facade.deleteBoard(board.getId(), member(2L, Role.USER));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(board.getPublication()).isEqualTo("LIVE");
@@ -43,7 +45,7 @@ class BoardFacadeRegressionTest {
 
     @Test
     void ownerDeletionKeepsDependenciesWhilePostIsInTrash() {
-        var response = facade.deleteBoard(board.getId(), owner);
+        ResponseEntity<?> response = facade.deleteBoard(board.getId(), owner);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(board.getPublication()).isEqualTo("TRASH");
@@ -54,10 +56,10 @@ class BoardFacadeRegressionTest {
 
     @Test
     void adminDeletingAnotherMembersPostRemovesDependenciesBeforePermanentDeletion() {
-        var response = facade.deleteBoard(board.getId(), member(3L, Role.ADMIN));
+        ResponseEntity<?> response = facade.deleteBoard(board.getId(), member(3L, Role.ADMIN));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var order = inOrder(cleanup, boards);
+        InOrder order = inOrder(cleanup, boards);
         order.verify(cleanup).removeDependencies(board);
         order.verify(boards).deletePermanently(board);
     }

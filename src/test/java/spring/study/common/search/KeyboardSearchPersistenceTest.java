@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.H2JpaTest;
 import spring.study.aws.service.ImageS3Service;
@@ -52,14 +54,14 @@ class KeyboardSearchPersistenceTest {
 
     @Test
     void memberSearchAppliesVisibilityToBothLiteralAndConvertedNames() {
-        var viewer = member("first", "Test ㅅㄷㄴㅅ");
+        Member viewer = member("first", "Test ㅅㄷㄴㅅ");
         viewer.changeVisibility(CommonVisibility.PRIVATE);
         member("second", "ㅅㄷㄴㅅ only");
-        var legacy = member("third", "안녕");
+        Member legacy = member("third", "안녕");
         legacy.changeProfile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg");
-        var friend = member("friend", "Test friend");
+        Member friend = member("friend", "Test friend");
         friend.changeVisibility(CommonVisibility.PRIVATE);
-        var hidden = member("hidden", "Test hidden");
+        Member hidden = member("hidden", "Test hidden");
         hidden.changeVisibility(CommonVisibility.PRIVATE);
         em.persist(Follow.builder().follower(viewer).following(friend).build());
         em.persist(Follow.builder().follower(hidden).following(viewer).build());
@@ -77,25 +79,25 @@ class KeyboardSearchPersistenceTest {
 
     @Test
     void memberSearchLimitsResultsAndAppliesVisibilityBeforePaging() {
-        var viewer = member("viewer", "viewer");
-        var first = member("oldest", "안녕");
+        Member viewer = member("viewer", "viewer");
+        Member first = member("oldest", "안녕");
         member("hidden", "안녕").changeVisibility(CommonVisibility.PRIVATE);
         for (int i = 0; i < 20; i++) member("match" + i, "안녕");
         member("secret", "안녕").changeVisibility(CommonVisibility.PRIVATE);
 
-        var page = MemberSearchPage.from(members.findMembersByName(viewer, "dkssud", null));
+        MemberSearchPage page = MemberSearchPage.from(members.findMembersByName(viewer, "dkssud", null));
         assertThat(page.list()).hasSize(20).extracting(MemberSearchResponseDto::id)
                 .isSortedAccordingTo(java.util.Comparator.reverseOrder());
         assertThat(page.nextBeforeId()).isEqualTo(page.list().get(19).id());
         member("new", "안녕");
-        var last = MemberSearchPage.from(members.findMembersByName(viewer, "dkssud", page.nextBeforeId()));
+        MemberSearchPage last = MemberSearchPage.from(members.findMembersByName(viewer, "dkssud", page.nextBeforeId()));
         assertThat(last.list()).extracting(MemberSearchResponseDto::id).containsExactly(first.getId());
         assertThat(last.nextBeforeId()).isNull();
     }
 
     @Test
     void memberSearchChecksInputBeforeGeneratingKeyboardVariants() {
-        var viewer = member("viewer", "viewer");
+        Member viewer = member("viewer", "viewer");
         assertThat(members.findMembersByName(viewer, "a".repeat(255), null)).isEmpty();
         assertThatIllegalArgumentException().isThrownBy(() -> members.findMembersByName(viewer, "a".repeat(256), null));
         assertThatIllegalArgumentException().isThrownBy(() -> members.findMembersByName(viewer, "name", 0L));
@@ -112,10 +114,10 @@ class KeyboardSearchPersistenceTest {
         memos.create(new MemoRequestDto("내 고정하지 않은 메모", "안녕", MemoColor.MINT, false, null), owner);
         memos.create(new MemoRequestDto("다른 회원 메모", "안녕", MemoColor.MINT, true, null), other);
 
-        var firstPage = diaries.searchByTitle(owner, "ㅅㄷㄴㅅ", 0, 1);
+        Page<DiaryListResponseDto> firstPage = diaries.findPage(owner, "ㅅㄷㄴㅅ", 0, 1);
         assertThat(firstPage.getTotalElements()).isEqualTo(2);
         assertThat(firstPage.getContent()).extracting(DiaryListResponseDto::getTitle).containsExactly("ㅅㄷㄴㅅ 일기");
-        assertThat(diaries.searchByTitle(owner, "ㅅㄷㄴㅅ", 1, 1).getContent())
+        assertThat(diaries.findPage(owner, "ㅅㄷㄴㅅ", 1, 1).getContent())
                 .extracting(DiaryListResponseDto::getTitle).containsExactly("Test 일기");
         assertThat(memos.list(owner, "dkssud", true, MemoColor.MINT, 0).content())
                 .extracting(MemoSummaryDto::title).containsExactly("내 메모");
@@ -141,7 +143,7 @@ class KeyboardSearchPersistenceTest {
 
         JwtManager jwt = mock(JwtManager.class);
         when(jwt.requireMember()).thenReturn(owner);
-        var mvc = MockMvcBuilders.standaloneSetup(new CollectionApiController(
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new CollectionApiController(
                 new CollectionApiFacade(collections, mock(ImageS3Service.class)), jwt)).build();
 
         mvc.perform(get("/api/collection/load")).andExpect(status().isOk())

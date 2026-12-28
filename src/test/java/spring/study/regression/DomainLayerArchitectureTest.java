@@ -8,6 +8,11 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.ResponseEntity;
+import org.springframework.ui.Model;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import spring.study.StudyApplication;
 
 import java.io.IOException;
@@ -19,6 +24,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,6 +95,36 @@ class DomainLayerArchitectureTest {
     }
 
     @Test
+    void viewAndApiFacadesKeepTheirOwnPresentationTypes() throws Exception {
+        for (Class<?> type : classes(Layer.FACADE)) {
+            for (Method method : type.getDeclaredMethods()) {
+                Class<?> result = method.getReturnType();
+                if (isViewType(result) || Arrays.stream(method.getParameterTypes()).anyMatch(this::isViewType)) {
+                    assertThat(type.getSimpleName()).as(method.toGenericString()).endsWith("ViewFacade");
+                }
+                if (ResponseEntity.class.isAssignableFrom(result) || ResponseBodyEmitter.class.isAssignableFrom(result)) {
+                    assertThat(type.getSimpleName()).as(method.toGenericString()).endsWith("ApiFacade");
+                }
+            }
+        }
+        for (Class<?> type : classes(Layer.CONTROLLER)) {
+            for (Field field : type.getDeclaredFields()) {
+                if (type.isAnnotationPresent(RestController.class)) {
+                    assertThat(field.getType().getSimpleName()).as(field.toString()).doesNotEndWith("ViewFacade");
+                }
+                if (type.getSimpleName().endsWith("ViewController")) {
+                    assertThat(field.getType().getSimpleName()).as(field.toString()).doesNotEndWith("ApiFacade");
+                }
+            }
+        }
+    }
+
+    private boolean isViewType(Class<?> type) {
+        return Model.class.isAssignableFrom(type) || ModelMap.class.isAssignableFrom(type)
+                || ModelAndView.class.isAssignableFrom(type);
+    }
+
+    @Test
     void servicesAvoidFacadesAndHttpResponses() throws Exception {
         for (Class<?> type : classes(Layer.SERVICE)) {
             for (Field field : type.getDeclaredFields()) {
@@ -126,7 +162,7 @@ class DomainLayerArchitectureTest {
 
     private List<Class<?>> classes(Layer layer) throws ClassNotFoundException {
         List<Class<?>> classes = new ArrayList<>();
-        for (var entry : layers.types().entrySet()) {
+        for (Map.Entry<String, Layer> entry : layers.types().entrySet()) {
             if (entry.getValue() == layer) classes.add(Class.forName(entry.getKey()));
         }
         return classes;
