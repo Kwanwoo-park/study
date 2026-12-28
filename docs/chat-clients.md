@@ -1,4 +1,4 @@
-# iOS · Android · Mac 채팅 연동
+# 웹 · iOS · Android · Mac · Windows 채팅 연동
 
 ## 배포
 
@@ -6,7 +6,14 @@
 2. 서버 프로세스에만 읽기·쓰기 권한이 있는 파일 저장소를 준비한다. `chat.files.root`의 기본값은 서버 홈의 `.study/chat-files`다. 서버가 여러 대라면 모두 같은 파일을 읽고 쓸 수 있도록 영구 볼륨을 연결한다. HTTP 프록시는 헤더를 포함한 1 MiB 조각 요청을 수용해야 한다.
 3. 기존 Redis, STOMP, 채팅 메시지 처리와 WebRTC ICE 설정을 유지한 채 서버를 먼저 배포한다. `GET /api/mobile/capabilities`에서 `chatClients`, `chatSync`, `chatFiles`, `callHistory`를 확인하고 앱을 업데이트한다. 공개한 기능 키와 HTTP 형식은 [OpenAPI 문서](mobile.openapi.json)에 있다.
 4. 실제 푸시는 각 앱의 푸시 권한, Apple 서명과 APNs 토픽, Android FCM 설정이 필요하다. Mac과 iOS의 APNs 토픽은 구분한다. 서로 다른 네트워크에서 통화할 때는 기존 TURN 릴레이와 만료형 자격 증명 발급을 점검한다. 이 변경은 참여자 간 WebRTC 연결을 사용한다.
-5. 앱별 새 버전은 `chat.release.macos.latest`, `chat.release.ios.latest`, `chat.release.android.latest`로 지정한다. 같은 경로의 `minimum`, `url`, `notes`로 최소 버전 안내, HTTPS 다운로드 링크, 변경 내용을 제공한다. 자동 설치나 강제 접속 차단은 하지 않는다. 관리자 점검 일정이 있으면 해당 안내를 우선하고, 없으면 `chat.maintenance`를 사용한다.
+5. 앱별 새 버전은 `chat.release.macos.latest`, `chat.release.ios.latest`, `chat.release.android.latest`, `chat.release.windows.latest`로 지정한다. 같은 경로의 `minimum`, `url`, `notes`로 최소 버전 안내, HTTPS 다운로드 링크, 변경 내용을 제공한다. 자동 설치나 강제 접속 차단은 하지 않는다. 관리자 점검 일정이 있으면 해당 안내를 우선하고, 없으면 `chat.maintenance`를 사용한다.
+
+## 웹에서 사용하기
+
+- **채팅 목록 → 내 기기**에서 현재 브라우저의 메시지 알림, 전화 수신 알림, 온라인 공개 여부를 설정한다. 알림을 꺼도 알림 내역과 읽지 않은 개수는 유지된다. 같은 방 참여자에게 온라인 상태를 공개하려면 직접 설정을 켠다.
+- **채팅방 상세**에서 파일을 보내거나 내려받는다. 전송이 끊기면 파일을 다시 선택하지 않고 **다시 시도**를 눌러 같은 페이지에서 이어 보낼 수 있다.
+- **내 초안 → 입력 내용 저장**으로 현재 입력한 메시지를 계정에 보관한다. 같은 방에서 다른 기기가 먼저 저장했다면 작성 중인 글을 유지한다. **새로고침**으로 최신 초안을 확인한 후 불러오거나 다시 저장한다.
+- **진행 중인 통화 · 통화 기록**에서 이 방의 통화에 참여한다. 다른 기기에서 내 계정이 통화 중이면 **이어받기**를 눌러 현재 브라우저로 옮긴다.
 
 ## 데이터와 동작
 
