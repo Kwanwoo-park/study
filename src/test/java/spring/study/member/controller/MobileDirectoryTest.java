@@ -252,6 +252,25 @@ class MobileDirectoryTest {
     }
 
     @Test
+    void mobileProfileShowsSupportOnlyForEligibleMembersWithoutExposingTheirAccount() throws Exception {
+        Member author = Member.builder().id(7L).email("author@example.test").role(Role.USER).build();
+        author.receiveSupportIn("12345");
+        when(auth.getLoginMember()).thenReturn(viewer);
+        when(members.findMemberOrNull(author.getEmail())).thenReturn(author);
+        when(visibility.canViewMember(author, viewer)).thenReturn(true);
+
+        mvc.perform(get("/api/mobile/profile").param("email", author.getEmail()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.acceptsSupport").value(true))
+                .andExpect(jsonPath("$.supportAccount").doesNotExist());
+
+        author.ban();
+        mvc.perform(get("/api/mobile/profile").param("email", author.getEmail()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.acceptsSupport").value(false));
+    }
+
+    @Test
     void boardMatchesKeepTheGroupAndPageAndRejectInvalidQueries() throws Exception {
         String path = "/api/mobile/board/matches";
         when(auth.getLoginMember()).thenReturn(viewer);

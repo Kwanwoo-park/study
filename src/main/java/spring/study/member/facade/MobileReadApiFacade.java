@@ -37,6 +37,8 @@ public class MobileReadApiFacade {
         Member target = own ? viewer : members.findMemberOrNull(email);
         if (!own && !visibility.canViewMember(target, viewer)) return ResponseEntity.status(403).build();
         return ApiResponses.ok(Map.of(
+                "id", target.getId(),
+                "acceptsSupport", !own && target.acceptsSupport(),
                 "followers", follows.countFollowers(target),
                 "following", follows.countFollowing(target),
                 "canTransfer", !own && accounts.hasTransferRecipient(target)));
