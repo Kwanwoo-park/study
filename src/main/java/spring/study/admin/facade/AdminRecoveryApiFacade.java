@@ -3,15 +3,17 @@ package spring.study.admin.facade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.admin.dto.RecoveryCodeStatus;
 import spring.study.admin.service.AdminRecoveryCodes;
 import spring.study.admin.service.AdminTotp;
 import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.web.ApiResponses;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.mail.entity.SecurityMail;
 import spring.study.mail.service.EmailVerificationService;
@@ -19,6 +21,8 @@ import spring.study.mail.service.SecurityMailQueue;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
+
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
@@ -31,11 +35,14 @@ public class AdminRecoveryApiFacade {
     private final EmailVerificationService verification;
     private final SecurityMailQueue notices;
 
+    public record Status(boolean recent, boolean totpEnabled, boolean totpConfigured,
+                         long remaining, Instant issuedAt, Instant lastUsedAt) {}
+
     @Transactional(readOnly = true)
-    public void populateSettings(Long id, Model model) {
-        model.addAttribute("totpEnabled", totp.enabled(id));
-        model.addAttribute("totpConfigured", totp.configured());
-        model.addAttribute("status", recovery.status(id));
+    public ResponseEntity<ApiResponses.Payload<Status>> status(Long id, boolean recent) {
+        RecoveryCodeStatus codes = recovery.status(id);
+        return ApiResponses.object(new Status(recent, totp.enabled(id), totp.configured(),
+                codes.getRemaining(), codes.getIssuedAt(), codes.getLastUsedAt()));
     }
 
     @Transactional

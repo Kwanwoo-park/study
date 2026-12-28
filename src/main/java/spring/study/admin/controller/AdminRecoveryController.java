@@ -13,6 +13,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import spring.study.admin.config.AdminSessionCheck;
 import spring.study.admin.facade.AdminRecoveryApiFacade;
+import spring.study.admin.facade.AdminRecoveryViewFacade;
+import spring.study.common.web.ApiResponses;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.member.entity.Member;
@@ -22,15 +24,20 @@ import spring.study.member.entity.Member;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminRecoveryController {
     private final AdminRecoveryApiFacade recovery;
+    private final AdminRecoveryViewFacade views;
     private final JwtCookieService cookies;
 
     @AdminSessionCheck.Required
     @GetMapping("/admin/recovery-codes")
     public String page(@AuthenticationPrincipal Member member, Model model, HttpServletResponse response, HttpServletRequest request) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        model.addAttribute("recent", AdminSessionCheck.recent(request));
-        recovery.populateSettings(member.getId(), model);
-        return "admin/recovery-codes";
+        return views.page(member.getId(), AdminSessionCheck.recent(request), model);
+    }
+
+    @AdminSessionCheck.Required
+    @GetMapping("/api/admin/recovery-codes")
+    public ResponseEntity<?> status(@AuthenticationPrincipal Member member, HttpServletRequest request) {
+        return recovery.status(member.getId(), AdminSessionCheck.recent(request));
     }
 
     @AdminSessionCheck.Required(recent = true)
@@ -38,7 +45,7 @@ public class AdminRecoveryController {
     public ResponseEntity<?> issue(@AuthenticationPrincipal Member member,
             HttpServletRequest request) {
         String session = (String) request.getAttribute(JwtAuthenticationFilter.SESSION_ID);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(recovery.issue(member.getId(), session));
+        return ApiResponses.object(recovery.issue(member.getId(), session));
     }
 
     @AdminSessionCheck.Required(recent = true)
@@ -55,7 +62,7 @@ public class AdminRecoveryController {
     public ResponseEntity<?> setup(@AuthenticationPrincipal Member member,
             HttpServletRequest request) {
         String session = (String) request.getAttribute(JwtAuthenticationFilter.SESSION_ID);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(recovery.begin(member.getId(), session));
+        return ApiResponses.object(recovery.begin(member.getId(), session));
     }
 
     public record Confirmation(String code) {

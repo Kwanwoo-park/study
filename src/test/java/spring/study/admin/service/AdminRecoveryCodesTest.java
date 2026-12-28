@@ -11,6 +11,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.server.ResponseStatusException;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -18,6 +19,7 @@ import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import spring.study.H2JpaTest;
 import spring.study.admin.component.Totp;
 import spring.study.admin.facade.AdminRecoveryApiFacade;
+import spring.study.admin.facade.AdminRecoveryViewFacade;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.mail.service.EmailVerificationService;
@@ -29,10 +31,14 @@ import spring.study.member.service.MemberService;
 
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -49,7 +55,7 @@ import java.util.Base64;
 
 @H2JpaTest
 @TestPropertySource(properties = {"naver.id=unit", "security.jwt.secure-cookie=true"})
-@Import({AdminRecoveryApiFacade.class, AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class, AdminTotp.class, Totp.class,
+@Import({AdminRecoveryApiFacade.class, AdminRecoveryViewFacade.class, AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class, AdminTotp.class, Totp.class,
         SecurityNoticeListener.class, SecurityMailQueue.class, JwtCookieService.class})
 class AdminRecoveryCodesTest {
     @DynamicPropertySource
@@ -62,6 +68,7 @@ class AdminRecoveryCodesTest {
     @MockitoBean StringRedisTemplate redis;
     @MockitoBean JavaMailSender sender;
     @Autowired AdminRecoveryApiFacade settings;
+    @Autowired AdminRecoveryViewFacade views;
     @Autowired AdminTotp totp;
     @Autowired AdminRecoveryCodes codes;
     @Autowired MemberRepository members;
@@ -78,16 +85,16 @@ class AdminRecoveryCodesTest {
     void authenticatorBindsEnrollmentAndConsumesTimeStepsOnlyOnce() throws Exception {
         assertThat(Totp.code("12345678901234567890".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 1))
                 .isEqualTo("287082");
-        var owner = login("authenticator", Role.ADMIN);
+        Member owner = login("authenticator", Role.ADMIN);
         Long id = owner.getId();
         settings.issue(id, "authenticator");
         ValueOperations<String, String> values = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(values);
-        var pending = new java.util.concurrent.atomic.AtomicReference<String>();
+        AtomicReference<String> pending = new AtomicReference<>();
         doAnswer(call -> { pending.set(call.getArgument(1)); return null; })
                 .when(values).set(eq("auth:admin:setup:" + id), anyString(), eq(Duration.ofMinutes(5)));
         when(values.get("auth:admin:setup:" + id)).thenAnswer(call -> pending.get());
-        var setup = settings.begin(id, "authenticator");
+        AdminTotp.Enrollment setup = settings.begin(id, "authenticator");
         assertThat(pending.get()).doesNotContain(setup.manualKey());
         byte[] secret = new org.apache.commons.codec.binary.Base32().decode(setup.manualKey());
         long now = Instant.now().getEpochSecond() / 30;
@@ -114,9 +121,9 @@ class AdminRecoveryCodesTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void securityMailAndAccountChangesRollBackTogether() {
-        var tx = new TransactionTemplate(transactions);
+        TransactionTemplate tx = new TransactionTemplate(transactions);
         Long id = tx.execute(status -> {
-            var owner = login("rollback", Role.ADMIN);
+            Member owner = login("rollback", Role.ADMIN);
             settings.issue(owner.getId(), "rollback");
             assertThat(countJobs(owner.getId())).isEqualTo(2);
             status.setRollbackOnly();
@@ -131,28 +138,27 @@ class AdminRecoveryCodesTest {
 
     @Test
     void pagesShowOnlyAvailableFormsAndNeverRenderIssuedCodesOnReload() {
-        var templates = new ClassLoaderTemplateResolver();
+        ClassLoaderTemplateResolver templates = new ClassLoaderTemplateResolver();
         templates.setPrefix("templates/");
         templates.setSuffix(".html");
         templates.setCharacterEncoding("UTF-8");
-        var engine = new SpringTemplateEngine();
+        SpringTemplateEngine engine = new SpringTemplateEngine();
         engine.setTemplateResolver(templates);
-        var context = new Context();
-        var owner = login("page", Role.ADMIN);
-        var batch = settings.issue(owner.getId(), "page");
-        context.setVariable("status", codes.status(owner.getId()));
+        Context context = new Context();
+        Member owner = login("page", Role.ADMIN);
+        AdminRecoveryCodes.Batch batch = settings.issue(owner.getId(), "page");
+        ExtendedModelMap model = new ExtendedModelMap();
+        assertThat(views.page(owner.getId(), true, model)).isEqualTo("admin/recovery-codes");
+        context.setVariables(model.asMap());
         context.setVariable("isMobile", false);
-        var totals = java.util.Map.of("failure", 39L);
-        var top = new LoginMonitor.Activity("example", 39, 0, 3);
+        Map<String, Long> totals = Map.of("failure", 39L);
+        LoginMonitor.Activity top = new LoginMonitor.Activity("example", 39, 0, 3);
         context.setVariable("stats", new LoginMonitor.Snapshot(totals, java.util.List.of(top),
                 java.util.List.of(), java.util.List.of(), 30));
         context.setVariable("totals", totals);
         context.setVariable("failedMail", 1L);
         assertThat(engine.process("admin/login-security", context))
                 .contains("비밀번호 불일치", "example", "39", "보안 메일 1건", "접속 IP별 실패");
-        context.setVariable("recent", true);
-        context.setVariable("totpConfigured", true);
-        context.setVariable("totpEnabled", false);
         assertThat(engine.process("admin/recovery-codes", context))
                 .contains("10개", "모두 폐기", "인증 앱 등록").doesNotContain(batch.codes().get(0));
         context.setVariable("recent", false);
@@ -171,11 +177,11 @@ class AdminRecoveryCodesTest {
 
     @Test
     void storesOnlyHashesAndConsumesOnceForTheCorrectAdminWhileRevokingOnlyTheirSessions() {
-        var owner = login("owner", Role.ADMIN);
-        var other = login("other", Role.ADMIN);
+        Member owner = login("owner", Role.ADMIN);
+        Member other = login("other", Role.ADMIN);
         Long id = owner.getId();
         assertThat(codes.status(id).getRemaining()).isZero();
-        var batch = settings.issue(id, "owner");
+        AdminRecoveryCodes.Batch batch = settings.issue(id, "owner");
         assertThat(batch.codes()).hasSize(10).doesNotHaveDuplicates()
                 .allMatch(code -> code.matches("[0-9A-F]{8}(-[0-9A-F]{8}){3}"));
         members.flush(); // The JDBC inspection runs inside the still-open JPA test transaction.
@@ -183,6 +189,10 @@ class AdminRecoveryCodesTest {
                 .hasSize(10).allMatch(hash -> hash.matches("[0-9a-f]{64}"));
         assertThat(codes.status(id).getRemaining()).isEqualTo(10);
         assertThat(codes.status(id).getIssuedAt()).isNotNull();
+        AdminRecoveryApiFacade.Status status = settings.status(id, false).getBody().fields();
+        assertThat(status.remaining()).isEqualTo(10);
+        assertThat(status.recent()).isFalse();
+        assertThat(status.totpEnabled()).isFalse();
         String code = batch.codes().get(0);
         assertThat(codes.recover(other, code)).isFalse();
         assertThat(codes.recover(owner, "not valid")).isFalse();
@@ -199,10 +209,10 @@ class AdminRecoveryCodesTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void failedLoginRollsBackAndOnlyOneConcurrentRecoveryCanCommit() throws Exception {
-        var owner = login("concurrent", Role.ADMIN);
+        Member owner = login("concurrent", Role.ADMIN);
         Long id = owner.getId();
-        var tx = new TransactionTemplate(transactions);
-        var workers = Executors.newFixedThreadPool(2);
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
         try {
             String code = settings.issue(id, "concurrent").codes().get(0);
             tx.executeWithoutResult(status -> {
@@ -211,13 +221,13 @@ class AdminRecoveryCodesTest {
             });
             assertThat(sessions.isSessionValid("concurrent", id)).isTrue();
             assertThat(codes.status(id).getRemaining()).isEqualTo(10);
-            var start = new CountDownLatch(1);
+            CountDownLatch start = new CountDownLatch(1);
             Callable<Boolean> attempt = () -> {
                 start.await();
                 return tx.execute(status -> codes.recover(members.findByIdForUpdate(id).orElseThrow(), code));
             };
-            var first = workers.submit(attempt);
-            var second = workers.submit(attempt);
+            Future<Boolean> first = workers.submit(attempt);
+            Future<Boolean> second = workers.submit(attempt);
             start.countDown();
             assertThat(first.get(10, TimeUnit.SECONDS)).isNotEqualTo(second.get(10, TimeUnit.SECONDS));
             assertThat(codes.status(id).getRemaining()).isEqualTo(9);
@@ -231,7 +241,7 @@ class AdminRecoveryCodesTest {
 
     @Test
     void replacementRevocationPasswordChangeAndLossOfRoleInvalidateOutstandingCodes() {
-        var owner = login("owner", Role.ADMIN);
+        Member owner = login("owner", Role.ADMIN);
         Long id = owner.getId();
         String first = settings.issue(id, "owner").codes().get(0);
         String second = settings.issue(id, "owner").codes().get(0);
@@ -250,14 +260,14 @@ class AdminRecoveryCodesTest {
 
     @Test
     void refusesOrdinaryMembersAndOtherSessions() {
-        var user = login("user", Role.USER);
-        var admin = login("admin", Role.ADMIN);
+        Member user = login("user", Role.USER);
+        Member admin = login("admin", Role.ADMIN);
         assertThatThrownBy(() -> settings.issue(user.getId(), "user")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> settings.issue(admin.getId(), "user")).isInstanceOf(ResponseStatusException.class);
     }
 
     private Member login(String name, Role role) {
-        var member = members.saveAndFlush(Member.builder().name(name).email(name + "@example.test").pwd("hash")
+        Member member = members.saveAndFlush(Member.builder().name(name).email(name + "@example.test").pwd("hash")
                 .role(role).phone(name).birth("20000101").profile("profile.png").build());
         sessions.saveSession("jti-" + name, member, Duration.ofMinutes(5), "127.0.0.1", name, "WEB");
         return member;

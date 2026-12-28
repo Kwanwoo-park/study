@@ -7,6 +7,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.admin.dto.RecoveryCodeStatus;
 import spring.study.admin.entity.AdminRecoveryCode;
 import spring.study.admin.repository.AdminRecoveryCodeRepository;
 import spring.study.common.component.RateLimit;
@@ -38,7 +39,7 @@ public class AdminRecoveryCodes {
     }
 
     @Transactional(readOnly = true)
-    public AdminRecoveryCodeRepository.Status status(Long memberId) {
+    public RecoveryCodeStatus status(Long memberId) {
         return codes.status(memberId);
     }
 
@@ -51,8 +52,8 @@ public class AdminRecoveryCodes {
     public Batch issue(Member member) {
         Long memberId = member.getId();
         codes.discard(memberId);
-        var now = Instant.now();
-        var batch = new ArrayList<String>(BATCH_SIZE);
+        Instant now = Instant.now();
+        ArrayList<String> batch = new ArrayList<>(BATCH_SIZE);
         for (int i = 0; i < BATCH_SIZE; i++) {
             byte[] bytes = new byte[16];
             random.nextBytes(bytes);
