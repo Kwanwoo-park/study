@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>골목 끝  |  THE END OF THE ALLEY</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060a0c">
+<link rel="icon" href="data:,">
+<style>/* alley.css */
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="3D 골목"></canvas>
+<div id="shade"></div>
+<main id="menu" hidden>
+  <section id="start" hidden>
+    <div class="brand">
+      <h1 aria-label="골목 끝"><canvas id="logo" width="1300" height="490"></canvas></h1>
+      <div class="english">THE END OF THE ALLEY</div>
+    </div>
+    <nav>
+      <button data-cmd="new">게임 시작</button>
+      <button id="checkpoint" data-cmd="second" hidden>2장부터 시작</button>
+      <button data-cmd="controls">조작 방법</button>
+      <button data-cmd="settings">설정</button>
+    </nav>
+  </section>
+  <section hidden id="pause">
+    <div class="eyebrow">PAUSED</div><h2>일시 정지</h2>
+    <nav>
+      <button data-cmd="resume">계속하기</button>
+      <button data-cmd="retry">이번 장 다시 시작</button>
+      <button data-cmd="controls">조작 방법</button>
+      <button data-cmd="settings">설정</button>
+      <button data-cmd="home">제목 화면</button>
+    </nav>
+  </section>
+  <section hidden id="settings">
+    <h2>설정</h2>
+    <label>음량<input aria-label="음량" id="volume" type="range" min="0" max="100"><output></output></label>
+    <label>화면 밝기<input aria-label="화면 밝기" id="light" type="range" min="65" max="160" step="5"><output></output></label>
+    <label>시점 감도<input aria-label="시점 감도" id="speed" type="range" min="35" max="210" step="5"><output></output></label>
+    <label>화면 흔들림<input aria-label="화면 흔들림" id="shake" type="range" min="0" max="100" step="10"><output></output></label>
+    <label>그래픽 품질<button id="quality" data-cmd="quality"></button></label>
+    <div class="row"><button data-cmd="back">돌아가기</button><button data-cmd="defaults">초기화</button></div>
+  </section>
+  <section hidden id="controls">
+    <h2>조작 방법</h2>
+    <div id="keys">
+      <p>이동<span>W A S D</span></p>
+      <p>둘러보기<span>마우스 또는 방향키</span></p>
+      <p>달리기<span>Shift 누른 채 이동</span></p>
+      <p>뒤돌기<span>Space</span></p>
+      <p>조사 · 행동<span>E</span></p>
+      <p>일시 정지<span>Esc</span></p>
+    </div>
+    <div id="gesture">
+      <p>이동 · 달리기<span>왼쪽 원 밀기</span></p>
+      <p>둘러보기<span>화면 오른쪽 밀기</span></p>
+      <p>행동 · 뒤돌기<span>오른쪽 버튼</span></p>
+    </div>
+    <div class="note">시선 중앙의 작은 점을 대상에 맞추세요.<br>공포 연출과 갑작스러운 소리가 포함되어 있습니다.</div>
+    <div class="row"><button data-cmd="back">돌아가기</button></div>
+  </section>
+  <section hidden id="finish">
+    <div class="eyebrow">THE END</div>
+    <h2>골목 끝</h2>
+    <p class="last">눈을 뜨면, 또 그 자리에 서 있을까.</p>
+    <nav>
+      <button data-cmd="new">다시 시작</button>
+      <button data-cmd="home">제목 화면</button>
+    </nav>
+  </section>
+  <footer>
+    <div id="sound-note"><svg viewBox="0 0 24 24"><path d="M3 15v-3a9 9 0 0 1 18 0v3M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z"/></svg>헤드폰 착용을 권장합니다</div>
+    <button id="fs" data-cmd="full" title="전체 화면" aria-label="전체 화면"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
+  </footer>
+</main>
+<div id="hud" hidden>
+  <div id="aim"></div>
+  <div id="goal"></div>
+  <div id="target" hidden><i></i></div>
+  <div id="action"></div>
+  <div id="meter" hidden><i></i></div>
+  <div id="caption"></div>
+  <div id="hint"></div>
+  <div id="touch">
+    <div id="pad"><div></div></div>
+    <button id="use">행동</button>
+    <button id="turn">뒤돌기</button>
+    <button id="stop" aria-label="일시 정지">Ⅱ</button>
+  </div>
+</div>
+<div id="veil"></div>
+<div id="load"><div>골 목 끝</div><em></em></div>
+<script>/* alley.min.js */</script>
+</body>
+</html>
+
+
+<!--
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+-->

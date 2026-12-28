@@ -117,6 +117,29 @@ tasks.named('test') {
 	dependsOn tasks.named('jsTest')
 }
 
+// Keep /alley self-contained for its offline player and Content Security Policy.
+def bundleAlley = tasks.register('bundleAlley') {
+    def source = layout.projectDirectory.dir('src/main/games/alley')
+    def page = layout.buildDirectory.file('generated/alley/alley.html')
+    inputs.dir(source)
+    outputs.file(page)
+    doLast {
+        def html = source.file('index.html').asFile.getText('UTF-8')
+        def css = source.file('alley.css').asFile.getText('UTF-8')
+        def script = source.file('alley.min.js').asFile.getText('UTF-8').replaceAll(/@(audio\/[a-z]+\.wav)@/) { token, path ->
+            source.file(path).asFile.bytes.encodeBase64().toString()
+        }
+        if (!html.contains('/* alley.css */') || !html.contains('/* alley.min.js */') || script.contains('@audio/')) {
+            throw new GradleException('Check the inline CSS, script and audio markers in src/main/games/alley')
+        }
+        page.get().asFile.setText(html.replace('/* alley.css */', css).replace('/* alley.min.js */', script), 'UTF-8')
+    }
+}
+
+tasks.named('processResources') {
+    from(bundleAlley) { into 'games' }
+}
+
 def suppliedCommit = providers.gradleProperty('buildCommit').orElse(providers.environmentVariable('GIT_COMMIT')).orElse('')
 def buildRevision = providers.provider {
     if (suppliedCommit.get() ==~ /[a-f0-9]{40,64}/ && !file('.git').exists()) return [commit: suppliedCommit.get(), dirty: false]
