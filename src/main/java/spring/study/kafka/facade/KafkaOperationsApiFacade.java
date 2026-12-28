@@ -1,13 +1,14 @@
 package spring.study.kafka.facade;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import spring.study.admin.entity.IntegrationEventLogOperation;
 import spring.study.admin.entity.IntegrationEventLogOutcome;
 import spring.study.admin.entity.IntegrationEventLogRoute;
 import spring.study.admin.service.IntegrationEventLogService;
+import spring.study.common.web.ApiResponses;
 import spring.study.kafka.config.KafkaOperationsProperties;
 import spring.study.kafka.dto.*;
 import spring.study.kafka.entity.KafkaDeadLetter;
@@ -36,21 +37,18 @@ public class KafkaOperationsApiFacade {
     private final IntegrationEventLogService eventLogService;
 
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+        return ApiResponses.ok(Map.of(
                 "headerName", token.getHeaderName(),
                 "token", token.getToken()
         ));
     }
 
     public ResponseEntity<?> overview() {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(kafkaOverview());
+        return ApiResponses.object(kafkaOverview());
     }
 
     public ResponseEntity<?> list(KafkaDeadLetterStatus status, Long beforeId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(deadLetters.list(status, beforeId));
+        return ApiResponses.object(deadLetters.list(status, beforeId));
     }
 
     public ResponseEntity<?> replay(long id, Member administrator) {
@@ -58,19 +56,18 @@ public class KafkaOperationsApiFacade {
 
         eventLogService.afterCommit(IntegrationEventLogRoute.kafka(entry.getSourceTopic()), IntegrationEventLogOperation.REPLAY, IntegrationEventLogOutcome.QUEUED, entry.getId(), 1, 0, null);
 
-        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(Map.of("message", "재발행 요청을 저장했습니다. 처리 상태를 확인해 주세요."));
+        return ApiResponses.status(HttpStatus.ACCEPTED, Map.of("message", "재발행 요청을 저장했습니다. 처리 상태를 확인해 주세요."));
     }
 
     public ResponseEntity<?> outboxFailures(Long beforeId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(outboxEventService.failures(beforeId));
+        return ApiResponses.object(outboxEventService.failures(beforeId));
     }
 
     public ResponseEntity<?> requeueOutbox(long id) {
         KafkaOutboxEvent event = outboxEventService.requeueFailed(id);
         eventLogService.record(IntegrationEventLogRoute.kafka(event.getTopic()), IntegrationEventLogOperation.QUEUE,
                 IntegrationEventLogOutcome.QUEUED, event.getId(), 1, 0, null, null);
-        return ResponseEntity.accepted().cacheControl(CacheControl.noStore())
-                .body(Map.of("message", "Outbox를 발행 대기열에 추가했습니다."));
+        return ApiResponses.status(HttpStatus.ACCEPTED, Map.of("message", "Outbox를 발행 대기열에 추가했습니다."));
     }
 
     private KafkaOverview kafkaOverview() {
