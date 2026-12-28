@@ -5,12 +5,14 @@ import spring.study.activity.Activity;
 import spring.study.activity.Activity.Kind;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
 import spring.study.common.dto.Reactions;
+import spring.study.favorite.dto.BoardFavoriteCount;
+import spring.study.favorite.dto.FavoriteResponseDto;
 import spring.study.favorite.entity.Favorite;
 import spring.study.favorite.repository.FavoriteRepository;
 import spring.study.member.entity.Member;
@@ -38,7 +40,7 @@ public class FavoriteService {
                 .member(member)
                 .build();
 
-        var saved = favoriteRepository.save(favorite);
+        Favorite saved = favoriteRepository.save(favorite);
         activityEvents.publishEvent(Activity.of(Kind.LIKE, member.getId(), board.getId(), null));
         return saved;
     }
@@ -64,11 +66,8 @@ public class FavoriteService {
     }
 
     @Transactional(readOnly = true)
-    public List<Favorite> getFavorites(Board board, int cursor, int limit) {
-        return favoriteRepository.findByBoard(
-                board,
-                PageRequest.of(cursor, limit, Sort.by("id").descending())
-        );
+    public Page<FavoriteResponseDto> getFavorites(Board board, int cursor, int limit) {
+        return favoriteRepository.findFavoriteListByBoard(board, PageRequest.of(cursor, limit));
     }
 
     @Transactional(readOnly = true)
@@ -88,7 +87,7 @@ public class FavoriteService {
             totals.put(id, 0L);
         }
         if (!boardIds.isEmpty()) {
-            for (var row : favoriteRepository.summarize(viewer, boardIds)) {
+            for (BoardFavoriteCount row : favoriteRepository.summarize(viewer, boardIds)) {
                 totals.merge(row.boardId(), row.total(), Long::sum);
                 if (row.viewerMatches() > 0) {
                     liked.put(row.boardId(), true);
@@ -103,7 +102,7 @@ public class FavoriteService {
     public Reactions reactions(Member viewer, long boardId) {
         Map<String, Long> counts = new HashMap<>();
         String mine = null;
-        for (var row : favoriteRepository.summarize(viewer, List.of(boardId))) {
+        for (BoardFavoriteCount row : favoriteRepository.summarize(viewer, List.of(boardId))) {
             counts.put(row.emoji(), row.total());
             if (row.viewerMatches() > 0) mine = row.emoji();
         }

@@ -1,6 +1,7 @@
 package spring.study.favorite.facade;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,15 +10,14 @@ import spring.study.board.service.BoardService;
 import spring.study.common.dto.PageView;
 import spring.study.common.dto.Reactions;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.favorite.component.BoardReactions;
 import spring.study.favorite.dto.FavoriteResponseDto;
-import spring.study.favorite.entity.Favorite;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.service.FollowService;
 import spring.study.member.entity.Member;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import static spring.study.common.web.BoardInteractionResponses.forbiddenBoard;
@@ -31,25 +31,23 @@ public class FavoriteApiFacade {
     private final BoardService boardService;
     private final VisibilityAccessPolicy visibilityPolicy;
 
+    @Transactional(readOnly = true)
     public ResponseEntity<?> getList(Long id, Member member, int cursor, int limit) {
-        Board board = boardService.findById(id);
+        Board board = boardService.findForDiscussion(id);
 
         if (!visibilityPolicy.canViewBoard(board, member))
             return forbiddenBoard();
 
-        long totalCount = favoriteService.countFavorites(board);
-        List<Favorite> favorites = favoriteService.getFavorites(board, cursor, limit);
-        var profileIds = new HashMap<Long, Long>();
-        for (Favorite favorite : favorites) {
-            profileIds.put(favorite.getId(), favorite.getMember().getId());
-        }
+        Page<FavoriteResponseDto> favorites = favoriteService.getFavorites(board, cursor, limit);
+        Map<Long, Long> profileIds = new HashMap<>();
+        favorites.forEach(row -> profileIds.put(row.getId(), row.getMember().id()));
 
-        return ResponseEntity.ok(Map.of(
-                "list", favorites.stream().map(FavoriteResponseDto::new).toList(),
+        return ApiResponses.ok(Map.of(
+                "list", favorites.getContent(),
                 "email", member.getEmail(),
                 "following", followService.followingByRow(member, profileIds),
-                "totalCount", totalCount,
-                "nextCursor", PageView.nextCursor(cursor, limit, totalCount),
+                "totalCount", favorites.getTotalElements(),
+                "nextCursor", PageView.nextCursor(cursor, favorites.hasNext()),
                 "result", 10L
         ));
     }
@@ -65,8 +63,8 @@ public class FavoriteApiFacade {
     }
 
     private ResponseEntity<?> setLiked(Long id, Member member, boolean liked) {
-        var change = reactions.set(member, id, liked ? Reactions.LIKE : "");
-        return ResponseEntity.ok(Map.of("result", change.id(), "liked", change.reactions().mine() != null,
+        BoardReactions.Change change = reactions.set(member, id, liked ? Reactions.LIKE : "");
+        return ApiResponses.ok(Map.of("result", change.id(), "liked", change.reactions().mine() != null,
                 "count", change.reactions().total()));
     }
 }

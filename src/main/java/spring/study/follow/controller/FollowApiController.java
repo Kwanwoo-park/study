@@ -13,7 +13,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/follow")
 public class FollowApiController {
     private final JwtManager jwtManager;
-    private final FollowApiFacade followFacade;
+    private final FollowApiFacade followApiFacade;
 
     @GetMapping("/follower")
     public ResponseEntity<?> getFollowerList(
@@ -21,7 +21,7 @@ public class FollowApiController {
             @RequestParam(defaultValue = "0", name = "cursor") int cursor,
             @RequestParam(defaultValue = "10", name = "limit") int limit) {
         Member member = jwtManager.requireMember();
-        return followFacade.getFollower(email, member, cursor, limit);
+        return followApiFacade.getFollower(email, member, cursor, limit);
     }
 
     @GetMapping("/following")
@@ -30,18 +30,18 @@ public class FollowApiController {
             @RequestParam(defaultValue = "0", name = "cursor") int cursor,
             @RequestParam(defaultValue = "10", name = "limit") int limit) {
         Member member = jwtManager.requireMember();
-        return followFacade.getFollowing(email, member, cursor, limit);
+        return followApiFacade.getFollowing(email, member, cursor, limit);
     }
 
     @PostMapping("")
     public ResponseEntity<?> memberFollow(@RequestBody MemberRequestDto memberRequestDto) {
         Member member = jwtManager.requireMember();
-        return followFacade.follow(memberRequestDto, member);
+        return followApiFacade.follow(memberRequestDto, member);
     }
 
     @DeleteMapping("")
     public ResponseEntity<?> memberUnfollow(@RequestBody MemberRequestDto memberRequestDto) {
         Member member = jwtManager.requireMember();
-        return followFacade.unfollow(memberRequestDto, member);
+        return followApiFacade.unfollow(memberRequestDto, member);
     }
 }

@@ -2,7 +2,7 @@ package spring.study.favorite.dto;
 
 import lombok.Getter;
 import spring.study.common.entity.CommonVisibility;
-import spring.study.favorite.entity.Favorite;
+import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
 @Getter
@@ -15,12 +15,11 @@ public final class FavoriteResponseDto {
     private final BoardRef board;
     private final String emoji;
 
-    public FavoriteResponseDto(Favorite entity) {
-        this.id = entity.getId();
-        this.emoji = entity.getEmoji();
-        var user = entity.getMember();
-        this.member = new Profile(user.getId(), user.getEmail(), user.getName(), user.getProfile(),
-                user.getRole(), user.getVisibility());
-        this.board = new BoardRef(entity.getBoard().getId());
+    public FavoriteResponseDto(Long id, String emoji, Long boardId, Long memberId, String email,
+                               String name, String profile, Role role, CommonVisibility visibility) {
+        this.id = id;
+        this.emoji = emoji;
+        this.member = new Profile(memberId, email, name, Member.normalizeProfile(profile), role, visibility);
+        this.board = new BoardRef(boardId);
     }
 }

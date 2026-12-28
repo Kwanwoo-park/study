@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.common.component.BusinessResponse;
 import spring.study.common.dto.PageView;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.follow.dto.FollowResponseDto;
 import spring.study.follow.entity.Follow;
 import spring.study.follow.service.FollowService;
@@ -43,7 +44,7 @@ public class FollowApiFacade {
 
         Member target = memberService.findMember(email);
         if (!visibilityPolicy.canViewMember(target, viewer)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+            return ApiResponses.status(HttpStatus.FORBIDDEN, Map.of(
                     "result", -1L, "message", "비공개 회원은 본인만 조회할 수 있습니다."
             ));
         }
@@ -58,12 +59,12 @@ public class FollowApiFacade {
             rows = followService.getVisibleFollowing(target, viewer, cursor, limit);
         }
 
-        var profileIds = new HashMap<Long, Long>();
+        HashMap<Long, Long> profileIds = new HashMap<>();
         for (Follow row : rows) {
             Member profile = direction == Direction.FOLLOWERS ? row.getFollower() : row.getFollowing();
             profileIds.put(row.getId(), profile.getId());
         }
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 direction == Direction.FOLLOWERS ? "follower" : "following", rows.stream().map(FollowResponseDto::new).toList(),
                 "follow", followService.followingByRow(viewer, profileIds),
                 "email", viewer.getEmail(),
@@ -101,10 +102,10 @@ public class FollowApiFacade {
         } else if (!following && link != null) {
             followService.delete(link);
         }
-        return ResponseEntity.ok(Map.of("result", following ? link.getId() : 1L, "following", following));
+        return ApiResponses.ok(Map.of("result", following ? link.getId() : 1L, "following", following));
     }
 
     private ResponseEntity<?> badRequest(String message) {
-        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of("result", -10L, "message", message)));
+        return BusinessResponse.INVALID_INPUT.expected(ApiResponses.badRequest(Map.of("message", message)));
     }
 }

@@ -12,7 +12,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/favorite")
 public class FavoriteApiController {
     private final JwtManager jwtManager;
-    private final FavoriteApiFacade favoriteFacade;
+    private final FavoriteApiFacade favoriteApiFacade;
 
     @GetMapping("/list")
     public ResponseEntity<?> getFavoriteList(
@@ -20,18 +20,18 @@ public class FavoriteApiController {
             @RequestParam(defaultValue = "0", name = "cursor") int cursor,
             @RequestParam(defaultValue = "10", name = "limit") int limit) {
         Member member = jwtManager.requireMember();
-        return favoriteFacade.getList(id, member, cursor, limit);
+        return favoriteApiFacade.getList(id, member, cursor, limit);
     }
 
     @PostMapping("/like")
     public ResponseEntity<?> favoriteAction(@RequestParam Long id) {
         Member member = jwtManager.requireMember();
-        return favoriteFacade.like(id, member);
+        return favoriteApiFacade.like(id, member);
     }
 
     @DeleteMapping("/delete")
     public ResponseEntity<?> favoriteDelete(@RequestParam Long id) {
         Member member = jwtManager.requireMember();
-        return favoriteFacade.unlike(id, member);
+        return favoriteApiFacade.unlike(id, member);
     }
 }
