@@ -59,7 +59,7 @@ public class MobileReadController {
     @GetMapping("/week")
     public ResponseEntity<?> week(@RequestParam(defaultValue = "0") int weeksAgo) {
         Member member = auth.requireMember();
-        return weekReview.api(member, weeksAgo);
+        return weekReview.week(member, weeksAgo);
     }
 
     @GetMapping("/collection/total")

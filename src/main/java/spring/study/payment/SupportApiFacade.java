@@ -8,8 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.account.entity.AccountTransaction.PaymentPurpose;
-import spring.study.account.entity.AccountType;
+import spring.study.account.dto.AccountOption;
 import spring.study.account.service.AccountService;
+import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.service.VisibilityAccessPolicy;
@@ -36,7 +37,6 @@ public class SupportApiFacade {
     private final PaymentApproval approval;
     private final ApplicationEventPublisher events;
 
-    public record AccountOption(String account, String name, long amount) {}
     public record Options(List<AccountOption> accounts, String supportAccount, String token) {}
     public record Author(long id, String name) {}
     public record Request(long recipient, Long board, String account, BigDecimal amount, String message, String requestKey) {}
@@ -44,15 +44,12 @@ public class SupportApiFacade {
     public record Entry(long transactionId, String name, long amount, String message, LocalDateTime at) {}
 
     public Options options(Member me, String token) {
-        var choices = accounts.findActiveByMember(me).stream()
-                .filter(a -> a.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL)
-                .map(a -> new AccountOption(a.getAccount(), a.getName(), a.getAmount())).toList();
-        return new Options(choices, found(em.find(Member.class, me.getId())).getSupportAccount(), token);
+        return new Options(accounts.paymentOptions(me), found(em.find(Member.class, me.getId())).getSupportAccount(), token);
     }
 
     @Transactional
     public void configure(Member me, String account) {
-        var owner = found(em.find(Member.class, me.getId(), LockModeType.PESSIMISTIC_WRITE));
+        Member owner = found(em.find(Member.class, me.getId(), LockModeType.PESSIMISTIC_WRITE));
         if (account != null) accounts.requirePayoutAccount(owner, account);
         approval.payout(owner, "후원 계좌 설정", owner.getSupportAccount(), account, 0);
         owner.receiveSupportIn(account);
@@ -60,7 +57,7 @@ public class SupportApiFacade {
     }
 
     public Author author(Member me, long id, Long board) {
-        var target = found(em.find(Member.class, id));
+        Member target = found(em.find(Member.class, id));
         checkRecipient(me, target, board, false);
         return new Author(id, target.getName());
     }
@@ -70,7 +67,7 @@ public class SupportApiFacade {
         if (boardId == null) {
             allowed(visibility.canViewMember(recipient, me));
         } else {
-            var post = lock ? boards.lockPublished(boardId) : boards.findById(boardId);
+            Board post = lock ? boards.lockPublished(boardId) : boards.findById(boardId);
             allowed(post.getMember().getId().equals(recipient.getId()) && visibility.canViewBoard(post, me));
         }
         if (!recipient.acceptsSupport()) throw new BusinessStateException("현재 후원을 받지 않는 회원입니다.");
@@ -86,12 +83,13 @@ public class SupportApiFacade {
         require(message.length() <= 80, "후원 메시지는 80자 이내로 입력해 주세요.");
 
         // Lock both members in a consistent order. A retry may use a different debit account.
-        var members = em.createQuery("from member m where m.id in :ids order by m.id", Member.class)
+        List<Member> members = em.createQuery("from member m where m.id in :ids order by m.id", Member.class)
                 .setParameter("ids", List.of(me.getId(), request.recipient()))
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         require(members.size() == 2, "후원할 회원을 찾을 수 없습니다.");
-        var recipient = members.get(0).getId().equals(me.getId()) ? members.get(1) : members.get(0);
-        var existing = em.createQuery("from SupportPayment s where s.sender=:me and s.requestKey=:key", SupportPayment.class)
+        Member recipient = members.get(0).getId().equals(me.getId()) ? members.get(1) : members.get(0);
+        SupportPayment existing = em.createQuery("from SupportPayment s where s.sender=:me and s.requestKey=:key",
+                SupportPayment.class)
                 .setParameter("me", me).setParameter("key", request.requestKey()).getSingleResultOrNull();
         if (existing != null) {
             if (!existing.recipient.getId().equals(recipient.getId()) || !Objects.equals(existing.boardId, request.board())
@@ -102,7 +100,7 @@ public class SupportApiFacade {
         }
 
         checkRecipient(me, recipient, request.board(), true);
-        var item = new SupportPayment();
+        SupportPayment item = new SupportPayment();
         item.recipient = recipient;
         item.sender = me;
         item.boardId = request.board();

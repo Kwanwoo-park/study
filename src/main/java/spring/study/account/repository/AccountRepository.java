@@ -2,6 +2,7 @@ package spring.study.account.repository;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -10,6 +11,8 @@ import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountStatus;
 import spring.study.account.entity.AccountType;
 import spring.study.account.dto.AccountNumberProjection;
+import spring.study.account.dto.AccountOption;
+import spring.study.account.dto.TransferRecipient;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -41,17 +44,34 @@ public interface AccountRepository extends JpaRepository<Account, String> {
     @Transactional(readOnly = true)
     Optional<Account> findByAccount(String account);
 
-    @Transactional(readOnly = true)
-    List<Account> findByMember(Member member);
+    @Query("select a.member.id from account a where a.account = :number and a.accountStatus <> :excluded")
+    Optional<Long> findOwnerId(String number, AccountStatus excluded);
 
     @Transactional(readOnly = true)
-    List<Account> findByMemberAndAccountStatus(Member member, AccountStatus accountStatus);
+    @EntityGraph(attributePaths = {"interestDetail", "savingsAutoTransfer"})
+    List<Account> findByMemberAndAccountStatusNot(Member member, AccountStatus excluded);
+
+    boolean existsByMemberAndAccountStatusAndAccountTypeIn(Member member, AccountStatus status, Collection<AccountType> types);
+
+    @Query("""
+            select new spring.study.account.dto.TransferRecipient(a.account, a.name, a.accountType)
+            from account a
+            where a.member = :member and a.accountStatus = :status and a.accountType in :types
+            """)
+    List<TransferRecipient> findRecipients(Member member, AccountStatus status, Collection<AccountType> types);
 
     @Transactional(readOnly = true)
     boolean existsByMemberAndAccountTypeAndAccountStatus(Member member, AccountType accountType, AccountStatus accountStatus);
 
     @Transactional(readOnly = true)
-    List<Account> findByMemberAndAccountTypeAndAccountStatus(Member member, AccountType accountType, AccountStatus accountStatus);
+    List<AccountOption> findOptionsByMemberAndAccountTypeAndAccountStatus(Member member, AccountType type, AccountStatus status);
+
+    List<AccountNumberProjection> findFirst2ByMemberAndAccountTypeAndAccountStatus(
+            Member member, AccountType type, AccountStatus status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Account> findByAccountAndMemberAndAccountTypeAndAccountStatus(
+            String account, Member member, AccountType type, AccountStatus status);
 
     @Transactional
     void deleteByMember(Member member);

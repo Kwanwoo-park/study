@@ -17,6 +17,7 @@ import spring.study.account.entity.AccountTransactionStatus;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.account.repository.AccountTransactionRepository;
 import spring.study.account.dto.AccountTransactionCancellation;
+import spring.study.account.dto.AccountTransactionResponseDto;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -44,6 +45,11 @@ public class AccountTransactionService {
     public AccountTransaction findUpdate(Long transactionId) {
         return accountTransactionRepository.findForUpdateById(transactionId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 거래입니다"));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AccountTransactionResponseDto> history(String number, Long viewerId, int page) {
+        return accountTransactionRepository.history(number, viewerId, createPageRequest(page));
     }
 
     @Transactional(readOnly = true)
@@ -102,7 +108,8 @@ public class AccountTransactionService {
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public AccountTransaction recordPayment(Account source, Account target, long amount, String memo, AccountTransaction.PaymentPurpose purpose) {
-        var payment = record(AccountTransactionType.PAYMENT, source, target, amount, source.getAmount(), memo, LocalDateTime.now());
+        AccountTransaction payment = record(AccountTransactionType.PAYMENT, source,
+                target, amount, source.getAmount(), memo, LocalDateTime.now());
         payment.setPaymentPurpose(purpose);
         return payment;
     }
@@ -131,7 +138,7 @@ public class AccountTransactionService {
     }
 
     private AccountTransaction record(AccountTransactionType type, Account source, Account target, long amount, long balance, String memo, LocalDateTime time) {
-        var saved = accountTransactionRepository.save(AccountTransaction.builder()
+        AccountTransaction saved = accountTransactionRepository.save(AccountTransaction.builder()
                 .transactionType(type)
                 .transactionStatus(AccountTransactionStatus.COMPLETED)
                 .amount(amount)
@@ -151,8 +158,8 @@ public class AccountTransactionService {
     private void recordActivity(AccountTransaction entry, Kind kind) {
         if (entry == null || entry.getId() == null || (entry.getTransactionType() != AccountTransactionType.TRANSFER
                 && entry.getTransactionType() != AccountTransactionType.PAYMENT)) return;
-        var from = entry.getWithdrawalAccount();
-        var to = entry.getDepositAccount();
+        Account from = entry.getWithdrawalAccount();
+        Account to = entry.getDepositAccount();
         if (from != null && to != null && from.getMember() != null && to.getMember() != null)
             activityEvents.publishEvent(Activity.of(kind, from.getMember().getId(), entry.getId(), to.getMember().getId()));
     }

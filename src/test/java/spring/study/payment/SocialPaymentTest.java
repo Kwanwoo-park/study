@@ -35,6 +35,8 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 import spring.study.studio.social.RoomAccess;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -79,23 +81,23 @@ class SocialPaymentTest {
         source = account(payer, 5000);
         other = account(second, 5000);
         room = tx.write(() -> {
-            var chat = new ChatRoom(null, key(), "스터디", 3L);
+            ChatRoom chat = new ChatRoom(null, key(), "스터디", 3L);
             em.persist(chat);
-            for (var m : List.of(owner, payer, second)) em.persist(new ChatRoomMember(m, chat));
+            for (Member m : List.of(owner, payer, second)) em.persist(new ChatRoomMember(m, chat));
             return chat;
         });
     }
 
     @Test
     void authorOptsInAndRetriesAreDistinctFromIntentionalRepeatSupport() throws Exception {
-        var request = tip(key());
+        SupportApiFacade.Request request = tip(key());
         assertThatThrownBy(() -> support.send(payer, request)).isInstanceOf(BusinessStateException.class);
         assertThatThrownBy(() -> support.configure(owner, source.getAccount())).isInstanceOf(BusinessStateException.class);
         support.configure(owner, payout.getAccount());
         assertThat(support.author(payer, owner.getId(), null).name()).isEqualTo("작성자");
         assertThat(support.options(owner, "x").supportAccount()).isEqualTo(payout.getAccount());
         assertThat(support.options(payer, "x").supportAccount()).isNull();
-        var pair = together(() -> support.send(payer, request), () -> support.send(payer, request));
+        List<SupportApiFacade.Receipt> pair = together(() -> support.send(payer, request), () -> support.send(payer, request));
         assertThat(pair.get(0).transactionId()).isEqualTo(pair.get(1).transactionId());
         assertThat(pair).extracting(SupportApiFacade.Receipt::repeated).containsExactlyInAnyOrder(false, true);
         assertThat(balance(source)).isEqualTo(4500);
@@ -108,7 +110,8 @@ class SocialPaymentTest {
         assertThat(support.history(payer, false, 0)).hasSize(2);
         assertThat(support.history(owner, true, 0)).extracting(SupportApiFacade.Entry::message).containsOnly("감사합니다");
         assertThat(support.history(outsider, true, 0)).isEmpty();
-        var credit = new AccountTransactionResponseDto(ledger.findByAccount(payout, 0).getContent().get(0), owner);
+        AccountTransactionResponseDto credit = new AccountTransactionResponseDto(
+                ledger.findByAccount(payout, 0).getContent().get(0), owner);
         assertThat(credit.getPaymentPurpose()).isEqualTo(AccountTransaction.PaymentPurpose.SUPPORT);
         assertThat(credit.getWithdrawalAccount()).isNull();
         assertThat(credit.getBalanceAfterTransaction()).isNull();
@@ -120,16 +123,16 @@ class SocialPaymentTest {
     @Test
     void supportRequiresVisibleContentAndNeverBuysAPost() {
         support.configure(owner, payout.getAccount());
-        var post = boards.save(Board.builder().member(owner).content("공개").build());
+        Board post = boards.save(Board.builder().member(owner).content("공개").build());
         support.send(payer, new SupportApiFacade.Request(owner.getId(), post.getId(), source.getAccount(), valueOf(100), "", key()));
         assertThatThrownBy(() -> support.author(payer, second.getId(), post.getId())).isInstanceOf(ResponseStatusException.class);
         post.setVisibility(CommonVisibility.PRIVATE);
         boards.save(post);
         assertThatThrownBy(() -> support.send(payer, new SupportApiFacade.Request(owner.getId(), post.getId(),
                 source.getAccount(), valueOf(100), "", key()))).isInstanceOf(ResponseStatusException.class);
-        var paid = Board.builder().member(owner).content("유료").build();
+        Board paid = Board.builder().member(owner).content("유료").build();
         paid.setPrice(100);
-        var locked = boards.save(paid);
+        Board locked = boards.save(paid);
         assertThatThrownBy(() -> support.author(payer, owner.getId(), locked.getId())).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> support.send(owner, tip(key()))).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> support.send(payer, new SupportApiFacade.Request(owner.getId(), null, other.getAccount(),
@@ -143,11 +146,11 @@ class SocialPaymentTest {
     @Test
     void privateAccountIsNeverPublishedAndFractionalAmountsAreRejected() {
         support.configure(owner, payout.getAccount());
-        var author = members.findById(owner.getId()).orElseThrow();
+        Member author = members.findById(owner.getId()).orElseThrow();
         assertThat(author.acceptsSupport()).isTrue();
-        var json = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(author);
+        String json = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(author);
         assertThat(json).doesNotContain("supportAccount", payout.getAccount());
-        var fraction = new java.math.BigDecimal("100.9");
+        BigDecimal fraction = new BigDecimal("100.9");
         assertThatThrownBy(() -> support.send(payer, new SupportApiFacade.Request(owner.getId(), null, source.getAccount(),
                 fraction, "", key()))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> splits.create(owner, new SplitBillApiFacade.Create(room.getRoomId(), null, "회비",
@@ -158,10 +161,10 @@ class SocialPaymentTest {
 
     @Test
     void splitUsesConfirmedMembersRemainderAndExactlyOneChargePerPerson() throws Exception {
-        var req = bill(List.of(payer.getId(), second.getId()));
+        SplitBillApiFacade.Create req = bill(List.of(payer.getId(), second.getId()));
         long id = splits.create(owner, req);
         assertThat(splits.create(owner, req)).isEqualTo(id);
-        var summary = splits.detail(owner, id);
+        SplitBillApiFacade.Bill summary = splits.detail(owner, id);
         assertThat(summary.headcount()).isEqualTo(3);
         assertThat(summary.amount()).isEqualTo(1200);
         assertThat(summary.ownShare()).isEqualTo(1202);
@@ -171,8 +174,9 @@ class SocialPaymentTest {
         assertThat(splits.list(owner, room.getRoomId(), 0)).hasSize(1);
         assertThat(splits.list(outsider, null, 0)).isEmpty();
         assertThat(balance(payout)).isZero();
-        var another = account(payer, 3000);
-        var results = together(() -> splits.pay(payer, pay(id, source)), () -> splits.pay(payer, pay(id, another)));
+        Account another = account(payer, 3000);
+        List<SplitBillApiFacade.Receipt> results = together(() -> splits.pay(payer, pay(id, source)),
+                () -> splits.pay(payer, pay(id, another)));
         assertThat(results.get(0).transactionId()).isEqualTo(results.get(1).transactionId());
         assertThat(balance(source) + balance(another)).isEqualTo(6800);
         assertThat(balance(payout)).isEqualTo(1200);
@@ -214,8 +218,8 @@ class SocialPaymentTest {
 
     @Test
     void confirmedMeetingSuggestsOnlyYesAndDoesNotAuthorizeCharges() {
-        var meeting = tx.write(() -> {
-            var poll = new ChatPoll(room, "독서 모임", LocalDateTime.now(), List.of("아침", "저녁"));
+        Long meeting = tx.write(() -> {
+            ChatPoll poll = new ChatPoll(room, "독서 모임", LocalDateTime.now(), List.of("아침", "저녁"));
             poll.confirm(0, LocalDateTime.now().plusDays(1));
             em.persist(poll);
             em.flush();
@@ -223,7 +227,7 @@ class SocialPaymentTest {
                     .setParameter(1, poll.getId()).setParameter(2, payer.getId()).executeUpdate();
             return poll.getId();
         });
-        var preview = splits.room(owner, room.getRoomId(), meeting);
+        SplitBillApiFacade.Room preview = splits.room(owner, room.getRoomId(), meeting);
         assertThat(preview.members()).filteredOn(SplitBillApiFacade.Candidate::attending)
                 .extracting(SplitBillApiFacade.Candidate::id).containsExactly(payer.getId());
         assertThatThrownBy(() -> splits.room(outsider, room.getRoomId(), meeting)).isInstanceOf(ResponseStatusException.class);
@@ -246,18 +250,19 @@ class SocialPaymentTest {
     @Test
     void paidEditionIsLockedAndConcurrentPurchasesSettleOnlyOnce() throws Exception {
         long id = templates.save(owner, null, new TemplateLibrary.Document("필사 노트", "- [x] 첫날", 0));
-        var sale = new TemplateStoreApiFacade.Sale(valueOf(900), "매일 한 문장", payout.getAccount(), 0);
+        TemplateStoreApiFacade.Sale sale = new TemplateStoreApiFacade.Sale(valueOf(900), "매일 한 문장", payout.getAccount(), 0);
         store.publish(owner, id, sale);
-        var summary = templates.list(owner).get(0);
-        var link = UUID.fromString(summary.shareKey());
-        var offer = templates.offer(payer, link);
+        TemplateLibrary.Summary summary = templates.list(owner).get(0);
+        UUID link = UUID.fromString(summary.shareKey());
+        TemplateLibrary.Offer offer = templates.offer(payer, link);
         assertThat(offer.body()).isNull();
         assertThat(offer.locked()).isTrue();
         assertThat(offer.preview()).isEqualTo("매일 한 문장");
         assertThatThrownBy(() -> templates.shared(payer, link)).isInstanceOf(ResponseStatusException.class);
         assertThat(store.store(payer, "필사", 0)).extracting(TemplateStoreApiFacade.Listing::key).contains(link.toString());
-        var request = new TemplateStoreApiFacade.Buy(source.getAccount(), valueOf(900));
-        var pair = together(() -> store.buy(payer, link, request), () -> store.buy(payer, link, request));
+        TemplateStoreApiFacade.Buy request = new TemplateStoreApiFacade.Buy(source.getAccount(), valueOf(900));
+        List<TemplateStoreApiFacade.Receipt> pair = together(() -> store.buy(payer, link, request),
+                () -> store.buy(payer, link, request));
         assertThat(pair.get(0).transactionId()).isEqualTo(pair.get(1).transactionId());
         assertThat(pair).extracting(TemplateStoreApiFacade.Receipt::alreadyPurchased).containsExactlyInAnyOrder(true, false);
         assertThat(balance(source)).isEqualTo(4100);
@@ -283,8 +288,8 @@ class SocialPaymentTest {
         assertThatThrownBy(() -> store.publish(owner, id, new TemplateStoreApiFacade.Sale(valueOf(500), "안내",
                 source.getAccount(), 0))).isInstanceOf(BusinessStateException.class);
         store.publish(owner, id, new TemplateStoreApiFacade.Sale(valueOf(500), "안내", payout.getAccount(), 0));
-        var key = UUID.fromString(templates.list(owner).get(0).shareKey());
-        var request = new TemplateStoreApiFacade.Buy(source.getAccount(), valueOf(500));
+        UUID key = UUID.fromString(templates.list(owner).get(0).shareKey());
+        TemplateStoreApiFacade.Buy request = new TemplateStoreApiFacade.Buy(source.getAccount(), valueOf(500));
         assertThatThrownBy(() -> store.buy(owner, key, request)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> store.buy(second, key, request)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> store.buy(payer, key, new TemplateStoreApiFacade.Buy(source.getAccount(),valueOf(1))))
@@ -306,14 +311,14 @@ class SocialPaymentTest {
         support.configure(owner, payout.getAccount());
         long id = templates.save(owner,null,new TemplateLibrary.Document("휴업 테스트","본문",0));
         store.publish(owner,id,new TemplateStoreApiFacade.Sale(valueOf(300),"소개",payout.getAccount(),0));
-        var t=templates.list(owner).get(0);
-        var key=UUID.fromString(t.shareKey());
+        TemplateLibrary.Summary t = templates.list(owner).get(0);
+        UUID key = UUID.fromString(t.shareKey());
         accountService.deleteByAccount(payout.getAccount());
         assertThat(support.options(owner, "x").supportAccount()).isNull();
         assertThat(templates.list(owner).get(0).paused()).isTrue();
         assertThat(store.store(payer,"휴업 테스트",0)).isEmpty();
         assertThat(templates.offer(payer,key).paused()).isTrue();
-        var replacement=account(owner,0);
+        Account replacement = account(owner,0);
         store.settlement(owner,id,new TemplateStoreApiFacade.Settlement(false,replacement.getAccount(),t.revision()));
         assertThat(templates.offer(payer,key).paused()).isFalse();
         assertThat(store.store(payer,"휴업 테스트",0)).hasSize(1);
@@ -322,24 +327,25 @@ class SocialPaymentTest {
     @Test void priceOnlyRelistingKeepsEntitlementAndRefundsSettleExactlyOnce() {
         long id=templates.save(owner,null,new TemplateLibrary.Document("재판매","- [ ] 하루 @+0",0));
         store.publish(owner,id,new TemplateStoreApiFacade.Sale(valueOf(300),"소개",payout.getAccount(),0));
-        var original=templates.list(owner).get(0);
-        var key=UUID.fromString(original.shareKey());
-        var payment=store.buy(payer,key,new TemplateStoreApiFacade.Buy(source.getAccount(),valueOf(300)));
+        TemplateLibrary.Summary original = templates.list(owner).get(0);
+        UUID key = UUID.fromString(original.shareKey());
+        TemplateStoreApiFacade.Receipt payment = store.buy(
+                payer,key,new TemplateStoreApiFacade.Buy(source.getAccount(),valueOf(300)));
         long order=payment.transactionId();
         templates.share(owner,id,new TemplateLibrary.Share(false,original.revision()));
         store.publish(owner,id,new TemplateStoreApiFacade.Sale(valueOf(500),"수정 소개",payout.getAccount(),
                 templates.list(owner).get(0).revision()));
-        var next=UUID.fromString(templates.list(owner).get(0).shareKey());
+        UUID next = UUID.fromString(templates.list(owner).get(0).shareKey());
         assertThat(next).isNotEqualTo(key);
         assertThat(templates.offer(payer,next).purchased()).isTrue();
         assertThat(templates.preview(payer,null,next,spring.study.common.time.ServiceTime.today())).hasSize(1);
         assertThat(store.buy(payer,next,new TemplateStoreApiFacade.Buy(source.getAccount(),valueOf(500))).alreadyPurchased()).isTrue();
         assertThat(balance(source)).isEqualTo(4700);
-        var review=new TemplateStoreApiFacade.Feedback(5,"추천");
+        TemplateStoreApiFacade.Feedback review = new TemplateStoreApiFacade.Feedback(5,"추천");
         store.review(payer,order,review);
         assertThat(store.reviews(payer,next,0)).containsExactly(new TemplateStoreApiFacade.Review(5,"추천"));
         assertThatThrownBy(() -> store.review(second,order,review)).isInstanceOf(ResponseStatusException.class);
-        var day=spring.study.common.time.ServiceTime.today();
+        LocalDate day = spring.study.common.time.ServiceTime.today();
         assertThat(store.sales(owner,day,day).total().revenue()).isEqualTo(300);
         templates.save(owner,id,new TemplateLibrary.Document("수정","다른 내용",templates.list(owner).get(0).revision()));
         assertThat(store.reviews(payer,key,0)).hasSize(1);
@@ -347,10 +353,10 @@ class SocialPaymentTest {
         templates.save(owner,id,new TemplateLibrary.Document("재판매","- [ ] 하루 @+0",templates.list(owner).get(0).revision()));
         store.publish(owner,id,new TemplateStoreApiFacade.Sale(valueOf(500),"수정 소개",payout.getAccount(),
                 templates.list(owner).get(0).revision()));
-        var restored=UUID.fromString(templates.list(owner).get(0).shareKey());
+        UUID restored = UUID.fromString(templates.list(owner).get(0).shareKey());
         assertThat(templates.offer(payer,restored).purchased()).isTrue();
         assertThat(store.history(payer,false,0).get(0).updateKey()).isNull();
-        var request=new TemplateStoreApiFacade.Refund("REQUEST","오류",source.getAccount());
+        TemplateStoreApiFacade.Refund request = new TemplateStoreApiFacade.Refund("REQUEST","오류",source.getAccount());
         store.refund(payer,order,request);
         store.refund(payer,order,new TemplateStoreApiFacade.Refund("CANCEL",null,null));
         store.refund(payer,order,request);
@@ -358,7 +364,7 @@ class SocialPaymentTest {
         assertThat(store.refunds(payer,order).get(0).reason()).isEqualTo("추가 확인 필요");
         assertThatThrownBy(() -> store.refunds(second,order)).isInstanceOf(ResponseStatusException.class);
         store.refund(payer,order,request);
-        var approve=new TemplateStoreApiFacade.Refund("APPROVE",null,payout.getAccount());
+        TemplateStoreApiFacade.Refund approve = new TemplateStoreApiFacade.Refund("APPROVE",null,payout.getAccount());
         assertThatThrownBy(() -> store.refund(second,order,approve)).isInstanceOf(ResponseStatusException.class);
         store.refund(owner,order,approve);
         assertThatThrownBy(() -> store.refund(owner,order,approve)).isInstanceOf(ResponseStatusException.class);
@@ -368,7 +374,7 @@ class SocialPaymentTest {
         assertThat(store.refunds(owner,order)).extracting(TemplateStoreApiFacade.RefundEvent::action)
                 .containsExactly("APPROVE","REQUEST","DECLINE","REQUEST","CANCEL","REQUEST");
         assertThat(store.reviews(payer,restored,0)).isEmpty();
-        var refunded = templates.offer(payer, restored);
+        TemplateLibrary.Offer refunded = templates.offer(payer, restored);
         assertThat(refunded.locked()).isTrue();
         assertThat(refunded.refunded()).isTrue();
         assertThat(refunded.body()).isNull();

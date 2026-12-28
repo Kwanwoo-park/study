@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransaction.PaymentPurpose;
 import spring.study.account.service.AccountService;
+import spring.study.account.service.AccountService.LockedAccounts;
 import spring.study.account.service.AccountTransactionService;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
@@ -53,9 +54,9 @@ public class PaymentTransfer {
         checkAmount(amount);
         require(debit != null && debit.matches("[0-9]{1,32}"), "결제 계좌를 선택해 주세요.");
         require(!recipient.isAccessBlocked(), "상대방이 지금 결제를 받을 수 없습니다.");
-        var pair = accounts.lockPair(debit, payout);
-        accounts.pay(pair[0], sender, pair[1], recipient, amount, memo, purpose + ":" + reference);
-        return ledger.recordPayment(pair[0], pair[1], amount, memo, purpose);
+        LockedAccounts pair = accounts.lockPair(debit, payout);
+        accounts.pay(pair.source(), sender, pair.target(), recipient, amount, memo, purpose + ":" + reference);
+        return ledger.recordPayment(pair.source(), pair.target(), amount, memo, purpose);
     }
 
     public void alert(Member member, String message, String link) {

@@ -95,6 +95,10 @@ public class Account implements Serializable {
         ensureInterest();
     }
 
+    public boolean isOwnedBy(Member viewer) {
+        return viewer != null && viewer.getId() != null && member != null && viewer.getId().equals(member.getId());
+    }
+
     public boolean isInterestBearing() {
         return accountType != null && accountType.isInterestBearing();
     }

@@ -133,7 +133,7 @@ public class MemberViewFacade {
         model.addAttribute("status", following);
         MemberNavigation.addTo(model, viewer);
         model.addAttribute("chatEntry", "chat".equalsIgnoreCase(source));
-        model.addAttribute("transferAccounts", accountService.findActiveByMember(target));
+        model.addAttribute("canTransfer", accountService.hasTransferRecipient(target));
 
         return "member/member_detail";
     }

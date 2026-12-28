@@ -115,6 +115,12 @@
     align-items: center;
 }
 
+@media (min-width: 601px) {
+    form.account-page-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+}
+
 .account-page-name {
     font-weight: 700;
 }

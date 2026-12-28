@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link rel="stylesheet" href="/css/account/page.css?v=20261217-theme">
+  <link rel="stylesheet" href="/css/account/page.css?v=20261228-recipient">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -21,7 +21,7 @@
 
   <section class="account-page-body">
     <div class="account-page-message" th:if="${transferAccounts == null or transferAccounts.isEmpty()}">
-      상대 회원이 보유한 계좌가 없습니다
+      이체받을 수 있는 계좌가 없습니다
     </div>
 
     <ul class="account-page-list" th:if="${transferAccounts != null and !transferAccounts.isEmpty()}">
@@ -31,10 +31,9 @@
           <input type="hidden" name="tranAccount" th:value="${account.account}">
           <div>
             <div class="account-page-name" th:text="${account.name}">계좌</div>
-            <div class="account-type-badge" th:text="${account.accountTypeName}">입출금</div>
+            <div class="account-type-badge" th:text="${account.type}">입출금</div>
             <div class="account-page-number" th:text="${account.account}">0000000000</div>
           </div>
-          <div class="account-page-amount" th:text="${#numbers.formatInteger(account.amount, 0, 'COMMA') + '원'}">0원</div>
           <button type="submit" class="btn btn-success">선택</button>
         </form>
       </li>

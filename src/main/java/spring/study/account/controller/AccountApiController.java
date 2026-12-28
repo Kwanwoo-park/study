@@ -16,65 +16,65 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/account")
 public class AccountApiController {
     private final JwtManager jwtManager;
-    private final AccountApiFacade accountFacade;
+    private final AccountApiFacade accountApiFacade;
 
     @PostMapping("/create")
     public ResponseEntity<?> createAccount(@RequestBody AccountCreateRequestDto requestDto) {
         Member member = jwtManager.requireMember();
-        return accountFacade.create(member, requestDto);
+        return accountApiFacade.create(member, requestDto);
     }
 
     @GetMapping("/list")
     public ResponseEntity<?> getAccountList() {
         Member member = jwtManager.requireMember();
-        return accountFacade.getList(member);
+        return accountApiFacade.getList(member);
     }
 
     @PatchMapping("/tran")
     public ResponseEntity<?> tranAccount(@RequestBody AccountTranDto dto) {
         Member member = jwtManager.requireMember();
-        return accountFacade.tranAccount(dto, member);
+        return accountApiFacade.tranAccount(dto, member);
     }
 
     @PatchMapping("/deposit")
     public ResponseEntity<?> deposit(@RequestBody AccountTranDto dto) {
         Member member = jwtManager.requireMember();
-        return accountFacade.deposit(dto, member);
+        return accountApiFacade.deposit(dto, member);
     }
 
     @PatchMapping("/change/name")
     public ResponseEntity<?> changeAccountName(@RequestBody AccountRequestDto dto) {
         Member member = jwtManager.requireMember();
-        return accountFacade.changeAccountName(dto, member);
+        return accountApiFacade.changeAccountName(dto, member);
     }
 
     @DeleteMapping("/delete")
     public ResponseEntity<?> deleteAccount(@RequestParam String account) {
         Member member = jwtManager.requireMember();
-        return accountFacade.delete(account, member);
+        return accountApiFacade.delete(account, member);
     }
 
     @PostMapping("/{account}/terminate")
     public ResponseEntity<?> terminateAccount(@PathVariable String account, @RequestBody AccountTerminationRequestDto dto) {
         Member member = jwtManager.requireMember();
-        return accountFacade.terminate(account, dto.getSettlementAccount(), member);
+        return accountApiFacade.terminate(account, dto.getSettlementAccount(), member);
     }
 
     @GetMapping("/{account}/termination-preview")
     public ResponseEntity<?> previewTermination(@PathVariable String account, @RequestParam String settlementAccount) {
         Member member = jwtManager.requireMember();
-        return accountFacade.previewTermination(account, settlementAccount, member);
+        return accountApiFacade.previewTermination(account, settlementAccount, member);
     }
 
     @GetMapping("/transactions")
     public ResponseEntity<?> getTransactions(@RequestParam String account, @RequestParam(defaultValue = "0") int page) {
         Member member = jwtManager.requireMember();
-        return accountFacade.getListByAccount(account, page, member);
+        return accountApiFacade.getListByAccount(account, page, member);
     }
 
     @PatchMapping("/transactions/{id}/cancel")
     public ResponseEntity<?> cancelTransaction(@PathVariable Long id) {
         Member member = jwtManager.requireMember();
-        return accountFacade.cancel(id, member);
+        return accountApiFacade.cancel(id, member);
     }
 }

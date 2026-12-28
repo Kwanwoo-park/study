@@ -1,5 +1,6 @@
 package spring.study.account.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import spring.study.account.entity.Account;
@@ -13,18 +14,16 @@ import java.time.LocalDate;
 
 @Getter
 @NoArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class AccountResponseDto {
     private String account;
     private long amount;
     private String name;
     private AccountType accountType;
     private AccountStatus accountStatus;
-    private BigDecimal annualInterestRate;
     private BigDecimal annualInterestRatePercent;
-    private LocalDateTime openedAt;
     private LocalDateTime maturityAt;
     private long estimatedInterest;
-    private long interestPaidAmount;
     private String savingsSourceAccount;
     private Long monthlySavingsAmount;
     private Integer monthlySavingsDay;
@@ -39,14 +38,11 @@ public class AccountResponseDto {
         this.name = entity.getName();
         this.accountType = entity.getAccountType();
         this.accountStatus = entity.getAccountStatus();
-        this.annualInterestRate = entity.getAnnualInterestRate();
         this.annualInterestRatePercent = entity.getAnnualInterestRate().multiply(BigDecimal.valueOf(100L));
-        this.openedAt = entity.getOpenedAt();
         this.maturityAt = entity.getMaturityAt();
         this.estimatedInterest = entity.getAccountStatus() == AccountStatus.TERMINATED
                 ? entity.getInterestPaidAmount()
                 : entity.interestAt(LocalDateTime.now()).setScale(0, RoundingMode.DOWN).longValue();
-        this.interestPaidAmount = entity.getInterestPaidAmount();
         this.savingsSourceAccount = entity.getSavingsSourceAccount() == null
                 ? null
                 : entity.getSavingsSourceAccount().getAccount();

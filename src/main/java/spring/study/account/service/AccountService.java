@@ -1,16 +1,18 @@
 package spring.study.account.service;
 
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.stereotype.Service;
-import spring.study.account.dto.AccountResponseDto;
-import spring.study.account.dto.AccountNumberProjection;
-import spring.study.account.dto.AccountSettlementResult;
 import spring.study.account.dto.AccountCreateRequestDto;
+import spring.study.account.dto.AccountNumberProjection;
+import spring.study.account.dto.AccountOption;
+import spring.study.account.dto.AccountResponseDto;
+import spring.study.account.dto.AccountSettlementResult;
+import spring.study.account.dto.TransferRecipient;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountStatus;
+import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountType;
 import spring.study.account.repository.AccountRepository;
 import spring.study.common.exception.BusinessStateException;
@@ -18,14 +20,18 @@ import spring.study.member.entity.Member;
 import spring.study.payment.PaymentApproval;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 @RequiredArgsConstructor
 public class AccountService {
+    private static final List<AccountType> RECIPIENT_TYPES =
+            List.of(AccountType.DEPOSIT_WITHDRAWAL, AccountType.INSTALLMENT_SAVINGS);
+
     private final AccountRepository accountRepository;
     private final PaymentApproval approval;
 
@@ -92,28 +98,42 @@ public class AccountService {
     }
 
     @Transactional(readOnly = true)
-    public Account findByAccount(String accountNum) {
-        return accountRepository.findById(accountNum).orElseThrow(() -> new BadCredentialsException(
-                "존재하지 않는 계좌입니다"
-        ));
+    public Optional<Long> findAccountOwnerId(String number) {
+        if (number == null || number.isBlank()) return Optional.empty();
+        return accountRepository.findOwnerId(number, AccountStatus.DELETED);
     }
 
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY)
     public Account findByAccountForUpdate(String accountNum) {
         return accountRepository.findByAccount(accountNum)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 계좌입니다"));
     }
 
-    /** Transfers, payments and settlements must acquire both row locks in the same order. */
+    /** Always in money movement order, independent of the database lock order. */
+    public record LockedAccounts(Account source, Account target) {}
+
+    /** Transfers, payments, settlements and reversals acquire both row locks in account number order. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Account[] lockPair(String source, String target) {
+    public LockedAccounts lockPair(String source, String target) {
         if (source == null || source.isBlank() || target == null || target.isBlank())
             throw new IllegalArgumentException("존재하지 않는 계좌입니다");
         if (source.equals(target)) throw new IllegalArgumentException("같은 계좌로 이체할 수 없습니다");
-        if (source.compareTo(target) < 0)
-            return new Account[]{findByAccountForUpdate(source), findByAccountForUpdate(target)};
+        if (source.compareTo(target) < 0) {
+            return new LockedAccounts(findByAccountForUpdate(source), findByAccountForUpdate(target));
+        }
         Account recipient = findByAccountForUpdate(target);
-        return new Account[]{findByAccountForUpdate(source), recipient};
+        return new LockedAccounts(findByAccountForUpdate(source), recipient);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LockedAccounts lockForReversal(AccountTransaction original) {
+        Account source = original.getDepositAccount();
+        Account target = original.getWithdrawalAccount();
+        if (source == null && target == null) throw new IllegalStateException("거래 계좌 잠금에 실패했습니다");
+        // A deposit or withdrawal has only one leg.
+        if (source == null) return new LockedAccounts(null, findByAccountForUpdate(target.getAccount()));
+        if (target == null) return new LockedAccounts(findByAccountForUpdate(source.getAccount()), null);
+        return lockPair(source.getAccount(), target.getAccount());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -138,24 +158,29 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public List<AccountResponseDto> findByMember(Member member) {
-        return accountRepository.findByMember(member).stream()
-                .filter(account -> account.getAccountStatus() != AccountStatus.DELETED)
-                .map(AccountResponseDto::new).toList();
+        return accountRepository.findByMemberAndAccountStatusNot(member, AccountStatus.DELETED)
+                .stream().map(AccountResponseDto::new).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<AccountResponseDto> findActiveByMember(Member member) {
-        return accountRepository.findByMemberAndAccountStatus(member, AccountStatus.ACTIVE).stream().map(AccountResponseDto::new).toList();
+    public boolean hasTransferRecipient(Member member) {
+        return accountRepository.existsByMemberAndAccountStatusAndAccountTypeIn(member, AccountStatus.ACTIVE, RECIPIENT_TYPES);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TransferRecipient> transferRecipients(Member member) {
+        return accountRepository.findRecipients(member, AccountStatus.ACTIVE, RECIPIENT_TYPES);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AccountOption> paymentOptions(Member member) {
+        return accountRepository.findOptionsByMemberAndAccountTypeAndAccountStatus(
+                member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE);
     }
 
     @Transactional(readOnly = true)
     public List<Account> findAll() {
         return accountRepository.findAll();
-    }
-
-    @Transactional(readOnly = true)
-    public boolean existsByAccount(String accountNum) {
-        return accountRepository.existsById(accountNum);
     }
 
     @Transactional(readOnly = true)
@@ -165,14 +190,12 @@ public class AccountService {
         return accountRepository.existsBySavingsAutoTransfer_SourceAccountAndAccountStatusIn(sourceAccount, List.of(AccountStatus.ACTIVE, AccountStatus.MATURED));
     }
 
-    @Transactional
-    public void changeAccountName(String accountNum, String name) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void changeAccountName(Account account, String name) {
         if (name == null || name.isBlank())
             throw new IllegalArgumentException("계좌명을 입력해주세요");
         else if (name.trim().length() > 100)
             throw new IllegalArgumentException("계좌명은 100자 이하여야 합니다");
-
-        Account account = findByAccount(accountNum);
 
         account.changeName(name.trim());
     }
@@ -247,11 +270,23 @@ public class AccountService {
         account.accrueInterestUntil(now);
     }
 
-    public void accrueInterest(Account account, LocalDateTime calculationTime) {
-        if (account != null) prepareBalanceChange(account, calculationTime);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reverseBalances(LockedAccounts reversal, long amount, LocalDateTime time) {
+        Account source = reversal.source();
+        Account target = reversal.target();
+        if (source != null) {
+            validateWithdrawal(source);
+            prepareBalanceChange(source, time);
+            if (source.getAmount() < amount) throw new IllegalArgumentException("취소할 계좌의 잔액이 부족합니다");
+            source.subAmount(amount);
+        }
+        if (target != null) {
+            prepareBalanceChange(target, time);
+            target.addAmount(amount);
+        }
     }
 
-    public void validateWithdrawal(Account account) {
+    private void validateWithdrawal(Account account) {
         if (account.getAccountType() == AccountType.INSTALLMENT_SAVINGS) {
             throw new IllegalArgumentException("적금 계좌에서는 출금 또는 이체할 수 없습니다");
         }
@@ -262,9 +297,13 @@ public class AccountService {
 
     @Transactional
     public void deleteByAccount(String accountNum) {
-        Account account = findByAccountForUpdate(accountNum);
+        deleteLockedAccount(findByAccountForUpdate(accountNum));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteLockedAccount(Account account) {
         validateClosable(account);
-        if (account.getMember() != null && accountNum.equals(account.getMember().getSupportAccount()))
+        if (account.getMember() != null && account.getAccount().equals(account.getMember().getSupportAccount()))
             account.getMember().receiveSupportIn(null);
         account.setAccountStatus(AccountStatus.DELETED);
     }
@@ -319,7 +358,7 @@ public class AccountService {
     }
 
     private void validateSettlement(Account source, Account settlementAccount, Member member) {
-        if (source.getMember() == null || !source.getMember().getId().equals(member.getId()) || settlementAccount.getMember() == null || !settlementAccount.getMember().getId().equals(member.getId())) {
+        if (!source.isOwnedBy(member) || !settlementAccount.isOwnedBy(member)) {
             throw new SecurityException("본인 계좌로만 해지 정산할 수 있습니다");
         } else if (!source.isInterestBearing()) {
             throw new IllegalArgumentException("예적금 계좌만 해지할 수 있습니다");
@@ -358,20 +397,18 @@ public class AccountService {
     }
 
     private Account selectAndLockSource(Member member, String requestedSource, String selectionRequired, String invalidAccount) {
-        List<Account> checkingAccounts = accountRepository.findByMemberAndAccountTypeAndAccountStatus(member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE);
-        Account selected;
-
-        if (requestedSource == null || requestedSource.isBlank()) {
-            if (checkingAccounts.size() != 1) throw new IllegalArgumentException(selectionRequired);
-            selected = checkingAccounts.get(0);
-        } else {
-            selected = checkingAccounts.stream()
-                    .filter(account -> account.getAccount().equals(requestedSource))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException(invalidAccount));
+        String selected = requestedSource;
+        if (selected == null || selected.isBlank()) {
+            // Two numbers suffice to distinguish a single choice from multiple candidates.
+            List<AccountNumberProjection> candidates = accountRepository.findFirst2ByMemberAndAccountTypeAndAccountStatus(
+                    member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE);
+            if (candidates.size() != 1) throw new IllegalArgumentException(selectionRequired);
+            selected = candidates.get(0).account();
         }
 
-        Account lockedSource = findByAccountForUpdate(selected.getAccount());
+        Account lockedSource = accountRepository.findByAccountAndMemberAndAccountTypeAndAccountStatus(
+                        selected, member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE)
+                .orElseThrow(() -> new IllegalArgumentException(invalidAccount));
         if (!isOwnActiveChecking(lockedSource, member)) throw new IllegalArgumentException(invalidAccount);
         return lockedSource;
     }
@@ -415,8 +452,7 @@ public class AccountService {
     }
 
     private boolean isOwnActiveChecking(Account account, Member member) {
-        return account != null && account.getMember() != null && member != null
-                && account.getMember().getId().equals(member.getId())
+        return account != null && account.isOwnedBy(member)
                 && account.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL
                 && account.getAccountStatus() == AccountStatus.ACTIVE;
     }

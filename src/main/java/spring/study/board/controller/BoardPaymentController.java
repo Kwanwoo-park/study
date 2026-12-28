@@ -10,13 +10,16 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import spring.study.board.dto.BoardPurchaseRequest;
 import spring.study.board.facade.BoardPaymentApiFacade;
+import spring.study.board.facade.BoardPaymentViewFacade;
 import spring.study.common.service.JwtManager;
+import spring.study.member.entity.Member;
 
 @Controller
 @RequiredArgsConstructor
 public class BoardPaymentController {
     private final JwtManager jwt;
     private final BoardPaymentApiFacade payments;
+    private final BoardPaymentViewFacade views;
 
     @GetMapping("/api/board/purchase")
     public ResponseEntity<?> options(CsrfToken token) {
@@ -30,9 +33,9 @@ public class BoardPaymentController {
 
     @GetMapping("/board/purchases")
     public String history(Model model, @RequestParam(defaultValue = "0") int page, HttpServletResponse response) {
-        var member = jwt.getLoginMember();
+        Member member = jwt.getLoginMember();
         if (member == null) return "redirect:/member/login?url=/board/purchases";
         response.setHeader("Cache-Control", "no-store");
-        return payments.history(model, member, page);
+        return views.history(model, member, page);
     }
 }

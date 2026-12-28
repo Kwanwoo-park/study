@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +66,7 @@ class BoardPaymentPersistenceTest {
     @Autowired MemberRepository members;
     @Autowired AccountRepository accounts;
     @Autowired AccountTransactionService ledger;
-    @Autowired AccountApiFacade accountFacade;
+    @Autowired AccountApiFacade accountApiFacade;
     @Autowired BoardPaymentApiFacade payments;
     @Autowired BoardPurchases purchases;
     @Autowired BoardService boards;
@@ -99,8 +100,8 @@ class BoardPaymentPersistenceTest {
     @Test
     void concurrentRetriesFromDifferentAccountsIssueOneReceiptAndNoReversibleTransfer() throws Exception {
         Account other = account(buyer, 2_000L);
-        var second = new BoardPurchaseRequest(post.getId(), other.getAccount(), 750L);
-        var receipts = together(() -> purchase(request), () -> purchase(second));
+        BoardPurchaseRequest second = new BoardPurchaseRequest(post.getId(), other.getAccount(), 750L);
+        List<Map<?, ?>> receipts = together(() -> purchase(request), () -> purchase(second));
         assertThat(receipts.get(0).get("transactionId")).isEqualTo(receipts.get(1).get("transactionId"));
         assertThat(receipts).extracting(receipt -> (Boolean) receipt.get("alreadyPurchased"))
                 .containsExactlyInAnyOrder(true, false);
@@ -115,8 +116,8 @@ class BoardPaymentPersistenceTest {
             assertThat(payment.getTransactionType()).isEqualTo(AccountTransactionType.PAYMENT);
             assertThat(payment.getTransactionStatus()).isEqualTo(AccountTransactionStatus.COMPLETED);
             assertThat(payment.getFee()).isZero();
-            var debit = new AccountTransactionResponseDto(payment, buyer);
-            var credit = new AccountTransactionResponseDto(payment, seller);
+            AccountTransactionResponseDto debit = new AccountTransactionResponseDto(payment, buyer);
+            AccountTransactionResponseDto credit = new AccountTransactionResponseDto(payment, seller);
             assertThat(debit.isCancelable()).isFalse();
             assertThat(debit.getBalanceAfterTransaction()).isEqualTo(1_250L);
             assertThat(debit.getDepositAccount()).isNull();
@@ -124,7 +125,7 @@ class BoardPaymentPersistenceTest {
             assertThat(credit.getWithdrawalAccount()).isNull();
             assertThat(credit.getBalanceAfterTransaction()).isNull();
             assertThat(credit.getDepositAccount()).isEqualTo(payout.getAccount());
-            assertThat(accountFacade.cancel(payment.getId(), buyer).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(accountApiFacade.cancel(payment.getId(), buyer).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         });
         assertThat(balance(payout)).isEqualTo(850L);
         assertThat(visibility.canViewBoard(post, buyer)).isTrue();
@@ -132,9 +133,9 @@ class BoardPaymentPersistenceTest {
 
     @Test
     void competingPostsCannotSpendTheSameBalanceTwice() throws Exception {
-        var secondPost = listing();
-        var shared = account(buyer, 1_000);
-        var results = together(() -> tryPurchase(post, shared), () -> tryPurchase(secondPost, shared));
+        Board secondPost = listing();
+        Account shared = account(buyer, 1_000);
+        List<Boolean> results = together(() -> tryPurchase(post, shared), () -> tryPurchase(secondPost, shared));
         assertThat(results).containsExactlyInAnyOrder(true, false);
         assertThat(balance(shared)).isEqualTo(250);
         assertThat(balance(payout)).isEqualTo(850);
@@ -156,10 +157,10 @@ class BoardPaymentPersistenceTest {
                 .isInstanceOf(BusinessStateException.class);
         assertThatThrownBy(() -> payments.purchase(seller, request)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> payments.purchase(member(), request)).isInstanceOf(IllegalArgumentException.class);
-        var low = account(buyer, 749L);
+        Account low = account(buyer, 749L);
         assertThatThrownBy(() -> payments.purchase(buyer, new BoardPurchaseRequest(post.getId(), low.getAccount(), 750)))
                 .isInstanceOf(BusinessStateException.class);
-        var savings = accounts.save(Account.builder().account(UUID.randomUUID().toString()).name("savings")
+        Account savings = accounts.save(Account.builder().account(UUID.randomUUID().toString()).name("savings")
                 .amount(5000).member(buyer).accountType(AccountType.TIME_DEPOSIT).build());
         assertThatThrownBy(() -> payments.purchase(buyer, new BoardPurchaseRequest(post.getId(), savings.getAccount(), 750)))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -174,7 +175,7 @@ class BoardPaymentPersistenceTest {
     void invisibleUnpublishedAndFreePostsCannotBePurchased() {
         boards.updateBoard(post.getId(), post.getContent(), CommonVisibility.PRIVATE);
         assertThatThrownBy(() -> payments.purchase(buyer, request)).isInstanceOf(ResponseStatusException.class);
-        var free = boards.save(Board.builder().member(seller).content("free").build());
+        Board free = boards.save(Board.builder().member(seller).content("free").build());
         assertThatThrownBy(() -> payments.purchase(buyer, new BoardPurchaseRequest(free.getId(), source.getAccount(), 750)))
                 .isInstanceOf(IllegalArgumentException.class);
         post.setPublication("TRASH");
@@ -185,7 +186,7 @@ class BoardPaymentPersistenceTest {
 
     @Test
     void archiveShowsOnlyTheFirstFreePhotoAndHonorsVisibilityChanges() {
-        var free = boards.save(Board.builder().member(seller).content("free").build());
+        Board free = boards.save(Board.builder().member(seller).content("free").build());
         images.save(BoardImg.builder().board(free).imgSrc("/images/first.jpg").build());
         images.save(BoardImg.builder().board(free).imgSrc("/images/second.jpg").build());
         bookmarks.save(buyer, free);
@@ -200,11 +201,11 @@ class BoardPaymentPersistenceTest {
 
     @Test
     void previewsSearchDiscussionAndPhotosRespectPurchaseAndVisibility() throws Exception {
-        var image = images.save(BoardImg.builder().board(post).imgSrc(BoardImg.paidObjectKey("test.jpg")).build());
-        var comment = comments.save(Comment.builder().member(seller).board(post).comments("comment" + seller.getId()).build());
-        var reply = replies.save(Reply.builder().member(seller).comment(comment).reply("reply" + seller.getId()).build());
+        BoardImg image = images.save(BoardImg.builder().board(post).imgSrc(BoardImg.paidObjectKey("test.jpg")).build());
+        Comment comment = comments.save(Comment.builder().member(seller).board(post).comments("comment" + seller.getId()).build());
+        Reply reply = replies.save(Reply.builder().member(seller).comment(comment).reply("reply" + seller.getId()).build());
         bookmarks.save(buyer, post);
-        var cursor = BoardCursor.parse(0, 20, null);
+        BoardCursor cursor = BoardCursor.parse(0, 20, null);
         assertThat(visibility.canViewBoard(post, buyer)).isFalse();
         assertThat(visibility.canViewBoard(post, seller)).isTrue();
         assertThat(details.find(post.getId(), seller).orElseThrow().board().getContent()).isEqualTo(post.getContent());
@@ -217,7 +218,7 @@ class BoardPaymentPersistenceTest {
         }
         assertThat(boards.searchCards(buyer, post.getPreview(), true, null, 0).get(0).hits())
                 .extracting(BoardSearchHit::text).containsExactly("[유료] " + post.getPreview());
-        var preview = new BoardBookmarkDto(post.getId(), seller.getName(), "[유료] " + post.getPreview(), null);
+        BoardBookmarkDto preview = new BoardBookmarkDto(post.getId(), seller.getName(), "[유료] " + post.getPreview(), null);
         assertThat(boards.sharedPreviews(List.of(post.getId()), buyer)).containsExactly(preview);
         assertThat(bookmarks.list(buyer, 0)).containsExactly(preview);
         assertThat(organizer.bookmarks(buyer)).singleElement().satisfies(saved -> {
@@ -230,7 +231,7 @@ class BoardPaymentPersistenceTest {
         assertThat(boards.homeFeed(buyer, cursor).boards()).singleElement().satisfies(this::assertLocked);
 
         payments.purchase(buyer, request);
-        var unlocked = details.find(post.getId(), buyer).orElseThrow().board();
+        BoardResponseDto unlocked = details.find(post.getId(), buyer).orElseThrow().board();
         assertThat(unlocked.isLocked()).isFalse();
         assertThat(unlocked.getContent()).isEqualTo(post.getContent());
         assertThat(unlocked.getImg()).extracting(BoardResponseDto.Photo::imgSrc)
@@ -238,7 +239,7 @@ class BoardPaymentPersistenceTest {
         assertThat(boards.homeFeed(buyer, cursor).boards().get(0).isLocked()).isFalse();
         assertThat(boards.searchCards(buyer, reply.getReply(), true, null, 0)).isNotEmpty();
         when(storage.readPaidPhoto(argThat(photo -> photo.getImgSrc().equals(image.getImgSrc())))).thenReturn(new byte[]{1, 2, 3});
-        var photo = photos.paidPhoto(post.getId(), image.getId(), buyer);
+        ResponseEntity<byte[]> photo = photos.paidPhoto(post.getId(), image.getId(), buyer);
         assertThat(photo.getHeaders().getCacheControl()).contains("no-store");
         assertThat(photo.getBody()).containsExactly(1, 2, 3);
         assertThat(photos.paidPhoto(post.getId(), image.getId() + 1, buyer).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -279,7 +280,7 @@ class BoardPaymentPersistenceTest {
     }
 
     private Board listing() {
-        var board = Board.builder().member(seller).content("body" + UUID.randomUUID()).build();
+        Board board = Board.builder().member(seller).content("body" + UUID.randomUUID()).build();
         board.setPrice(750);
         board.setPayoutAccount(payout.getAccount());
         board.setPreview("preview" + UUID.randomUUID());

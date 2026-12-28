@@ -4,16 +4,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import spring.study.account.component.TransactionAlerts;
 import spring.study.account.dto.AccountSettlementResult;
 import spring.study.account.dto.AccountTranDto;
+import spring.study.account.dto.AccountTransactionCancellation;
+import spring.study.account.dto.AccountTransactionResponseDto;
 import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransactionStatus;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.account.entity.AccountType;
+import spring.study.account.entity.CancellationEligibility;
 import spring.study.account.repository.AccountRepository;
 import spring.study.account.service.AccountService;
 import spring.study.account.service.AccountTransactionService;
@@ -75,6 +79,8 @@ class AccountMoneySafetyTest {
                 .transactionTime(LocalDateTime.now()).amount(10_000L).build();
         when(transactionService.findUpdate(1L)).thenReturn(transfer);
 
+        assertThat(new AccountTransactionResponseDto(transfer, sender).isCancelable()).isTrue();
+        assertThat(new AccountTransactionResponseDto(transfer, receiver).isCancelable()).isFalse();
         assertThat(facade.cancel(1L, receiver).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         assertThat(transfer.getTransactionStatus()).isEqualTo(AccountTransactionStatus.COMPLETED);
@@ -82,6 +88,48 @@ class AccountMoneySafetyTest {
         assertThat(target.getAmount()).isEqualTo(10_000L);
         verifyNoInteractions(repository, notifications);
         verify(transactionService, never()).cancelTransaction(any(), any(), any(), any());
+    }
+
+    @Test
+    void cancellationIncludesTheExactOneDayDeadline() {
+        Member owner = Member.builder().id(1L).build();
+        LocalDateTime opened = LocalDateTime.of(2026, 1, 1, 12, 0);
+        AccountTransaction deposit = AccountTransaction.builder()
+                .depositAccount(account("100", owner, AccountType.DEPOSIT_WITHDRAWAL, 10_000L))
+                .transactionType(AccountTransactionType.DEPOSIT).transactionStatus(AccountTransactionStatus.COMPLETED)
+                .transactionTime(opened).amount(10_000L).build();
+
+        LocalDateTime deadline = opened.plusDays(1);
+        assertThat(CancellationEligibility.evaluate(deposit, owner, deadline)).isEqualTo(CancellationEligibility.ALLOWED);
+        assertThat(CancellationEligibility.evaluate(deposit, owner, deadline.plusNanos(1))).isEqualTo(CancellationEligibility.EXPIRED);
+    }
+
+    @Test
+    void reversalLocksInNumberOrderButReturnsMoneyToSender() {
+        Member sender = Member.builder().id(1L).build();
+        Account source = account("100", sender, AccountType.DEPOSIT_WITHDRAWAL, 90_000L);
+        Account target = account("200", Member.builder().id(2L).build(), AccountType.DEPOSIT_WITHDRAWAL, 10_000L);
+        AccountTransaction transfer = AccountTransaction.builder().id(1L).withdrawalAccount(source).depositAccount(target)
+                .transactionType(AccountTransactionType.TRANSFER).transactionStatus(AccountTransactionStatus.COMPLETED)
+                .transactionTime(LocalDateTime.now()).amount(10_000L).build();
+        AccountTransaction reversal = AccountTransaction.builder().withdrawalAccount(target).depositAccount(source)
+                .transactionType(AccountTransactionType.CANCEL).transactionStatus(AccountTransactionStatus.COMPLETED)
+                .transactionTime(LocalDateTime.now()).amount(10_000L).build();
+        when(transactionService.findUpdate(1L)).thenReturn(transfer);
+        when(repository.findByAccount("100")).thenReturn(Optional.of(source));
+        when(repository.findByAccount("200")).thenReturn(Optional.of(target));
+        when(transactionService.cancelTransaction(eq(transfer), eq(target), eq(source), any()))
+                .thenReturn(new AccountTransactionCancellation(transfer, reversal));
+
+        assertThat(facade.cancel(1L, sender).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        InOrder locks = inOrder(repository);
+        locks.verify(repository).findByAccount("100");
+        locks.verify(repository).findByAccount("200");
+        assertThat(source.getAmount()).isEqualTo(100_000L);
+        assertThat(target.getAmount()).isZero();
+        assertThat(transfer.getTransactionStatus()).isEqualTo(AccountTransactionStatus.CANCELED);
+        assertThat(new AccountTransactionResponseDto(transfer, sender).isCancelable()).isFalse();
     }
 
     @Test

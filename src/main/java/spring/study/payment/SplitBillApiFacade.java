@@ -44,11 +44,11 @@ public class SplitBillApiFacade {
 
     public Room room(Member me, String code, Long meetingId) {
         ChatRoom room = rooms.room(me, code);
-        var meeting = meeting(room, meetingId);
+        ChatPoll meeting = meeting(room, meetingId);
         Set<Long> attending = meeting == null ? Set.of() : new HashSet<>(em.createQuery("""
                 select a.member.id from MeetingAttendance a where a.poll=:poll and a.answer='YES'
                 """, Long.class).setParameter("poll", meeting).getResultList());
-        var members = rooms.people(room).stream().filter(p -> p.id() != me.getId())
+        List<Candidate> members = rooms.people(room).stream().filter(p -> p.id() != me.getId())
                 .map(p -> new Candidate(p.id(), p.name(), attending.contains(p.id()))).toList();
         return new Room(Objects.requireNonNullElse(room.groupName(), "1:1 채팅방"),
                 meeting == null ? null : meeting.getTitle(), members);
@@ -63,19 +63,19 @@ public class SplitBillApiFacade {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public long create(Member me, Create request) {
         checkKey(request.requestKey());
-        var title = text(request.title(), 60);
-        var members = request.members();
+        String title = text(request.title(), 60);
+        List<Long> members = request.members();
         require(members != null && !members.isEmpty() && members.size() <= 50
                         && members.stream().noneMatch(Objects::isNull) && !members.contains(me.getId())
                         && new HashSet<>(members).size() == members.size(), "본인을 제외한 참여자를 1~50명 선택해 주세요.");
         long total = wholeWon(request.total());
         require(total >= members.size() + 1L && total <= MAX_AMOUNT * (members.size() + 1L),
                 "한 명당 1원부터 100만 원까지 나눌 수 있습니다.");
-        var room = rooms.lock(me, text(request.room(), 255));
-        var existing = em.createQuery("from SplitBill b where b.owner=:me and b.requestKey=:key", SplitBill.class)
+        ChatRoom room = rooms.lock(me, text(request.room(), 255));
+        SplitBill existing = em.createQuery("from SplitBill b where b.owner=:me and b.requestKey=:key", SplitBill.class)
                 .setParameter("me", me).setParameter("key", request.requestKey()).getSingleResultOrNull();
         if (existing != null) {
-            var previous = existing.shares.stream().map(s -> s.member == null ? null : s.member.getId()).toList();
+            List<Long> previous = existing.shares.stream().map(s -> s.member == null ? null : s.member.getId()).toList();
             if (!existing.room.getId().equals(room.getId()) || !Objects.equals(existing.meetingId, request.meeting())
                     || !existing.title.equals(title) || existing.total != total || !existing.payoutAccount.equals(request.account())
                     || previous.size() != members.size() || !previous.containsAll(members))
@@ -83,13 +83,13 @@ public class SplitBillApiFacade {
             return existing.id;
         }
         meeting(room, request.meeting());
-        var people = em.createQuery("""
+        List<Member> people = em.createQuery("""
                 select c.member from ChatRoomMember c where c.room=:room and c.member.id in :ids order by c.member.id
                 """, Member.class).setParameter("room", room).setParameter("ids", members).getResultList();
         require(people.size() == members.size() && people.stream().noneMatch(Member::isAccessBlocked),
                 "현재 채팅방에 참여 중인 회원만 선택해 주세요.");
         accounts.requirePayoutAccount(me, request.account());
-        var bill = new SplitBill();
+        SplitBill bill = new SplitBill();
         bill.owner = me;
         bill.createdAt = ServiceTime.now();
         bill.title = title;
@@ -100,13 +100,13 @@ public class SplitBillApiFacade {
         bill.room = room;
         bill.meetingId = request.meeting();
         for (Member person : people) {
-            var share = new SplitShare();
+            SplitShare share = new SplitShare();
             share.bill = bill;
             share.member = person;
             bill.shares.add(share);
         }
         em.persist(bill);
-        for (var person : people) {
+        for (Member person : people) {
             transfer.alert(person, me.getName() + "님이 " + won(bill.each()) + " 정산을 요청했어요.", link(bill));
         }
         return bill.id;
@@ -118,7 +118,7 @@ public class SplitBillApiFacade {
     public List<Bill> list(Member me, String room, int page) {
         require(page >= 0 && page < Integer.MAX_VALUE / 20, "페이지 번호를 확인해 주세요.");
         if (room != null) rooms.room(me, room);
-        var ids = em.createQuery("""
+        List<Long> ids = em.createQuery("""
                 select b.id from SplitBill b where (:room is null or b.room.roomId=:room)
                 and exists (select c.member.id from ChatRoomMember c where c.room=b.room and c.member=:me)
                 and (b.owner=:me or exists (select s.id from SplitShare s where s.bill=b and s.member=:me))
@@ -134,7 +134,7 @@ public class SplitBillApiFacade {
     }
 
     public Bill detail(Member me, long id) {
-        var bill = found(em.find(SplitBill.class, id));
+        SplitBill bill = found(em.find(SplitBill.class, id));
         rooms.room(me, bill.room.getRoomId());
         return view(bill, me, currentMembers(bill));
     }
@@ -145,7 +145,7 @@ public class SplitBillApiFacade {
     }
 
     private static SplitShare myShare(SplitBill bill, Member me) {
-        var share = bill.shares.stream().filter(s -> s.member != null && s.member.getId().equals(me.getId()))
+        SplitShare share = bill.shares.stream().filter(s -> s.member != null && s.member.getId().equals(me.getId()))
                 .findFirst().orElse(null);
         allowed(share != null);
         return share;
@@ -168,7 +168,7 @@ public class SplitBillApiFacade {
     }
 
     private SplitBill lock(Member me, long id) {
-        var code = found(em.createQuery("select b.room.roomId from SplitBill b where b.id=:id", String.class)
+        String code = found(em.createQuery("select b.room.roomId from SplitBill b where b.id=:id", String.class)
                 .setParameter("id", id).getSingleResultOrNull());
         rooms.lock(me, code);
         return found(em.find(SplitBill.class, id, LockModeType.PESSIMISTIC_WRITE));
@@ -176,8 +176,8 @@ public class SplitBillApiFacade {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Receipt pay(Member me, Pay request) {
-        var bill = lock(me, request.bill());
-        var share = myShare(bill, me);
+        SplitBill bill = lock(me, request.bill());
+        SplitShare share = myShare(bill, me);
         if (share.payment != null) return new Receipt(share.payment.getId(), true);
         if (bill.closedAt != null || !currentMembers(bill).contains(bill.owner.getId()))
             throw new BusinessStateException("종료된 정산입니다.");
@@ -191,12 +191,12 @@ public class SplitBillApiFacade {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public int remind(Member me, long id) {
-        var bill = lock(me, id);
+        SplitBill bill = lock(me, id);
         allowed(bill.owner.getId().equals(me.getId()));
         if (bill.closedAt != null || !canRemind(bill)) throw new BusinessStateException("진행 중인 정산만 하루 한 번 알릴 수 있습니다.");
-        var current = currentMembers(bill);
+        Set<Long> current = currentMembers(bill);
         int sent = 0;
-        for (var share : bill.shares) {
+        for (SplitShare share : bill.shares) {
             if (share.payment != null || share.member == null || !current.contains(share.member.getId())) continue;
             transfer.alert(share.member, me.getName() + "님에게 정산할 " + won(bill.each()) + "이 남아 있어요.", link(bill));
             sent++;
@@ -208,12 +208,12 @@ public class SplitBillApiFacade {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void close(Member me, long id) {
-        var bill = lock(me, id);
+        SplitBill bill = lock(me, id);
         allowed(bill.owner.getId().equals(me.getId()));
         if (bill.closedAt != null || bill.shares.stream().allMatch(s -> s.payment != null)) return;
         bill.closedAt = ServiceTime.now();
-        var current = currentMembers(bill);
-        for (var s : bill.shares) {
+        Set<Long> current = currentMembers(bill);
+        for (SplitShare s : bill.shares) {
             if (s.member != null && s.payment == null && current.contains(s.member.getId()))
                 transfer.alert(s.member, me.getName() + "님이 남은 정산 요청을 마감했어요.", link(bill));
         }

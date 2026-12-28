@@ -5,7 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import spring.study.account.dto.AccountResponseDto;
+import spring.study.account.dto.TransferRecipient;
 import spring.study.account.service.AccountService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
@@ -43,10 +43,10 @@ public class AccountViewFacade {
         }
 
         Member transferMember = memberService.findMember(email);
-        List<AccountResponseDto> transferAccounts = accountService.findActiveByMember(transferMember);
+        List<TransferRecipient> transferAccounts = accountService.transferRecipients(transferMember);
 
         if (transferAccounts.size() == 1) {
-            redirectAttributes.addAttribute("tranAccount", transferAccounts.get(0).getAccount());
+            redirectAttributes.addAttribute("tranAccount", transferAccounts.get(0).account());
             redirectAttributes.addAttribute("tranName", transferMember.getName());
             return "redirect:/account";
         }

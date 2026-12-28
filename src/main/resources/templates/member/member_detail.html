@@ -32,7 +32,7 @@
               </a>
               <a id="memberTransferBtn"
                  class="btn btn-primary"
-                 th:if="${transferAccounts != null and !transferAccounts.isEmpty()}"
+                 th:if="${canTransfer}"
                  th:href="@{/account/transfer(email=${member.email})}">
                 계좌이체
               </a>

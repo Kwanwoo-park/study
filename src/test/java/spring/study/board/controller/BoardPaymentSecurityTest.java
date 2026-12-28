@@ -1,5 +1,6 @@
 package spring.study.board.controller;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -7,15 +8,18 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import spring.study.board.config.BoardPaymentSecurity;
 import spring.study.board.dto.BoardPurchaseRequest;
 import spring.study.board.facade.BoardPaymentApiFacade;
+import spring.study.board.facade.BoardPaymentViewFacade;
 import spring.study.common.component.RateLimitTestConfig;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
@@ -47,8 +51,8 @@ class BoardPaymentSecurityTest {
 
     @Test
     void supportAndExpensesRequireTheLoggedInMemberAndTheirOwnCsrfCookie() throws Exception {
-        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        var me = Member.builder().id(81L).email("support@example.test").role(Role.USER).pwd("unused").build();
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        Member me = Member.builder().id(81L).email("support@example.test").role(Role.USER).pwd("unused").build();
         String api = "/api/payments/";
         mvc.perform(get(api + "options")).andExpect(status().isUnauthorized());
         for (String path : java.util.List.of("support", "pay", "settings", "splits", "splits/1/remind", "splits/1/close")) {
@@ -58,11 +62,12 @@ class BoardPaymentSecurityTest {
         verifyNoInteractions(support, splits);
         when(support.options(eq(me), anyString())).thenAnswer(call ->
                 new SupportApiFacade.Options(java.util.List.of(), null, call.getArgument(1)));
-        var response = mvc.perform(get(api + "options").with(user(me))).andExpect(status().isOk()).andReturn().getResponse();
-        var token = tools.jackson.databind.json.JsonMapper.builder().build()
+        MockHttpServletResponse response = mvc.perform(get(api + "options").with(user(me)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String token = tools.jackson.databind.json.JsonMapper.builder().build()
                 .readTree(response.getContentAsString()).get("token").asString();
-        var cookie = response.getCookie("MEMBER-PAYMENT-CSRF");
-        var pay = new SplitBillApiFacade.Pay(12, "123", java.math.BigDecimal.valueOf(500));
+        Cookie cookie = response.getCookie("MEMBER-PAYMENT-CSRF");
+        SplitBillApiFacade.Pay pay = new SplitBillApiFacade.Pay(12, "123", java.math.BigDecimal.valueOf(500));
         when(splits.pay(me, pay)).thenReturn(new SplitBillApiFacade.Receipt(7, false));
         mvc.perform(post(api + "pay").with(user(me)).cookie(cookie).header("X-XSRF-TOKEN", token)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -77,8 +82,8 @@ class BoardPaymentSecurityTest {
 
     @Test
     void onlyLoggedInBuyerWithTheMatchingTokenMayPay() throws Exception {
-        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        var buyer = Member.builder().id(5L).email("buyer@example.test").role(Role.USER).pwd("unused").build();
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        Member buyer = Member.builder().id(5L).email("buyer@example.test").role(Role.USER).pwd("unused").build();
         String path = "/api/board/purchase";
         String request = """
                 {"boardId":7,"account":"123","expectedPrice":350}
@@ -90,11 +95,12 @@ class BoardPaymentSecurityTest {
 
         when(payments.options(eq(buyer), anyString())).thenAnswer(call ->
                 ResponseEntity.ok(Map.of("token", call.getArgument(1, String.class))));
-        var response = mvc.perform(get(path).with(user(buyer))).andExpect(status().isOk()).andReturn().getResponse();
-        var token = tools.jackson.databind.json.JsonMapper.builder().build()
+        MockHttpServletResponse response = mvc.perform(get(path).with(user(buyer)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String token = tools.jackson.databind.json.JsonMapper.builder().build()
                 .readTree(response.getContentAsString()).get("token").asString();
-        var cookie = response.getCookie("BOARD-PAYMENT-CSRF");
-        var purchase = new BoardPurchaseRequest(7L, "123", 350);
+        Cookie cookie = response.getCookie("BOARD-PAYMENT-CSRF");
+        BoardPurchaseRequest purchase = new BoardPurchaseRequest(7L, "123", 350);
         doReturn(ResponseEntity.ok(Map.of("result", 10))).when(payments).purchase(buyer, purchase);
         mvc.perform(post(path).with(user(buyer)).cookie(cookie).header("X-XSRF-TOKEN", token)
                 .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isOk());
@@ -107,6 +113,7 @@ class BoardPaymentSecurityTest {
     @Import({RateLimitTestConfig.class, BoardPaymentSecurity.class, BoardPaymentController.class, PaymentController.class, JwtManager.class})
     static class Config {
         @Bean JwtAuthenticationFilter jwt() { return JwtFilterFixture.anonymous(mock(JwtCookieService.class)); }
+        @Bean BoardPaymentViewFacade views() { return mock(BoardPaymentViewFacade.class); }
         @Bean BoardPaymentApiFacade payments() { return mock(BoardPaymentApiFacade.class); }
         @Bean SupportApiFacade support() { return mock(SupportApiFacade.class); }
         @Bean SplitBillApiFacade splits() { return mock(SplitBillApiFacade.class); }
