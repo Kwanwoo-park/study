@@ -1,9 +1,12 @@
 package spring.study.studio.project;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.component.ModerationPolicy;
+import spring.study.common.web.ApiResponses;
+import spring.study.common.web.ApiResponses.Payload;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -80,9 +83,9 @@ public class TemplateController {
     }
 
     @GetMapping("/sales")
-    public TemplateStoreApiFacade.Dashboard sales(@AuthenticationPrincipal Member me,
+    public ResponseEntity<Payload<TemplateStoreApiFacade.Dashboard>> sales(@AuthenticationPrincipal Member me,
             @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
-        return store.sales(me, from, to);
+        return ApiResponses.object(store.sales(me, from, to));
     }
 
     @GetMapping("/shared/{key}/reviews")
@@ -109,17 +112,17 @@ public class TemplateController {
 
     @PutMapping("/{id}/sale")
     public void publish(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateStoreApiFacade.Sale input) {
-        var doc = templates.own(me, id);
+        TemplateLibrary.Document doc = templates.own(me, id);
         TemplateLibrary.checkRevision(doc.revision(), input.revision());
-        var preview = spring.study.studio.Checks.text(input.preview(), 120);
+        String preview = spring.study.studio.Checks.text(input.preview(), 120);
         require(moderation.validate(doc.title() + "\n" + preview + "\n" + doc.body(), me) == 0, "판매할 내용을 확인해 주세요.");
         store.publish(me, id, input);
     }
 
     @PostMapping("/shared/{key}/purchase")
-    public TemplateStoreApiFacade.Receipt buy(@AuthenticationPrincipal Member me, @PathVariable UUID key,
-                                           @RequestBody TemplateStoreApiFacade.Buy input) {
-        return store.buy(me, key, input);
+    public ResponseEntity<Payload<TemplateStoreApiFacade.Receipt>> buy(
+            @AuthenticationPrincipal Member me, @PathVariable UUID key, @RequestBody TemplateStoreApiFacade.Buy input) {
+        return ApiResponses.object(store.buy(me, key, input));
     }
 
     @PutMapping("/{id}")
@@ -130,7 +133,7 @@ public class TemplateController {
     @PutMapping("/{id}/share")
     public void share(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateLibrary.Share input) {
         if (input.shared()) {
-            var doc = templates.own(me, id);
+            TemplateLibrary.Document doc = templates.own(me, id);
             TemplateLibrary.checkRevision(doc.revision(), input.revision());
             require(moderation.validate(doc.title() + "\n" + doc.body(), me) == 0, "공유할 내용을 확인해 주세요.");
         }

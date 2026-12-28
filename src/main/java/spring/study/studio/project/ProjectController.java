@@ -1,8 +1,11 @@
 package spring.study.studio.project;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import spring.study.common.web.ApiResponses;
+import spring.study.common.web.ApiResponses.Payload;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -30,8 +33,9 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}")
-    public ProjectApiFacade.Details detail(@AuthenticationPrincipal Member me, @PathVariable long id) {
-        return projects.detail(me, id);
+    public ResponseEntity<Payload<ProjectApiFacade.Details>> detail(
+            @AuthenticationPrincipal Member me, @PathVariable long id) {
+        return ApiResponses.object(projects.detail(me, id));
     }
 
     @PutMapping("/{id}")
@@ -50,8 +54,9 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/template")
-    public TemplateLibrary.Document template(@AuthenticationPrincipal Member me, @PathVariable long id) {
-        return projects.export(me,id);
+    public ResponseEntity<Payload<TemplateLibrary.Document>> template(
+            @AuthenticationPrincipal Member me, @PathVariable long id) {
+        return ApiResponses.object(projects.export(me, id));
     }
 
     @GetMapping("/{id}/drafts")

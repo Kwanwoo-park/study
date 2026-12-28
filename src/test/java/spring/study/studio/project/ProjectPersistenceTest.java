@@ -59,7 +59,7 @@ class ProjectPersistenceTest {
     }
 
     private Member user(String name, int number) {
-        var m = Member.builder().email(name+"@example.test").name(name).pwd("test-hash")
+        Member m = Member.builder().email(name+"@example.test").name(name).pwd("test-hash")
                 .phone("0100000000"+number).birth("2000-01-01").profile("profile.png").role(Role.USER).build();
         em.persist(m);
         return m;
@@ -70,27 +70,29 @@ class ProjectPersistenceTest {
     @Autowired RoomCollaboration tasks;
 
     @Test void cloneResetsChecksKeepsCodeAndDatesAndSurvivesRevocation() {
-        var id = templates.save(me, null, new TemplateLibrary.Document("일주일", "# 계획\n- [x] 시작 @+0\n- [ ] 정리 @+6\n```\n- [ ] 예시\n```", 0));
+        long id = templates.save(me, null,
+                new TemplateLibrary.Document("일주일", "# 계획\n- [x] 시작 @+0\n- [ ] 정리 @+6\n```\n- [ ] 예시\n```", 0));
         assertThat(templates.list(me).get(0).shareKey()).isNull();
         assertThat(templates.list(other)).isEmpty();
         templates.share(me, id, new TemplateLibrary.Share(true, 0));
-        var shared = templates.list(me).get(0);
-        var key = UUID.fromString(shared.shareKey());
-        var create = new ProjectApiFacade.Create(UUID.randomUUID(), null, null, null, null, key, LocalDate.of(2027,1,1));
+        TemplateLibrary.Summary shared = templates.list(me).get(0);
+        UUID key = UUID.fromString(shared.shareKey());
+        ProjectApiFacade.Create create = new ProjectApiFacade.Create(UUID.randomUUID(),
+                null, null, null, null, key, LocalDate.of(2027,1,1));
         long project = projects.create(other, create);
         assertThat(projects.create(other, create)).isEqualTo(project);
         em.flush();
         em.clear();
         assertThat(templates.list(me).get(0).copies()).isOne();
-        var view = projects.detail(other, project);
+        ProjectApiFacade.Details view = projects.detail(other, project);
         assertThat(view.body()).isEqualTo("# 계획\n```\n- [ ] 예시\n```");
         assertThat(view.cards()).extracting(ProjectApiFacade.Card::state).containsExactly("OPEN","OPEN");
         assertThat(view.cards()).extracting(ProjectApiFacade.Card::due).containsExactly(LocalDate.of(2027,1,1), LocalDate.of(2027,1,7));
         assertThat(calendar.month(other, YearMonth.of(2027, 1))).hasSize(2);
-        var card = view.cards().get(0);
+        ProjectApiFacade.Card card = view.cards().get(0);
         projects.move(other, project, card.id(), new ProjectApiFacade.Move("DOING","OPEN",card.revision()));
         em.flush();
-        var doing = projects.detail(other, project).cards().get(0);
+        ProjectApiFacade.Card doing = projects.detail(other, project).cards().get(0);
         assertThat(doing.state()).isEqualTo("DOING");
         projects.move(other, project, card.id(), new ProjectApiFacade.Move("DONE","DOING",doing.revision()));
         templates.save(me, id, new TemplateLibrary.Document("수정","개인 내용",shared.revision()));
@@ -105,9 +107,9 @@ class ProjectPersistenceTest {
     }
 
     private long roomProject(String room, String title) {
-        var chat = ChatRoom.builder().roomId(room).name("모임").count(2L).build();
+        ChatRoom chat = ChatRoom.builder().roomId(room).name("모임").count(2L).build();
         em.persist(chat);
-        for (var member : List.of(me, other)) em.persist(new ChatRoomMember(member, chat));
+        for (Member member : List.of(me, other)) em.persist(new ChatRoomMember(member, chat));
         return projects.create(me, new ProjectApiFacade.Create(UUID.randomUUID(), title, "", room, null, null, null));
     }
 
@@ -117,9 +119,9 @@ class ProjectPersistenceTest {
         em.flush();
         em.clear();
         assertThat(projects.list(other)).hasSize(1);
-        var view = projects.detail(other, id);
+        ProjectApiFacade.Details view = projects.detail(other, id);
         assertThat(view.people()).hasSize(2);
-        var card = view.cards().get(0);
+        ProjectApiFacade.Card card = view.cards().get(0);
         em.clear();
         projects.move(other, id, card.id(), new ProjectApiFacade.Move("DOING","OPEN",card.revision()));
         assertThat(tasks.detail(me, "planning").tasks().get(0).state()).isEqualTo("DOING");
@@ -129,15 +131,15 @@ class ProjectPersistenceTest {
     }
 
     @Test void availableTasksAreScopedAndCanBeRelinkedWithoutDuplicating() {
-        var mine = Todo.builder().member(me).content("기존 할 일").build();
-        var hidden = Todo.builder().member(other).content("비공개").build();
+        Todo mine = Todo.builder().member(me).content("기존 할 일").build();
+        Todo hidden = Todo.builder().member(other).content("비공개").build();
         em.persist(mine);
         em.persist(hidden);
         long id = projects.create(me, new ProjectApiFacade.Create(UUID.randomUUID(), "내 계획", "", null, null, null, null));
         assertThat(projects.available(me, id, 0)).extracting(ProjectApiFacade.Candidate::body).containsExactly("기존 할 일");
         projects.attach(me, id, new ProjectApiFacade.Attach("TASK", mine.getId()));
         assertThat(projects.available(me, id, 0)).isEmpty();
-        var card = projects.detail(me, id).cards().get(0);
+        ProjectApiFacade.Card card = projects.detail(me, id).cards().get(0);
         projects.unlink(me, id, card.id());
         assertThat(projects.available(me, id, 0)).extracting(ProjectApiFacade.Candidate::id).containsExactly(mine.getId());
         projects.attach(me, id, new ProjectApiFacade.Attach("TASK", mine.getId()));
@@ -149,19 +151,19 @@ class ProjectPersistenceTest {
     @Test void roomProjectCanOnlyLinkTasksFromThatRoom() {
         long id = roomProject("kt", "모임");
         tasks.create(me, "kt", new TaskEdit("책",me.getId(),null));
-        var list = projects.available(other, id, 0);
+        List<ProjectApiFacade.Candidate> list = projects.available(other, id, 0);
         assertThat(list).hasSize(1);
         projects.attach(other, id, new ProjectApiFacade.Attach("TASK",list.get(0).id()));
-        var card = projects.detail(other,id).cards().get(0);
+        ProjectApiFacade.Card card = projects.detail(other,id).cards().get(0);
         assertThat(card.editable()).isFalse();
         assertThatThrownBy(() -> projects.move(other, id, card.id(), new ProjectApiFacade.Move("DONE","OPEN",card.revision())))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test void projectResourcesCheckPermissionsOnEachRead() {
-        var memo=Memo.builder().title("원본").content("내용").color(MemoColor.AMBER).owner(me).build();
+        Memo memo = Memo.builder().title("원본").content("내용").color(MemoColor.AMBER).owner(me).build();
         em.persist(memo);
-        var board=Board.builder().member(other).content("본문").build();
+        Board board = Board.builder().member(other).content("본문").build();
         em.persist(board);
         when(visibility.canViewBoard(any(),eq(me))).thenReturn(true);
         long id = projects.create(me, new ProjectApiFacade.Create(UUID.randomUUID(), "개인", "", null, null, null, null));
@@ -170,7 +172,7 @@ class ProjectPersistenceTest {
         projects.attach(me,id,new ProjectApiFacade.Attach("BOARD",board.getId()));
         assertThat(projects.detail(me,id).links()).hasSize(2);
         when(visibility.canViewBoard(any(),eq(me))).thenReturn(false);
-        var links=projects.detail(me,id).links();
+        List<ProjectApiFacade.Link> links = projects.detail(me,id).links();
         assertThat(links).extracting(ProjectApiFacade.Link::title).containsExactly("원본");
         projects.unlink(me,id,links.get(0).id());
         assertThat(projects.detail(me,id).links()).isEmpty();
@@ -182,23 +184,23 @@ class ProjectPersistenceTest {
 
     @Test void otherMembersCannotClonePrivateTemplatesOrRevokedLinks() {
         long id = templates.save(me, null, new TemplateLibrary.Document("할 일", "- [ ] 공부", 0));
-        var direct = new ProjectApiFacade.Create(UUID.randomUUID(), null, null, null, id, null, null);
+        ProjectApiFacade.Create direct = new ProjectApiFacade.Create(UUID.randomUUID(), null, null, null, id, null, null);
         assertThatThrownBy(() -> projects.create(other, direct)).isInstanceOfSatisfying(ResponseStatusException.class,
                 error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
 
         templates.share(me, id, new TemplateLibrary.Share(true, 0));
-        var summary = templates.list(me).get(0);
+        TemplateLibrary.Summary summary = templates.list(me).get(0);
         UUID token = UUID.fromString(summary.shareKey());
         assertThat(templates.shared(other, token).body()).isEqualTo("- [ ] 공부");
         templates.share(me, id, new TemplateLibrary.Share(false, summary.revision()));
-        var input = new ProjectApiFacade.Create(UUID.randomUUID(), null, null, null, null, token, null);
+        ProjectApiFacade.Create input = new ProjectApiFacade.Create(UUID.randomUUID(), null, null, null, null, token, null);
         assertThatThrownBy(() -> projects.create(other, input)).isInstanceOfSatisfying(ResponseStatusException.class,
                 error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test void roomParticipantsCannotLinkPrivateMemos() {
         long id = roomProject("meeting", "팀");
-        var memo = Memo.builder().owner(me).title("개인").content("내용").color(MemoColor.AMBER).build();
+        Memo memo = Memo.builder().owner(me).title("개인").content("내용").color(MemoColor.AMBER).build();
         em.persist(memo);
         assertThatThrownBy(() -> projects.attach(me, id, new ProjectApiFacade.Attach("MEMO", memo.getId())))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -217,13 +219,13 @@ class ProjectPersistenceTest {
     @Autowired spring.study.studio.activity.ChallengeReminders reminders;
 
     @Test void privateChecksRequireAdditionalConsentAndDayDetailsStayPersonal() {
-        var code = challenge(null,false);
+        UUID code = challenge(null,false);
         challenges.check(me,code,new ChallengeApiFacade.Check(true,"메모",null));
         profiles.save(me,new ProfileApiFacade.Edit("","",true,null,null,null,null,-1));
         em.flush();
         assertThat(profiles.preview(me).activity().total()).isZero();
         assertThat(profiles.day(me,ServiceTime.today(),"all")).hasSize(1);
-        var tasksOnly = profiles.activity(me,"tasks");
+        ActivityHistory.History tasksOnly = profiles.activity(me,"tasks");
         assertThat(tasksOnly.total()).isZero();
         assertThat(tasksOnly.streak().current()).isZero();
         assertThat(tasksOnly.streak().longest()).isZero();
@@ -234,11 +236,11 @@ class ProjectPersistenceTest {
     }
 
     @Test void restrictedDaysRotatedInvitesAndPagedParticipants() {
-        var date=ServiceTime.today();
-        var code=UUID.fromString(challenges.create(me,new ChallengeApiFacade.Create("매주","오늘",date,14,null,true,
+        LocalDate date = ServiceTime.today();
+        UUID code = UUID.fromString(challenges.create(me,new ChallengeApiFacade.Create("매주","오늘",date,14,null,true,
                 Integer.toString(date.getDayOfWeek().getValue()))));
         for(int i=3;i<=23;i++) challenges.participate(user("참가"+i,i),code,true);
-        var page=challenges.detail(me,code);
+        ChallengeApiFacade.Detail page = challenges.detail(me,code);
         assertThat(page.challenge().days()).isEqualTo(2);
         assertThat(page.people()).hasSize(20);
         assertThat(page.peopleCount()).isEqualTo(22);
@@ -247,14 +249,14 @@ class ProjectPersistenceTest {
         reminders.send();
         reminders.send();
         verify(alerts,times(1)).createUngrouped(eq(me),anyString(),any(),anyString());
-        var newCode=UUID.fromString(challenges.rotate(me,code));
+        UUID newCode = UUID.fromString(challenges.rotate(me,code));
         assertThat(challenges.detail(me,newCode).peopleCount()).isEqualTo(22);
         assertThatThrownBy(()->challenges.detail(other,code)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test void projectDraftBelongsToItsWriterAndRestoresAfterConflict() {
         long id = roomProject("draft", "처음");
-        var key=UUID.randomUUID();
+        UUID key = UUID.randomUUID();
         projects.draft(other,id,new ProjectApiFacade.Draft(key,"처음","내 초안",0,null));
         projects.update(me,id,new ProjectApiFacade.Note("처음","다른 사용자 변경",0));
         em.flush();
@@ -270,7 +272,7 @@ class ProjectPersistenceTest {
         long id=projects.create(me,new ProjectApiFacade.Create(UUID.randomUUID(),"첫 주","준비",null,null,null,null));
         projects.add(me,id,new ProjectApiFacade.NewCard("월",ServiceTime.today(),null));
         projects.add(me,id,new ProjectApiFacade.NewCard("수",ServiceTime.today().plusDays(2),null));
-        var cards=projects.detail(me,id).cards();
+        List<ProjectApiFacade.Card> cards = projects.detail(me,id).cards();
         projects.cardDescription(me,id,cards.get(0).id(),new ProjectApiFacade.CardEdit("- [ ] 확인",0));
         projects.position(me,id,cards.get(0).id(),new ProjectApiFacade.Position(cards.get(1).id()));
         assertThat(projects.export(me,id).body()).isEqualTo("준비\n- [ ] 수 @+2\n- [ ] 월 @+0");
@@ -280,9 +282,9 @@ class ProjectPersistenceTest {
     }
 
     @Test void versionHistoryAndSearchReadOnlyMyOwnContent() {
-        var id=templates.save(me,null,new TemplateLibrary.Document("독서","초기 내용",0));
+        long id = templates.save(me,null,new TemplateLibrary.Document("독서","초기 내용",0));
         templates.save(me,id,new TemplateLibrary.Document("읽기","새 내용",0));
-        var snap=templates.revisions(me,id).get(0);
+        TemplateLibrary.Snapshot snap = templates.revisions(me,id).get(0);
         assertThat(templates.snapshot(me,id,snap.id()).body()).isEqualTo("초기 내용");
         em.flush();
         assertThatThrownBy(() -> templates.preview(me,id,null,ServiceTime.today(),0L))
@@ -299,14 +301,14 @@ class ProjectPersistenceTest {
     }
 
     @Test void personalChallengeChecksAreIdempotentAndPrivate() {
-        var code = challenge(null, false);
+        UUID code = challenge(null, false);
         challenges.check(me, code, new ChallengeApiFacade.Check(true, "처음", null));
         challenges.check(me, code, new ChallengeApiFacade.Check(true, "수정", null));
         assertThat(challenges.list(other)).isEmpty();
         assertThat(challenges.list(me).get(0).today()).isTrue();
         em.flush();
         em.clear();
-        var view = challenges.detail(me, code);
+        ChallengeApiFacade.Detail view = challenges.detail(me, code);
         assertThat(view.history()).containsExactly(new ChallengeApiFacade.Entry(ServiceTime.today(), "수정", null));
         assertThat(view.streak().current()).isOne();
         assertThat(view.people().get(0).count()).isOne();
@@ -316,11 +318,11 @@ class ProjectPersistenceTest {
     }
 
     @Test void roomMembershipIsCheckedAgainEvenForEnrolledMembers() {
-        var chat = ChatRoom.builder().roomId("daily").name("기록").count(2L).build();
+        ChatRoom chat = ChatRoom.builder().roomId("daily").name("기록").count(2L).build();
         chat.setHostId(other.getId());
         em.persist(chat);
-        for (var m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
-        var key = challenge("daily", false);
+        for (Member m : List.of(me, other)) em.persist(ChatRoomMember.builder().member(m).room(chat).build());
+        UUID key = challenge("daily", false);
         assertThat(challenges.list(other)).hasSize(1);
         assertThat(challenges.detail(other, key).challenge().canClose()).isTrue();
         challenges.participate(other, key, true);
@@ -335,13 +337,13 @@ class ProjectPersistenceTest {
     }
 
     @Test void leavingAfterCheckingInDoesNotExposeTheCheckToRemainingParticipants() {
-        var code = challenge(null, true);
+        UUID code = challenge(null, true);
         challenges.participate(other, code, true);
         challenges.check(other, code, new ChallengeApiFacade.Check(true, "오늘의 한 줄", null));
         challenges.participate(other, code, false);
         em.flush();
         em.clear();
-        var detail = challenges.detail(me, code);
+        ChallengeApiFacade.Detail detail = challenges.detail(me, code);
         assertThat(detail.people()).singleElement().satisfies(p -> {
             assertThat(p.name()).isEqualTo(me.getName());
             assertThat(p.note()).isNull();
@@ -351,7 +353,7 @@ class ProjectPersistenceTest {
     }
 
     @Test void linkPreviewDoesNotExposeMembersAndClosedChallengeCannotBeChanged() {
-        var code = challenge(null, true);
+        UUID code = challenge(null, true);
         challenges.check(me, code, new ChallengeApiFacade.Check(true,"기록",null));
         assertThat(challenges.detail(other, code).people()).isEmpty();
         challenges.participate(other, code, true);
@@ -360,7 +362,7 @@ class ProjectPersistenceTest {
         assertThat(challenges.detail(other, code).people()).isEmpty();
         challenges.close(me, code);
         challenges.close(me, code);
-        var result = challenges.detail(me, code);
+        ChallengeApiFacade.Detail result = challenges.detail(me, code);
         assertThat(result.challenge().ends()).isEqualTo(ServiceTime.today());
         assertThat(result.challenge().days()).isOne();
         assertThat(result.streak().current()).isOne();
@@ -371,11 +373,11 @@ class ProjectPersistenceTest {
     }
 
     @Test void previewsUseDraftOnlyAndRespectBothProfileAndBoardVisibility() {
-        var board = Board.builder().member(me).content("팔로워 글").build();
+        Board board = Board.builder().member(me).content("팔로워 글").build();
         board.changeVisibility(spring.study.common.entity.CommonVisibility.PRIVATE);
         em.persist(board);
         when(visibility.canPreviewBoard(board,me)).thenReturn(true);
-        var input = new ProfileApiFacade.Edit("저장 전","",false,board.getId(),null,null,null,-1);
+        ProfileApiFacade.Edit input = new ProfileApiFacade.Edit("저장 전","",false,board.getId(),null,null,null,-1);
         assertThat(profiles.preview(me,input,false).board()).isNull();
         assertThat(profiles.preview(me,input,true).board().title()).isEqualTo("팔로워 글");
         me.changeVisibility(spring.study.common.entity.CommonVisibility.PRIVATE);
@@ -389,24 +391,24 @@ class ProjectPersistenceTest {
         when(visibility.canViewMember(any(), any())).thenReturn(true);
         when(visibility.canPreviewBoard(any(), any())).thenReturn(true);
         when(visibility.canViewBoard(any(), any())).thenReturn(true);
-        var code = challenge(null, true);
+        UUID code = challenge(null, true);
         challenges.check(me, code, new ChallengeApiFacade.Check(true,"내 인증",null));
-        var todo = Todo.builder().member(me).completed(true).content("할 일").build();
+        Todo todo = Todo.builder().member(me).completed(true).content("할 일").build();
         em.persist(todo);
-        var board = Board.builder().member(me).content("대표 글").build();
+        Board board = Board.builder().member(me).content("대표 글").build();
         em.persist(board);
-        var project = projects.create(me, new ProjectApiFacade.Create(UUID.randomUUID(), "새해", "비밀", null, null, null, null));
+        long project = projects.create(me, new ProjectApiFacade.Create(UUID.randomUUID(), "새해", "비밀", null, null, null, null));
         projects.attach(me, project, new ProjectApiFacade.Attach("TASK", todo.getId()));
-        var template = templates.save(me, null, new TemplateLibrary.Document("노트","개인 원문",0));
+        long template = templates.save(me, null, new TemplateLibrary.Document("노트","개인 원문",0));
         templates.share(me, template, new TemplateLibrary.Share(true,0));
-        var summary = templates.list(me).get(0);
-        var opts = profiles.options(me);
+        TemplateLibrary.Summary summary = templates.list(me).get(0);
+        ProfileApiFacade.Options opts = profiles.options(me);
         assertThat(opts.challenges()).hasSize(1);
         assertThat(opts.templates()).hasSize(1);
         assertThat(opts.projects()).hasSize(1);
         assertThat(profiles.view(other, me.getId()).activity()).isNull();
         profiles.save(me, new ProfileApiFacade.Edit("소개","목표",true,board.getId(),project,summary.shareKey(),code.toString(),-1));
-        var profile = profiles.view(other, me.getId());
+        ProfileApiFacade.Profile profile = profiles.view(other, me.getId());
         assertThat(profile.project().completed()).isOne();
         assertThat(profile.project().key()).isEmpty();
         assertThat(profiles.view(me, null).project().key()).isEqualTo(Long.toString(project));
@@ -417,13 +419,13 @@ class ProjectPersistenceTest {
         assertThat(profile.activity().days().get(0).tasks()).isNull();
         when(visibility.canPreviewBoard(any(), any())).thenReturn(false);
         templates.share(me, template, new TemplateLibrary.Share(false,summary.revision()));
-        var revoked = profiles.view(other, me.getId());
+        ProfileApiFacade.Profile revoked = profiles.view(other, me.getId());
         assertThat(revoked.template()).isNull();
         assertThat(revoked.board()).isNull();
     }
 
     @Test void projectSummaryCannotBePinnedByAnotherMember() {
-        var project = projects.create(me, new ProjectApiFacade.Create(UUID.randomUUID(),"개인","",null,null,null,null));
+        long project = projects.create(me, new ProjectApiFacade.Create(UUID.randomUUID(),"개인","",null,null,null,null));
         assertThatThrownBy(() -> profiles.save(other,new ProfileApiFacade.Edit("","",false,null,project,null,null,-1)))
                 .isInstanceOf(ResponseStatusException.class);
     }

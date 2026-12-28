@@ -34,10 +34,10 @@ public class ProjectApiFacade {
 
     @Transactional(readOnly = true)
     public List<String> editing(Member me, long id, ProjectEditors.Session session) {
-        var project = access(me,id,false);
+        WorkProject project = access(me,id,false);
         allowed(project.room != null && !project.archived && session.tab() != null);
         if (editors == null) return List.of();
-        var ids = editors.update(id,me.getId(),session);
+        Set<Long> ids = editors.update(id,me.getId(),session);
         if (ids.isEmpty()) return List.of();
         return rooms.people(project.room).stream().filter(person -> ids.contains(person.id()))
                 .map(RoomAccess.Person::name).toList();
@@ -86,7 +86,7 @@ public class ProjectApiFacade {
     }
 
     private WorkProject access(Member me, long id, boolean write) {
-        var p = found(em.find(WorkProject.class, id, write ? LockModeType.PESSIMISTIC_WRITE : LockModeType.NONE));
+        WorkProject p = found(em.find(WorkProject.class, id, write ? LockModeType.PESSIMISTIC_WRITE : LockModeType.NONE));
         if (p.room == null) allowed(manages(p, me));
         else if (write) rooms.lock(me, p.room.getRoomId());
         else rooms.room(me, p.room.getRoomId());
@@ -95,23 +95,24 @@ public class ProjectApiFacade {
 
     @Transactional(readOnly = true)
     public Details detail(Member me, long id) {
-        var p = access(me, id, false);
-        var people = p.room != null ? rooms.people(p.room) : List.of(new RoomAccess.Person(me.getId(), me.getName()));
-        var cards = new ArrayList<Card>();
-        var links = new ArrayList<Link>();
-        var items = em.createQuery("""
+        WorkProject p = access(me, id, false);
+        List<RoomAccess.Person> people = p.room != null
+                ? rooms.people(p.room) : List.of(new RoomAccess.Person(me.getId(), me.getName()));
+        ArrayList<Card> cards = new ArrayList<>();
+        ArrayList<Link> links = new ArrayList<>();
+        List<ProjectItem> items = em.createQuery("""
                 select i from ProjectItem i left join fetch i.todo left join fetch i.roomTask t
                 left join fetch t.assignee left join fetch i.memo left join fetch i.board
                 where i.project=:p order by case when i.priorityOrder=0 then i.id else i.priorityOrder end,i.id
                 """, ProjectItem.class).setParameter("p", p).getResultList();
-        for (var i : items) {
+        for (ProjectItem i : items) {
             boolean remove = manages(p, me) || i.author.getId().equals(me.getId());
             if (i.todo != null) {
-                var t = i.todo;
+                Todo t = i.todo;
                 cards.add(new Card(i.id, t.getId(), t.getContent(), personalState(i), t.getDueDate(), me.getName(),
                         true, true, i.revision, i.revision, i.description,me.getId()));
             } else if (i.roomTask != null) {
-                var t = RoomCollaboration.Task.of(i.roomTask, me);
+                RoomCollaboration.Task t = RoomCollaboration.Task.of(i.roomTask, me);
                 cards.add(new Card(i.id, t.id(), t.body(), t.state(), t.due(), t.assignee(),
                         t.editable(), remove || t.removable(), t.revision(),i.revision,i.description,t.assigneeId()));
             } else if (i.memo != null && p.room == null && i.memo.getOwner().getId().equals(me.getId())) {
@@ -128,11 +129,11 @@ public class ProjectApiFacade {
     public long create(Member me, Create input) {
         require(input.key != null, "요청 번호가 필요해요.");
         marks.lock(me);
-        var previous = em.createQuery("select p.id from WorkProject p where p.owner=:me and p.requestKey=:key", Long.class)
+        Long previous = em.createQuery("select p.id from WorkProject p where p.owner=:me and p.requestKey=:key", Long.class)
                 .setParameter("me", me).setParameter("key", input.key.toString()).getSingleResultOrNull();
         if (previous != null) return access(me, previous, false).id;
 
-        var p = new WorkProject();
+        WorkProject p = new WorkProject();
         p.owner = me;
         p.requestKey = input.key.toString();
         List<TemplatePlan.Step> steps = List.of();
@@ -144,13 +145,13 @@ public class ProjectApiFacade {
                 if (input.templateRevision != null) checkRevision(doc.revision(), input.templateRevision);
             } else {
                 // A purchase keeps its source id even after the seller rotates or revokes the public URL.
-                var offer = templates.offerForCopy(me, input.shareKey);
+                TemplateLibrary.Offer offer = templates.offerForCopy(me, input.shareKey);
                 doc = new TemplateLibrary.Document(offer.title(), offer.body(), offer.revision());
                 if (offer.sourceId() > 0) em.createQuery("""
                         update PlanTemplate t set t.copies=t.copies+1 where t.id=:id and t.owner<>:me
                         """).setParameter("id",offer.sourceId()).setParameter("me",me).executeUpdate();
             }
-            var plan = TemplatePlan.read(doc.body(), input.start != null ? input.start : ServiceTime.today());
+            TemplatePlan plan = TemplatePlan.read(doc.body(), input.start != null ? input.start : ServiceTime.today());
             p.title = doc.title();
             p.body = plan.notes();
             steps = plan.steps();
@@ -160,7 +161,7 @@ public class ProjectApiFacade {
             if (input.room != null) p.room = rooms.lock(me, input.room);
         }
         em.persist(p);
-        for (var step : steps) personalCard(p, me, step.body(), step.due());
+        for (TemplatePlan.Step step : steps) personalCard(p, me, step.body(), step.due());
         return p.id;
     }
 
@@ -170,7 +171,7 @@ public class ProjectApiFacade {
     }
 
     public void update(Member me, long id, Note note) {
-        var p = access(me, id, true);
+        WorkProject p = access(me, id, true);
         checkRevision(p.revision, note.revision);
         if (!p.title.equals(note.title)) {
             allowed(manages(p, me));
@@ -182,13 +183,13 @@ public class ProjectApiFacade {
     }
 
     public void delete(Member me, long id) {
-        var p = access(me, id, true);
+        WorkProject p = access(me, id, true);
         allowed(manages(p, me));
         em.remove(p);
     }
 
     private void personalCard(WorkProject p, Member me, String body, LocalDate due) {
-        var item = new ProjectItem(p, me);
+        ProjectItem item = new ProjectItem(p, me);
         item.todo = Todo.builder().member(me).content(text(body, 255)).build();
         item.todo.changeDueDate(due);
         em.persist(item.todo);
@@ -196,16 +197,16 @@ public class ProjectApiFacade {
     }
 
     public void add(Member me, long id, NewCard input) {
-        var p = access(me, id, true);
+        WorkProject p = access(me, id, true);
         if (input.due != null) require(input.due.getYear() >= 1000 && input.due.getYear() <= 9999, "마감일을 확인해 주세요.");
         if (p.room == null) {
             require(input.assignee == null || input.assignee.equals(me.getId()), "개인 할 일은 본인만 담당할 수 있어요.");
             personalCard(p, me, input.body, input.due);
         } else {
-            var edit = new TaskEdit(input.body, Objects.requireNonNullElse(input.assignee, me.getId()), input.due);
-            var created = tasks.createTask(me, p.room.getRoomId(), edit);
+            TaskEdit edit = new TaskEdit(input.body, Objects.requireNonNullElse(input.assignee, me.getId()), input.due);
+            RoomCollaboration.CreatedTask created = tasks.createTask(me, p.room.getRoomId(), edit);
             created.notice().ifPresent(n -> n.deliver(notifications));
-            var item = new ProjectItem(p, me);
+            ProjectItem item = new ProjectItem(p, me);
             item.roomTask = created.task();
             em.persist(item);
         }
@@ -227,8 +228,8 @@ public class ProjectApiFacade {
 
     public void move(Member me, long id, long itemId, Move move) {
         require(move.state != null && Set.of("OPEN", "DOING", "DONE").contains(move.state), "진행 상태를 확인해 주세요.");
-        var project = access(me, id, true);
-        var i = item(project, itemId);
+        WorkProject project = access(me, id, true);
+        ProjectItem i = item(project, itemId);
         if (i.todo != null) {
             em.refresh(i.todo, LockModeType.PESSIMISTIC_WRITE);
             checkRevision(i.revision, move.revision);
@@ -237,7 +238,7 @@ public class ProjectApiFacade {
             i.todo.changeCompleted(move.state.equals("DONE"));
             i.doing = move.state.equals("DOING");
         } else {
-            var t = RoomCollaboration.Task.of(found(i.roomTask), me);
+            RoomCollaboration.Task t = RoomCollaboration.Task.of(found(i.roomTask), me);
             tasks.edit(me, t.id(), new TaskChange(t.body(), t.assigneeId(), t.due(), move.state, move.revision))
                     .ifPresent(n -> n.deliver(notifications));
         }
@@ -257,8 +258,8 @@ public class ProjectApiFacade {
     @Transactional(readOnly = true)
     public List<Candidate> available(Member me, long id, int page) {
         require(page >= 0 && page < 10_000, "페이지를 확인해 주세요.");
-        var p = access(me, id, false);
-        var query = p.room == null
+        WorkProject p = access(me, id, false);
+        String query = p.room == null
                 ? "select t.id,t.content,t.dueDate " + PERSONAL + "order by t.completed,t.id desc"
                 : "select t.id,t.body,t.due " + ROOM + "order by t.done,t.id desc";
         return em.createQuery(query, Candidate.class).setParameter("scope", p.room == null ? me : p.room)
@@ -280,8 +281,8 @@ public class ProjectApiFacade {
     }
 
     public void attach(Member me, long id, Attach input) {
-        var p = access(me, id, true);
-        var i = new ProjectItem(p, me);
+        WorkProject p = access(me, id, true);
+        ProjectItem i = new ProjectItem(p, me);
         if ("TASK".equals(input.kind)) {
             linkTask(i, input.sourceId);
             log(p, me, "기존 할 일 연결");
@@ -296,7 +297,7 @@ public class ProjectApiFacade {
             i.board = found(em.find(Board.class, input.sourceId));
             allowed(visibility.canViewBoard(i.board, me));
         }
-        var count = em.createQuery("""
+        Long count = em.createQuery("""
                 select count(i) from ProjectItem i where i.project=:p and (i.memo=:memo or i.board=:board)
                 """, Long.class).setParameter("p", p).setParameter("memo", i.memo).setParameter("board", i.board).getSingleResult();
         if (count == 0) {
@@ -306,8 +307,8 @@ public class ProjectApiFacade {
     }
 
     public void unlink(Member me, long id, long itemId) {
-        var p = access(me, id, true);
-        var i = item(p, itemId);
+        WorkProject p = access(me, id, true);
+        ProjectItem i = item(p, itemId);
         allowed(manages(p, me) || i.author.getId().equals(me.getId())
                 || (i.roomTask != null && RoomCollaboration.Task.of(i.roomTask, me).removable()));
         String kind = i.memo != null ? "메모" : i.board != null ? "게시글" : "할 일";
@@ -316,7 +317,7 @@ public class ProjectApiFacade {
     }
 
     private void log(WorkProject p, Member me, String event) {
-        var row = new ProjectChange();
+        ProjectChange row = new ProjectChange();
         row.project = p;
         row.actor = me.getName();
         row.eventText = event;
@@ -326,14 +327,14 @@ public class ProjectApiFacade {
 
     @Transactional(readOnly = true)
     public List<Change> history(Member me, long id) {
-        var p = access(me,id,false);
+        WorkProject p = access(me,id,false);
         return em.createQuery("""
                 select e.actor,e.eventText,e.changedAt from ProjectChange e where e.project=:p order by e.id desc
                 """,Change.class).setParameter("p",p).setMaxResults(50).getResultList();
     }
 
     public void archive(Member me, long id, Archive input) {
-        var p = access(me,id,true);
+        WorkProject p = access(me,id,true);
         allowed(manages(p,me));
         if (p.archived != input.archived) {
             p.archived = input.archived;
@@ -342,8 +343,8 @@ public class ProjectApiFacade {
     }
 
     public void cardDescription(Member me, long id, long itemId, CardEdit input) {
-        var p = access(me,id,true);
-        var i = item(p,itemId);
+        WorkProject p = access(me,id,true);
+        ProjectItem i = item(p,itemId);
         allowed(i.todo != null || i.roomTask != null && RoomCollaboration.Task.of(i.roomTask,me).editable());
         checkRevision(i.revision, input.itemRevision);
         require(input.description != null && input.description.length() <= 4000, "카드 설명은 4,000자까지 입력해 주세요.");
@@ -352,9 +353,9 @@ public class ProjectApiFacade {
     }
 
     public void position(Member me, long id, long itemId, Position input) {
-        var p = access(me,id,true);
-        var a = item(p,itemId);
-        var b = item(p,input.adjacent);
+        WorkProject p = access(me,id,true);
+        ProjectItem a = item(p,itemId);
+        ProjectItem b = item(p,input.adjacent);
         allowed(a.todo != null && b.todo != null || a.roomTask != null && b.roomTask != null && manages(p,me));
         String state = a.todo != null ? personalState(a) : RoomCollaboration.Task.of(a.roomTask,me).state();
         require(state.equals(b.todo != null ? personalState(b) : RoomCollaboration.Task.of(b.roomTask,me).state()),
@@ -375,9 +376,9 @@ public class ProjectApiFacade {
     }
 
     public void draft(Member me, long id, Draft input) {
-        var p = access(me,id,true);
+        WorkProject p = access(me,id,true);
         require(input.key != null && input.title != null && input.title.length() <= 120, "초안을 확인해 주세요.");
-        var d = em.createQuery("from ProjectDraft d where d.project=:p and d.member=:me and d.editKey=:key",
+        ProjectDraft d = em.createQuery("from ProjectDraft d where d.project=:p and d.member=:me and d.editKey=:key",
                 ProjectDraft.class).setParameter("p",p).setParameter("me",me).setParameter("key",input.key.toString())
                 .getSingleResultOrNull();
         if (d == null) {
@@ -391,7 +392,8 @@ public class ProjectApiFacade {
         d.baseRevision = input.revision;
         d.modifiedAt = ServiceTime.now();
         if (d.id == null) em.persist(d);
-        var stale = em.createQuery("select d.id from ProjectDraft d where d.project=:p and d.member=:me order by d.modifiedAt desc,d.id desc",
+        List<Long> stale = em.createQuery(
+                "select d.id from ProjectDraft d where d.project=:p and d.member=:me order by d.modifiedAt desc,d.id desc",
                 Long.class).setParameter("me",me).setParameter("p",p).setFirstResult(5).getResultList();
         if (!stale.isEmpty()) em.createQuery("delete from ProjectDraft d where d.id in :ids").setParameter("ids",stale).executeUpdate();
     }
@@ -404,12 +406,12 @@ public class ProjectApiFacade {
     public void discard(Member me, long id, UUID key) { discard(access(me,id,true),me,key); }
 
     public TemplateLibrary.Document export(Member me, long id) {
-        var project = detail(me,id);
+        Details project = detail(me,id);
         allowed(project.manage);
-        var body = new StringBuilder(project.body);
+        StringBuilder body = new StringBuilder(project.body);
         if (!project.cards.isEmpty()) {
-            var base = project.cards.stream().map(Card::due).filter(Objects::nonNull).min(LocalDate::compareTo).orElse(null);
-            for (var card : project.cards) {
+            LocalDate base = project.cards.stream().map(Card::due).filter(Objects::nonNull).min(LocalDate::compareTo).orElse(null);
+            for (Card card : project.cards) {
                 body.append("\n- [ ] ").append(card.body.replaceAll("\\R"," "));
                 if (card.due != null) body.append(" @+").append(java.time.temporal.ChronoUnit.DAYS.between(base,card.due));
             }

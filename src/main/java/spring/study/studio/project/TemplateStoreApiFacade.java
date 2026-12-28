@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.account.component.TransactionAlerts;
+import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransaction.PaymentPurpose;
 import spring.study.account.service.AccountService;
 import spring.study.common.time.ServiceTime;
@@ -14,6 +15,7 @@ import spring.study.payment.PaymentTransfer;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -45,7 +47,7 @@ public class TemplateStoreApiFacade {
     public record Dashboard(Revenue total, List<Product> products) {}
 
     public void settlement(Member me, long id, Settlement change) {
-        var t = found(em.find(PlanTemplate.class, id, LockModeType.PESSIMISTIC_WRITE));
+        PlanTemplate t = found(em.find(PlanTemplate.class, id, LockModeType.PESSIMISTIC_WRITE));
         allowed(t.owner.getId().equals(me.getId()) && !me.isAccessBlocked());
         TemplateLibrary.checkRevision(t.revision, change.revision);
         require(t.price > 0, "판매 중인 템플릿을 선택해 주세요.");
@@ -58,7 +60,7 @@ public class TemplateStoreApiFacade {
     }
 
     public void publish(Member me, long id, Sale input) {
-        var t = found(em.find(PlanTemplate.class, id, LockModeType.PESSIMISTIC_WRITE));
+        PlanTemplate t = found(em.find(PlanTemplate.class, id, LockModeType.PESSIMISTIC_WRITE));
         allowed(t.owner.getId().equals(me.getId()) && !me.isAccessBlocked());
         TemplateLibrary.checkRevision(t.revision, input.revision);
         require(t.price == 0, "가격을 바꾸려면 먼저 판매를 종료해 주세요.");
@@ -78,9 +80,9 @@ public class TemplateStoreApiFacade {
 
     public Receipt buy(Member me, UUID key, Buy input) {
         // Serialize purchases of the same edition, including retries using another account.
-        var t = em.createQuery("from PlanTemplate t where t.shareKey=:key", PlanTemplate.class)
+        PlanTemplate t = em.createQuery("from PlanTemplate t where t.shareKey=:key", PlanTemplate.class)
                 .setParameter("key", key.toString()).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
-        var prior = em.createQuery("""
+        TemplatePurchase prior = em.createQuery("""
                 from TemplatePurchase p where p.buyer=:me and (p.edition=:key or p.versionKey=:version)
                 """, TemplatePurchase.class).setParameter("me", me).setParameter("key", key.toString())
                 .setParameter("version", t == null ? null : t.versionKey).getSingleResultOrNull();
@@ -92,9 +94,9 @@ public class TemplateStoreApiFacade {
         allowed(!t.owner.getId().equals(me.getId()) && !me.isAccessBlocked());
         require(!t.paused, "판매가 일시 정지됐어요.");
         require(t.price > 0 && t.price == PaymentTransfer.wholeWon(input.expectedPrice), "가격이 변경됐어요. 다시 확인해 주세요.");
-        var payment = payments.send(me, input.account, t.owner, t.payoutAccount, t.price,
+        AccountTransaction payment = payments.send(me, input.account, t.owner, t.payoutAccount, t.price,
                 PaymentPurpose.TEMPLATE, "템플릿 구매 #" + t.id, t.shareKey);
-        var order = new TemplatePurchase();
+        TemplatePurchase order = new TemplatePurchase();
         order.transactionId = payment.getId();
         order.sellerId = t.owner.getId();
         order.buyer = me;
@@ -149,7 +151,7 @@ public class TemplateStoreApiFacade {
     }
 
     public void review(Member me, long id, Feedback input) {
-        var p = order(id);
+        TemplatePurchase p = order(id);
         allowed(p.buyer.getId().equals(me.getId()) && p.refundId == null);
         require(input.rating >= 0 && input.rating <= 5, "별점을 확인해 주세요.");
         p.rating = input.rating == 0 ? null : input.rating;
@@ -172,7 +174,7 @@ public class TemplateStoreApiFacade {
 
     @Transactional(readOnly = true)
     public List<RefundEvent> refunds(Member me, long id) {
-        var order = found(em.find(TemplatePurchase.class,id));
+        TemplatePurchase order = found(em.find(TemplatePurchase.class,id));
         allowed(order.buyer.getId().equals(me.getId()) || me.getId().equals(order.sellerId));
         return em.createQuery("""
                 select e.action,e.reason,e.happenedAt from TemplateRefundEvent e where e.purchase=:p order by e.id desc
@@ -180,7 +182,7 @@ public class TemplateStoreApiFacade {
     }
 
     public void refund(Member me, long id, Refund request) {
-        var p = order(id);
+        TemplatePurchase p = order(id);
         boolean buyer = p.buyer.getId().equals(me.getId());
         boolean seller = me.getId().equals(p.sellerId);
         allowed(buyer || seller);
@@ -200,7 +202,7 @@ public class TemplateStoreApiFacade {
         String reason = null;
         if ("APPROVE".equals(request.action)) {
             allowed(seller);
-            var transfer = payments.send(me, request.account, p.buyer, p.refundAccount, p.price,
+            AccountTransaction transfer = payments.send(me, request.account, p.buyer, p.refundAccount, p.price,
                     PaymentPurpose.TEMPLATE_REFUND, "템플릿 환불 #" + id, String.valueOf(id));
             p.refundId = transfer.getId();
             p.rating = null;
@@ -224,7 +226,7 @@ public class TemplateStoreApiFacade {
     @Transactional(readOnly = true)
     public Dashboard sales(Member me, java.time.LocalDate from, java.time.LocalDate to) {
         require(!to.isBefore(from) && to.getYear() < 10000, "조회 기간을 확인해 주세요.");
-        var orders = em.createQuery("""
+        List<Object[]> orders = em.createQuery("""
                 select p.sourceId, max(p.title), count(p), sum(p.price),
                     sum(case when p.refundId is null then 0 else p.price end),
                     sum(case when p.refundId is null then 0 else 1 end)
@@ -233,8 +235,8 @@ public class TemplateStoreApiFacade {
                 """, Object[].class).setParameter("id",me.getId()).setParameter("from",from.atStartOfDay())
                 .setParameter("until",to.plusDays(1).atStartOfDay()).getResultList();
         long count=0, revenue=0, refunds=0;
-        var products = new java.util.ArrayList<Product>();
-        for (var row : orders) {
+        ArrayList<Product> products = new ArrayList<>();
+        for (Object[] row : orders) {
             long n=(Long)row[2]-(Long)row[5], net=(Long)row[3]-(Long)row[4];
             products.add(new Product((String)row[1], n, net));
             count+=n;
