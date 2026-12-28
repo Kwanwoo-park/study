@@ -1,6 +1,7 @@
 package spring.study.admin.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
@@ -23,9 +25,10 @@ import spring.study.admin.config.BugAdminSecurityConfig;
 import spring.study.admin.config.IpBlockSecurityConfig;
 import spring.study.admin.facade.AdminViewFacade;
 import spring.study.admin.facade.MobileAdminApiFacade;
-import spring.study.admin.facade.ServiceReviewViewFacade;
+import spring.study.admin.component.ServiceReview;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.admin.service.IpBlockService;
+import spring.study.admin.service.LoginMonitor;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.component.RateLimitTestConfig;
 import spring.study.common.dto.PageView;
@@ -34,8 +37,11 @@ import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.mail.service.EmailVerificationService;
+import spring.study.mail.service.SecurityMailQueue;
 import spring.study.member.service.MemberService;
 import spring.study.report.facade.BugReportApiFacade;
+import spring.study.report.service.BugReportService;
+import spring.study.notification.service.NotificationService;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -48,7 +54,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MobileAdminControllerTest {
     @Autowired WebApplicationContext context;
     @Autowired MemberService members;
-    @Autowired BugReportApiFacade bugs;
+    @Autowired BugReportService bugs;
+    @Autowired ServiceReview review;
+    @Autowired LoginMonitor logins;
     MockMvc mvc;
 
     @BeforeEach
@@ -68,8 +76,32 @@ class MobileAdminControllerTest {
     }
 
     @Test
+    void loginMetricsRequireAdminAndStayOutOfHttpCaches() throws Exception {
+        String path = "/admin/login-security";
+        mvc.perform(get(path).param("native", "1").with(user("viewer"))).andExpect(status().isForbidden());
+        when(logins.snapshot()).thenReturn(new LoginMonitor.Snapshot(
+                Map.of("failure", 7L), List.of(), List.of(), List.of(), 25));
+        mvc.perform(get(path).param("native", "1").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.result").value(10)).andExpect(jsonPath("$.stats.totals.failure").value(7))
+                .andExpect(jsonPath("$.stats.locks").isArray()).andExpect(jsonPath("$.failedMail").value(0));
+    }
+
+    @Test
+    void serviceReviewReturnsOnlyTheNativeFields() throws Exception {
+        when(review.overview()).thenReturn(new ServiceReview.Overview(
+                new spring.study.admin.dto.Audit(null, 3, 0, List.of()), List.of(), List.of(),
+                new spring.study.admin.dto.DeploymentInfo("release", false, null), List.of("weekReview")));
+        mvc.perform(get("/admin/service-review").param("native", "1").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.audit.checked").value(3)).andExpect(jsonPath("$.pushRows").isArray())
+                .andExpect(jsonPath("$.days").isArray()).andExpect(jsonPath("$.release.commit").value("release"))
+                .andExpect(jsonPath("$.features[0]").value("weekReview")).andExpect(jsonPath("$.adminTab").doesNotExist());
+    }
+
+    @Test
     void formCredentialsRemainScopedToTheCorrespondingAdminPage() throws Exception {
-        var operator = user("operator").roles("ADMIN");
+        UserRequestPostProcessor operator = user("operator").roles("ADMIN");
         when(bugs.list(0)).thenReturn(Page.empty());
         when(bugs.history(List.of())).thenReturn(java.util.Map.of());
         mvc.perform(get("/admin/report/bugs").param("native", "1").with(operator))
@@ -85,7 +117,7 @@ class MobileAdminControllerTest {
     @EnableWebSecurity
     @EnableMethodSecurity
     @Import({RateLimitTestConfig.class, BugAdminSecurityConfig.class, IpBlockSecurityConfig.class,
-            MobileAdminController.class, MobileAdminApiFacade.class, AdminViewController.class})
+            MobileAdminController.class, MobileAdminApiFacade.class, BugReportApiFacade.class, AdminViewController.class})
     static class Config {
         @Bean SecurityFilterChain rest(HttpSecurity http) throws Exception {
             return http.authorizeHttpRequests(auth -> auth.anyRequest().authenticated()).build();
@@ -96,9 +128,12 @@ class MobileAdminControllerTest {
         @Bean ForbiddenService words() { return mock(ForbiddenService.class); }
         @Bean SystemIncidentService incidents() { return mock(SystemIncidentService.class); }
         @Bean AccountFlowService flow() { return mock(AccountFlowService.class); }
-        @Bean BugReportApiFacade bugs() { return mock(BugReportApiFacade.class); }
+        @Bean BugReportService bugs() { return mock(BugReportService.class); }
+        @Bean NotificationService notifications() { return mock(NotificationService.class); }
         @Bean IpBlockService blocks() { return mock(IpBlockService.class); }
         @Bean EmailVerificationService emails() { return mock(EmailVerificationService.class); }
-        @Bean ServiceReviewViewFacade review() { return mock(ServiceReviewViewFacade.class); }
+        @Bean ServiceReview review() { return mock(ServiceReview.class); }
+        @Bean LoginMonitor logins() { return mock(LoginMonitor.class); }
+        @Bean SecurityMailQueue notices() { return mock(SecurityMailQueue.class); }
     }
 }

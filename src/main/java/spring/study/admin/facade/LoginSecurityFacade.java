@@ -10,6 +10,8 @@ import spring.study.mail.service.SecurityMailQueue;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -18,19 +20,13 @@ public class LoginSecurityFacade {
     private final MemberService members;
     private final SecurityMailQueue notices;
 
-    public record Overview(LoginMonitor.Snapshot stats, long failedMail) {}
-
-    public Overview overview() {
-        return new Overview(monitor.snapshot(), notices.failedCount());
-    }
-
     // Acknowledge the Redis alert only after the recipient batch commits.
     @EventListener(LoginMonitor.Spike.class)
     @Scheduled(fixedDelay = 30000)
     public void retrySpike() {
         try {
             monitor.claimSpike().ifPresent(alert -> {
-                var recipients = members.findAdministrators().stream()
+                List<Long> recipients = members.findAdministrators().stream()
                         .filter(member -> !member.isAccessBlocked()).map(Member::getId).toList();
                 notices.enqueueSpike(recipients);
                 monitor.completeSpike(alert);

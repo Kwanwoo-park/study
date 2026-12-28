@@ -7,22 +7,18 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import spring.study.admin.config.AdminSessionCheck;
-import spring.study.admin.facade.LoginSecurityFacade;
+import spring.study.admin.facade.LoginSecurityViewFacade;
 
 @Controller
 @RequiredArgsConstructor
 public class LoginSecurityController {
-    private final LoginSecurityFacade security;
+    private final LoginSecurityViewFacade security;
 
     @GetMapping("/admin/login-security")
     @PreAuthorize("hasRole('ADMIN')")
     @AdminSessionCheck.Required
     public String overview(Model model, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        var overview = security.overview();
-        model.addAttribute("stats", overview.stats());
-        model.addAttribute("totals", overview.stats().totals());
-        model.addAttribute("failedMail", overview.failedMail());
-        return "admin/login-security";
+        return security.overview(model);
     }
 }
