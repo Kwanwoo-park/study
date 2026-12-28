@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.common.service.JwtManager;
 import spring.study.common.service.OnlineUserService;
@@ -57,11 +58,11 @@ class MobileLoginTest {
 
     @Test
     void passwordLoginIssuesTokensForTheUpdatedMemberOnce() {
-        var request = MemberRequestDto.builder().email(EMAIL).password("example").build();
+        MemberRequestDto request = MemberRequestDto.builder().email(EMAIL).password("example").build();
         when(guard.authenticate(EMAIL, request.getPassword(), IP)).thenReturn(Member.builder().id(1L).build());
-        var expected = expectSession();
+        MobileAuthResponse expected = expectSession();
 
-        var response = auth.login(request, IP);
+        ResponseEntity<?> response = auth.login(request, IP);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isEqualTo(expected);
@@ -72,9 +73,9 @@ class MobileLoginTest {
     void oauthExchangeIssuesTokensForTheUpdatedMemberOnce() {
         when(members.findById(1L)).thenReturn(Member.builder().id(1L).email(EMAIL).build());
         when(codes.consume("single-use")).thenReturn(Optional.of(1L));
-        var expected = expectSession();
+        MobileAuthResponse expected = expectSession();
 
-        var response = auth.exchange(new MobileOAuthExchangeRequest("single-use"), IP);
+        ResponseEntity<?> response = auth.exchange(new MobileOAuthExchangeRequest("single-use"), IP);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isEqualTo(expected);
@@ -83,7 +84,7 @@ class MobileLoginTest {
 
     @Test
     void oauthRoutesStillRedirectSupportedProvidersAndRejectExpiredCodes() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new MobileAuthController(auth, mock(JwtManager.class))).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new MobileAuthController(auth, mock(JwtManager.class))).build();
         mvc.perform(get("/api/mobile/auth/oauth/google"))
                 .andExpect(status().isFound())
                 .andExpect(redirectedUrl("/oauth2/authorization/google"))
@@ -104,8 +105,8 @@ class MobileLoginTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void bothLoginMethodsRequireAdminVerificationBeforeStartingASession(boolean oauth) {
-        var admin = Member.builder().id(1L).email(EMAIL).role(Role.ADMIN).build();
-        var challenge = ResponseEntity.accepted().build();
+        Member admin = Member.builder().id(1L).email(EMAIL).role(Role.ADMIN).build();
+        ResponseEntity<Object> challenge = ResponseEntity.accepted().build();
         doReturn(challenge).when(adminLogin).mobile(admin);
 
         ResponseEntity<?> response;
@@ -125,11 +126,11 @@ class MobileLoginTest {
 
     @Test
     void changedRoleRevokesThePreviousMobileSessionBeforeRotation() {
-        var claims = new TokenClaims(1L, EMAIL, Role.ADMIN.getValue(), "refresh", "old", Instant.MAX, "device", null);
+        TokenClaims claims = new TokenClaims(1L, EMAIL, Role.ADMIN.getValue(), "refresh", "old", Instant.MAX, "device", null);
         when(sessions.currentRefresh("token")).thenReturn(Optional.of(claims));
         when(sessions.findMember(claims)).thenReturn(Optional.of(Member.builder().id(1L).email(EMAIL).role(Role.USER).build()));
 
-        var response = auth.refresh(new MobileAuthRequest("token"), IP);
+        ResponseEntity<?> response = auth.refresh(new MobileAuthRequest("token"), IP);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         verify(sessions).revokeById("old");
@@ -137,8 +138,9 @@ class MobileLoginTest {
     }
 
     private MobileAuthResponse expectSession() {
-        var updated = Member.builder().id(1L).email(EMAIL).build();
-        var tokens = new AuthenticationTokens("access", "refresh", Instant.ofEpochSecond(900), Instant.ofEpochSecond(3600));
+        Member updated = Member.builder().id(1L).email(EMAIL).build();
+        AuthenticationTokens tokens = new AuthenticationTokens("access", "refresh",
+                Instant.ofEpochSecond(900), Instant.ofEpochSecond(3600));
         when(members.updateLastLoginTime(1L)).thenReturn(updated);
         when(sessions.startMobile(updated, IP)).thenReturn(tokens);
         return new MobileAuthResponse(updated, tokens);

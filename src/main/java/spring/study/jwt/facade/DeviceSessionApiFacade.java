@@ -12,6 +12,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -23,7 +24,7 @@ public class DeviceSessionApiFacade {
     private final ApplicationEventPublisher events;
 
     public ResponseEntity<?> list(Member member, String currentSession) {
-        var result = tokens.sessions(member.getId()).stream().map(token -> new Session(
+        List<Session> result = tokens.sessions(member.getId()).stream().map(token -> new Session(
                 token.getSessionId(), token.getClient(), token.getIpAddress(), token.getLastSeenAt(),
                 Objects.equals(currentSession, token.getSessionId()))).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);

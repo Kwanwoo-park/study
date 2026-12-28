@@ -13,15 +13,15 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/mail")
 public class MailApiController {
-    private final MailApiFacade mailFacade;
+    private final MailApiFacade mailApiFacade;
 
     @PostMapping("/confirm")
     public ResponseEntity<Map<String, Object>> mailConfirm(@RequestBody MemberRequestDto memberRequestDto, HttpSession session) {
-        return mailFacade.confirm(memberRequestDto.getEmail(), session.getId());
+        return mailApiFacade.confirm(memberRequestDto.getEmail(), session.getId());
     }
 
     @PostMapping("/verify")
     public ResponseEntity<Map<String, Object>> verify(@RequestBody MemberRequestDto request, HttpSession session) {
-        return mailFacade.verify(request.getEmail(), request.getCode(), session.getId());
+        return mailApiFacade.verify(request.getEmail(), request.getCode(), session.getId());
     }
 }

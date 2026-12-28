@@ -2,6 +2,7 @@ package spring.study.jwt.facade;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -9,6 +10,7 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.stereotype.Service;
 import spring.study.common.exception.JwtValidationException;
 import spring.study.common.service.OnlineUserService;
+import spring.study.common.web.ApiResponses;
 import spring.study.jwt.component.AdminLogin;
 import spring.study.jwt.component.LoginSessions;
 import spring.study.jwt.component.SessionRenewal;
@@ -46,7 +48,7 @@ public class MobileAuthApiFacade {
 
     public ResponseEntity<?> me(Member member) {
         if (member == null) return error(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다");
-        return ResponseEntity.ok(new MobileMemberResponse(member));
+        return ApiResponses.object(new MobileMemberResponse(member));
     }
 
     public ResponseEntity<?> login(MemberRequestDto request, String ipAddress) {
@@ -76,7 +78,7 @@ public class MobileAuthApiFacade {
     }
 
     public ResponseEntity<?> exchange(MobileOAuthExchangeRequest request, String ipAddress) {
-        var member = codeService.consume(request.code()).map(memberService::findById).orElse(null);
+        Member member = codeService.consume(request.code()).map(memberService::findById).orElse(null);
         if (member == null || member.isAccessBlocked()) {
             return error(HttpStatus.UNAUTHORIZED, "OAuth 로그인이 만료되었거나 유효하지 않습니다");
         }
@@ -88,7 +90,7 @@ public class MobileAuthApiFacade {
         Member updated = memberService.updateLastLoginTime(member.getId());
         AuthenticationTokens tokens = sessions.startMobile(updated, ipAddress);
         onlineUserService.markMobileActive(updated.getId());
-        return ResponseEntity.ok(new MobileAuthResponse(updated, tokens));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new MobileAuthResponse(updated, tokens));
     }
 
     public ResponseEntity<?> refresh(MobileAuthRequest request, String ipAddress) {
@@ -97,7 +99,7 @@ public class MobileAuthApiFacade {
         }
         try {
             AuthenticationTokens tokens = refresh(request.refreshToken(), ipAddress);
-            return ResponseEntity.ok(Map.of(
+            return ApiResponses.ok(Map.of(
                     "result", 1,
                     "accessToken", tokens.accessToken(),
                     "refreshToken", tokens.refreshToken(),
@@ -112,11 +114,11 @@ public class MobileAuthApiFacade {
     public ResponseEntity<?> logout(MobileAuthRequest request) {
         sessions.revoke(request.refreshToken()).ifPresent(onlineUserService::markMobileInactive);
 
-        return ResponseEntity.ok(Map.of("result", 1));
+        return ApiResponses.ok(Map.of("result", 1));
     }
 
     private ResponseEntity<?> error(HttpStatus status, String message) {
-        return ResponseEntity.status(status).body(Map.of("result", -1, "message", message));
+        return ApiResponses.status(status, Map.of("result", -1, "message", message));
     }
 
     private AuthenticationTokens refresh(String refreshTokenValue, String ipAddress) {
