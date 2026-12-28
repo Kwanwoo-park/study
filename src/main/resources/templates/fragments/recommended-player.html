@@ -1,5 +1,13 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <th:block th:fragment="assets">
+        <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
+        <script defer src="/js/studio/kit.js?v=20261219-collab"></script>
+        <script defer src="/js/studio/videos.js?v=20261222-simple"></script>
+        <script defer src="/js/video-durations.js?v=20261217b"></script>
+    </th:block>
+</head>
 <body>
 <figure class="video-player" th:fragment="player(item, autoplay)" th:with="video=${item.link}">
     <div class="video-screen" th:attr="data-video-id=${autoplay ? item.id : null},data-provider=${video.provider},data-source=${video.durationKey()}">

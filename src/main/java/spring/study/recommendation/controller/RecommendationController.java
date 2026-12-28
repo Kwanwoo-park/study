@@ -10,8 +10,10 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
+import spring.study.member.entity.Member;
 import spring.study.recommendation.dto.VideoForm;
 import spring.study.recommendation.facade.RecommendationApiFacade;
+import spring.study.recommendation.facade.RecommendationViewFacade;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +22,8 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class RecommendationController {
     private final JwtManager auth;
-    private final RecommendationApiFacade recommendations;
+    private final RecommendationApiFacade api;
+    private final RecommendationViewFacade views;
 
     @ModelAttribute
     void headers(HttpServletResponse response) {
@@ -32,12 +35,9 @@ public class RecommendationController {
     @PostMapping("/recommendation/{id}/save")
     @ResponseBody
     public ResponseEntity<Void> save(@PathVariable int id, @RequestParam boolean saved) {
-        var viewer = auth.getLoginMember();
+        Member viewer = auth.getLoginMember();
         if (viewer == null) return ResponseEntity.status(401).build();
-        if (!recommendations.setSaved(viewer.getId(), id, saved)) {
-            return spring.study.common.component.BusinessResponse.VIDEO_MISSING.expected(ResponseEntity.notFound().build());
-        }
-        return ResponseEntity.noContent().build();
+        return api.setSaved(viewer.getId(), id, saved);
     }
 
     @GetMapping("/recommendation")
@@ -45,7 +45,7 @@ public class RecommendationController {
                         @RequestParam(defaultValue = "false") boolean saved,
                         @RequestParam(required = false) Integer id,
                         @RequestParam(defaultValue = "0") int page, Model model) {
-        var viewer = auth.getLoginMember();
+        Member viewer = auth.getLoginMember();
         if (viewer == null) {
             if (id == null) return "redirect:/member/login?url=/recommendation";
             String target = "/recommendation?id=" + id + "&page=" + page;
@@ -54,24 +54,22 @@ public class RecommendationController {
 
         MemberNavigation.addTo(model, viewer);
         model.addAttribute("embedded", embedded);
-        return recommendations.watch(id, page, model, viewer.getId(), saved);
+        return views.watch(id, page, model, viewer.getId(), saved);
     }
 
     @PostMapping("/recommendation/{id}/view")
     @ResponseBody
     public ResponseEntity<Long> recordView(@PathVariable int id) {
-        var viewer = auth.getLoginMember();
+        Member viewer = auth.getLoginMember();
         if (viewer == null) return ResponseEntity.status(401).build();
-        return recommendations.recordView(id, viewer.getId())
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.noContent().build());
+        return api.recordView(id, viewer.getId());
     }
 
     @GetMapping("/admin/recommendation")
     @PreAuthorize("hasRole('ADMIN')")
     public String settings(@RequestParam(required = false) Integer edit,
                            @RequestParam(defaultValue = "0") int page, Model model) {
-        return recommendations.settings(edit, page, model);
+        return views.settings(edit, page, model);
     }
 
     @PostMapping("/admin/recommendation")
@@ -79,12 +77,12 @@ public class RecommendationController {
     public String update(@ModelAttribute("draft") VideoForm draft,
                          @RequestParam(defaultValue = "false") boolean preview,
                          @RequestParam(defaultValue = "0") int page, Model model) {
-        return recommendations.update(draft, preview, page, model);
+        return views.update(draft, preview, page, model);
     }
 
     @PostMapping("/admin/recommendation/remove")
     @PreAuthorize("hasRole('ADMIN')")
     public String remove(@RequestParam(required = false) Integer id, @RequestParam(defaultValue = "0") int page) {
-        return recommendations.remove(id, page);
+        return views.remove(id, page);
     }
 }

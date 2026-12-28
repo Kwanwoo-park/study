@@ -31,16 +31,19 @@ import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+import spring.study.recommendation.component.VideoEditor;
 import spring.study.recommendation.config.RecommendationSecurityConfig;
 import spring.study.recommendation.controller.RecommendationController;
 import spring.study.recommendation.controller.MobileRecommendationController;
 import spring.study.recommendation.dto.VideoItem;
 import spring.study.recommendation.dto.VideoLink;
 import spring.study.recommendation.facade.RecommendationApiFacade;
+import spring.study.recommendation.facade.RecommendationViewFacade;
 import spring.study.recommendation.service.RecommendationService;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static spring.study.recommendation.service.RecommendationService.SaveResult.SAVED;
@@ -78,7 +81,7 @@ class RecommendationControllerTest {
     void onlyAdminsWithAFormTokenCanPublishOrRemove() throws Exception {
         mvc.perform(get(PAGE)).andExpect(status().isUnauthorized());
         mvc.perform(get(PAGE).with(viewer)).andExpect(status().isForbidden());
-        for (var path : List.of(PAGE, PAGE + "/remove")) {
+        for (String path : List.of(PAGE, PAGE + "/remove")) {
             mvc.perform(withToken(post(path).with(viewer).param("url", LINK)))
                     .andExpect(status().isForbidden());
             mvc.perform(post(path).with(admin).param("url", LINK))
@@ -103,7 +106,7 @@ class RecommendationControllerTest {
     @Test
     void invalidInputKeepsPublishedVideosAndDoesNotCreateAPreview() throws Exception {
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(FILE)));
-        for (var invalid : List.of(
+        for (MockHttpServletRequestBuilder invalid : List.of(
                 post(PAGE).param("url", "https://example.test/"),
                 post(PAGE).param("url", LINK).param("thumbnail", "javascript:alert(1)"),
                 post(PAGE).param("url", LINK).param("title", "가".repeat(121)),
@@ -123,7 +126,7 @@ class RecommendationControllerTest {
     void previewDoesNotPublishOrAutoplayAndSaveConvertsDurationToSeconds() throws Exception {
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(FILE)));
         when(videos.save(any())).thenReturn(SAVED);
-        var preview = html(withToken(post(PAGE).with(admin).param("url", LINK)
+        String preview = html(withToken(post(PAGE).with(admin).param("url", LINK)
                 .param("duration", "3:25").param("preview", "true")));
         assertThat(preview).contains("youtube-nocookie.com/embed/M7lc1UVf-VE", FILE.title(), "datetime=\"PT205S\"", "enablejsapi=1")
                 .doesNotContain("autoplay=1", "recommendation-views.js");
@@ -154,7 +157,7 @@ class RecommendationControllerTest {
         verifyNoInteractions(videos);
         assertThat(html(get(WATCH).with(viewer))).doesNotContain("<iframe", "<video", "data-save-video=");
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(YOUTUBE)));
-        var web = html(get(WATCH).with(viewer), header().string("Cache-Control", "no-store"));
+        String web = html(get(WATCH).with(viewer), header().string("Cache-Control", "no-store"));
         assertThat(web).containsOnlyOnce("<iframe").contains("autoplay=1&amp;mute=1", "nav-video", "조회수 42회",
                         "enablejsapi=1", "recommendation-views.js", "datetime=\"PT3723S\"")
                 .doesNotContain("<video", "video-form");
@@ -176,11 +179,11 @@ class RecommendationControllerTest {
     @Test
     void aGalleryRendersOnlyTheChosenPlayerAndKeepsAppNavigationEmbedded() throws Exception {
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(YOUTUBE, FILE), PageRequest.of(0, 2), 3));
-        var gallery = html(get(WATCH).with(viewer));
+        String gallery = html(get(WATCH).with(viewer));
         assertThat(gallery).contains("나의 &lt;영상&gt;", FILE.title(), "id=2", "id=1", "rel=\"next\"", ">1:02:03</time>")
                 .containsOnlyOnce("datetime=\"PT3723S\"")
                 .doesNotContain("<iframe", "<video", "video-form", YOUTUBE.title(), "recommendation-views.js", "PT0S");
-        var app = html(get(WATCH).param("embedded", "true").param("id", "1").with(viewer));
+        String app = html(get(WATCH).param("embedded", "true").param("id", "1").with(viewer));
         assertThat(app).containsOnlyOnce("<video").contains("movie.mp4", "autoplay", "muted", "controls",
                         "id=2&amp;page=0&amp;embedded=true", "page=1&amp;embedded=true")
                 .doesNotContain("<iframe", "nav-video", "video-form");
@@ -193,7 +196,7 @@ class RecommendationControllerTest {
     void savingFromTheEmbeddedCatalogRequiresCsrfAndDoesNotAutoplay() throws Exception {
         when(videos.saved(7L, 0)).thenReturn(new PageImpl<>(List.of(YOUTUBE)));
         when(videos.savedIds(7L, List.of(2))).thenReturn(List.of(2));
-        var page = page(get(WATCH).param("saved", "true").param("embedded", "true").with(viewer));
+        MockHttpServletResponse page = page(get(WATCH).param("saved", "true").param("embedded", "true").with(viewer));
         assertThat(page.getContentAsString()).contains("aria-pressed=\"true\"", "saved=true", "data-save-video=\"2\"", "datetime=\"PT3723S\"")
                 .doesNotContain("<iframe", "<video", "recommendation-views.js");
         String path = WATCH + "/2/save";
@@ -205,9 +208,9 @@ class RecommendationControllerTest {
 
     @Test
     void viewEventsRequireAnAuthenticatedMemberAndAPlayerToken() throws Exception {
-        var video = new VideoItem(1, FILE.title(), FILE.link(), null, 1234L);
+        VideoItem video = new VideoItem(1, FILE.title(), FILE.link(), null, 1234L);
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(video)));
-        var page = page(get(WATCH).with(viewer), cookie().exists("VIDEO-VIEW-CSRF"));
+        MockHttpServletResponse page = page(get(WATCH).with(viewer), cookie().exists("VIDEO-VIEW-CSRF"));
         assertThat(page.getContentAsString()).contains("조회수 1,234회");
         String path = WATCH + "/1/view";
         mvc.perform(post(path).with(viewer)).andExpect(status().isForbidden());
@@ -257,6 +260,20 @@ class RecommendationControllerTest {
         verify(videos).remove(51);
     }
 
+    @Test
+    void nativeSaveReturnsApiResultsWithoutLoadingEditorPages() throws Exception {
+        MockHttpServletRequestBuilder request = withToken(post(PAGE).param("native", "1").with(admin)
+                .contentType("application/json").content("{\"id\":7,\"url\":\"" + LINK + "\"}"));
+        clearInvocations(videos);
+        when(videos.save(any())).thenReturn(RecommendationService.SaveResult.DUPLICATE,
+                RecommendationService.SaveResult.MISSING, SAVED);
+        mvc.perform(request).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이미 등록한 영상입니다. 목록에서 해당 영상을 수정해 주세요."));
+        mvc.perform(request).andExpect(status().isNotFound());
+        mvc.perform(request).andExpect(status().isNoContent());
+        verify(videos, never()).list(anyInt());
+    }
+
     private static VideoItem item(Integer id, String title, String link) {
         return new VideoItem(id, title, VideoLink.parse(link).orElseThrow(), null);
     }
@@ -270,14 +287,14 @@ class RecommendationControllerTest {
     }
 
     private MockHttpServletRequestBuilder playerPost(String path, MockHttpServletResponse page) throws Exception {
-        var token = Pattern.compile("name=\"video-csrf\"\\s+content=\"([^\"]+)\"").matcher(page.getContentAsString());
+        Matcher token = Pattern.compile("name=\"video-csrf\"\\s+content=\"([^\"]+)\"").matcher(page.getContentAsString());
         assertThat(token.find()).isTrue();
         return post(path).cookie(page.getCookie("VIDEO-VIEW-CSRF")).header("X-XSRF-TOKEN", token.group(1));
     }
 
     private MockHttpServletRequestBuilder withToken(MockHttpServletRequestBuilder request) throws Exception {
         if (adminForm == null) adminForm = page(get(PAGE).with(admin), cookie().exists("ADMIN-VIDEO-CSRF"));
-        var token = Pattern.compile("name=\"_csrf\"\\s+value=\"([^\"]+)\"").matcher(adminForm.getContentAsString());
+        Matcher token = Pattern.compile("name=\"_csrf\"\\s+value=\"([^\"]+)\"").matcher(adminForm.getContentAsString());
         assertThat(token.find()).isTrue();
         return request.cookie(adminForm.getCookie("ADMIN-VIDEO-CSRF")).param("_csrf", token.group(1));
     }
@@ -291,7 +308,7 @@ class RecommendationControllerTest {
     @EnableWebSecurity
     @EnableMethodSecurity
     @Import({RateLimitTestConfig.class, RecommendationSecurityConfig.class, RecommendationController.class,
-            MobileRecommendationController.class, RecommendationApiFacade.class, JwtManager.class})
+            MobileRecommendationController.class, RecommendationApiFacade.class, RecommendationViewFacade.class, VideoEditor.class, JwtManager.class})
     static class Config {
         @Bean RecommendationService videos() { return mock(RecommendationService.class); }
 
@@ -302,14 +319,14 @@ class RecommendationControllerTest {
 
         @Bean
         ThymeleafViewResolver viewResolver() {
-            var templates = new ClassLoaderTemplateResolver();
+            ClassLoaderTemplateResolver templates = new ClassLoaderTemplateResolver();
             templates.setPrefix("templates/");
             templates.setSuffix(".html");
             templates.setCharacterEncoding("UTF-8");
 
-            var engine = new SpringTemplateEngine();
+            SpringTemplateEngine engine = new SpringTemplateEngine();
             engine.setTemplateResolver(templates);
-            var views = new ThymeleafViewResolver();
+            ThymeleafViewResolver views = new ThymeleafViewResolver();
             views.setTemplateEngine(engine);
             views.setCharacterEncoding("UTF-8");
             return views;
