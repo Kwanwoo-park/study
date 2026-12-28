@@ -2,7 +2,9 @@ package spring.study.studio;
 
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.*;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -12,6 +14,7 @@ import spring.study.admin.component.*;
 import spring.study.board.entity.*;
 import spring.study.board.repository.BoardRepository;
 import spring.study.chat.entity.*;
+import spring.study.common.dto.Reactions;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.time.ServiceTime;
@@ -37,6 +40,7 @@ import spring.study.studio.facade.ReactionApiFacade;
 import spring.study.studio.facade.VideoNoteApiFacade;
 import spring.study.studio.facade.WorkspaceApiFacade;
 import spring.study.studio.ops.OpsStore;
+import spring.study.studio.ops.WorkReview;
 import spring.study.studio.roof.*;
 import spring.study.studio.social.*;
 import spring.study.studio.video.*;
@@ -63,7 +67,7 @@ class StudioPersistenceTest {
     @Autowired EntityManager em;
     @Autowired VideoLibrary library;
     @Autowired VideoNotes videoNotes;
-    @Autowired VideoNoteApiFacade videoNoteFacade;
+    @Autowired VideoNoteApiFacade videoNoteApiFacade;
     @MockitoBean TodoService todos;
     @Autowired VideoCatalog catalog;
     @Autowired PostShelf posts;
@@ -80,7 +84,7 @@ class StudioPersistenceTest {
     @Autowired spring.study.studio.ops.WorkReview review;
 
     @Test void adminReviewQueriesWorkOnAnEmptyQueue() {
-        var stats=review.summary();
+        WorkReview.Summary stats = review.summary();
         assertThat(stats.checks().values()).containsOnly(0L);
         assertThat(stats.usage().values()).containsOnly(0L);
         assertThat(stats.waiting()).isEmpty();
@@ -104,14 +108,14 @@ class StudioPersistenceTest {
     }
 
     private Member user(String name,int number) {
-        var m=Member.builder().email(name+"@example.test").name(name).pwd("test-hash")
+        Member m = Member.builder().email(name+"@example.test").name(name).pwd("test-hash")
                 .phone("0100000000"+number).birth("2000-01-01").profile("profile.png").role(Role.USER).build();
         em.persist(m);
         return m;
     }
 
     private int video(String title) {
-        var v=new RecommendedVideo("https://vimeo.com/123",title,null,120,"자연");
+        RecommendedVideo v = new RecommendedVideo("https://vimeo.com/123",title,null,120,"자연");
         em.persist(v);
         return v.getId();
     }
@@ -120,13 +124,13 @@ class StudioPersistenceTest {
         int id = video("바다");
         when(database.create(any(), eq(me))).thenReturn(
                 new MemoResponseDto(4L, "바다", "기록", MemoColor.MINT, false, 0L, null, null));
-        videoNoteFacade.add(me, id, new VideoNotes.Edit(12, "기록", false));
+        videoNoteApiFacade.add(me, id, new VideoNotes.Edit(12, "기록", false));
         verify(database).create(argThat(m -> m.content().endsWith("/recommendation?id=" + id + "&t=12")), eq(me));
-        videoNoteFacade.add(me, id, new VideoNotes.Edit(30, "복습", true));
+        videoNoteApiFacade.add(me, id, new VideoNotes.Edit(30, "복습", true));
         verify(todos).create("복습", null, me, "/recommendation?id=" + id + "&t=30");
         assertThat(videoNotes.links(me)).containsExactly(new VideoNotes.Link(4L, id, 12, true));
         assertThat(videoNotes.links(other)).isEmpty();
-        assertThatThrownBy(() -> videoNoteFacade.add(me, id, new VideoNotes.Edit(121, "시간 초과", false)))
+        assertThatThrownBy(() -> videoNoteApiFacade.add(me, id, new VideoNotes.Edit(121, "시간 초과", false)))
                 .isInstanceOf(ResponseStatusException.class);
         em.remove(em.find(RecommendedVideo.class, id));
         em.flush();
@@ -135,8 +139,8 @@ class StudioPersistenceTest {
     }
 
     @Test void homeLayoutOnlyAffectsItsOwnerAndRejectsRepeatedSections() {
-        var defaults = work.layout(me);
-        var layout = new WorkspaceService.Layout(List.of(6, 4, 3, 5, 2, 1, 0), List.of(6, 0));
+        WorkspaceService.Layout defaults = work.layout(me);
+        WorkspaceService.Layout layout = new WorkspaceService.Layout(List.of(6, 4, 3, 5, 2, 1, 0), List.of(6, 0));
         work.layout(me, layout);
         em.flush();
         em.clear();
@@ -152,7 +156,7 @@ class StudioPersistenceTest {
         library.progress(me,first,new VideoLibrary.Progress(21,120,10,false));
         library.like(me,first,true);
         library.comment(me,first,12,"파도");
-        var list=library.playlist(me,null,"저녁",List.of(first,second));
+        VideoLibrary.Playlist list = library.playlist(me,null,"저녁",List.of(first,second));
         library.playlist(me,list.id(),"저녁",List.of(second,first));
         em.flush();
         em.clear();
@@ -161,14 +165,14 @@ class StudioPersistenceTest {
         assertThat(catalog.list(me, "latest", "", "", 0, List.of(first, second, first, -1)))
                 .extracting(VideoCatalog.Card::id).containsExactly(first, second);
         assertThat(catalog.list(other,"history","","",0,List.of())).isEmpty();
-        var resume=catalog.list(me,"resume","바","자연",0,List.of()).get(0);
+        VideoCatalog.Card resume = catalog.list(me,"resume","바","자연",0,List.of()).get(0);
         assertThat(resume.elapsed()).isEqualTo(21);
         assertThat(resume.liked()).isTrue();
         assertThat(catalog.list(me,"popular","","",0,List.of()).get(0).id()).isEqualTo(first);
         assertThat(catalog.list(me,"liked","","",0,List.of())).hasSize(1);
         assertThat(library.comments(other,first,0).get(0).removable()).isFalse();
         library.progress(me, first, new VideoLibrary.Progress(180, 300, 5, false));
-        var finished = catalog.list(me, "history", "", "", 0, List.of()).get(0);
+        VideoCatalog.Card finished = catalog.list(me, "history", "", "", 0, List.of()).get(0);
         assertThat(finished.elapsed()).isEqualTo(120);
         assertThat(finished.finished()).isTrue();
         assertThat(catalog.list(me, "resume", "", "", 0, List.of())).isEmpty();
@@ -180,7 +184,7 @@ class StudioPersistenceTest {
     }
 
     @Test void photosSurviveHiddenStates() {
-        var board=Board.builder().member(me).content("공개 전").build();
+        Board board = Board.builder().member(me).content("공개 전").build();
         board.setPublication("DRAFT");
         em.persist(board);
         em.persist(BoardImg.builder().board(board).imgSrc("photo.png").build());
@@ -194,7 +198,7 @@ class StudioPersistenceTest {
         assertThat(boards.findById(id)).isEmpty();
         posts.edit(me,id,new PostShelf.Edit("공개",CommonVisibility.PUBLIC,null,true));
         em.flush();em.clear();
-        var live=boards.findById(id).orElseThrow();
+        Board live = boards.findById(id).orElseThrow();
         live.setPublication("TRASH");
         live.setReleaseAt(LocalDateTime.now().plusDays(30));
         em.flush();em.clear();
@@ -202,12 +206,12 @@ class StudioPersistenceTest {
         posts.restore(me,id);
         em.flush();em.clear();
         assertThat(boards.findById(id)).isPresent();
-        assertThat(work.relative(me,0).posts()).isOne();
+        assertThat(work.relative(me,0).getBody().fields().posts()).isOne();
     }
 
     @Test void focusCountsOnlyCompletedSessionsInEachCalendarWindow() {
-        var midnight = LocalDateTime.of(2026, 12, 1, 0, 0);
-        try (var time = mockStatic(ServiceTime.class)) {
+        LocalDateTime midnight = LocalDateTime.of(2026, 12, 1, 0, 0);
+        try (MockedStatic<ServiceTime> time = mockStatic(ServiceTime.class)) {
             time.when(ServiceTime::now).thenReturn(midnight.minusDays(7));
             work.start(me, 15);
             time.when(ServiceTime::now).thenReturn(midnight.minusDays(6).minusMinutes(10));
@@ -218,7 +222,7 @@ class StudioPersistenceTest {
             time.when(ServiceTime::now).thenReturn(midnight);
             assertThat(inOneQuery(() -> work.focus(me))).isEqualTo(new WorkspaceService.Focus(0, 0, 25, 35));
             assertThat(work.focus(other).week()).isZero();
-            var next = work.start(me, 5);
+            WorkspaceService.Focus next = work.start(me, 5);
             assertThat(next.today()).isEqualTo(25);
             assertThat(work.focus(me)).isEqualTo(next);
             work.cancel(me);
@@ -227,9 +231,10 @@ class StudioPersistenceTest {
     }
 
     @Test void roomListResolvesDirectNamesInOneQueryWithoutExposingOtherRooms() {
-        var stranger = user("guest", 3);
+        Member stranger = user("guest", 3);
         for (String code : List.of("pair", "alone", "group", "outside")) {
-            var chat = ChatRoom.builder().roomId(code).name("group".equals(code) ? "모임" : me.getEmail() + " " + other.getEmail()).count(2L).build();
+            ChatRoom chat = ChatRoom.builder().roomId(code).name("group".equals(code)
+                    ? "모임" : me.getEmail() + " " + other.getEmail()).count(2L).build();
             em.persist(chat);
             if (!"outside".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(me).build());
             if (!"alone".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(other).build());
@@ -238,13 +243,13 @@ class StudioPersistenceTest {
         em.flush();
         em.clear();
 
-        var rooms = inOneQuery(() -> community.rooms(me));
+        List<RoomAccess.Room> rooms = inOneQuery(() -> community.rooms(me));
         assertThat(rooms).extracting(r -> r.id(), r -> r.name()).containsExactlyInAnyOrder(
                 tuple("pair", "other"), tuple("alone", "대화방"), tuple("group", "모임"));
     }
 
     private <T> T inOneQuery(Supplier<T> query) {
-        var stats = em.unwrap(Session.class).getSessionFactory().getStatistics();
+        Statistics stats = em.unwrap(Session.class).getSessionFactory().getStatistics();
         boolean enabled = stats.isStatisticsEnabled();
         stats.setStatisticsEnabled(true);
         try {
@@ -258,15 +263,15 @@ class StudioPersistenceTest {
     }
 
     private ChatRoom groupRoom(String id, Member host) {
-        var chat = ChatRoom.builder().roomId(id).name("모임").count(2L).build();
+        ChatRoom chat = ChatRoom.builder().roomId(id).name("모임").count(2L).build();
         if (host != null) chat.setHostId(host.getId());
         em.persist(chat);
-        for (var member : List.of(me, other)) em.persist(new ChatRoomMember(member, chat));
+        for (Member member : List.of(me, other)) em.persist(new ChatRoomMember(member, chat));
         return chat;
     }
 
     private ChatPoll meeting(ChatRoom room, LocalDateTime start) {
-        var poll = new ChatPoll(room, "스터디", ServiceTime.now().minusDays(1), List.of("토", "일"));
+        ChatPoll poll = new ChatPoll(room, "스터디", ServiceTime.now().minusDays(1), List.of("토", "일"));
         poll.createdBy(me.getId());
         poll.confirm(0, start);
         em.persist(poll);
@@ -274,17 +279,17 @@ class StudioPersistenceTest {
     }
 
     @Test void collaborativeWorkflow() {
-        var poll = meeting(groupRoom("collab", me), ServiceTime.now().plusDays(1));
+        ChatPoll poll = meeting(groupRoom("collab", me), ServiceTime.now().plusDays(1));
         collaboration.repeatMeeting(me,"collab",poll.getId(),2);
         collaboration.repeatMeeting(me,"collab",poll.getId(),2);
         assertThat(meetings.list(me,"collab",0)).hasSize(3);
         assertThat(meetings.get(me,"collab",poll.getId()).repeatable()).isFalse();
-        var edit=new TaskEdit("읽기",other.getId(),ServiceTime.today().minusDays(1),poll.getId(),java.util.UUID.randomUUID());
+        TaskEdit edit = new TaskEdit("읽기",other.getId(),ServiceTime.today().minusDays(1),poll.getId(),java.util.UUID.randomUUID());
         community.create(me,"collab",edit);
         community.create(me,"collab",edit);
-        var tasks=community.detail(other,"collab").tasks();
+        List<RoomCollaboration.Task> tasks = community.detail(other,"collab").tasks();
         assertThat(tasks).hasSize(1);
-        var task=tasks.get(0);
+        RoomCollaboration.Task task = tasks.get(0);
         assertThat(task.meetingId()).isEqualTo(poll.getId());
         assertThat(review.waiting()).singleElement().satisfies(w->assertThat(w.kind()).isEqualTo("TASK"));
         work.startTask(other,25,"TASK",task.id());
@@ -293,7 +298,7 @@ class StudioPersistenceTest {
         work.cancel(other);
         community.edit(me,task.id(),new TaskChange("새 할 일",me.getId(),ServiceTime.today(),"DOING",task.revision()));
         em.flush();em.clear();
-        var updated=community.detail(me,"collab").tasks().get(0);
+        RoomCollaboration.Task updated = community.detail(me,"collab").tasks().get(0);
         assertThat(updated.state()).isEqualTo("DOING");
         assertThat(updated.revision()).isGreaterThan(task.revision());
         community.delegate(me,"collab",new CommunityActions.Delegation("DEPUTY",other.getId()));
@@ -305,7 +310,7 @@ class StudioPersistenceTest {
     }
 
     @Test void roomAccessAndAssignedTasks() {
-        var chat = groupRoom("team", me);
+        ChatRoom chat = groupRoom("team", me);
         em.persist(ChatMessage.builder().id("test").room(chat).member(me).type(MessageType.TALK).message("모여요").build());
         em.flush();em.clear();
         community.notice(me,"team",new CommunityActions.Note("공지"));
@@ -317,22 +322,22 @@ class StudioPersistenceTest {
         assertThat(community.saved(me,"",0)).isEmpty();
         community.create(me,"team",new TaskEdit("읽기",other.getId(),ServiceTime.today()));
         assertThat(community.rooms(me)).hasSize(1);
-        var details=community.detail(other,"team");
+        RoomCollaboration.Details details = community.detail(other,"team");
         assertThat(details.pins()).hasSize(1);
         assertThat(details.host()).isFalse();
         assertThat(details.announcement()).isEqualTo("공지");
-        var task = details.tasks().get(0);
+        RoomCollaboration.Task task = details.tasks().get(0);
         assertThat(task.editable()).isTrue();
         assertThat(task.removable()).isFalse();
         community.update(other,task.id(),true);
-        assertThat(work.relative(other,0).entries()).anyMatch(e->e.kind().equals("그룹 완료"));
+        assertThat(work.relative(other,0).getBody().fields().entries()).anyMatch(e->e.kind().equals("그룹 완료"));
         assertThat(work.discover(other, "")).noneMatch(s -> s.title().equals("내 그룹 할 일"));
         assertThatThrownBy(() -> community.remove(other, task.id())).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(()->community.detail(user("outside",3),"team")).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test void sharedResourcesAlsoIncludeWebAddressesWithoutAScheme() {
-        var chat = ChatRoom.builder().roomId("links").name("자료").count(1L).build();
+        ChatRoom chat = ChatRoom.builder().roomId("links").name("자료").count(1L).build();
         em.persist(chat);
         em.persist(ChatRoomMember.builder().member(me).room(chat).build());
         em.persist(ChatMessage.builder().id("link").room(chat).member(me).type(MessageType.TALK)
@@ -343,25 +348,26 @@ class StudioPersistenceTest {
     }
 
     @Test void reactionsRespectTargetAndViewerAndHideWithPinnedMessages() {
-        var board = Board.builder().member(me).content("글").build();
+        Board board = Board.builder().member(me).content("글").build();
         em.persist(board);
         String key = board.getId().toString();
         when(boardSearch.findById(board.getId())).thenReturn(board);
         when(visibility.canViewBoard(board, me)).thenReturn(true);
-        var chat = groupRoom("shared", null);
-        var message = ChatMessage.builder().id(key).room(chat).member(me).type(MessageType.TALK).message("공유 https://example.test/item.pdf").build();
+        ChatRoom chat = groupRoom("shared", null);
+        ChatMessage message = ChatMessage.builder().id(key).room(chat).member(me)
+                .type(MessageType.TALK).message("공유 https://example.test/item.pdf").build();
         em.persist(message);
 
         community.pin(me, key, true);
         community.react(me, "board", key, "👏");
         community.react(me, "chat", key, "👍");
-        assertThat(community.react(other, "chat", key, "👍").counts()).containsOnly(entry("👍", 2L));
-        var changed = community.react(other, "chat", key, "😂");
+        assertThat(community.react(other, "chat", key, "👍").getBody().fields().counts()).containsOnly(entry("👍", 2L));
+        Reactions changed = community.react(other, "chat", key, "😂").getBody().fields();
         assertThat(changed.mine()).isEqualTo("😂");
         assertThat(changed.counts()).containsOnly(entry("👍", 1L), entry("😂", 1L));
-        assertThat(community.reactions(me, "chat", key, "👏").mine()).isEqualTo("👍");
-        assertThat(community.react(me, "chat", key, "").mine()).isNull();
-        assertThat(community.reactions(me, "board", key, null).counts()).containsOnly(entry("👏", 1L));
+        assertThat(community.reactions(me, "chat", key, "👏").getBody().fields().mine()).isEqualTo("👍");
+        assertThat(community.react(me, "chat", key, "").getBody().fields().mine()).isNull();
+        assertThat(community.reactions(me, "board", key, null).getBody().fields().counts()).containsOnly(entry("👏", 1L));
 
         em.persist(ChatMessageHidden.builder().message(message).member(other).hiddenAt(ServiceTime.now()).build());
         em.flush();
@@ -376,13 +382,13 @@ class StudioPersistenceTest {
     }
 
     @Test void onlyUnansweredMembersArePromptedOnceBeforeTheFinalReminder() {
-        var now = ServiceTime.now();
-        var poll = meeting(groupRoom("rsvp", null), now.plusDays(2));
+        LocalDateTime now = ServiceTime.now();
+        ChatPoll poll = meeting(groupRoom("rsvp", null), now.plusDays(2));
         meetings.reply(other, "rsvp", poll.getId(), "YES");
         em.flush();
         collaboration.requestReplies(poll.getId());
         verifyNoInteractions(alerts);
-        try (var time = mockStatic(ServiceTime.class)) {
+        try (MockedStatic<ServiceTime> time = mockStatic(ServiceTime.class)) {
             time.when(ServiceTime::now).thenReturn(now.plusHours(25));
             collaboration.requestReplies(poll.getId());
             collaboration.requestReplies(poll.getId());
@@ -394,11 +400,11 @@ class StudioPersistenceTest {
     }
 
     @Test void meetingRepliesAndNotesStayInTheRoom() {
-        var poll = meeting(groupRoom("plan", null), ServiceTime.now().plusMinutes(15));
+        ChatPoll poll = meeting(groupRoom("plan", null), ServiceTime.now().plusMinutes(15));
         meetings.reply(other, "plan", poll.getId(), "YES");
         meetings.reply(other, "plan", poll.getId(), "NO");
         collaboration.editMeeting(other, "plan", poll.getId(), 0L, "물 준비", null);
-        var card = meetings.list(me, "plan", 0).get(0);
+        Meetings.Card card = meetings.list(me, "plan", 0).get(0);
         assertThat(card.replies()).singleElement().satisfies(r -> assertThat(r.answer()).isEqualTo("NO"));
         assertThat(card.notes()).isEqualTo("물 준비");
         collaboration.remindMeeting(poll.getId());
@@ -410,19 +416,19 @@ class StudioPersistenceTest {
     }
 
     @Test void onlyTheOwnerMayGrantEdit() {
-        var memo=Memo.builder().title("비공개").content("원본").color(MemoColor.AMBER).owner(me).build();
+        Memo memo = Memo.builder().title("비공개").content("원본").color(MemoColor.AMBER).owner(me).build();
         em.persist(memo);
         long id=memo.getId();
         notes.share(me,id,new SharedNotes.Share(other.getEmail(),"EDIT"));
         notes.folder(other,id,new SharedNotes.Folder("연구"));
         assertThat(notes.notes(other).get(0).folder()).isEqualTo("연구");
         assertThat(notes.notes(me).get(0).folder()).isNull();
-        var data=new MemoContentRequestDto("변경","변경",0L,null);
+        MemoContentRequestDto data = new MemoContentRequestDto("변경","변경",0L,null);
         when(drafts.find(id)).thenReturn(java.util.Optional.of(MemoDraft.persisted(new MemoResponseDto(memo), me.getId())));
         when(drafts.withLock(eq(id), any())).thenAnswer(call ->
                 call.<java.util.function.Function<String, ?>>getArgument(1).apply("lock"));
-        assertThat(memos.openShared(other, id).getBody()).isInstanceOf(MemoResponseDto.class);
-        var saved = (MemoSaveStatusDto) memos.saveShared(other, id, data).getBody();
+        assertThat(memos.openShared(other, id).getBody().fields()).isInstanceOf(MemoResponseDto.class);
+        MemoSaveStatusDto saved = memos.saveShared(other, id, data).getBody().fields();
         assertThat(saved.version()).isEqualTo(1);
         verify(drafts).store(argThat(draft -> draft.memo().content().equals("변경")), eq("lock"));
         assertThat(notes.history(me,id)).singleElement().satisfies(e -> {
@@ -440,9 +446,9 @@ class StudioPersistenceTest {
     @Test void cinemaControlAndVoting() {
         when(room.onlineId(anyLong())).thenReturn("live");
         int first=video("바다"),second=video("숲");
-        var view=cinema.change(me,new Cinema.Command("select",first,0,0));
+        Cinema.State view = cinema.change(me,new Cinema.Command("select",first,0,0));
         cinema.change(me,new Cinema.Command("play",first,12,view.revision()));
-        var guest=cinema.state(other);
+        Cinema.State guest = cinema.state(other);
         assertThat(guest.host()).isFalse();
         assertThat(guest.position()).isGreaterThanOrEqualTo(12);
         assertThatThrownBy(()->cinema.change(other,new Cinema.Command("pause",first,0,view.revision())))
@@ -471,7 +477,7 @@ class StudioPersistenceTest {
     }
 
     @Test void rooftopDecorationsAreSharedButOnlyTheOwnerCanMoveThemAsARegularMember() {
-        var match = new RoofRecord("first", me, ServiceTime.now(), "win", 60);
+        RoofRecord match = new RoofRecord("first", me, ServiceTime.now(), "win", 60);
         match.match(5, true, null, "연습", BattleElement.WATER, BattleElement.FIRE);
         em.persist(match);
         assertThat(roof.profile(me).shop().get(4).owned()).isTrue();
@@ -488,18 +494,18 @@ class StudioPersistenceTest {
     }
 
     @Test void aQuestCanOnlyBeCollectedOnceAndSpendingIsIsolated() {
-        var match=new RoofRecord("battle",me,ServiceTime.now(),"win",60);
+        RoofRecord match = new RoofRecord("battle",me,ServiceTime.now(),"win",60);
         match.match(5,true,null,"연습",BattleElement.WATER,BattleElement.FIRE);
         em.persist(match);
-        var profile=roof.profile(me);
+        RoofActions.Profile profile = roof.profile(me);
         assertThat(profile.level()).isEqualTo(2);
         assertThat(profile.titles()).contains("첫 승의 별");
-        var claim=new RoofActions.Change("claim",0,0,null);
+        RoofActions.Change claim = new RoofActions.Change("claim",0,0,null);
         roof.change(me,claim);
         assertThat(roof.profile(me).coins()).isEqualTo(10);
         roof.change(me,new RoofActions.Change("buy",0,0,null));
         roof.change(me,new RoofActions.Change("wear",0,0,null));
-        var equipped=roof.profile(me);
+        RoofActions.Profile equipped = roof.profile(me);
         assertThat(equipped.coins()).isZero();
         assertThat(equipped.badge()).isNotEmpty();
         assertThat(roof.profile(other).badge()).isEmpty();
@@ -512,18 +518,21 @@ class StudioPersistenceTest {
         ops.capture(key,null);
         ops.flag("club",false);
         ops.flag("club",true);
-        ops.audit(me.getId(),"PUT /api/studio/admin/flags/{name}",200);
+        ops.audit(me.getId(),"PUT /api/studio/admin/flags/{name} name=club enabled=true extra=internal",200);
         em.flush();em.clear();
         assertThat(ops.list("build",20)).hasSize(1);
         assertThat(ops.list("size",20).get(0).amount()).isEqualTo(2048);
         assertThat(ops.list("flag",20)).singleElement().satisfies(f->assertThat(f.amount()).isOne());
-        assertThat(ops.list("audit",20).get(0).actor()).isEqualTo(me.getId());
+        assertThat(ops.list("audit",20)).singleElement().satisfies(entry -> {
+            assertThat(entry.actor()).isEqualTo(me.getId());
+            assertThat(entry.label()).isEqualTo("PUT /api/studio/admin/flags/{name} name=club enabled=true");
+        });
         assertThat(ops.audience().mau()).isEqualTo(2);
         assertThat(ops.audience().dau()).isEqualTo(2);
     }
 
     @Test void deletedPostLeavesTheDueQueueWhenPermanentlyRemoved() {
-        var board=Board.builder().member(me).content("만료").build();
+        Board board = Board.builder().member(me).content("만료").build();
         board.setPublication("TRASH");
         board.setReleaseAt(ServiceTime.now().minusDays(1));
         em.persist(board);
@@ -531,7 +540,7 @@ class StudioPersistenceTest {
         em.flush();em.clear();
         assertThat(posts.due()).contains(id);
         assertThat(posts.list(me)).isEmpty();
-        var hidden=boards.includingArchived(me.getId()).get(0);
+        Board hidden = boards.includingArchived(me.getId()).get(0);
         boards.delete(hidden);
         em.flush();em.clear();
         assertThat(posts.due()).doesNotContain(id);

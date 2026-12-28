@@ -1,9 +1,12 @@
 package spring.study.studio.activity;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.component.ModerationPolicy;
+import spring.study.common.web.ApiResponses;
+import spring.study.common.web.ApiResponses.Payload;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -29,21 +32,22 @@ public class ActivityController {
     }
 
     @PostMapping("/challenges")
-    public Created create(@AuthenticationPrincipal Member me, @RequestBody ChallengeApiFacade.Create input) {
+    public ResponseEntity<Payload<Created>> create(@AuthenticationPrincipal Member me,
+                                                    @RequestBody ChallengeApiFacade.Create input) {
         if (input.linkOpen() || input.room() != null)
             validate(me, text(input.title(), 80) + "\n" + text(input.goal(), 240));
-        return new Created(challenges.create(me, input));
+        return ApiResponses.object(new Created(challenges.create(me, input)));
     }
 
     @GetMapping("/challenges/{key}")
-    public ChallengeApiFacade.Detail detail(@AuthenticationPrincipal Member me, @PathVariable UUID key,
-                                         @RequestParam(defaultValue = "0") int page) {
-        return challenges.detail(me, key, page);
+    public ResponseEntity<Payload<ChallengeApiFacade.Detail>> detail(
+            @AuthenticationPrincipal Member me, @PathVariable UUID key, @RequestParam(defaultValue = "0") int page) {
+        return ApiResponses.object(challenges.detail(me, key, page));
     }
 
     @PutMapping("/challenges/{key}/invite")
-    public Created rotate(@AuthenticationPrincipal Member me, @PathVariable UUID key) {
-        return new Created(challenges.rotate(me,key));
+    public ResponseEntity<Payload<Created>> rotate(@AuthenticationPrincipal Member me, @PathVariable UUID key) {
+        return ApiResponses.object(new Created(challenges.rotate(me, key)));
     }
 
     @PutMapping("/challenges/{key}/reminder")
@@ -69,8 +73,9 @@ public class ActivityController {
     }
 
     @GetMapping("/activity")
-    public ActivityHistory.History activity(@AuthenticationPrincipal Member me, @RequestParam(defaultValue = "all") String type) {
-        return profiles.activity(me,type);
+    public ResponseEntity<Payload<ActivityHistory.History>> activity(
+            @AuthenticationPrincipal Member me, @RequestParam(defaultValue = "all") String type) {
+        return ApiResponses.object(profiles.activity(me, type));
     }
 
     @GetMapping("/activity/{day}")
@@ -86,29 +91,31 @@ public class ActivityController {
     }
 
     @GetMapping("/profile/preview")
-    public ProfileApiFacade.Profile preview(@AuthenticationPrincipal Member me) {
-        return profiles.preview(me);
+    public ResponseEntity<Payload<ProfileApiFacade.Profile>> preview(@AuthenticationPrincipal Member me) {
+        return ApiResponses.object(profiles.preview(me));
     }
 
     @PostMapping("/profile/preview")
-    public ProfileApiFacade.Profile previewDraft(@AuthenticationPrincipal Member me, @RequestBody ProfileApiFacade.Edit input,
-                                              @RequestParam(defaultValue = "false") boolean follower) {
-        return profiles.preview(me, input, follower);
+    public ResponseEntity<Payload<ProfileApiFacade.Profile>> previewDraft(
+            @AuthenticationPrincipal Member me, @RequestBody ProfileApiFacade.Edit input,
+            @RequestParam(defaultValue = "false") boolean follower) {
+        return ApiResponses.object(profiles.preview(me, input, follower));
     }
 
     @GetMapping("/profile")
-    public ProfileApiFacade.Profile own(@AuthenticationPrincipal Member me) {
-        return profiles.view(me, null);
+    public ResponseEntity<Payload<ProfileApiFacade.Profile>> own(@AuthenticationPrincipal Member me) {
+        return ApiResponses.object(profiles.view(me, null));
     }
 
     @GetMapping("/profile/{id}")
-    public ProfileApiFacade.Profile profile(@AuthenticationPrincipal Member me, @PathVariable long id) {
-        return profiles.view(me, id);
+    public ResponseEntity<Payload<ProfileApiFacade.Profile>> profile(
+            @AuthenticationPrincipal Member me, @PathVariable long id) {
+        return ApiResponses.object(profiles.view(me, id));
     }
 
     @GetMapping("/profile/options")
-    public ProfileApiFacade.Options options(@AuthenticationPrincipal Member me) {
-        return profiles.options(me);
+    public ResponseEntity<Payload<ProfileApiFacade.Options>> options(@AuthenticationPrincipal Member me) {
+        return ApiResponses.object(profiles.options(me));
     }
 
     @PutMapping("/profile")

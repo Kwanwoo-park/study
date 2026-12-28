@@ -1,9 +1,12 @@
 package spring.study.studio.work;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.time.ServiceTime;
+import spring.study.common.web.ApiResponses;
+import spring.study.common.web.ApiResponses.Payload;
 import spring.study.member.dto.HubSection;
 import spring.study.member.entity.Member;
 import spring.study.studio.facade.DiscoveryApiFacade;
@@ -41,14 +44,15 @@ public class Workspace {
     public void layout(@AuthenticationPrincipal Member me,@RequestBody WorkspaceService.Layout value) { workspace.layout(me,value); }
 
     @GetMapping("/month")
-    public Review relative(@AuthenticationPrincipal Member me, @RequestParam(defaultValue = "0") int offset) {
+    public ResponseEntity<Payload<Review>> relative(
+            @AuthenticationPrincipal Member me, @RequestParam(defaultValue = "0") int offset) {
         require(Math.abs((long) offset) < 1200, "조회할 달을 확인해 주세요.");
-        return reviews.month(me, YearMonth.from(ServiceTime.today()).plusMonths(offset));
+        return ApiResponses.object(reviews.month(me, YearMonth.from(ServiceTime.today()).plusMonths(offset)));
     }
 
     @GetMapping("/month/{month}")
-    public Review month(@AuthenticationPrincipal Member me, @PathVariable YearMonth month) {
-        return reviews.month(me, month);
+    public ResponseEntity<Payload<Review>> month(@AuthenticationPrincipal Member me, @PathVariable YearMonth month) {
+        return ApiResponses.object(reviews.month(me, month));
     }
 
     @GetMapping("/focus")

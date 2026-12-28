@@ -33,8 +33,8 @@ public class ReactionApiFacade {
     @Transactional
     public Reactions react(Member viewer, String type, String key, String emoji) {
         if ("board".equals(type)) return boards.set(viewer, boardId(key), emoji).reactions();
-        var room = chatRoom(viewer, type, key);
-        var result = interactions.react(viewer, key, emoji);
+        ChatRoom room = chatRoom(viewer, type, key);
+        Reactions result = interactions.react(viewer, key, emoji);
         changes.room(room, viewer, "REACTION", key);
         return result;
     }

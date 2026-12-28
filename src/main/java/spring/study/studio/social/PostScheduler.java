@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import spring.study.board.entity.Board;
 import spring.study.board.facade.BoardApiFacade;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.time.ServiceTime;
@@ -30,7 +31,7 @@ public class PostScheduler {
 
     public void process(long id,boolean manual) {
         transactions.write(() -> {
-            var post=shelf.lock(id);
+            Board post = shelf.lock(id);
             if (post==null || post.getReleaseAt()==null || post.getReleaseAt().isAfter(ServiceTime.now())) return false;
             if ("TRASH".equals(post.getPublication()) && !manual) boards.purge(post);
             else if (!"SCHEDULED".equals(post.getPublication())) return false;

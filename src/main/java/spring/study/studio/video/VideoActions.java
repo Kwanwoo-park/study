@@ -72,7 +72,7 @@ public class VideoActions {
 
     @PostMapping("/videos/{id}/share")
     public ResponseEntity<?> share(@AuthenticationPrincipal Member me, @PathVariable int id, @RequestBody Share request) {
-        var dto = ChatMessageRequestDto.builder().roomId(request.room).type(MessageType.TALK).email(me.getEmail())
+        ChatMessageRequestDto dto = ChatMessageRequestDto.builder().roomId(request.room).type(MessageType.TALK).email(me.getEmail())
                 .message(videos.shareText(id, request.at)).id(Objects.requireNonNullElseGet(request.messageId, UUID::randomUUID).toString()).build();
         return chat.messageSend(dto);
     }

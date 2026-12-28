@@ -5,9 +5,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.member.entity.Member;
 import spring.study.memo.dto.MemoRequestDto;
+import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.entity.MemoColor;
 import spring.study.memo.service.MemoService;
 import spring.study.studio.video.VideoNotes;
+import spring.study.studio.video.VideoReference;
 import spring.study.todo.service.TodoService;
 
 import static spring.study.studio.Checks.text;
@@ -22,12 +24,12 @@ public class VideoNoteApiFacade {
     @Transactional
     public void add(Member me, int id, VideoNotes.Edit edit) {
         String body = text(edit.body(), edit.task() ? 255 : 8000);
-        var source = notes.videoAt(id, edit.at());
+        VideoReference source = notes.videoAt(id, edit.at());
         if (edit.task()) {
             todos.create(body, null, me, source.url());
             return;
         }
-        var note = memos.create(new MemoRequestDto(source.title(),
+        MemoResponseDto note = memos.create(new MemoRequestDto(source.title(),
                 body + "\n\n" + source.shareText(), MemoColor.MINT, false, null), me);
         notes.link(me, note.id(), id, edit.at());
     }

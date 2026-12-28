@@ -15,6 +15,7 @@ import spring.study.studio.work.Discovery;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static spring.study.member.dto.HubSection.add;
 import static spring.study.studio.Checks.require;
@@ -35,8 +36,8 @@ public class DiscoveryApiFacade {
 
     public List<HubSection> load(Member viewer, String query, SearchScope scope) {
         require(query.length() <= 120, "검색어는 120자까지 입력해 주세요.");
-        var groups = new ArrayList<HubSection>();
-        var flags = controls.flags();
+        ArrayList<HubSection> groups = new ArrayList<>();
+        Map<String, Boolean> flags = controls.flags();
         String q = query.strip();
         if (!q.isEmpty()) search(groups, viewer, q, scope);
         else if (flags.getOrDefault("groups", true)) groups.addAll(discovery.today(viewer));
@@ -56,7 +57,7 @@ public class DiscoveryApiFacade {
     }
 
     private void addVideos(List<HubSection> groups, Member viewer, String query) {
-        var matches = videos.list(viewer, "latest", query, "", 0, List.of());
+        List<VideoCatalog.Card> matches = videos.list(viewer, "latest", query, "", 0, List.of());
         add(groups, "추천 영상", matches.stream().limit(8)
                 .map(v -> new Item("VIDEO", v.id(), v.title(), v.elapsed() / 60 + "분 " + v.elapsed() % 60 + "초부터 보기")).toList());
     }

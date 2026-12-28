@@ -2,10 +2,12 @@ package spring.study.studio.activity;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.board.entity.Board;
+import spring.study.common.cache.Rankings;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
@@ -53,7 +55,7 @@ public class ChallengeApiFacade {
     }
 
     private LocalDate previousDay(DailyChallenge c, LocalDate day) {
-        var previous = day.minusDays(1);
+        LocalDate previous = day.minusDays(1);
         while (previous.isAfter(c.ends) || !scheduled(c,previous)) {
             previous = previous.isAfter(c.ends) ? c.ends : previous.minusDays(1);
         }
@@ -69,10 +71,10 @@ public class ChallengeApiFacade {
     }
 
     private ActivityHistory.Streak streak(DailyChallenge c, Collection<LocalDate> days, LocalDate today) {
-        var completed = new HashSet<>(days);
-        var end = endDate(c);
+        HashSet<LocalDate> completed = new HashSet<>(days);
+        LocalDate end = endDate(c);
         int run = 0, longest = 0;
-        for (var d = c.starts; !d.isAfter(end) && !d.isAfter(today); d = d.plusDays(1)) {
+        for (LocalDate d = c.starts; !d.isAfter(end) && !d.isAfter(today); d = d.plusDays(1)) {
             if (!scheduled(c,d)) continue;
             if (completed.contains(d)) longest = Math.max(longest, ++run);
             else if (c.closed || !today.equals(d)) run = 0;
@@ -82,7 +84,7 @@ public class ChallengeApiFacade {
 
     private Summary summary(DailyChallenge c, Member me, boolean joined, boolean checked, LocalDate today) {
         boolean ended = c.closed || today.isAfter(c.ends);
-        var end = endDate(c);
+        LocalDate end = endDate(c);
         return new Summary(c.code, c.title, c.goal, c.room != null ? "ROOM" : c.linkOpen ? "LINK" : "PRIVATE",
                 c.starts, end, joined, c.owner.getId().equals(me.getId()), ended, checked,
                 joined && !ended && !today.isBefore(c.starts) && scheduled(c, today),
@@ -92,8 +94,8 @@ public class ChallengeApiFacade {
 
     @Transactional(readOnly = true)
     public List<Summary> list(Member me) {
-        var today = ServiceTime.today();
-        var rows = em.createQuery("""
+        LocalDate today = ServiceTime.today();
+        List<Object[]> rows = em.createQuery("""
                 select c, p.active, x.id from DailyChallenge c
                 left join ChallengeParticipant p on p.challenge=c and p.member=:me
                 left join ChallengeCheck x on x.participant=p and x.checkedOn=:today
@@ -106,10 +108,10 @@ public class ChallengeApiFacade {
     }
 
     public String create(Member me, Create input) {
-        var today = ServiceTime.today();
+        LocalDate today = ServiceTime.today();
         require(input.days >= 1 && input.days <= 365, "기간은 1~365일로 정해 주세요.");
         require(input.room == null || !input.linkOpen, "채팅방 챌린지는 초대 링크로 공개할 수 없어요.");
-        var c = new DailyChallenge();
+        DailyChallenge c = new DailyChallenge();
         c.starts = Objects.requireNonNullElse(input.start, today);
         require(!c.starts.isBefore(today) && !c.starts.isAfter(today.plusYears(1)), "시작일은 오늘부터 1년 이내로 선택해 주세요.");
         c.ends = c.starts.plusDays(input.days - 1);
@@ -128,10 +130,10 @@ public class ChallengeApiFacade {
     }
 
     private DailyChallenge access(Member me, UUID key, boolean write) {
-        var query = em.createQuery("from DailyChallenge c where c.code=:code", DailyChallenge.class)
+        TypedQuery<DailyChallenge> query = em.createQuery("from DailyChallenge c where c.code=:code", DailyChallenge.class)
                 .setParameter("code", key.toString());
         if (write) query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
-        var c = found(query.getSingleResultOrNull());
+        DailyChallenge c = found(query.getSingleResultOrNull());
         if (c.room == null) allowed(c.linkOpen || c.owner.getId().equals(me.getId()));
         else if (write) rooms.lock(me, c.room.getRoomId());
         else rooms.room(me, c.room.getRoomId());
@@ -145,7 +147,7 @@ public class ChallengeApiFacade {
 
     private void enroll(Member me, DailyChallenge c) {
         if (ranks != null) ranks.changed("challenge:" + c.id);
-        var p = new ChallengeParticipant();
+        ChallengeParticipant p = new ChallengeParticipant();
         p.member = me;
         p.challenge = c;
         p.joined = ServiceTime.today();
@@ -154,17 +156,17 @@ public class ChallengeApiFacade {
     }
 
     public void participate(Member me, UUID key, boolean join) {
-        var c = access(me, key, true);
+        DailyChallenge c = access(me, key, true);
         if (ranks != null) ranks.changed("challenge:" + c.id);
         allowed(join || !c.owner.getId().equals(me.getId()));
         require(!join || !c.closed && !ServiceTime.today().isAfter(c.ends), "종료된 챌린지예요.");
-        var p = participant(me, c);
+        ChallengeParticipant p = participant(me, c);
         if (p != null) { p.active = join; if (!join) p.remindTime = null; }
         else if (join) enroll(me, c);
     }
 
     public void close(Member me, UUID key) {
-        var c = access(me, key, true);
+        DailyChallenge c = access(me, key, true);
         allowed(canClose(c, me));
         if (!c.closed) {
             c.closedOn = ServiceTime.today();
@@ -174,25 +176,25 @@ public class ChallengeApiFacade {
 
     @Transactional(readOnly = true)
     public boolean shared(Member me, UUID key) {
-        var c = access(me, key, false);
+        DailyChallenge c = access(me, key, false);
         return c.linkOpen || c.room != null;
     }
 
     public void check(Member me, UUID key, Check input) {
-        var c = access(me, key, true);
+        DailyChallenge c = access(me, key, true);
         if (ranks != null) ranks.changed("challenge:" + c.id);
-        var today = ServiceTime.today();
-        var p = participant(me, c);
+        LocalDate today = ServiceTime.today();
+        ChallengeParticipant p = participant(me, c);
         allowed(p != null && p.active);
         require(!c.closed && scheduled(c,today) && !today.isBefore(c.starts) && !today.isAfter(c.ends), "인증 가능한 기간이 아니에요.");
-        var x = em.createQuery("from ChallengeCheck x where x.participant=:p and x.checkedOn=:day", ChallengeCheck.class)
+        ChallengeCheck x = em.createQuery("from ChallengeCheck x where x.participant=:p and x.checkedOn=:day", ChallengeCheck.class)
                 .setParameter("p", p).setParameter("day", today).getSingleResultOrNull();
         if (!input.done) {
             if (x != null) em.remove(x);
             return;
         }
         if (input.boardId != null) {
-            var post = found(em.find(Board.class, input.boardId));
+            Board post = found(em.find(Board.class, input.boardId));
             allowed(post.getMember().getId().equals(me.getId()) && visibility.canViewBoard(post, me));
         }
         if (x == null) {
@@ -213,11 +215,11 @@ public class ChallengeApiFacade {
     public Detail detail(Member me, UUID key) { return detail(me,key,0); }
 
     public String rotate(Member me, UUID key) {
-        var c = access(me,key,true);
+        DailyChallenge c = access(me,key,true);
         allowed(c.linkOpen && c.owner.getId().equals(me.getId()));
         require(!c.closed && !c.ends.isBefore(ServiceTime.today()), "종료된 챌린지예요.");
         c.code = UUID.randomUUID().toString();
-        var profile = em.createQuery("from StudioProfile p where p.owner=:me",StudioProfile.class)
+        StudioProfile profile = em.createQuery("from StudioProfile p where p.owner=:me",StudioProfile.class)
                 .setParameter("me",me).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
         if (profile != null) {
             if (key.toString().equals(profile.challengeKey)) profile.challengeKey=c.code;
@@ -227,8 +229,8 @@ public class ChallengeApiFacade {
     }
 
     public void reminder(Member me, UUID key, Reminder input) {
-        var c = access(me,key,true);
-        var p = found(participant(me,c));
+        DailyChallenge c = access(me,key,true);
+        ChallengeParticipant p = found(participant(me,c));
         allowed(p.active && !c.closed);
         require(input.time == null || input.time.matches("([01][0-9]|2[0-3]):[0-5][0-9]"), "알림 시간을 확인해 주세요.");
         p.remindTime = input.time;
@@ -243,23 +245,24 @@ public class ChallengeApiFacade {
     @Transactional(readOnly = true)
     public Detail detail(Member me, UUID key, int page) {
         require(page >= 0 && page < 10000, "페이지를 확인해 주세요.");
-        var c = access(me, key, false);
-        var today = ServiceTime.today();
-        var mine = participant(me, c);
+        DailyChallenge c = access(me, key, false);
+        LocalDate today = ServiceTime.today();
+        ChallengeParticipant mine = participant(me, c);
         boolean joined = mine != null && mine.active;
-        var history = new ArrayList<Entry>();
-        var people = new ArrayList<Progress>();
+        ArrayList<Entry> history = new ArrayList<>();
+        ArrayList<Progress> people = new ArrayList<>();
         long count = 0;
         if (joined) {
             count = em.createQuery("select count(p) from ChallengeParticipant p " + ACTIVE,Long.class).setParameter("c",c).getSingleResult();
-            var participants = em.createQuery("select p from ChallengeParticipant p join fetch p.member " + ACTIVE
+            List<ChallengeParticipant> participants = em.createQuery(
+                    "select p from ChallengeParticipant p join fetch p.member " + ACTIVE
                             + " order by p.id", ChallengeParticipant.class).setParameter("c", c)
                     .setFirstResult(page*20).setMaxResults(20).getResultList();
             // After closing, a missed final scheduled day breaks the streak, including an early close today.
-            var end = endDate(c);
+            LocalDate end = endDate(c);
             boolean finished = c.closed || today.isAfter(end);
-            var last = previousDay(c, finished ? end.plusDays(1) : today);
-            var totals = new HashMap<Long,Totals>();
+            LocalDate last = previousDay(c, finished ? end.plusDays(1) : today);
+            HashMap<Long, Totals> totals = new HashMap<>();
             if (!participants.isEmpty()) {
                 em.createQuery("""
                         select x.participant.id, count(x), max(case when x.checkedOn=:today or x.checkedOn=:previous
@@ -268,8 +271,8 @@ public class ChallengeApiFacade {
                         """,Totals.class).setParameter("participants",participants).setParameter("today",finished ? last : today)
                         .setParameter("previous",last).getResultList().forEach(t -> totals.put(t.id,t));
             }
-            var latest = new HashMap<Long, CheckDetail>();
-            for (var x : em.createQuery("""
+            HashMap<Long, CheckDetail> latest = new HashMap<>();
+            for (CheckDetail x : em.createQuery("""
                     select x.participant.id, x.checkedOn, x.note, x.boardId from ChallengeCheck x
                     where x.participant=:me or (x.checkedOn=:today and x.participant in :participants)
                     order by x.checkedOn desc
@@ -278,16 +281,16 @@ public class ChallengeApiFacade {
                 if (x.participantId.equals(mine.id)) history.add(new Entry(x.checkedOn, x.note, x.boardId));
                 if (x.checkedOn.equals(today)) latest.put(x.participantId, x);
             }
-            for (var p : participants) {
-                var score = totals.getOrDefault(p.id,new Totals(p.id,0,0));
-                var x = latest.get(p.id);
+            for (ChallengeParticipant p : participants) {
+                Totals score = totals.getOrDefault(p.id,new Totals(p.id,0,0));
+                CheckDetail x = latest.get(p.id);
                 Long board = x == null ? null : x.boardId;
                 if (board != null && !visibility.canViewBoard(em.find(Board.class, board), me)) board = null;
                 people.add(new Progress(p.member.getName(), (int)score.count, score.streak,
                         x != null, x == null ? null : x.note, board));
             }
         }
-        var dates = history.stream().map(Entry::day).toList();
+        List<LocalDate> dates = history.stream().map(Entry::day).toList();
         return new Detail(summary(c, me, joined, dates.contains(today), today),
                 c.room == null ? null : c.room.getRoomId(), today, history, streak(c, dates, today), people, count,
                 joined ? mine.remindTime : null, joined && page == 0 ? leaders(c) : List.of());
@@ -299,9 +302,9 @@ public class ChallengeApiFacade {
                         + ACTIVE + " group by p.id order by count(x) desc,p.id",Object[].class)
                 .setParameter("c",c).setMaxResults(10).getResultList().stream()
                 .map(row -> new spring.study.common.cache.Rankings.Score((Long)row[0],(Long)row[1])).toList();
-        var scores = ranks == null ? query.get() : ranks.top("challenge:" + c.id,20,query);
+        List<Rankings.Score> scores = ranks == null ? query.get() : ranks.top("challenge:" + c.id,20,query);
         if (scores.isEmpty()) return List.of();
-        var names = new HashMap<Long,String>();
+        HashMap<Long, String> names = new HashMap<>();
         em.createQuery("select p.id,p.member.name from ChallengeParticipant p " + ACTIVE + " and p.id in :ids",Object[].class)
                 .setParameter("c",c).setParameter("ids",scores.stream().map(r -> r.id()).toList())
                 .getResultList().forEach(row -> names.put((Long)row[0],(String)row[1]));

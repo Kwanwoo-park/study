@@ -1,6 +1,7 @@
 package spring.study.studio.video;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,8 +40,8 @@ public class VideoLibrary {
         require(update.elapsed >= 0 && update.elapsed <= VideoDuration.MAX_SECONDS && update.duration >= 0 && update.duration <= VideoDuration.MAX_SECONDS
                 && update.watched >= 0 && update.watched <= 60, "재생 시간을 확인해 주세요.");
         marks.lock(viewer);
-        var video = video(id);
-        var watch = em.createQuery("from VideoWatch where owner=:me and video=:v", VideoWatch.class)
+        RecommendedVideo video = video(id);
+        VideoWatch watch = em.createQuery("from VideoWatch where owner=:me and video=:v", VideoWatch.class)
                 .setParameter("me", viewer).setParameter("v", video).getSingleResultOrNull();
         if (watch == null) watch = new VideoWatch(viewer, video);
         watch.recordProgress(update.elapsed, update.duration, update.watched, update.finished);
@@ -50,7 +51,7 @@ public class VideoLibrary {
     @Transactional
     public void forget(Member viewer, Integer id) {
         marks.lock(viewer);
-        var delete = em.createQuery("delete VideoWatch w where w.owner=:me" + (id == null ? "" : " and w.video.id=:id"));
+        Query delete = em.createQuery("delete VideoWatch w where w.owner=:me" + (id == null ? "" : " and w.video.id=:id"));
         if (id != null) delete.setParameter("id", id);
         delete.setParameter("me", viewer).executeUpdate();
     }
@@ -74,7 +75,7 @@ public class VideoLibrary {
 
     @Transactional
     public void comment(Member viewer, int id, int at, String body) {
-        var c = new VideoComment();
+        VideoComment c = new VideoComment();
         c.video = video(id);
         require(at >= 0 && at <= VideoDuration.MAX_SECONDS && (c.video.getDurationSeconds() == null || at <= c.video.getDurationSeconds()), "영상 시점을 확인해 주세요.");
         c.owner = viewer;
@@ -86,7 +87,7 @@ public class VideoLibrary {
 
     @Transactional
     public void deleteComment(Member me, long id) {
-        var comment = found(em.find(VideoComment.class, id));
+        VideoComment comment = found(em.find(VideoComment.class, id));
         allowed(canRemove(me, comment));
         em.remove(comment);
     }
@@ -101,13 +102,14 @@ public class VideoLibrary {
     @Transactional
     public Playlist playlist(Member me, Long id, String name, List<Integer> tracks) {
         marks.lock(me);
-        var p = id == null ? new VideoPlaylist() : found(em.find(VideoPlaylist.class, id));
+        VideoPlaylist p = id == null ? new VideoPlaylist() : found(em.find(VideoPlaylist.class, id));
         if (id != null) allowed(p.owner.getId().equals(me.getId()));
         p.owner = me;
         p.title = text(name, 60);
         require(tracks != null && tracks.size() <= VideoPlaylist.MAX_TRACKS && tracks.stream().noneMatch(Objects::isNull) && new HashSet<>(tracks).size() == tracks.size(), "한 목록에는 서로 다른 영상 100개까지 담을 수 있습니다.");
-        var present = tracks.isEmpty() ? Set.<Integer>of() : new HashSet<>(em.createQuery("select id from RecommendedVideo where id in :ids", Integer.class)
-                .setParameter("ids", tracks).getResultList());
+        Set<Integer> present = tracks.isEmpty() ? Set.of() : new HashSet<>(
+                em.createQuery("select id from RecommendedVideo where id in :ids", Integer.class)
+                        .setParameter("ids", tracks).getResultList());
         p.tracks.clear();
         tracks.stream().filter(present::contains).forEach(p.tracks::add);
         if (id == null) em.persist(p);
@@ -116,7 +118,7 @@ public class VideoLibrary {
 
     @Transactional
     public void deleteList(Member me, long id) {
-        var p = found(em.find(VideoPlaylist.class, id));
+        VideoPlaylist p = found(em.find(VideoPlaylist.class, id));
         allowed(p.owner.getId().equals(me.getId()));
         em.remove(p);
     }

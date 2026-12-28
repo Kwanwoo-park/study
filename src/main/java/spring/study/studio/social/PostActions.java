@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import spring.study.board.entity.Board;
 import spring.study.board.facade.BoardApiFacade;
 import spring.study.common.component.ModerationPolicy;
 import spring.study.common.component.TransactionRunner;
@@ -39,7 +40,7 @@ public class PostActions {
     @DeleteMapping("/{id}")
     public void erase(@AuthenticationPrincipal Member me, @PathVariable long id) {
         transactions.write(() -> {
-            var post = found(shelf.lock(id));
+            Board post = found(shelf.lock(id));
             allowed(post.getMember().getId().equals(me.getId()));
             boards.purge(post);
             return true;

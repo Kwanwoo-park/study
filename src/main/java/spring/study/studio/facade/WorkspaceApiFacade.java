@@ -25,8 +25,8 @@ public class WorkspaceApiFacade {
 
     @Transactional(readOnly = true)
     public Review month(Member owner, YearMonth month) {
-        var entries = calendar.month(owner, month);
-        var activity = workspace.activity(owner, month);
+        List<CalendarService.Entry> entries = calendar.month(owner, month);
+        WorkspaceService.Activity activity = workspace.activity(owner, month);
         long posts = entries.stream().filter(e -> "게시글".equals(e.kind())).count();
         long diaries = entries.stream().filter(e -> "일기".equals(e.kind())).count();
         return new Review(month.toString(), entries, activity.completed(), posts, diaries, activity.minutes());

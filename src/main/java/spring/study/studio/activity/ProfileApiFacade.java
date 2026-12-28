@@ -2,6 +2,7 @@ package spring.study.studio.activity;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -60,7 +61,8 @@ public class ProfileApiFacade {
     }
 
     private StudioProfile profile(Member owner, boolean write) {
-        var query = em.createQuery("from StudioProfile p where p.owner=:owner", StudioProfile.class).setParameter("owner", owner);
+        TypedQuery<StudioProfile> query = em.createQuery("from StudioProfile p where p.owner=:owner",
+                StudioProfile.class).setParameter("owner", owner);
         if (write) query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
         return query.getSingleResultOrNull();
     }
@@ -81,19 +83,19 @@ public class ProfileApiFacade {
     }
 
     public Options options(Member me) {
-        var posts = posts(me,"",0);
-        var projects = em.createQuery("""
+        List<Pick> posts = posts(me,"",0);
+        List<Pick> projects = em.createQuery("""
                 select cast(p.id as String),p.title from WorkProject p
                 where p.owner=:me and p.room is null order by p.id desc
                 """, Pick.class).setParameter("me", me).getResultList();
-        var templates = em.createQuery("""
+        List<Pick> templates = em.createQuery("""
                 select t.shareKey,t.title from PlanTemplate t where t.owner=:me and t.shareKey is not null order by t.id desc
                 """, Pick.class).setParameter("me", me).getResultList();
-        var challenges = em.createQuery("""
+        List<Pick> challenges = em.createQuery("""
                 select c.code,c.title from DailyChallenge c where c.owner=:me and c.linkOpen=true
                 and c.closed=false and c.ends>=:today order by c.id desc
                 """, Pick.class).setParameter("me", me).setParameter("today", ServiceTime.today()).getResultList();
-        var achievements = em.createQuery("""
+        List<Pick> achievements = em.createQuery("""
                 select c.code,c.title from ChallengeParticipant p join p.challenge c
                 where p.member=:me and p.active=true and c.linkOpen=true and (c.closed=true or c.ends<:today)
                 and exists (select x.id from ChallengeCheck x where x.participant=p) order by c.id desc
@@ -103,7 +105,7 @@ public class ProfileApiFacade {
 
     private Feature board(Member owner, Member viewer, Long id, boolean follower) {
         if (id == null) return null;
-        var board = em.find(Board.class, id);
+        Board board = em.find(Board.class, id);
         if (board == null || !board.getMember().getId().equals(owner.getId()) || (viewer == null
                 ? !follower && board.getVisibility() != CommonVisibility.PUBLIC : !visibility.canPreviewBoard(board, viewer)))
             return null;
@@ -114,7 +116,7 @@ public class ProfileApiFacade {
 
     private Feature project(Member owner, Long id, boolean own) {
         if (id == null) return null;
-        var value = em.createQuery("""
+        Object[] value = em.createQuery("""
                 select p.title, count(i.id),
                     sum(case when t.completed=true then 1 else 0 end)
                 from WorkProject p left join ProjectItem i on i.project=p and i.todo is not null
@@ -127,7 +129,7 @@ public class ProfileApiFacade {
 
     private Feature template(Member owner, String key) {
         if (key == null) return null;
-        var value = em.createQuery("""
+        Object[] value = em.createQuery("""
                 select t.title,t.price,case when t.price=0 or %s then false else true end
                 from PlanTemplate t where t.owner=:owner and t.shareKey=:key
                 """.formatted(TemplateLibrary.READY), Object[].class).setParameter("owner", owner).setParameter("key", key).getSingleResultOrNull();
@@ -136,7 +138,7 @@ public class ProfileApiFacade {
 
     private Feature challenge(Member owner, String key) {
         if (key == null) return null;
-        var title = em.createQuery("""
+        String title = em.createQuery("""
                 select c.title from DailyChallenge c where c.owner=:owner and c.code=:key and c.linkOpen=true
                 and c.closed=false and c.ends>=:today
                 """, String.class).setParameter("owner", owner).setParameter("key", key)
@@ -155,7 +157,7 @@ public class ProfileApiFacade {
             case "template" -> template(owner,pin.key);
             case "challenge" -> challenge(owner,pin.key);
             case "achievement" -> {
-                var row = em.createQuery("""
+                Object[] row = em.createQuery("""
                         select c.title,count(x.id) from ChallengeCheck x join x.participant p join p.challenge c
                         where p.member=:owner and p.active=true and c.linkOpen=true and c.code=:key
                         and (c.closed=true or c.ends<:today) group by c.id,c.title
@@ -168,7 +170,7 @@ public class ProfileApiFacade {
     }
 
     public Profile view(Member me, Long id) {
-        var owner = id == null ? me : found(em.find(Member.class, id));
+        Member owner = id == null ? me : found(em.find(Member.class, id));
         boolean own = me.getId().equals(owner.getId());
         allowed(own || !owner.isAccessBlocked() && visibility.canViewMember(owner, me));
         return render(owner,me,own,false,profile(owner,false));
@@ -177,7 +179,7 @@ public class ProfileApiFacade {
     public Profile preview(Member me) { return render(me,null,false,false,profile(me,false)); }
 
     public Profile preview(Member me, Edit input, boolean follower) {
-        var draft = new StudioProfile();
+        StudioProfile draft = new StudioProfile();
         apply(me, input, draft);
         return render(me,null,false,follower,draft);
     }
@@ -186,10 +188,10 @@ public class ProfileApiFacade {
         boolean hidden = viewer == null && (owner.isAccessBlocked() || !follower && owner.getVisibility() != CommonVisibility.PUBLIC);
         if (hidden || p == null)
             return new Profile(own,"","",false,null,null,null,null,null,-1,false,false,SECTIONS,List.of(),hidden);
-        var extras = new ArrayList<Highlight>();
-        if (p.extraPins != null && !p.extraPins.isBlank()) for (var token : p.extraPins.split(",")) {
-            var pair = token.split(":");
-            var value = pin(owner,viewer,new Pin(pair[0],pair[1]),own,follower);
+        ArrayList<Highlight> extras = new ArrayList<>();
+        if (p.extraPins != null && !p.extraPins.isBlank()) for (String token : p.extraPins.split(",")) {
+            String[] pair = token.split(":");
+            Feature value = pin(owner,viewer,new Pin(pair[0],pair[1]),own,follower);
             if (value != null) extras.add(new Highlight(pair[0],value));
         }
         return new Profile(own, p.intro, p.goal, p.showActivity, board(owner, viewer, p.boardId, follower), project(owner, p.projectId, own),
@@ -202,7 +204,7 @@ public class ProfileApiFacade {
     @Transactional
     public void save(Member me, Edit input) {
         marks.lock(me);
-        var p = profile(me, true);
+        StudioProfile p = profile(me, true);
         if ((p == null ? -1 : p.revision) != input.revision)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "프로필이 변경됐어요. 다시 열어 주세요.");
         if (p == null) {
@@ -227,11 +229,11 @@ public class ProfileApiFacade {
         }
         if (input.extras != null) {
             require(input.extras.size() <= 11, "종류별로 3개까지 선택할 수 있어요.");
-            var selected = new HashSet<>(List.of(new Pin("board",String.valueOf(input.boardId)),
+            HashSet<Pin> selected = new HashSet<>(List.of(new Pin("board",String.valueOf(input.boardId)),
                     new Pin("project",String.valueOf(input.projectId)),new Pin("challenge",input.challengeKey),
                     new Pin("template",input.templateKey)));
-            var keys = new ArrayList<String>();
-            for (var x : input.extras) {
+            ArrayList<String> keys = new ArrayList<>();
+            for (Pin x : input.extras) {
                 found(pin(me,me,x,true,false));
                 require(selected.add(x) && selected.stream().filter(s -> x.kind.equals(s.kind)).count() <= 3,
                         "중복 없이 종류별로 3개까지 선택해 주세요.");
