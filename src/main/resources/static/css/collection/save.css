@@ -93,6 +93,26 @@
     overflow-wrap: anywhere;
 }
 
+.collection-selection {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: min(100%, 750px);
+}
+.collection-selection button { min-height: 44px; }
+.collection-selection [hidden], .mainImgDiv [hidden] { display: none; }
+.collection-choice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    cursor: pointer;
+}
+.collection-choice input { width: 20px; height: 20px; }
+.mainImgDiv:has(.collection-choice input:checked) { outline: 2px solid var(--bs-primary); }
+
 .collection-item-delete {
     align-self: flex-end;
     margin: 4px 8px 8px;

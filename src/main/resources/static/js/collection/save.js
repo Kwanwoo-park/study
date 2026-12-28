@@ -19,6 +19,10 @@ const deleteName = document.getElementById('collection-delete-name');
 const deleteError = document.getElementById('collection-delete-error');
 const deleteCancel = document.getElementById('collection-delete-cancel');
 const deleteConfirm = document.getElementById('collection-delete-confirm');
+const selectMode = document.getElementById('collection-select');
+const deleteSelected = document.getElementById('collection-remove-selected');
+const selected = new Set();
+let selecting = false;
 
 const COLLECTION_LIMIT = 30;
 
@@ -35,6 +39,30 @@ let isPreparingImage = false;
 let isSavingCollection = false;
 let isUploadingImage = false;
 const collectionCards = new Map();
+
+function selectionCount() {
+    deleteSelected.disabled = !selected.size;
+    deleteSelected.textContent = selected.size + '개 삭제';
+}
+
+function setSelecting(active) {
+    selecting = active;
+    selected.clear();
+    selectMode.textContent = selecting ? '선택 취소' : '여러 개 선택';
+    selectMode.setAttribute('aria-pressed', String(selecting));
+    deleteSelected.hidden = !selecting;
+    selectionCount();
+    for (const card of collectionCards.values()) {
+        card.querySelector('.collection-item-delete').hidden = selecting;
+        card.querySelector('.collection-choice').hidden = !selecting;
+        card.querySelector('input').checked = false;
+    }
+}
+
+selectMode.addEventListener('click', () => setSelecting(!selecting));
+deleteSelected.addEventListener('click', () => {
+    if (selected.size) openDeleteDialog([...selected], '선택한 소장본 ' + selected.size + '개');
+});
 
 window.addEventListener('load', loadMoreCollections);
 
@@ -76,6 +104,7 @@ function searchCollections(force = false) {
     const query = searchInput.value.trim();
     if (deleteDialog.open || (!force && query === searchQuery)) return;
 
+    if (selecting) setSelecting(false);
     listRequest?.abort();
     listRequest = null;
     searchQuery = query;
@@ -154,9 +183,27 @@ function drawCollections(collections) {
         button.className = 'btn btn-outline-danger btn-sm collection-item-delete';
         button.textContent = '삭제';
         button.setAttribute('aria-label', name ? `${name} 삭제` : '소장본 삭제');
-        button.addEventListener('click', () => openDeleteDialog(id, name, item.imgSrc));
+        button.addEventListener('click', () => openDeleteDialog([id], name, item.imgSrc));
+        button.hidden = selecting;
 
-        wrapper.append(details, button);
+        const choice = document.createElement('label');
+        choice.className = 'collection-choice';
+        choice.hidden = !selecting;
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.setAttribute('aria-label', (name || '소장본') + ' 선택');
+        check.addEventListener('change', () => {
+            if (check.checked) selected.add(id);
+            else selected.delete(id);
+            selectionCount();
+        });
+        choice.append(check, '선택');
+        details.addEventListener('click', event => {
+            if (!selecting) return;
+            event.preventDefault();
+            check.click();
+        });
+        wrapper.append(details, button, choice);
         collectionCards.set(id, wrapper);
         imgGrid.append(wrapper);
     });
@@ -239,10 +286,12 @@ async function fnImgSave() {
     }
 }
 
-function openDeleteDialog(id, name, imageUrl) {
+function openDeleteDialog(ids, name, imageUrl) {
     if (deleteDialog.open || isDeletingCollection) return;
 
-    deleteTarget = id;
+    deleteTarget = ids;
+    document.getElementById('collection-delete-title').textContent = ids.length > 1
+        ? '소장본 ' + ids.length + '개를 삭제할까요?' : '이 소장본을 삭제할까요?';
     deleteName.textContent = name || '선택한 소장본';
     deletePreview.hidden = !imageUrl;
     if (imageUrl) deletePreview.src = imageUrl;
@@ -251,8 +300,8 @@ function openDeleteDialog(id, name, imageUrl) {
 }
 
 async function deleteCollection() {
-    const id = deleteTarget;
-    if (!id || !deleteDialog.open || isDeletingCollection) return;
+    const ids = deleteTarget;
+    if (!ids?.length || !deleteDialog.open || isDeletingCollection) return;
 
     isDeletingCollection = true;
     deleteCancel.disabled = deleteConfirm.disabled = true;
@@ -267,7 +316,7 @@ async function deleteCollection() {
             headers: {
                 "Content-Type": "application/json; charset=utf-8",
             },
-            body: JSON.stringify([id]),
+            body: JSON.stringify(ids),
             credentials: 'include',
         });
 
@@ -278,9 +327,12 @@ async function deleteCollection() {
             return;
         }
 
-        collectionCards.get(id)?.remove();
-        collectionCards.delete(id);
-        collectionCount.textContent = Math.max(0, Number(collectionCount.textContent) - 1);
+        for (const id of ids) {
+            collectionCards.get(id)?.remove();
+            collectionCards.delete(id);
+        }
+        if (selecting) setSelecting(false);
+        collectionCount.textContent = Math.max(0, Number(collectionCount.textContent) - ids.length);
         // The next page can shift after deletion because the server uses offsets.
         if (nextCursor) nextCursor = Math.floor(collectionCards.size / COLLECTION_LIMIT) + 1;
         updateListStatus();

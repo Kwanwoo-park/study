@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/common/calendar.css?v=20261222-workspace">
-    <link rel="stylesheet" href="/css/collection/save.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/collection/save.css?v=20261228-select">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
@@ -47,6 +47,10 @@
         <button type="submit" class="btn btn-outline-primary">검색</button>
         <button type="button" class="btn btn-outline-secondary" id="collection-search-clear" hidden>초기화</button>
     </form>
+    <div class="collection-selection">
+        <button id="collection-select" type="button" class="btn btn-outline-secondary" aria-pressed="false">여러 개 선택</button>
+        <button id="collection-remove-selected" type="button" class="btn btn-danger" hidden disabled>선택 삭제</button>
+    </div>
     <p id="collection-list-status" class="collection-list-status" role="status"></p>
     <div id="collection-list" class="imgGrid" role="region" aria-label="소장본 목록" tabindex="-1">
     </div>
@@ -64,7 +68,7 @@
 </dialog>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/image-upload.js?v=20261116"></script>
-<script src="/js/collection/save.js?v=20261206-search"></script>
+<script src="/js/collection/save.js?v=20261228-select"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
