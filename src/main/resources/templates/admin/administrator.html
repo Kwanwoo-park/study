@@ -7,6 +7,7 @@
   <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
   <link th:if="${adminTab == 'dashboard'}" rel="stylesheet" href="/css/admin/performance.css?v=20261225">
   <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
+  <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/admin/operations.css?v=20261228">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
   <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -25,11 +26,14 @@
     </th:block>
     <section th:if="${adminTab == 'operations'}" class="studio admin-operations" aria-label="운영 도구">
       <nav class="admin-ops-links" aria-label="운영 도구 선택">
-        <a href="#overview">기능·점검</a>
-        <a href="#performance">성능·배포</a>
-        <a href="#resources">자원 추이</a>
+        <a href="#overview">운영 현황</a>
+        <a href="#review">대기·오류</a>
         <a href="#jobs">예약 작업</a>
         <a href="#traces">요청 추적</a>
+        <a href="#performance">성능·배포</a>
+        <a href="#resources">자원 추이</a>
+        <a href="#usage">이용 통계</a>
+        <a href="#audits">관리 이력</a>
       </nav>
       <div id="admin-operations" aria-live="polite">운영 정보를 불러오는 중…</div>
     </section>
@@ -183,8 +187,11 @@
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:if="${adminTab == 'operations'}">
   <script src="/js/studio/kit.js?v=20261219-collab"></script>
-  <script src="/js/admin/diagnostics.js?v=20261222-console"></script>
-  <script src="/js/admin/operations.js?v=20261222-console"></script>
+  <script src="/js/admin/diagnostics.js?v=20261228"></script>
+  <script src="/js/admin/work-review.js?v=20261228"></script>
+  <script src="/js/admin/audit-history.js?v=20261228"></script>
+  <script src="/js/admin/ops-statistics.js?v=20261228"></script>
+  <script src="/js/admin/operations.js?v=20261228"></script>
 </th:block>
 <th:block th:if="${adminTab == 'dashboard'}">
 <script src="/js/common/format.js?v=20261216"></script>

@@ -2,12 +2,12 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {Element, run, tick} = require('./admin-fixture.cjs');
 
-function admin(search, respond) {
+function admin(search, respond, hash = '') {
     const root = new Element();
-    const links = ['overview', 'performance', 'resources', 'jobs', 'traces'].map(key =>
+    const links = ['overview', 'review', 'performance', 'resources', 'jobs', 'traces', 'usage', 'audits'].map(key =>
         Object.assign(new Element(), {hash: '#' + key}));
     const calls = [];
-    const location = {search, hash: ''};
+    const location = {search, hash};
     const context = {
         location, URLSearchParams,
         document: {
@@ -23,9 +23,12 @@ function admin(search, respond) {
     };
     context.window = context;
     context.addEventListener = (name, callback) => context[name] = callback;
-    run(context, 'studio/kit', 'admin/diagnostics', 'admin/operations');
+    run(context, 'studio/kit', 'admin/diagnostics', 'admin/work-review', 'admin/audit-history', 'admin/ops-statistics', 'admin/operations');
+    const nodes = node => [node, ...node.children.filter(child => child instanceof Element).flatMap(nodes)];
     return {
         root, calls,
+        find: test => nodes(root).find(test),
+        field: label => nodes(root).find(n => n.attributes['aria-label'] === label),
         active: () => links.filter(link => link.attributes['aria-current']).map(link => link.hash),
         select(hash) { location.hash = hash; return context.hashchange(); }
     };
@@ -43,18 +46,81 @@ test('a bug-report link requests just the matching trace and keeps the other too
 test('switching admin tabs ignores a late response and does not launch unrelated diagnostics', async () => {
     let complete;
     const delayed = new Promise(resolve => complete = resolve);
-    const console = admin('', path => path.endsWith('/ops') ? delayed : []);
+    const console = admin('', path => path.endsWith('/ops/overview') ? delayed : []);
     await console.select('#jobs');
     await tick();
     assert.match(console.root.textContent, /등록된 예약 작업이 없습니다/);
     complete({
-        alerts: [], flags: {}, maintenance: {}, audits: [], audience: {usage: {}},
-        routes: [], builds: [], sizes: [], search: []
+        sample: {alerts: []}, flags: {}, maintenance: {}
     });
     await tick();
     assert.deepEqual(console.active(), ['#jobs']);
     assert.match(console.root.textContent, /스케줄러/);
-    assert.deepEqual(console.calls, ['/api/studio/admin/ops', '/api/studio/admin/jobs']);
+    assert.deepEqual(console.calls, ['/api/studio/admin/ops/overview', '/api/studio/admin/jobs']);
+});
+
+test('the overview distinguishes a pending or delayed check from a healthy sample', async () => {
+    const data = {at:'2026-12-28T13:00:00', sample:{alerts:[]}, unacknowledged:4, failedJobs:1,
+        recentFailures:2, flags:{club:false, cinema:true}, maintenance:{}};
+    const page = admin('', () => data);
+    await tick();
+    assert.match(page.root.textContent, /첫 점검 대기/);
+    assert.match(page.root.textContent, /미확인 장애4건/);
+    assert.equal(page.field('상영회 중지').disabled, true);
+    data.sample = {checkedAt:'2026-12-28T12:58:59', alerts:['Kafka 연결 실패']};
+    await page.select('#overview');
+    assert.match(page.root.textContent, /점검 지연/);
+    assert.ok(page.find(n => n.attributes.href === '/admin/kafka' && n.textContent.includes('Kafka 연결 실패')));
+    assert.deepEqual(page.calls, Array(2).fill('/api/studio/admin/ops/overview'));
+});
+
+test('audit searches discard stale responses and keep the same filters across a cursor', async () => {
+    let complete;
+    const delayed = new Promise(resolve => complete = resolve);
+    const item = {at:'2026-12-28T09:00:00', label:'PUT /api/studio/admin/flags/{name}', actor:9, status:403};
+    const page = admin('', path => {
+        if (!path.includes('actor=')) return delayed;
+        if (path.includes('cursor=')) return {items:[{...item, status:500}]};
+        return {items:[item], nextCursor:'2026-12-28T09:00|7'};
+    }, '#audits');
+    await tick();
+    page.field('처리 결과').value = 'failed';
+    page.field('관리자 ID').value = '9';
+    page.field('요청 경로 검색').value = '/flags';
+    const form = page.find(n => n.attributes.role === 'search');
+    await form.trigger('submit', {preventDefault() {}});
+    complete({items:[]});
+    await tick();
+    assert.match(page.root.textContent, /관리자 #9.*HTTP 403/);
+    await page.find(n => n.textContent === '다음 페이지' && n.onclick).onclick({preventDefault() {}});
+    assert.match(page.root.textContent, /2페이지.*HTTP 500/);
+    assert.deepEqual(page.calls, ['/api/studio/admin/audits?days=7&result=all',
+        '/api/studio/admin/audits?days=7&result=failed&actor=9&path=%2Fflags',
+        '/api/studio/admin/audits?days=7&result=failed&actor=9&path=%2Fflags&cursor=2026-12-28T09%3A00%7C7']);
+});
+
+test('API failure filters and latency sorting use the loaded routes only', async () => {
+    const route = {calls:5, failed:0, limited:1, averageMs:9, p95:12, p99:30};
+    const page = admin('', path => path.endsWith('/usage') ? {
+        audience:{usage:{}, dau:1, wau:1, mau:1, returning:0},
+        chatClients:{calls:[],issues:[],clients:[],files:{files:3,retained_bytes:1048576}}
+    } : {
+        at:'2026-12-28T12:00:00', sizes:[], builds:[], slow:[], search:[],
+        routes:[{...route,route:'GET /fast'}, {...route,route:'POST /slow', p95:100, failed:1}]
+    }, '#performance');
+    await tick();
+    const sort = page.field('정렬 기준');
+    sort.value = 'p95';
+    sort.onchange();
+    assert.match(page.root.textContent, /POST \/slow.*GET \/fast/);
+    const filter = page.field('응답 구분');
+    filter.value = 'failed';
+    filter.onchange();
+    assert.match(page.root.textContent, /2개 경로 중 1개 표시/);
+    assert.doesNotMatch(page.root.textContent, /GET \/fast/);
+    await page.select('#usage');
+    assert.match(page.root.textContent, /첨부파일 3개 · 1.0 MB/);
+    assert.deepEqual(page.calls, ['/api/studio/admin/ops/performance', '/api/studio/admin/ops/usage']);
 });
 
 test('the bottom shortcut toggles the directory without leaving the selected console tab', () => {
