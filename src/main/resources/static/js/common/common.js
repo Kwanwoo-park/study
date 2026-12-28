@@ -1,5 +1,15 @@
 // Standalone pages share the feed without enabling banners or a second call UI.
 const notificationTitleOnly = document.currentScript?.hasAttribute('data-title-only');
+// Keep alert preferences bound to the authenticated session. The inbox always stays current.
+let deviceAlerts = null;
+function loadDeviceAlerts() {
+    return deviceAlerts ??= fetch('/api/chat/client/preferences', {cache: 'no-store', redirect: 'error'})
+        .then(response => response.ok ? response.json() : {})
+        .catch(() => ({}));
+}
+function useDeviceAlerts({messages, calls}) {
+    deviceAlerts = Promise.resolve({messages, calls});
+}
 const callAlerts = notificationTitleOnly ? null : createCallAlerts({
     markRead: fnMarkRead,
     matchesRead: fnMatchesRead,
@@ -107,6 +117,9 @@ function initNotificationUi() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    window.addEventListener('storage', event => {
+        if (event.key === 'study.chat.alert.changed') deviceAlerts = null;
+    });
     if (!notificationTitleOnly) initNotificationUi();
     let stopFeed = startNotificationFeed();
     window.addEventListener('pagehide', () => {
@@ -114,7 +127,10 @@ document.addEventListener('DOMContentLoaded', function() {
         callAlerts?.dispose();
     });
     window.addEventListener('pageshow', event => {
-        if (event.persisted) stopFeed = startNotificationFeed();
+        if (event.persisted) {
+            deviceAlerts = null;
+            stopFeed = startNotificationFeed();
+        }
     });
 });
 
@@ -219,10 +235,20 @@ function fnReceiveNotification(event) {
     }
 
     if (notification.notiGroup === 'CALL') {
-        callAlerts.receive(notification).catch(error => console.error('통화 알림 처리 오류:', error));
+        loadDeviceAlerts().then(alerts => {
+            if (notification.readStatus === 'READ' || alerts.calls !== false)
+                return callAlerts.receive(fnApplyReadWatermarks(notification));
+        }).catch(error => console.error('통화 알림 처리 오류:', error));
         return;
     }
     if (!notification.readStatus || notification.readStatus === 'UNREAD') {
+        if (notification.notiGroup === 'CHAT') {
+            loadDeviceAlerts().then(alerts => {
+                if (alerts.messages !== false && fnApplyReadWatermarks(notification).readStatus !== 'READ')
+                    fnShowBanner(notification);
+            });
+            return;
+        }
         fnShowBanner(notification);
     }
 }

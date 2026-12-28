@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/chat/chat.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/chat/client-tools.css">
     <title>채팅 · Kwanwoo Study</title>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -16,7 +17,23 @@
             <a href="/studio#chat" class="btn btn-outline-secondary btn-sm">고정 · 보관 · 예약 관리</a>
             <input type="search" class="form-control" id="room-filter" aria-label="참여자 이름으로 채팅방 검색" placeholder="참여자 이름으로 검색">
         </header>
+        <details id="chat-devices" class="chat-tool">
+            <summary>내 기기 · 알림 및 온라인 설정</summary>
+            <form id="chat-device-settings" hidden>
+                <label>기기 이름 <input class="form-control" type="text" name="label" maxlength="40" required></label>
+                <label><input type="checkbox" name="messages">이 브라우저에서 메시지 알림 표시</label>
+                <label><input type="checkbox" name="calls">이 브라우저에서 수신 전화 알림 표시</label>
+                <label><input type="checkbox" name="online">채팅을 이용할 때 같은 방 참여자에게 온라인 상태 공개</label>
+                <div class="tool-actions">
+                    <button type="submit" class="btn btn-primary btn-sm">설정 저장</button>
+                    <a href="/member/devices" class="btn btn-outline-secondary btn-sm">다른 기기 로그아웃</a>
+                </div>
+            </form>
+            <p role="status" id="chat-device-status"></p>
+            <div class="tool-list" id="chat-device-list"></div>
+        </details>
         <script defer src="/js/chat/organize.js"></script>
+        <script defer src="/js/chat/devices.js"></script>
         <div class="room" th:each="row : ${roomList}" th:unless="${row.participants.isEmpty()}"
              th:attr="data-room-code=${row.room.roomId}" th:with="room=${row.room}, unread=${row.unreadCount}">
             <a class="chat-room-list-item"

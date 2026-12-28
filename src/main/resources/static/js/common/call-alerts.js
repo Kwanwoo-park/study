@@ -50,6 +50,7 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
 
         const signal = await fetchCall(null);
         if (!signal || !signal.callId || !signal.roomId) return;
+        if ((await loadDeviceAlerts()).calls === false) return;
 
         showCall({
             callId: signal.callId,

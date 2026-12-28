@@ -19,6 +19,7 @@ public class ChatDevices {
     public record Device(String id, String label, String platform, String os, String version, boolean messages, boolean calls,
                          boolean online, boolean current, long seenAt) {}
     public record Release(String latest, String minimum, String url, String notes, String maintenance) {}
+    public record Alerts(boolean messages, boolean calls) {}
     private final JdbcTemplate db;
     private final Environment env;
 
@@ -69,9 +70,14 @@ public class ChatDevices {
     }
 
     public boolean permits(Long owner, String session, boolean call) {
-        if (session == null) return true;
+        Alerts alerts = alerts(owner, session);
+        return call ? alerts.calls() : alerts.messages();
+    }
+
+    public Alerts alerts(Long owner, String session) {
+        if (session == null) return new Alerts(true, true);
         return db.query("select notify_chat,notify_call from chat_device where session_id=? and owner_id=?",
-                r -> !r.next() || r.getBoolean(call ? 2 : 1),session,owner);
+                r -> r.next() ? new Alerts(r.getBoolean(1), r.getBoolean(2)) : new Alerts(true, true), session, owner);
     }
 
     public boolean visible(long owner) {

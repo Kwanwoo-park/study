@@ -86,6 +86,11 @@ public class ClientController {
         return client.release();
     }
 
+    @GetMapping("/client/preferences")
+    public ResponseEntity<ApiResponses.Payload<ChatDevices.Alerts>> preferences() {
+        return ApiResponses.object(devices.alerts(auth.requireMember().getId(), ChatDevices.session()));
+    }
+
     @PutMapping("/client/devices")
     public List<ChatDevices.Device> register(@RequestBody ChatDevices.Settings body) {
         return client.register(auth.requireMember(), body);
