@@ -66,64 +66,190 @@
         }
         async function load() {
             const ticket = ++revision;
-            const list = await api('/admin/resources?days='+span.value);
-            if (ticket !== revision) return;
-            builds.replaceChildren(deploymentTable(list));
-            rows = [...list].reverse();
-            draw();
+            rows = [];
+            metric.disabled = true;
+            builds.replaceChildren();
+            chart.replaceChildren(caption('자원 추이를 불러오는 중…'));
+            try {
+                const list = await api('/admin/resources?days='+span.value);
+                if (ticket !== revision) return;
+                builds.replaceChildren(deploymentTable(list));
+                rows = [...list].reverse();
+                metric.disabled = false;
+                draw();
+            } catch (error) {
+                if (ticket === revision) chart.replaceChildren(caption(error.message), button('다시 시도', load));
+            }
         }
-        span.onchange=()=>load().catch(Study.notify);
+        span.onchange=load;
         metric.onchange=draw;
-        load().catch(e=>chart.replaceChildren(caption(e.message)));
+        load();
         return panel(row(title('자원 추이'),span,metric,button('새로고침',load)),chart,
             caption('최근 하루는 5분 간격, 이전은 시간별 평균입니다. — 표시는 미측정입니다.'),
             title('배포별 자원 평균 · GC 합계'),builds);
     }
 
+    const metrics = entries => el('div', {class:'ops-metrics'}, entries.map(([name, value]) =>
+        el('div', {}, el('span', {}, name), el('strong', {}, value))));
+    const badge = (label, tone = '') => el('span', {class:'ops-badge '+tone}, label);
+    const empty = message => el('p', {class:'ops-empty'}, message);
+
     function jobs() {
-        const body = el('div');
-        function run(name) {
-            return button('실행', async () => {
-                if (!confirm(name+' 작업을 지금 실행할까요?')) return;
-                try { await api('/admin/jobs/'+encodeURIComponent(name), 'POST'); }
-                finally { await load(); }
+        const states = ['실행 중','실패','부분 실패','성공','대기'];
+        const tones = {'실패':'is-bad','부분 실패':'is-warn','성공':'is-good'};
+        const search = field('작업 이름 검색', {type:'search'});
+        const status = select('작업 상태', [['','전체 상태'], ...states.map(s => [s,s])], '');
+        const summary = el('div');
+        const body = el('div', {}, caption('예약 작업을 불러오는 중…'));
+        const pending = new Set();
+        let data, revision = 0;
+
+        function state(job) {
+            if (job.running || pending.has(job.name)) return '실행 중';
+            if (!job.last) return '대기';
+            if (!job.last.error && !job.last.failed) return '성공';
+            return job.last.failed && job.last.succeeded ? '부분 실패' : '실패';
+        }
+        function run(job) {
+            if (!job.manual) return '조회만';
+            const control = button('실행', async () => {
+                if (state(job) === '실행 중' || !confirm(job.name+' 작업을 지금 실행할까요?')) return;
+                pending.add(job.name);
+                draw();
+                try { await api('/admin/jobs/'+encodeURIComponent(job.name), 'POST'); }
+                finally {
+                    if (body.isConnected) await load();
+                    pending.delete(job.name);
+                    draw();
+                }
             });
+            control.setAttribute('aria-label', job.name+' 수동 실행');
+            control.disabled = state(job) === '실행 중';
+            return control;
         }
         function jobRow(job) {
-            const state = job.running ? '실행 중' : !job.last ? '대기' : job.last.error ? (job.last.failed && job.last.succeeded?'부분 실패':'실패') : '성공';
-            const errors = job.failures.map(r => time(r.at)+' '+r.error).join(' · ');
-            return [job.name, time(job.last?.at), state,job.last?.total?[job.last.total,job.last.succeeded,job.last.failed].join(' / '):'—', job.last ? job.last.millis+'ms' : '—',
-                time(job.next), job.manual ? run(job.name) : '조회만', errors || '—'];
+            const {name, last, failures} = job;
+            const current = state(job);
+            const errors = failures.length ? el('details', {}, el('summary', {}, failures.length+'건 보기'),
+                failures.map(r => el('div', {}, time(r.at)+' '+r.error))) : '—';
+            return [name, badge(current, tones[current]), time(last?.at),
+                last?.total ? [last.total,last.succeeded,last.failed].join(' / ') : '—',
+                last ? last.millis+'ms' : '—', time(job.next), run(job), errors];
         }
-        async function load() {
-            const data = await api('/admin/jobs');
-            const headers = ['작업','마지막 실행','상태','대상 / 성공 / 실패','소요','다음 실행','수동 실행','최근 오류'];
-            body.replaceChildren(data.length ? table(headers, data.map(jobRow)) : caption('등록된 예약 작업이 없습니다.'));
+        function draw() {
+            if (!data) return;
+            const query = search.value.trim().toLowerCase();
+            const matches = data.filter(job => (!status.value || state(job) === status.value)
+                && job.name.toLowerCase().includes(query));
+            const headers = ['작업','상태','마지막 실행','대상 / 성공 / 실패','소요','다음 실행','수동 실행','최근 오류'];
+            summary.replaceChildren(metrics(states.map(s => [s, data.filter(job => state(job) === s).length+'개'])));
+            body.replaceChildren(caption('전체 '+data.length+'개 중 '+matches.length+'개 표시'),
+                matches.length ? table(headers, matches.map(jobRow))
+                    : empty(data.length ? '조건에 맞는 작업이 없습니다.' : '등록된 예약 작업이 없습니다.'));
         }
-        load().catch(e=>body.replaceChildren(caption(e.message)));
-        return panel(row(title('스케줄러'),button('새로고침',load)),caption('이 서버 기동 이후 · 작업별 최근 오류 최대 10건 · 한국 시간'),body);
-    }
-    function traces() {
-        const id = field('X-Study-Request 또는 최근 ID 선택',{value:new URLSearchParams(location.search).get('trace')||'',maxlength:36,style:'min-width:240px'});
-        const body = el('div');
-        let revision = 0;
         async function load() {
             const ticket = ++revision;
-            const code = id.value.trim();
-            if (code && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code))
-                throw new Error('요청 ID 형식을 확인해 주세요.');
-            const data = await api('/admin/traces'+(code?'?id='+encodeURIComponent(code):''));
-            if(ticket!==revision)return;
-            const start = data.steps[0]?.startedAt;
-            body.replaceChildren(caption('버퍼 초과 '+data.dropped+'건 · 저장 실패 배치에 포함된 단계 '+data.storageErrors+'건 (현재 서버)'),
-                data.steps.length ? table(['요청 ID',code?'시작 기준':'한국 시간','단계','결과','소요'],
-                    data.steps.map(step=>[button(step.traceId.slice(0,8)+'…',()=>{id.value=step.traceId;return load();}),
-                        code?'+'+(step.startedAt-start)+'ms':time(step.startedAt), step.stage, step.result, step.elapsedMs+'ms']))
-                    : caption('기록이 없습니다. 저장까지 15초 이상 걸릴 수 있습니다.'));
+            try {
+                const result = await api('/admin/jobs');
+                if (ticket !== revision) return;
+                data = result;
+                draw();
+            } catch (error) {
+                if (ticket !== revision) return;
+                data = null;
+                summary.replaceChildren();
+                body.replaceChildren(empty(error.message), button('다시 시도', load));
+            }
         }
-        load().catch(e=>body.replaceChildren(caption(e.message)));
-        return panel(row(title('요청 추적'),id,button('조회',load),button('최근 50단계',()=>{id.value='';return load();})),
-            caption('24시간 · Outbox 연동 요청과 API 오류 중심 · ID당 최대 250단계 · WebSocket 성공은 서버 전송 기준입니다.'),body);
+        search.oninput = status.onchange = draw;
+        load();
+        return panel(row(title('스케줄러'),button('새로고침',load)),
+            caption('서버 기동 이후 · 한국 시간 · 작업별 최근 오류 최대 10건 · 같은 작업은 30초마다 한 번 수동 실행할 수 있습니다.'),
+            summary, el('div', {class:'ops-tools'}, search, status, button('필터 초기화', () => {
+                search.value = status.value = '';
+                draw();
+            })), body);
+    }
+
+    const failed = step => step.result === 'FAILED' || step.result === 'DEAD_LETTER';
+    function traceSummary(steps) {
+        const start = steps[0].startedAt;
+        const end = Math.max(...steps.map(step => step.startedAt + step.elapsedMs));
+        return metrics([['조회 단계', steps.length+'건'], ['기록 구간', (end-start)+'ms'],
+            ['실패·최종 실패', steps.filter(failed).length+'건'],
+            ['재시도', steps.filter(step => step.result === 'RETRY').length+'건']]);
+    }
+    function traces() {
+        const id = field('요청 ID (X-Study-Request)', {value:new URLSearchParams(location.search).get('trace') || '',
+            maxlength:36, autocomplete:'off', spellcheck:'false'});
+        const body = el('div');
+        let revision = 0;
+
+        async function copy(code) {
+            try {
+                await navigator.clipboard.writeText(code);
+                Study.notify('요청 ID를 복사했습니다.');
+            } catch {
+                id.value = code;
+                id.focus();
+                id.select();
+                Study.notify('선택된 요청 ID를 직접 복사해 주세요.');
+            }
+        }
+        function choose(code) {
+            const control = button(code.slice(0,8)+'…', () => load(code));
+            control.setAttribute('aria-label', '요청 '+code+' 조회');
+            control.title = code;
+            return control;
+        }
+        function show(code, {steps, dropped, storageErrors}) {
+            body.replaceChildren(caption('버퍼 초과 '+dropped+'건 · 저장 실패 배치에 포함된 단계 '+storageErrors+'건 (현재 서버)'));
+            if (code) body.append(row(el('strong', {}, code), button('ID 복사', () => copy(code)),
+                button('다시 조회', () => load(code))));
+            if (!steps.length) {
+                body.append(empty('기록이 없습니다. 저장까지 15초 이상 걸릴 수 있습니다.'));
+                return;
+            }
+            const start = steps[0].startedAt;
+            if (code) body.append(traceSummary(steps),
+                caption(time(start)+' 시작 (한국 시간) · 기록 구간은 조회된 첫 시작부터 가장 늦은 종료까지입니다.'));
+            const headers = code ? ['단계','시작 기준','결과','소요'] : ['요청 ID','한국 시간','단계','결과','소요'];
+            body.append(table(headers, steps.map(step => {
+                const fields = code ? [step.stage, '+'+(step.startedAt-start)+'ms']
+                    : [choose(step.traceId), time(step.startedAt), step.stage];
+                const tone = failed(step) ? 'is-bad' : step.result === 'RETRY' ? 'is-warn' : step.result === 'OK' ? 'is-good' : '';
+                return [...fields, badge(step.result, tone), step.elapsedMs+'ms'];
+            })));
+        }
+        async function load(code) {
+            const ticket = ++revision;
+            id.value = code;
+            if (code && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)) {
+                id.setAttribute('aria-invalid', 'true');
+                body.replaceChildren(empty('요청 ID 형식을 확인해 주세요.'));
+                id.focus();
+                return;
+            }
+            id.removeAttribute('aria-invalid');
+            body.replaceChildren(caption('요청 기록을 불러오는 중…'));
+            try {
+                const data = await api('/admin/traces'+(code ? '?id='+encodeURIComponent(code) : ''));
+                if (ticket === revision) show(code, data);
+            } catch (error) {
+                if (ticket === revision) body.replaceChildren(empty(error.message), button('다시 시도', () => load(code)));
+            }
+        }
+        const search = () => load(id.value.trim());
+        id.onkeydown = event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                search();
+            }
+        };
+        search();
+        return panel(title('요청 추적'),
+            el('div', {class:'ops-tools'}, id, button('조회', search, 'primary'), button('최근 50단계', () => load(''))),
+            caption('24시간 · Outbox 연동 요청과 API 오류 중심 · ID당 최대 250단계 · WebSocket 성공은 서버 전송 기준입니다.'), body);
     }
     window.adminDiagnostics = {resources: history, jobs, traces};
 })();
