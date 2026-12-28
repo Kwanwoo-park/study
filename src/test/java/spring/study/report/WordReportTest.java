@@ -34,7 +34,7 @@ import spring.study.report.entity.ReportAction;
 import spring.study.report.entity.ReportReason;
 import spring.study.report.entity.ReportStatus;
 import spring.study.report.entity.ReportTargetType;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 import spring.study.report.service.ReportService;
 import spring.study.sanction.service.MemberSanctionService;
 
@@ -48,10 +48,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @H2JpaTest
-@Import({ReportFacade.class, ReportService.class, ForbiddenService.class})
+@Import({ReportApiFacade.class, ReportService.class, ForbiddenService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class WordReportTest {
-    @Autowired ReportFacade facade;
+    @Autowired ReportApiFacade facade;
     @Autowired ReportService reports;
     @Autowired ForbiddenService dictionary;
     @Autowired MemberRepository members;

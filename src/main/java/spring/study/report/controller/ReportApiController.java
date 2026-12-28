@@ -7,13 +7,13 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.ReportRequestDto;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/report")
 public class ReportApiController {
-    private final ReportFacade reportFacade;
+    private final ReportApiFacade reportFacade;
     private final JwtManager jwtManager;
 
     @PostMapping

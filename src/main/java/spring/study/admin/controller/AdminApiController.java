@@ -8,25 +8,25 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.admin.dto.RedisOverview;
-import spring.study.admin.facade.AdminAppealFacade;
-import spring.study.admin.facade.AdminFacade;
-import spring.study.admin.facade.AdminSystemFacade;
+import spring.study.admin.facade.AdminAppealApiFacade;
+import spring.study.admin.facade.AdminApiFacade;
+import spring.study.admin.facade.AdminSystemApiFacade;
 import spring.study.appeal.entity.AppealStatus;
-import spring.study.chat.facade.AudioCallFacade;
-import spring.study.common.facade.CommonFacade;
+import spring.study.chat.facade.AudioCallApiFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.forbidden.dto.ForbiddenChangeRequestDto;
 import spring.study.forbidden.dto.ForbiddenRequestDto;
 import spring.study.forbidden.entity.Status;
-import spring.study.forbidden.facade.ForbiddenFacade;
+import spring.study.forbidden.facade.ForbiddenApiFacade;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.facade.MemberWithdrawalFacade;
+import spring.study.member.facade.MemberWithdrawalApiFacade;
 import spring.study.report.dto.ReportProcessRequestDto;
 import spring.study.report.entity.ReportAction;
 import spring.study.report.entity.ReportStatus;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -37,14 +37,14 @@ import java.util.function.Supplier;
 @RequestMapping("/api/admin")
 public class AdminApiController {
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
-    private final AdminFacade adminFacade;
-    private final AdminSystemFacade system;
-    private final AdminAppealFacade appeals;
-    private final AudioCallFacade audioCallFacade;
-    private final MemberWithdrawalFacade withdrawal;
-    private final ForbiddenFacade forbiddenFacade;
-    private final ReportFacade reportFacade;
+    private final CommonApiFacade commonFacade;
+    private final AdminApiFacade adminFacade;
+    private final AdminSystemApiFacade system;
+    private final AdminAppealApiFacade appeals;
+    private final AudioCallApiFacade audioCallFacade;
+    private final MemberWithdrawalApiFacade withdrawal;
+    private final ForbiddenApiFacade forbiddenFacade;
+    private final ReportApiFacade reportFacade;
 
     @PatchMapping("/member/permit")
     public ResponseEntity<?> memberPermit(@RequestBody MemberRequestDto requestDto) {

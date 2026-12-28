@@ -7,7 +7,7 @@ import spring.study.account.dto.AccountCreateRequestDto;
 import spring.study.account.dto.AccountRequestDto;
 import spring.study.account.dto.AccountTerminationRequestDto;
 import spring.study.account.dto.AccountTranDto;
-import spring.study.account.facade.AccountFacade;
+import spring.study.account.facade.AccountApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 
@@ -16,7 +16,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/account")
 public class AccountApiController {
     private final JwtManager jwtManager;
-    private final AccountFacade accountFacade;
+    private final AccountApiFacade accountFacade;
 
     @PostMapping("/create")
     public ResponseEntity<?> createAccount(@RequestBody AccountCreateRequestDto requestDto) {

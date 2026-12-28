@@ -22,8 +22,8 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import spring.study.admin.config.BugAdminSecurityConfig;
 import spring.study.admin.config.IpBlockSecurityConfig;
 import spring.study.admin.facade.AdminViewFacade;
-import spring.study.admin.facade.MobileAdminFacade;
-import spring.study.admin.facade.ServiceReviewFacade;
+import spring.study.admin.facade.MobileAdminApiFacade;
+import spring.study.admin.facade.ServiceReviewViewFacade;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.SystemIncidentService;
@@ -35,7 +35,7 @@ import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.service.MemberService;
-import spring.study.report.facade.BugReportFacade;
+import spring.study.report.facade.BugReportApiFacade;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MobileAdminControllerTest {
     @Autowired WebApplicationContext context;
     @Autowired MemberService members;
-    @Autowired BugReportFacade bugs;
+    @Autowired BugReportApiFacade bugs;
     MockMvc mvc;
 
     @BeforeEach
@@ -85,7 +85,7 @@ class MobileAdminControllerTest {
     @EnableWebSecurity
     @EnableMethodSecurity
     @Import({RateLimitTestConfig.class, BugAdminSecurityConfig.class, IpBlockSecurityConfig.class,
-            MobileAdminController.class, MobileAdminFacade.class, AdminViewController.class})
+            MobileAdminController.class, MobileAdminApiFacade.class, AdminViewController.class})
     static class Config {
         @Bean SecurityFilterChain rest(HttpSecurity http) throws Exception {
             return http.authorizeHttpRequests(auth -> auth.anyRequest().authenticated()).build();
@@ -96,9 +96,9 @@ class MobileAdminControllerTest {
         @Bean ForbiddenService words() { return mock(ForbiddenService.class); }
         @Bean SystemIncidentService incidents() { return mock(SystemIncidentService.class); }
         @Bean AccountFlowService flow() { return mock(AccountFlowService.class); }
-        @Bean BugReportFacade bugs() { return mock(BugReportFacade.class); }
+        @Bean BugReportApiFacade bugs() { return mock(BugReportApiFacade.class); }
         @Bean IpBlockService blocks() { return mock(IpBlockService.class); }
         @Bean EmailVerificationService emails() { return mock(EmailVerificationService.class); }
-        @Bean ServiceReviewFacade review() { return mock(ServiceReviewFacade.class); }
+        @Bean ServiceReviewViewFacade review() { return mock(ServiceReviewViewFacade.class); }
     }
 }

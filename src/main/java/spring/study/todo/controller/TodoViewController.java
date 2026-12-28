@@ -10,14 +10,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
-import spring.study.todo.facade.WeekReviewFacade;
+import spring.study.todo.facade.WeekReviewApiFacade;
 
 @Controller
 @RequiredArgsConstructor
 @RequestMapping("/todo")
 public class TodoViewController {
     private final JwtManager jwtManager;
-    private final WeekReviewFacade weekReviewFacade;
+    private final WeekReviewApiFacade weekReviewFacade;
 
     @GetMapping({"", "/list"})
     public String list(Model model,

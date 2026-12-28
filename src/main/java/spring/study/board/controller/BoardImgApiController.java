@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import spring.study.board.facade.BoardImgFacade;
+import spring.study.board.facade.BoardImgApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 
@@ -15,7 +15,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/boardImg")
 public class BoardImgApiController {
-    private final BoardImgFacade boardImgFacade;
+    private final BoardImgApiFacade boardImgFacade;
     private final JwtManager jwtManager;
 
     @GetMapping("/paid/{boardId}/{imageId}")

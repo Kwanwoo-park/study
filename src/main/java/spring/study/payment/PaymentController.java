@@ -21,8 +21,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PaymentController {
     private final JwtManager jwt;
-    private final SupportFacade support;
-    private final SplitBillFacade splits;
+    private final SupportApiFacade support;
+    private final SplitBillApiFacade splits;
     private final ModerationFacade moderation;
 
     @GetMapping("/account/payments")
@@ -64,7 +64,7 @@ public class PaymentController {
     }
 
     @PostMapping(value = "/api/payments/support", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> send(@RequestBody SupportFacade.Request request, HttpServletResponse response) {
+    public ResponseEntity<?> send(@RequestBody SupportApiFacade.Request request, HttpServletResponse response) {
         var member = jwt.requireMember();
         if (request.message() != null && !request.message().isBlank()) {
             var rejection = ModeratedContent.CHAT.rejectionFor(moderation.validate(request.message(), member, response));
@@ -84,7 +84,7 @@ public class PaymentController {
     }
 
     @PostMapping(value = "/api/payments/splits", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> create(@RequestBody SplitBillFacade.Create request, HttpServletResponse response) {
+    public ResponseEntity<?> create(@RequestBody SplitBillApiFacade.Create request, HttpServletResponse response) {
         var member = jwt.requireMember();
         var rejection = ModeratedContent.CHAT.rejectionFor(moderation.validate(request.title(), member, response));
         if (rejection != null) return rejection;
@@ -102,7 +102,7 @@ public class PaymentController {
     }
 
     @PostMapping(value = "/api/payments/pay", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> pay(@RequestBody SplitBillFacade.Pay request) {
+    public ResponseEntity<?> pay(@RequestBody SplitBillApiFacade.Pay request) {
         return ok(splits.pay(jwt.requireMember(), request));
     }
 

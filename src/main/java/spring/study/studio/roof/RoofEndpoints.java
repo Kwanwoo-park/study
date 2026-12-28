@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import spring.study.member.entity.Member;
-import spring.study.studio.facade.WorkspaceFacade;
+import spring.study.studio.facade.WorkspaceApiFacade;
 import spring.study.studio.roof.RoofActions.*;
 import java.util.Map;
 
@@ -13,7 +13,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class RoofEndpoints {
     private final RoofActions actions;
-    private final WorkspaceFacade workspace;
+    private final WorkspaceApiFacade workspace;
 
     @GetMapping
     public Profile profile(@AuthenticationPrincipal Member me) {

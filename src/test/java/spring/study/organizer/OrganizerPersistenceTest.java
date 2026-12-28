@@ -14,7 +14,7 @@ import spring.study.board.service.BoardService;
 import spring.study.chat.client.ChatChanges;
 import spring.study.chat.dto.ChatPollResponse;
 import spring.study.chat.entity.*;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.chat.service.*;
 import spring.study.common.component.ModerationPolicy;
 import spring.study.common.component.TransactionRunner;
@@ -30,8 +30,8 @@ import spring.study.memo.service.MemoService;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Status;
 import spring.study.notification.service.NotificationService;
-import spring.study.organizer.facade.ReminderFacade;
-import spring.study.organizer.facade.RoomPlannerFacade;
+import spring.study.organizer.facade.ReminderApiFacade;
+import spring.study.organizer.facade.RoomPlannerApiFacade;
 import spring.study.todo.entity.Todo;
 
 import java.time.*;
@@ -46,23 +46,23 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @H2JpaTest
-@Import({PersonalOrganizer.class, CalendarService.class, RoomPlanner.class, RoomPlannerFacade.class,
-        ReminderFacade.class, MemoService.class, ChatRoomService.class, ChatRoomMemberService.class,
+@Import({PersonalOrganizer.class, CalendarService.class, RoomPlanner.class, RoomPlannerApiFacade.class,
+        ReminderApiFacade.class, MemoService.class, ChatRoomService.class, ChatRoomMemberService.class,
         ChatPollService.class, ChatPollVoteService.class, ChatMessageService.class, MemberService.class,
-        ChatSendFacade.class, TransactionRunner.class, NotificationService.class, OrganizerJobs.class, LedgerCheck.class})
+        ChatSendApiFacade.class, TransactionRunner.class, NotificationService.class, OrganizerJobs.class, LedgerCheck.class})
 class OrganizerPersistenceTest {
     @Autowired EntityManager em;
     @Autowired MemoService memos;
     @Autowired PersonalOrganizer personal;
-    @Autowired RoomPlannerFacade rooms;
-    @Autowired ReminderFacade reminders;
+    @Autowired RoomPlannerApiFacade rooms;
+    @Autowired ReminderApiFacade reminders;
     @Autowired CalendarService calendar;
     @Autowired NotificationService alerts;
     @Autowired MemberRepository members;
     @Autowired OrganizerJobs jobs;
     @Autowired LedgerCheck ledger;
 
-    @Autowired ChatSendFacade sender;
+    @Autowired ChatSendApiFacade sender;
     @MockitoBean ChatMessageImgService images;
     @MockitoBean ChatImageUploadService uploads;
     @MockitoBean ChatPresenceService presence;

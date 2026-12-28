@@ -7,7 +7,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.ui.ExtendedModelMap;
 import spring.study.account.controller.AccountApiController;
-import spring.study.account.facade.AccountFacade;
+import spring.study.account.facade.AccountApiFacade;
 import spring.study.admin.facade.AdminViewFacade;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.service.JwtManager;
@@ -34,7 +34,7 @@ class MemberSessionTest {
 
     @Test
     void anonymousAndBlockedMembersGetTheSameApiErrorBeforeAnyAccountLookup() throws Exception {
-        var accounts = mock(AccountFacade.class);
+        var accounts = mock(AccountApiFacade.class);
         var mvc = MockMvcBuilders.standaloneSetup(new AccountApiController(session, accounts))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
 

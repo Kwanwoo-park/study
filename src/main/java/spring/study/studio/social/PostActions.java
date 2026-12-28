@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import spring.study.board.facade.BoardFacade;
+import spring.study.board.facade.BoardApiFacade;
 import spring.study.common.component.ModerationPolicy;
 import spring.study.common.component.TransactionRunner;
 import spring.study.member.entity.Member;
@@ -20,7 +20,7 @@ import static spring.study.studio.Checks.*;
 @Slf4j
 public class PostActions {
     private final PostShelf shelf;
-    private final BoardFacade boards;
+    private final BoardApiFacade boards;
     private final ModerationPolicy moderation;
     private final TransactionRunner transactions;
 

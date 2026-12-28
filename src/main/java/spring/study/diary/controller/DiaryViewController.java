@@ -8,14 +8,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
-import spring.study.diary.facade.DiaryFacade;
+import spring.study.diary.facade.DiaryApiFacade;
 import spring.study.member.entity.Member;
 
 @Controller
 @RequiredArgsConstructor
 @RequestMapping("/diary")
 public class DiaryViewController {
-    private final DiaryFacade diaryFacade;
+    private final DiaryApiFacade diaryFacade;
     private final JwtManager jwtManager;
 
     @GetMapping("/write")
@@ -44,9 +44,9 @@ public class DiaryViewController {
 
         MemberNavigation.addTo(model, member);
         long count = diaryFacade.count(member);
-        model.addAttribute("diaries", diaryFacade.findByMember(member, 0, DiaryFacade.LIST_PAGE_SIZE));
+        model.addAttribute("diaries", diaryFacade.findByMember(member, 0, DiaryApiFacade.LIST_PAGE_SIZE));
         model.addAttribute("count", count);
-        model.addAttribute("hasNext", count > DiaryFacade.LIST_PAGE_SIZE);
+        model.addAttribute("hasNext", count > DiaryApiFacade.LIST_PAGE_SIZE);
 
         return "diary/list";
     }

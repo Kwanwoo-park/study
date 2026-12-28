@@ -8,12 +8,12 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import spring.study.member.facade.RegistrationEmailFacade;
+import spring.study.member.facade.RegistrationEmailViewFacade;
 
 @Controller
 @RequiredArgsConstructor
 public class RegistrationEmailController {
-    private final RegistrationEmailFacade facade;
+    private final RegistrationEmailViewFacade facade;
 
     @GetMapping("/member/register")
     public String registration(Model model, HttpServletRequest request, HttpServletResponse response) {

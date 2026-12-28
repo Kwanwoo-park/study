@@ -12,9 +12,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.admin.component.RedisMonitor;
 import spring.study.admin.component.SystemResourceMonitor;
 import spring.study.admin.dto.RedisOverview;
-import spring.study.admin.facade.AdminSystemFacade;
+import spring.study.admin.facade.AdminSystemApiFacade;
 import spring.study.common.component.GlobalExceptionHandler;
-import spring.study.common.facade.CommonFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -30,13 +30,13 @@ class SystemPerformanceTest {
     @Spy JwtManager auth;
     @Spy SystemResourceMonitor resources;
     @Mock RedisMonitor redis;
-    @InjectMocks AdminSystemFacade system;
+    @InjectMocks AdminSystemApiFacade system;
 
     private MockMvc mvc;
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.standaloneSetup(new AdminApiController(auth, new CommonFacade(),
+        mvc = MockMvcBuilders.standaloneSetup(new AdminApiController(auth, new CommonApiFacade(),
                 null, system, null, null, null, null, null))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }

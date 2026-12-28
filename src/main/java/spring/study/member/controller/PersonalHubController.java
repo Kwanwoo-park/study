@@ -5,13 +5,13 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
-import spring.study.member.facade.PersonalHubFacade;
+import spring.study.member.facade.PersonalHubApiFacade;
 
 @RestController
 @RequiredArgsConstructor
 public class PersonalHubController {
     private final JwtManager auth;
-    private final PersonalHubFacade hub;
+    private final PersonalHubApiFacade hub;
 
     @GetMapping("/api/member/hub")
     public ResponseEntity<?> load(@RequestParam(defaultValue = "") String query,

@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import spring.study.admin.facade.IpBlockFacade;
+import spring.study.admin.facade.IpBlockViewFacade;
 import spring.study.member.entity.Member;
 
 @Controller
@@ -20,7 +20,7 @@ import spring.study.member.entity.Member;
 @RequiredArgsConstructor
 @lombok.extern.slf4j.Slf4j
 public class IpBlockController {
-    private final IpBlockFacade facade;
+    private final IpBlockViewFacade facade;
 
     @GetMapping
     public String list(Model model, HttpServletRequest request, HttpServletResponse response) {

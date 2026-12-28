@@ -29,13 +29,13 @@ import org.thymeleaf.spring6.templateresolver.SpringResourceTemplateResolver;
 import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.component.MobileViewModelAdvice;
-import spring.study.common.facade.CommonFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.report.dto.BugReportItem;
 import spring.study.report.dto.BugReportRequest;
-import spring.study.report.facade.BugReportFacade;
+import spring.study.report.facade.BugReportApiFacade;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,7 +51,7 @@ class BugReportControllerTest {
     private static final String BODY = """
             {"title":"전송 실패","description":"사진을 선택하면 멈춰요","reporterId":99}
             """;
-    @MockitoBean BugReportFacade reports;
+    @MockitoBean BugReportApiFacade reports;
     private MockMvc mvc;
 
     @BeforeEach
@@ -135,7 +135,7 @@ class BugReportControllerTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({BugReportController.class, JwtManager.class, CommonFacade.class, GlobalExceptionHandler.class, MobileViewModelAdvice.class})
+    @Import({BugReportController.class, JwtManager.class, CommonApiFacade.class, GlobalExceptionHandler.class, MobileViewModelAdvice.class})
     static class Config {
         @Bean
         ThymeleafViewResolver viewResolver(ApplicationContext context) {

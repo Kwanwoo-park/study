@@ -146,7 +146,7 @@ class AccountNormalizationPersistenceTest {
         org.springframework.test.context.transaction.TestTransaction.flagForCommit();
         org.springframework.test.context.transaction.TestTransaction.end();
         var alerts = org.mockito.Mockito.mock(spring.study.account.component.TransactionAlerts.class);
-        var facade = new spring.study.account.facade.AccountFacade(accountService,
+        var facade = new spring.study.account.facade.AccountApiFacade(accountService,
                 transactionService, alerts,
                 new spring.study.common.component.TransactionRunner(manager));
         var key = java.util.UUID.randomUUID();

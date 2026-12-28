@@ -6,7 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.ChatPollVoteRequest;
-import spring.study.chat.facade.ChatPollFacade;
+import spring.study.chat.facade.ChatPollApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 
@@ -14,7 +14,7 @@ import spring.study.member.entity.Member;
 @RequiredArgsConstructor
 @RequestMapping("/api/chat/rooms/{roomId}/polls")
 public class ChatPollController {
-    private final ChatPollFacade polls;
+    private final ChatPollApiFacade polls;
     private final JwtManager jwtManager;
 
     @GetMapping

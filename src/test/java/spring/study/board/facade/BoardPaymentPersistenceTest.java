@@ -13,7 +13,7 @@ import spring.study.H2JpaTest;
 import spring.study.account.component.TransactionAlerts;
 import spring.study.account.dto.AccountTransactionResponseDto;
 import spring.study.account.entity.*;
-import spring.study.account.facade.AccountFacade;
+import spring.study.account.facade.AccountApiFacade;
 import spring.study.account.repository.AccountRepository;
 import spring.study.account.service.AccountService;
 import spring.study.account.service.AccountTransactionService;
@@ -55,24 +55,24 @@ import static org.mockito.Mockito.*;
 import static spring.study.payment.PaymentTestSupport.together;
 
 @H2JpaTest
-@Import({BoardPaymentFacade.class, BoardPurchases.class, BoardService.class, VisibilityAccessPolicy.class,
-        AccountService.class, AccountTransactionService.class, TransactionAlerts.class, AccountFacade.class,
+@Import({BoardPaymentApiFacade.class, BoardPurchases.class, BoardService.class, VisibilityAccessPolicy.class,
+        AccountService.class, AccountTransactionService.class, TransactionAlerts.class, AccountApiFacade.class,
         TransactionRunner.class, BoardDetailReader.class, CommentService.class, FavoriteService.class,
-        BoardBookmarkService.class, BoardImgService.class, BoardImgFacade.class, BoardPublisher.class, PersonalOrganizer.class})
+        BoardBookmarkService.class, BoardImgService.class, BoardImgApiFacade.class, BoardPublisher.class, PersonalOrganizer.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BoardPaymentPersistenceTest {
     @MockitoBean spring.study.payment.PaymentApproval approval;
     @Autowired MemberRepository members;
     @Autowired AccountRepository accounts;
     @Autowired AccountTransactionService ledger;
-    @Autowired AccountFacade accountFacade;
-    @Autowired BoardPaymentFacade payments;
+    @Autowired AccountApiFacade accountFacade;
+    @Autowired BoardPaymentApiFacade payments;
     @Autowired BoardPurchases purchases;
     @Autowired BoardService boards;
     @Autowired BoardDetailReader details;
     @Autowired VisibilityAccessPolicy visibility;
     @Autowired BoardImgService images;
-    @Autowired BoardImgFacade photos;
+    @Autowired BoardImgApiFacade photos;
     @Autowired FollowRepository follows;
     @Autowired BoardBookmarkService bookmarks;
     @Autowired PersonalOrganizer organizer;

@@ -6,7 +6,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import spring.study.member.entity.Member;
 import spring.study.memo.dto.MemoContentRequestDto;
-import spring.study.memo.facade.MemoFacade;
+import spring.study.memo.facade.MemoApiFacade;
 import spring.study.studio.work.SharedNotes.*;
 
 import java.util.List;
@@ -16,7 +16,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class NoteEndpoints {
     private final SharedNotes actions;
-    private final MemoFacade memos;
+    private final MemoApiFacade memos;
 
     @GetMapping
     public List<Note> notes(@AuthenticationPrincipal Member me) {

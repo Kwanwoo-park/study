@@ -6,7 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
-import spring.study.memo.facade.MemoFacade;
+import spring.study.memo.facade.MemoApiFacade;
 import spring.study.memo.config.MemoAutosaveProperties;
 import java.time.Duration;
 import java.util.concurrent.ScheduledFuture;
@@ -14,14 +14,14 @@ import java.util.concurrent.ScheduledFuture;
 @Component
 @Slf4j
 public class MemoAutosaveScheduler {
-    private final MemoFacade memoFacade;
+    private final MemoApiFacade memoFacade;
     private final TaskScheduler scheduler;
     private final MemoAutosaveProperties properties;
     private ScheduledFuture<?> task;
     private long nextAttemptAt;
     private int failures;
 
-    public MemoAutosaveScheduler(MemoFacade memoFacade, @Qualifier("memoAutosaveTaskScheduler") TaskScheduler scheduler, MemoAutosaveProperties properties) {
+    public MemoAutosaveScheduler(MemoApiFacade memoFacade, @Qualifier("memoAutosaveTaskScheduler") TaskScheduler scheduler, MemoAutosaveProperties properties) {
         this.memoFacade = memoFacade;
         this.scheduler = scheduler;
         this.properties = properties;

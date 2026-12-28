@@ -13,11 +13,11 @@ import spring.study.chat.dto.BoardShareRequest;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.ChatMessageDeleteScope;
 import spring.study.chat.entity.MessageType;
-import spring.study.chat.facade.AudioCallFacade;
-import spring.study.chat.facade.ChatFacade;
-import spring.study.chat.facade.ChatRoomFacade;
-import spring.study.chat.facade.ChatSendFacade;
-import spring.study.common.facade.CommonFacade;
+import spring.study.chat.facade.AudioCallApiFacade;
+import spring.study.chat.facade.ChatApiFacade;
+import spring.study.chat.facade.ChatRoomApiFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.ModeratedContent;
@@ -34,12 +34,12 @@ import java.util.Map;
 @RequestMapping("/api/chat")
 public class ChatApiController {
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
-    private final ChatFacade chatFacade;
-    private final ChatRoomFacade chatRoomFacade;
-    private final AudioCallFacade audioCallFacade;
+    private final CommonApiFacade commonFacade;
+    private final ChatApiFacade chatFacade;
+    private final ChatRoomApiFacade chatRoomFacade;
+    private final AudioCallApiFacade audioCallFacade;
     private final ModerationFacade moderationFacade;
-    private final ChatSendFacade chatSendFacade;
+    private final ChatSendApiFacade chatSendFacade;
 
     @GetMapping("/rooms")
     public ResponseEntity<?> rooms() {

@@ -5,7 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.collection.dto.CollectionRequestDto;
-import spring.study.collection.facade.CollectionFacade;
+import spring.study.collection.facade.CollectionApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 
@@ -15,7 +15,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/collection")
 public class CollectionApiController {
-    private final CollectionFacade facade;
+    private final CollectionApiFacade facade;
     private final JwtManager jwtManager;
 
     @GetMapping("/load")

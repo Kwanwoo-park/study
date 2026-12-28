@@ -5,7 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.chat.dto.ChatRoomDetailsResponse;
 import spring.study.chat.dto.ChatRoomImagesResponse;
-import spring.study.chat.facade.ChatRoomFacade;
+import spring.study.chat.facade.ChatRoomApiFacade;
 import spring.study.common.service.JwtManager;
 
 @RestController
@@ -13,7 +13,7 @@ import spring.study.common.service.JwtManager;
 @RequestMapping("/api/chat/rooms/{roomId}")
 public class ChatRoomDetailsController {
     private final JwtManager jwtManager;
-    private final ChatRoomFacade chatRoomFacade;
+    private final ChatRoomApiFacade chatRoomFacade;
 
     @GetMapping("/details")
     public ResponseEntity<ChatRoomDetailsResponse> details(@PathVariable String roomId) {

@@ -5,12 +5,12 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.board.dto.BoardSearchGroup;
-import spring.study.board.facade.BoardBookmarkFacade;
+import spring.study.board.facade.BoardBookmarkApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.dto.MobileCapabilities;
 import spring.study.member.entity.Member;
-import spring.study.member.facade.MobileReadFacade;
-import spring.study.todo.facade.WeekReviewFacade;
+import spring.study.member.facade.MobileReadApiFacade;
+import spring.study.todo.facade.WeekReviewApiFacade;
 
 import java.time.Duration;
 
@@ -19,9 +19,9 @@ import java.time.Duration;
 @RequiredArgsConstructor
 public class MobileReadController {
     private final JwtManager auth;
-    private final BoardBookmarkFacade bookmarks;
-    private final WeekReviewFacade weekReview;
-    private final MobileReadFacade mobileReads;
+    private final BoardBookmarkApiFacade bookmarks;
+    private final WeekReviewApiFacade weekReview;
+    private final MobileReadApiFacade mobileReads;
 
     @GetMapping("/capabilities")
     public ResponseEntity<MobileCapabilities> capabilities() {

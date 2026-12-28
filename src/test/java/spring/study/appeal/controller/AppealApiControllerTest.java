@@ -14,11 +14,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.appeal.entity.Appeal;
 import spring.study.appeal.entity.AppealStatus;
 import spring.study.appeal.dto.AppealResponseDto;
-import spring.study.appeal.facade.AppealFacade;
+import spring.study.appeal.facade.AppealApiFacade;
 import spring.study.appeal.service.AppealService;
 import spring.study.mail.entity.EmailVerificationPurpose;
 import spring.study.mail.service.EmailVerificationService;
-import spring.study.common.facade.CommonFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.sanction.service.MemberSanctionService;
@@ -44,10 +44,10 @@ class AppealApiControllerTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new AppealApiController(
-                new AppealFacade(mock(RequestRateLimiter.class), service, verificationService, memberService, sanctions,
+                new AppealApiFacade(mock(RequestRateLimiter.class), service, verificationService, memberService, sanctions,
                         mock(spring.study.notification.service.NotificationService.class),
                         new spring.study.common.component.TransactionRunner(mock(org.springframework.transaction.PlatformTransactionManager.class))),
-                jwtManager, new CommonFacade())).build();
+                jwtManager, new CommonApiFacade())).build();
     }
 
     @ParameterizedTest

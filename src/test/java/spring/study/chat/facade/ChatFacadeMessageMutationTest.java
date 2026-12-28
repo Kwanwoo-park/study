@@ -43,7 +43,7 @@ class ChatFacadeMessageMutationTest {
     @Mock private MemberService memberService;
     @Mock private ImageS3Service imageS3Service;
     @Mock private SimpMessagingTemplate messagingTemplate;
-    @InjectMocks private ChatFacade chatFacade;
+    @InjectMocks private ChatApiFacade chatFacade;
     private final Member member = Member.builder().id(1L).email("member@example.test").role(Role.USER).build();
     private final ChatRoom room = ChatRoom.builder().id(1L).roomId("room-1").name("room").count(2L).build();
     private final ChatMessage message = ChatMessage.builder().id("message-1").message("원본")

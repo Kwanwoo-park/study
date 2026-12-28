@@ -34,7 +34,7 @@ class MemberRegistrationRegressionTest {
     @Mock NotificationService notificationService;
     @Mock EmailVerificationService emailVerification;
     @Mock spring.study.member.component.CompromisedPasswords compromisedPasswords;
-    @InjectMocks MemberFacade memberFacade;
+    @InjectMocks MemberApiFacade memberFacade;
 
     @Test
     void missingEmailProofPreventsRegistration() {

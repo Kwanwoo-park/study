@@ -4,13 +4,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
-import spring.study.chat.facade.ChatPageFacade;
+import spring.study.chat.facade.ChatViewFacade;
 
 @Controller
 @RequiredArgsConstructor
 @RequestMapping("/chat")
 public class ChatViewController {
-    private final ChatPageFacade facade;
+    private final ChatViewFacade facade;
 
     @GetMapping("/chatList")
     public String chatList(Model model, @RequestParam(defaultValue = "") String query,

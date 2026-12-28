@@ -10,16 +10,16 @@ import spring.study.admin.controller.AdminApiController;
 import spring.study.admin.controller.AdminFileController;
 import spring.study.admin.controller.AdminRecoveryController;
 import spring.study.admin.controller.IpBlockController;
-import spring.study.admin.facade.AdminFacade;
-import spring.study.admin.facade.AdminFileFacade;
-import spring.study.admin.facade.IpBlockFacade;
+import spring.study.admin.facade.AdminApiFacade;
+import spring.study.admin.facade.AdminFileApiFacade;
+import spring.study.admin.facade.IpBlockViewFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.member.facade.MemberWithdrawalFacade;
+import spring.study.member.facade.MemberWithdrawalApiFacade;
 import spring.study.report.entity.ReportAction;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 
 import java.time.Instant;
 import java.util.List;
@@ -37,10 +37,10 @@ class AdminSessionCheckTest {
 
     @Test
     void staleProofStopsBlockingWithdrawalAndDownloadsBeforeTheServiceRuns() throws Exception {
-        var members = mock(AdminFacade.class);
-        var withdrawal = mock(MemberWithdrawalFacade.class);
-        var files = mock(AdminFileFacade.class);
-        var blocks = mock(IpBlockFacade.class);
+        var members = mock(AdminApiFacade.class);
+        var withdrawal = mock(MemberWithdrawalApiFacade.class);
+        var files = mock(AdminFileApiFacade.class);
+        var blocks = mock(IpBlockViewFacade.class);
         var auth = mock(JwtManager.class);
         when(auth.requireMember()).thenReturn(Member.builder().role(Role.ADMIN).build());
         var mvc = MockMvcBuilders.standaloneSetup(
@@ -72,7 +72,7 @@ class AdminSessionCheckTest {
         var auth = mock(JwtManager.class);
         var reviewer = Member.builder().role(Role.ADMIN).build();
         when(auth.requireMember()).thenReturn(reviewer);
-        var reports = mock(ReportFacade.class);
+        var reports = mock(ReportApiFacade.class);
         var mvc = MockMvcBuilders.standaloneSetup(
                 new AdminApiController(auth, null, null, null, null, null, null, null, reports))
                 .addInterceptors(new AdminSessionCheck()).build();

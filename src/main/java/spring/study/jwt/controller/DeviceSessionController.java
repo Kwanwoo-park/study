@@ -7,7 +7,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.component.JwtAuthenticationFilter;
-import spring.study.jwt.facade.DeviceSessionFacade;
+import spring.study.jwt.facade.DeviceSessionApiFacade;
 import spring.study.member.entity.Member;
 
 import java.util.UUID;
@@ -16,7 +16,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DeviceSessionController {
     private final JwtManager auth;
-    private final DeviceSessionFacade devices;
+    private final DeviceSessionApiFacade devices;
 
     @GetMapping("/member/devices")
     public String page() {

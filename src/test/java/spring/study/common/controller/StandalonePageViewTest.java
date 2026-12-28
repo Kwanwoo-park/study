@@ -39,7 +39,7 @@ import spring.study.appeal.controller.AppealViewController;
 import spring.study.board.component.BoardDetailReader;
 import spring.study.board.component.BoardPurchases;
 import spring.study.board.controller.BoardPaymentController;
-import spring.study.board.facade.BoardPaymentFacade;
+import spring.study.board.facade.BoardPaymentApiFacade;
 import spring.study.board.controller.BoardViewController;
 import spring.study.board.dto.BoardResponseDto;
 import spring.study.board.dto.BoardSearchCard;
@@ -48,7 +48,7 @@ import spring.study.board.dto.BoardSearchHit;
 import spring.study.board.dto.PurchasedBoard;
 import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
-import spring.study.board.facade.BoardBookmarkFacade;
+import spring.study.board.facade.BoardBookmarkApiFacade;
 import spring.study.board.facade.BoardViewFacade;
 import spring.study.playground.component.RooftopJournal;
 import spring.study.playground.component.RooftopRoom;
@@ -57,7 +57,7 @@ import spring.study.board.service.BoardService;
 import spring.study.chat.controller.ChatViewController;
 import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.entity.ChatRoom;
-import spring.study.chat.facade.ChatPageFacade;
+import spring.study.chat.facade.ChatViewFacade;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.comment.controller.CommentViewController;
@@ -81,7 +81,7 @@ import spring.study.report.controller.ReportViewController;
 import spring.study.follow.controller.FollowViewController;
 import spring.study.follow.service.FollowService;
 import spring.study.diary.controller.DiaryViewController;
-import spring.study.diary.facade.DiaryFacade;
+import spring.study.diary.facade.DiaryApiFacade;
 import spring.study.diary.service.DiaryService;
 import spring.study.member.controller.MemberViewController;
 import spring.study.member.dto.MemberResponseDto;
@@ -93,7 +93,7 @@ import spring.study.memo.controller.MemoViewController;
 import spring.study.todo.controller.TodoViewController;
 import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.entity.TodoFrequency;
-import spring.study.todo.facade.WeekReviewFacade;
+import spring.study.todo.facade.WeekReviewApiFacade;
 import spring.study.todo.service.TodoService;
 
 import spring.study.account.entity.AccountTransactionType;
@@ -609,10 +609,10 @@ class StandalonePageViewTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({SearchViewController.class, BoardPaymentController.class, ChatViewController.class, ChatPageFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkFacade.class, CommentViewController.class,
+    @Import({SearchViewController.class, BoardPaymentController.class, ChatViewController.class, ChatViewFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkApiFacade.class, CommentViewController.class,
             FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
             MemberViewController.class, MemberViewFacade.class,
-            TodoViewController.class, WeekReviewFacade.class, DiaryViewController.class, MemoViewController.class, AppealViewController.class,
+            TodoViewController.class, WeekReviewApiFacade.class, DiaryViewController.class, MemoViewController.class, AppealViewController.class,
             ReportViewController.class, ForbiddenViewController.class,
             AdminViewController.class, AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {
@@ -621,7 +621,7 @@ class StandalonePageViewTest {
             when(ledger.latest()).thenReturn(new spring.study.admin.dto.Audit(LocalDateTime.now(), 1, 0, List.of()));
             var push = mock(spring.study.notification.push.PushDelivery.class);
             when(push.summary(any())).thenReturn(new spring.study.notification.push.PushDelivery.Summary("ANDROID", 0, 0, 0, 0, 0));
-            return new spring.study.admin.controller.ServiceReviewController(new spring.study.admin.facade.ServiceReviewFacade(
+            return new spring.study.admin.controller.ServiceReviewController(new spring.study.admin.facade.ServiceReviewViewFacade(
                     ledger, push, mock(spring.study.admin.component.ActivitySummary.class), deployment));
         }
         @Bean spring.study.studio.StudioPage studioPage() {
@@ -636,14 +636,14 @@ class StandalonePageViewTest {
         @Bean BoardService boards() { return mock(BoardService.class); }
         @Bean BoardPurchases purchases() { return mock(BoardPurchases.class); }
         @Bean spring.study.payment.PaymentController paymentPage(JwtManager jwt) {
-            return new spring.study.payment.PaymentController(jwt, mock(spring.study.payment.SupportFacade.class),
-                    mock(spring.study.payment.SplitBillFacade.class), mock(spring.study.common.facade.ModerationFacade.class));
+            return new spring.study.payment.PaymentController(jwt, mock(spring.study.payment.SupportApiFacade.class),
+                    mock(spring.study.payment.SplitBillApiFacade.class), mock(spring.study.common.facade.ModerationFacade.class));
         }
-        @Bean BoardPaymentFacade paymentFacade() { return new BoardPaymentFacade(boards(), visibility(), purchases(), null, null, null); }
+        @Bean BoardPaymentApiFacade paymentFacade() { return new BoardPaymentApiFacade(boards(), visibility(), purchases(), null, null, null); }
         @Bean BoardBookmarkService bookmarks() { return mock(BoardBookmarkService.class); }
         @Bean TodoService todos() { return mock(TodoService.class); }
         @Bean DiaryService diaries() { return mock(DiaryService.class); }
-        @Bean DiaryFacade diaryFacade() { return mock(DiaryFacade.class); }
+        @Bean DiaryApiFacade diaryFacade() { return mock(DiaryApiFacade.class); }
         @Bean FavoriteService favorites() { return mock(FavoriteService.class); }
         @Bean CommentService comments() { return mock(CommentService.class); }
         @Bean FollowService follows() { return mock(FollowService.class); }

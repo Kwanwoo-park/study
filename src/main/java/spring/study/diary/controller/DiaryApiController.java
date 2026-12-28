@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.dto.DiaryRequestDto;
-import spring.study.diary.facade.DiaryFacade;
+import spring.study.diary.facade.DiaryApiFacade;
 import spring.study.member.entity.Member;
 
 import java.util.List;
@@ -25,7 +25,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("/api/diary")
 public class DiaryApiController {
-    private final DiaryFacade diaryFacade;
+    private final DiaryApiFacade diaryFacade;
     private final JwtManager jwtManager;
 
     @GetMapping("/{id}")
@@ -37,13 +37,13 @@ public class DiaryApiController {
     @GetMapping("/list")
     public ResponseEntity<?> list(@RequestParam(defaultValue = "0") int page) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.load(member, page, DiaryFacade.LIST_PAGE_SIZE);
+        return diaryFacade.load(member, page, DiaryApiFacade.LIST_PAGE_SIZE);
     }
 
     @GetMapping("/search")
     public ResponseEntity<?> search(@RequestParam String title, @RequestParam(defaultValue = "0") int page) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.search(member, title, page, DiaryFacade.LIST_PAGE_SIZE);
+        return diaryFacade.search(member, title, page, DiaryApiFacade.LIST_PAGE_SIZE);
     }
 
     @PostMapping("/image/upload")

@@ -6,12 +6,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import spring.study.admin.facade.ServiceReviewFacade;
+import spring.study.admin.facade.ServiceReviewViewFacade;
 
 @Controller
 @RequiredArgsConstructor
 public class ServiceReviewController {
-    private final ServiceReviewFacade review;
+    private final ServiceReviewViewFacade review;
 
     @GetMapping("/admin/service-review")
     @PreAuthorize("hasRole('ADMIN')")

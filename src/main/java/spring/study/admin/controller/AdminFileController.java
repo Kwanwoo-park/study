@@ -10,7 +10,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import spring.study.admin.facade.AdminFileFacade;
+import spring.study.admin.facade.AdminFileApiFacade;
 import spring.study.member.entity.Member;
 
 @RequiredArgsConstructor
@@ -18,7 +18,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/admin/files")
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminFileController {
-    private final AdminFileFacade adminFileFacade;
+    private final AdminFileApiFacade adminFileFacade;
 
     @GetMapping("/csrf")
     public ResponseEntity<?> csrf(CsrfToken token) {

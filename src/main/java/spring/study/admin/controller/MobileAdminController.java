@@ -14,9 +14,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import spring.study.account.entity.AccountTransactionType;
-import spring.study.admin.facade.MobileAdminFacade;
-import spring.study.admin.facade.ServiceReviewFacade;
-import spring.study.report.facade.BugReportFacade;
+import spring.study.admin.facade.MobileAdminApiFacade;
+import spring.study.admin.facade.ServiceReviewViewFacade;
+import spring.study.report.facade.BugReportApiFacade;
 
 /** Read models for screens otherwise rendered by Thymeleaf. Writes stay on the original controllers. */
 @RestController
@@ -24,9 +24,9 @@ import spring.study.report.facade.BugReportFacade;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 public class MobileAdminController {
-    private final MobileAdminFacade mobile;
-    private final BugReportFacade bugs;
-    private final ServiceReviewFacade review;
+    private final MobileAdminApiFacade mobile;
+    private final BugReportApiFacade bugs;
+    private final ServiceReviewViewFacade review;
 
     private ResponseEntity<?> view(Object body) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);

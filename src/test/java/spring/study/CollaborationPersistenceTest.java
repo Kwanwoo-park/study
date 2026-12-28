@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.*;
 import spring.study.chat.entity.*;
 import spring.study.chat.repository.*;
 import spring.study.chat.service.*;
-import spring.study.chat.facade.ChatFacade;
+import spring.study.chat.facade.ChatApiFacade;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.dto.MemberRequestDto;
@@ -26,13 +26,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 @H2JpaTest
 @Import({ChatRoomService.class,ChatRoomMemberService.class,MemberService.class,NotificationService.class,TransactionRunner.class,
-       RoomAccess.class,Marks.class,Meetings.class,RoomCollaboration.class,CollaborationFacade.class,ChatFacade.class})
+       RoomAccess.class,Marks.class,Meetings.class,RoomCollaboration.class,CollaborationFacade.class,ChatApiFacade.class})
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
 class CollaborationPersistenceTest {
     @Autowired MemberRepository members;
     @Autowired ChatRoomRepository rooms;
     @Autowired ChatRoomMemberRepository participants;
-    @Autowired ChatFacade facade;
+    @Autowired ChatApiFacade facade;
     @MockitoSpyBean ChatRoomService rs;
     @MockitoSpyBean ChatRoomMemberService ms;
     @MockitoBean spring.study.chat.client.ChatChanges changes;

@@ -9,7 +9,7 @@ import spring.study.playground.service.RooftopHistoryService;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.entity.ReportReason;
 import spring.study.report.entity.ReportTargetType;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 
 @Component
 @RequiredArgsConstructor
@@ -17,7 +17,7 @@ public class RooftopChat {
     private final RooftopRoom room;
     private final RooftopHistoryService history;
     private final ModerationPolicy moderation;
-    private final ReportFacade reports;
+    private final ReportApiFacade reports;
 
     boolean say(String connection, Member sender, String raw) {
         String text = raw.strip();

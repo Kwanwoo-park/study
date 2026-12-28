@@ -9,14 +9,14 @@ import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.dto.MemoSettingsRequestDto;
 import spring.study.memo.dto.MemoContentRequestDto;
 import spring.study.memo.entity.MemoColor;
-import spring.study.memo.facade.MemoFacade;
+import spring.study.memo.facade.MemoApiFacade;
 import spring.study.member.entity.Member;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/memos")
 public class MemoApiController {
-    private final MemoFacade memoFacade;
+    private final MemoApiFacade memoFacade;
 
     @GetMapping("/csrf")
     public ResponseEntity<?> csrf(CsrfToken token) {

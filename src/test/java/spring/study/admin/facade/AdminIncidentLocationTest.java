@@ -26,7 +26,7 @@ class AdminIncidentLocationTest {
     @Mock SystemIncidentService incidents;
     @Mock IpLocationService locations;
     @Spy DeploymentMetadata deployment;
-    @InjectMocks AdminFacade admin;
+    @InjectMocks AdminApiFacade admin;
 
     @Test
     void pendingListReadsOnlyTheCacheAndExplicitLookupUsesTheStoredAddress() {

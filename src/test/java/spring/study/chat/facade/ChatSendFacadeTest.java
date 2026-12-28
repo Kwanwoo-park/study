@@ -55,7 +55,7 @@ class ChatSendFacadeTest {
     private final ModerationPolicy moderation = mock(ModerationPolicy.class);
     private final ChatImageUploadService uploads = mock(ChatImageUploadService.class);
     private final BoardService boards = mock(BoardService.class);
-    private final ChatSendFacade chatSendFacade = new ChatSendFacade(
+    private final ChatSendApiFacade chatSendFacade = new ChatSendApiFacade(
             roomService, roomMemberService, messageService, chatMessageImgService, mock(ImageS3Service.class),
             memberService, mock(ChatPresenceService.class), notificationService, producer, transactions,
             moderation, uploads, boards);
@@ -76,7 +76,7 @@ class ChatSendFacadeTest {
     void socketUsesAuthenticatedSender() {
         ChatMessageRequestDto dto = ChatMessageRequestDto.builder().roomId("room").message("hello")
                 .type(MessageType.TALK).email("forged@test.com").build();
-        ChatWebSocketApiController controller = new ChatWebSocketApiController(chatSendFacade, mock(AudioCallFacade.class));
+        ChatWebSocketApiController controller = new ChatWebSocketApiController(chatSendFacade, mock(AudioCallApiFacade.class));
         assertThat(controller.sendMessage(dto, sender::getEmail).getStatusCode().value()).isEqualTo(200);
 
         assertThat(dto.getEmail()).isEqualTo(sender.getEmail());

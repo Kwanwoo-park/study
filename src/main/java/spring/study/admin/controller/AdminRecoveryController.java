@@ -12,7 +12,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import spring.study.admin.config.AdminSessionCheck;
-import spring.study.admin.facade.AdminRecoveryFacade;
+import spring.study.admin.facade.AdminRecoveryApiFacade;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.member.entity.Member;
@@ -21,7 +21,7 @@ import spring.study.member.entity.Member;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminRecoveryController {
-    private final AdminRecoveryFacade recovery;
+    private final AdminRecoveryApiFacade recovery;
     private final JwtCookieService cookies;
 
     @AdminSessionCheck.Required

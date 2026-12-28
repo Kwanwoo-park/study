@@ -14,7 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.common.component.GlobalExceptionHandler;
-import spring.study.common.facade.CommonFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.entity.Diary;
 import spring.study.diary.repository.DiaryRepository;
@@ -26,7 +26,7 @@ import spring.study.organizer.CalendarService;
 import spring.study.todo.entity.Todo;
 import spring.study.todo.entity.TodoDueFilter;
 import spring.study.todo.controller.TodoApiController;
-import spring.study.todo.facade.TodoFacade;
+import spring.study.todo.facade.TodoApiFacade;
 import spring.study.todo.service.TodoSeriesService;
 import spring.study.todo.service.TodoService;
 
@@ -61,8 +61,8 @@ class TodoPersistenceTest {
     }
 
     private MockMvc todoApi() {
-        var facade = new TodoFacade(service, series, null, null, null, null, null);
-        return MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonFacade()))
+        var facade = new TodoApiFacade(service, series, null, null, null, null, null);
+        return MockMvcBuilders.standaloneSetup(new TodoApiController(facade, auth, new CommonApiFacade()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

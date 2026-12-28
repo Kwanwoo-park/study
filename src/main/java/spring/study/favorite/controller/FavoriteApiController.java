@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
-import spring.study.favorite.facade.FavoriteFacade;
+import spring.study.favorite.facade.FavoriteApiFacade;
 import spring.study.member.entity.Member;
 
 @RestController
@@ -12,7 +12,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/favorite")
 public class FavoriteApiController {
     private final JwtManager jwtManager;
-    private final FavoriteFacade favoriteFacade;
+    private final FavoriteApiFacade favoriteFacade;
 
     @GetMapping("/list")
     public ResponseEntity<?> getFavoriteList(

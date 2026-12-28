@@ -1,6 +1,6 @@
 package spring.study.admin.controller;
 
-import spring.study.admin.facade.IntegrationEventLogFacade;
+import spring.study.admin.facade.IntegrationEventLogApiFacade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -16,7 +16,7 @@ import spring.study.admin.entity.IntegrationEventLogOutcome;
 @RequestMapping("/api/admin/event-logs")
 @PreAuthorize("hasRole('ADMIN')")
 public class IntegrationEventLogController {
-    private final IntegrationEventLogFacade facade;
+    private final IntegrationEventLogApiFacade facade;
 
     @GetMapping({"", "/"})
     public ResponseEntity<?> list(@RequestParam(required = false) IntegrationEventLogBroker broker,

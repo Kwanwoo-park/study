@@ -22,7 +22,7 @@ import spring.study.memo.dto.MemoDraft;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoSaveStatusDto;
 import spring.study.memo.entity.*;
-import spring.study.memo.facade.MemoFacade;
+import spring.study.memo.facade.MemoApiFacade;
 import spring.study.memo.service.MemoDraftService;
 import spring.study.memo.service.MemoService;
 import spring.study.notification.service.NotificationService;
@@ -32,10 +32,10 @@ import spring.study.playground.entity.BattleElement;
 import spring.study.playground.entity.RoofRecord;
 import spring.study.recommendation.entity.RecommendedVideo;
 import spring.study.studio.facade.CollaborationFacade;
-import spring.study.studio.facade.DiscoveryFacade;
-import spring.study.studio.facade.ReactionFacade;
-import spring.study.studio.facade.VideoNoteFacade;
-import spring.study.studio.facade.WorkspaceFacade;
+import spring.study.studio.facade.DiscoveryApiFacade;
+import spring.study.studio.facade.ReactionApiFacade;
+import spring.study.studio.facade.VideoNoteApiFacade;
+import spring.study.studio.facade.WorkspaceApiFacade;
 import spring.study.studio.ops.OpsStore;
 import spring.study.studio.roof.*;
 import spring.study.studio.social.*;
@@ -51,25 +51,25 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @H2JpaTest
-@Import({TraceFlow.class, Marks.class, VideoLibrary.class, VideoCatalog.class, VideoNotes.class, VideoNoteFacade.class,
+@Import({TraceFlow.class, Marks.class, VideoLibrary.class, VideoCatalog.class, VideoNotes.class, VideoNoteApiFacade.class,
         PostShelf.class, Workspace.class, WorkspaceService.class, Discovery.class, CalendarService.class,
-        DiscoveryFacade.class, WorkspaceFacade.class, CommunityActions.class, ReactionFacade.class,
+        DiscoveryApiFacade.class, WorkspaceApiFacade.class, CommunityActions.class, ReactionApiFacade.class,
         spring.study.favorite.component.BoardReactions.class, spring.study.favorite.service.FavoriteService.class,
         spring.study.member.service.MemberService.class,
         CollaborationFacade.class, Meetings.class, RoomAccess.class, RoomCollaboration.class, MemberInteractions.class,
-        SharedNotes.class, MemoFacade.class, RoofActions.class, Raid.class, Cinema.class,
+        SharedNotes.class, MemoApiFacade.class, RoofActions.class, Raid.class, Cinema.class,
         spring.study.studio.ops.WorkReview.class, OpsStore.class, ApiMetrics.class, DeploymentMetadata.class})
 class StudioPersistenceTest {
     @Autowired EntityManager em;
     @Autowired VideoLibrary library;
     @Autowired VideoNotes videoNotes;
-    @Autowired VideoNoteFacade videoNoteFacade;
+    @Autowired VideoNoteApiFacade videoNoteFacade;
     @MockitoBean TodoService todos;
     @Autowired VideoCatalog catalog;
     @Autowired PostShelf posts;
     @Autowired BoardRepository boards;
     @Autowired Workspace work;
-    @Autowired WorkspaceFacade workspace;
+    @Autowired WorkspaceApiFacade workspace;
     @Autowired CommunityActions community;
     @Autowired Meetings meetings;
     @Autowired CollaborationFacade collaboration;
@@ -92,7 +92,7 @@ class StudioPersistenceTest {
     @MockitoBean spring.study.chat.client.ChatChanges changes;
     @MockitoBean NotificationService alerts;
     @MockitoBean VisibilityAccessPolicy visibility;
-    @Autowired MemoFacade memos;
+    @Autowired MemoApiFacade memos;
     @MockitoBean MemoService database;
     @MockitoBean MemoDraftService drafts;
     private Member me,other;

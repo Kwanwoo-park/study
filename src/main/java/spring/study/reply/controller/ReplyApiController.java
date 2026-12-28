@@ -9,14 +9,14 @@ import spring.study.common.service.JwtManager;
 import spring.study.common.web.ModeratedContent;
 import spring.study.member.entity.Member;
 import spring.study.reply.dto.ReplyRequestDto;
-import spring.study.reply.facade.ReplyFacade;
+import spring.study.reply.facade.ReplyApiFacade;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/reply")
 public class ReplyApiController {
     private final JwtManager jwtManager;
-    private final ReplyFacade replyFacade;
+    private final ReplyApiFacade replyFacade;
     private final ModerationFacade moderationFacade;
 
     @PostMapping("")

@@ -12,18 +12,18 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import spring.study.board.controller.BoardApiController;
 import spring.study.board.dto.BoardRequestDto;
-import spring.study.board.facade.BoardFacade;
+import spring.study.board.facade.BoardApiFacade;
 import spring.study.chat.controller.ChatApiController;
 import spring.study.chat.dto.ChatMessageRequestDto;
-import spring.study.chat.facade.ChatFacade;
-import spring.study.common.facade.CommonFacade;
+import spring.study.chat.facade.ChatApiFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.reply.controller.ReplyApiController;
 import spring.study.reply.dto.ReplyRequestDto;
-import spring.study.reply.facade.ReplyFacade;
+import spring.study.reply.facade.ReplyApiFacade;
 
 import java.util.List;
 import java.util.Map;
@@ -39,11 +39,11 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ModerationControllerTest {
     @Mock private JwtManager jwtManager;
-    @Mock private CommonFacade commonFacade;
+    @Mock private CommonApiFacade commonFacade;
     @Mock private ModerationFacade moderationFacade;
-    @Mock private BoardFacade boardFacade;
-    @Mock private ChatFacade chatFacade;
-    @Mock private ReplyFacade replyFacade;
+    @Mock private BoardApiFacade boardFacade;
+    @Mock private ChatApiFacade chatFacade;
+    @Mock private ReplyApiFacade replyFacade;
     @InjectMocks private BoardApiController boardController;
     @InjectMocks private ChatApiController chatController;
     @InjectMocks private ReplyApiController replyController;

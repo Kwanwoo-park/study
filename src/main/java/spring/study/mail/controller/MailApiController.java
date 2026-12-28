@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.member.dto.MemberRequestDto;
-import spring.study.mail.facade.MailFacade;
+import spring.study.mail.facade.MailApiFacade;
 
 import java.util.Map;
 
@@ -13,7 +13,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/mail")
 public class MailApiController {
-    private final MailFacade mailFacade;
+    private final MailApiFacade mailFacade;
 
     @PostMapping("/confirm")
     public ResponseEntity<Map<String, Object>> mailConfirm(@RequestBody MemberRequestDto memberRequestDto, HttpSession session) {

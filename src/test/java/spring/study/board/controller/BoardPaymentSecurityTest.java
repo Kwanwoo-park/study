@@ -15,7 +15,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import spring.study.board.config.BoardPaymentSecurity;
 import spring.study.board.dto.BoardPurchaseRequest;
-import spring.study.board.facade.BoardPaymentFacade;
+import spring.study.board.facade.BoardPaymentApiFacade;
 import spring.study.common.component.RateLimitTestConfig;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
@@ -25,8 +25,8 @@ import spring.study.jwt.service.JwtCookieService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.payment.PaymentController;
-import spring.study.payment.SplitBillFacade;
-import spring.study.payment.SupportFacade;
+import spring.study.payment.SplitBillApiFacade;
+import spring.study.payment.SupportApiFacade;
 
 import java.util.Map;
 
@@ -40,9 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebAppConfiguration
 class BoardPaymentSecurityTest {
     @Autowired WebApplicationContext context;
-    @Autowired BoardPaymentFacade payments;
-    @Autowired SupportFacade support;
-    @Autowired SplitBillFacade splits;
+    @Autowired BoardPaymentApiFacade payments;
+    @Autowired SupportApiFacade support;
+    @Autowired SplitBillApiFacade splits;
     @Autowired ModerationFacade moderation;
 
     @Test
@@ -57,13 +57,13 @@ class BoardPaymentSecurityTest {
         }
         verifyNoInteractions(support, splits);
         when(support.options(eq(me), anyString())).thenAnswer(call ->
-                new SupportFacade.Options(java.util.List.of(), null, call.getArgument(1)));
+                new SupportApiFacade.Options(java.util.List.of(), null, call.getArgument(1)));
         var response = mvc.perform(get(api + "options").with(user(me))).andExpect(status().isOk()).andReturn().getResponse();
         var token = tools.jackson.databind.json.JsonMapper.builder().build()
                 .readTree(response.getContentAsString()).get("token").asString();
         var cookie = response.getCookie("MEMBER-PAYMENT-CSRF");
-        var pay = new SplitBillFacade.Pay(12, "123", java.math.BigDecimal.valueOf(500));
-        when(splits.pay(me, pay)).thenReturn(new SplitBillFacade.Receipt(7, false));
+        var pay = new SplitBillApiFacade.Pay(12, "123", java.math.BigDecimal.valueOf(500));
+        when(splits.pay(me, pay)).thenReturn(new SplitBillApiFacade.Receipt(7, false));
         mvc.perform(post(api + "pay").with(user(me)).cookie(cookie).header("X-XSRF-TOKEN", token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"bill\":12,\"account\":\"123\",\"expectedAmount\":500}")).andExpect(status().isOk());
@@ -107,9 +107,9 @@ class BoardPaymentSecurityTest {
     @Import({RateLimitTestConfig.class, BoardPaymentSecurity.class, BoardPaymentController.class, PaymentController.class, JwtManager.class})
     static class Config {
         @Bean JwtAuthenticationFilter jwt() { return JwtFilterFixture.anonymous(mock(JwtCookieService.class)); }
-        @Bean BoardPaymentFacade payments() { return mock(BoardPaymentFacade.class); }
-        @Bean SupportFacade support() { return mock(SupportFacade.class); }
-        @Bean SplitBillFacade splits() { return mock(SplitBillFacade.class); }
+        @Bean BoardPaymentApiFacade payments() { return mock(BoardPaymentApiFacade.class); }
+        @Bean SupportApiFacade support() { return mock(SupportApiFacade.class); }
+        @Bean SplitBillApiFacade splits() { return mock(SplitBillApiFacade.class); }
         @Bean ModerationFacade moderation() { return mock(ModerationFacade.class); }
     }
 }

@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.common.dto.Reactions;
 import spring.study.member.entity.Member;
 import spring.study.studio.facade.CollaborationFacade;
-import spring.study.studio.facade.ReactionFacade;
+import spring.study.studio.facade.ReactionApiFacade;
 
 import java.util.List;
 
@@ -17,7 +17,7 @@ public class CommunityActions {
     private final RoomCollaboration collaboration;
     private final CollaborationFacade tasks;
     private final MemberInteractions interactions;
-    private final ReactionFacade reactions;
+    private final ReactionApiFacade reactions;
 
     public record Delegation(String role,Long member) {}
 

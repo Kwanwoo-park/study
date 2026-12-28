@@ -7,8 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.board.dto.BoardRequestDto;
-import spring.study.board.facade.BoardBookmarkFacade;
-import spring.study.board.facade.BoardFacade;
+import spring.study.board.facade.BoardBookmarkApiFacade;
+import spring.study.board.facade.BoardApiFacade;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
@@ -24,10 +24,10 @@ import static spring.study.board.entity.Board.CONTENT_LIMIT;
 @RestController
 @RequestMapping("/api/board")
 public class BoardApiController {
-    private final BoardFacade boardFacade;
+    private final BoardApiFacade boardFacade;
     private final JwtManager jwtManager;
     private final ModerationFacade moderationFacade;
-    private final BoardBookmarkFacade bookmarkFacade;
+    private final BoardBookmarkApiFacade bookmarkFacade;
 
     @GetMapping("/shared-previews")
     public ResponseEntity<?> sharedPreviews(@RequestParam List<Long> ids) {

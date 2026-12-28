@@ -53,7 +53,7 @@ class MobileLoginTest {
     @Mock private AdminLogin adminLogin;
     @Mock private SessionRenewal renewal;
     @Spy private JwtCookieService cookies;
-    @InjectMocks private MobileAuthFacade auth;
+    @InjectMocks private MobileAuthApiFacade auth;
 
     @Test
     void passwordLoginIssuesTokensForTheUpdatedMemberOnce() {

@@ -36,7 +36,7 @@ import spring.study.admin.config.AdminFileSecurityConfig;
 import spring.study.admin.dto.AdminFileResponseDto;
 import spring.study.admin.dto.Download;
 import spring.study.admin.entity.AdminFile;
-import spring.study.admin.facade.AdminFileFacade;
+import spring.study.admin.facade.AdminFileApiFacade;
 import spring.study.admin.service.AdminFileService;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.admin.service.AccountFlowService;
@@ -144,7 +144,7 @@ class AdminFileSecurityTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({RateLimitTestConfig.class, AdminFileSecurityConfig.class, AdminFileController.class, AdminFileFacade.class,
+    @Import({RateLimitTestConfig.class, AdminFileSecurityConfig.class, AdminFileController.class, AdminFileApiFacade.class,
             AdminViewController.class, spring.study.admin.facade.AdminViewFacade.class, DeploymentMetadata.class})
     static class Config {
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }

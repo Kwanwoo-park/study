@@ -7,7 +7,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
 import spring.study.mail.service.EmailVerificationService;
-import spring.study.member.facade.RegistrationEmailFacade;
+import spring.study.member.facade.RegistrationEmailViewFacade;
 import spring.study.member.service.MemberService;
 
 import static org.mockito.Mockito.*;
@@ -18,7 +18,7 @@ class RegistrationEmailControllerTest {
     @Test
     void registrationPageRequiresSameSessionProof() throws Exception {
         EmailVerificationService verification = mock(EmailVerificationService.class);
-        var controller = new RegistrationEmailController(new RegistrationEmailFacade(verification, mock(MemberService.class), mock(RequestRateLimiter.class)));
+        var controller = new RegistrationEmailController(new RegistrationEmailViewFacade(verification, mock(MemberService.class), mock(RequestRateLimiter.class)));
         var mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setViewResolvers(new InternalResourceViewResolver("/templates/", ".html"))
                 .build();

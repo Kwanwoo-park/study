@@ -9,7 +9,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import spring.study.board.component.BoardCleanup;
 import spring.study.board.entity.Board;
-import spring.study.board.facade.BoardFacade;
+import spring.study.board.facade.BoardApiFacade;
 import spring.study.board.service.BoardService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -21,7 +21,7 @@ import static org.mockito.Mockito.*;
 class BoardFacadeRegressionTest {
     @Mock private BoardService boards;
     @Mock private BoardCleanup cleanup;
-    @InjectMocks private BoardFacade facade;
+    @InjectMocks private BoardApiFacade facade;
 
     private final Member owner = member(1L, Role.USER);
     private final Board board = Board.builder().id(100L).member(owner).build();

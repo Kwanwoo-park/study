@@ -12,20 +12,20 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
-import spring.study.common.facade.CommonFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.BugReportRequest;
 import spring.study.report.entity.BugProgress;
-import spring.study.report.facade.BugReportFacade;
+import spring.study.report.facade.BugReportApiFacade;
 
 @Controller
 @RequiredArgsConstructor
 public class BugReportController {
     private final JwtManager auth;
-    private final CommonFacade common;
-    private final BugReportFacade reports;
+    private final CommonApiFacade common;
+    private final BugReportApiFacade reports;
 
     @GetMapping("/bug-report")
     public String form(Model model, HttpServletResponse response) {

@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
-import spring.study.follow.facade.FollowFacade;
+import spring.study.follow.facade.FollowApiFacade;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
 
@@ -13,7 +13,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/follow")
 public class FollowApiController {
     private final JwtManager jwtManager;
-    private final FollowFacade followFacade;
+    private final FollowApiFacade followFacade;
 
     @GetMapping("/follower")
     public ResponseEntity<?> getFollowerList(

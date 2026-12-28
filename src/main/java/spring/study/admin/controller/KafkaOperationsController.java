@@ -1,6 +1,6 @@
 package spring.study.admin.controller;
 
-import spring.study.kafka.facade.KafkaOperationsFacade;
+import spring.study.kafka.facade.KafkaOperationsApiFacade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,7 +15,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/admin/kafka")
 @PreAuthorize("hasRole('ADMIN')")
 public class KafkaOperationsController {
-    private final KafkaOperationsFacade facade;
+    private final KafkaOperationsApiFacade facade;
 
     @GetMapping("/overview")
     public ResponseEntity<?> overview() {

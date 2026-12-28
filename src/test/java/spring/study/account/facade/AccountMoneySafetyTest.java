@@ -35,7 +35,7 @@ class AccountMoneySafetyTest {
     private final NotificationService notifications = mock(NotificationService.class);
     private final TransactionRunner transactions = mock(TransactionRunner.class);
     private final spring.study.payment.PaymentApproval approval = mock(spring.study.payment.PaymentApproval.class);
-    private final AccountFacade facade = new AccountFacade(new AccountService(repository, approval), transactionService,
+    private final AccountApiFacade facade = new AccountApiFacade(new AccountService(repository, approval), transactionService,
             new TransactionAlerts(notifications), transactions);
 
     @BeforeEach

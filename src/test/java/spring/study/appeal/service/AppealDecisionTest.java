@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.H2JpaTest;
-import spring.study.admin.facade.AdminAppealFacade;
+import spring.study.admin.facade.AdminAppealApiFacade;
 import spring.study.appeal.entity.Appeal;
 import spring.study.appeal.dto.AppealResponseDto;
 import spring.study.appeal.entity.AppealStatus;
@@ -33,10 +33,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @H2JpaTest
-@Import({AdminAppealFacade.class, AppealService.class, MemberSanctionService.class})
+@Import({AdminAppealApiFacade.class, AppealService.class, MemberSanctionService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AppealDecisionTest {
-    @Autowired AdminAppealFacade decisions;
+    @Autowired AdminAppealApiFacade decisions;
     @Autowired AppealService service;
     @Autowired AppealRepository appeals;
     @Autowired MemberRepository members;

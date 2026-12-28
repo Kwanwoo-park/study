@@ -17,7 +17,7 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import spring.study.H2JpaTest;
 import spring.study.admin.component.Totp;
-import spring.study.admin.facade.AdminRecoveryFacade;
+import spring.study.admin.facade.AdminRecoveryApiFacade;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.jwt.service.RefreshTokenService;
 import spring.study.mail.service.EmailVerificationService;
@@ -49,7 +49,7 @@ import java.util.Base64;
 
 @H2JpaTest
 @TestPropertySource(properties = {"naver.id=unit", "security.jwt.secure-cookie=true"})
-@Import({AdminRecoveryFacade.class, AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class, AdminTotp.class, Totp.class,
+@Import({AdminRecoveryApiFacade.class, AdminRecoveryCodes.class, MemberService.class, RefreshTokenService.class, AdminTotp.class, Totp.class,
         SecurityNoticeListener.class, SecurityMailQueue.class, JwtCookieService.class})
 class AdminRecoveryCodesTest {
     @DynamicPropertySource
@@ -61,7 +61,7 @@ class AdminRecoveryCodesTest {
 
     @MockitoBean StringRedisTemplate redis;
     @MockitoBean JavaMailSender sender;
-    @Autowired AdminRecoveryFacade settings;
+    @Autowired AdminRecoveryApiFacade settings;
     @Autowired AdminTotp totp;
     @Autowired AdminRecoveryCodes codes;
     @Autowired MemberRepository members;

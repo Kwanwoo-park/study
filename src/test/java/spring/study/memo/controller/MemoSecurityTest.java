@@ -27,7 +27,7 @@ import spring.study.memo.config.MemoSecurityConfig;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoPageDto;
 import spring.study.memo.entity.MemoColor;
-import spring.study.memo.facade.MemoFacade;
+import spring.study.memo.facade.MemoApiFacade;
 import spring.study.memo.service.MemoService;
 import spring.study.memo.service.MemoDraftService;
 import spring.study.common.component.GlobalExceptionHandler;
@@ -171,7 +171,7 @@ class MemoSecurityTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({RateLimitTestConfig.class, MemoSecurityConfig.class, MemoApiController.class, MemoFacade.class, MemoViewController.class, GlobalExceptionHandler.class})
+    @Import({RateLimitTestConfig.class, MemoSecurityConfig.class, MemoApiController.class, MemoApiFacade.class, MemoViewController.class, GlobalExceptionHandler.class})
     static class Config {
         @Bean SharedNotes sharedNotes() { return mock(SharedNotes.class); }
         @Bean MemoService memos() { return mock(MemoService.class); }

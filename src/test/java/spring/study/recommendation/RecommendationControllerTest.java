@@ -36,7 +36,7 @@ import spring.study.recommendation.controller.RecommendationController;
 import spring.study.recommendation.controller.MobileRecommendationController;
 import spring.study.recommendation.dto.VideoItem;
 import spring.study.recommendation.dto.VideoLink;
-import spring.study.recommendation.facade.RecommendationFacade;
+import spring.study.recommendation.facade.RecommendationApiFacade;
 import spring.study.recommendation.service.RecommendationService;
 
 import java.util.List;
@@ -291,7 +291,7 @@ class RecommendationControllerTest {
     @EnableWebSecurity
     @EnableMethodSecurity
     @Import({RateLimitTestConfig.class, RecommendationSecurityConfig.class, RecommendationController.class,
-            MobileRecommendationController.class, RecommendationFacade.class, JwtManager.class})
+            MobileRecommendationController.class, RecommendationApiFacade.class, JwtManager.class})
     static class Config {
         @Bean RecommendationService videos() { return mock(RecommendationService.class); }
 

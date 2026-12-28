@@ -5,22 +5,22 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
-import spring.study.common.facade.CommonFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.todo.dto.TodoCompletionRequestDto;
 import spring.study.todo.dto.TodoDueDateRequestDto;
 import spring.study.todo.dto.TodoRequestDto;
 import spring.study.todo.entity.TodoDueFilter;
-import spring.study.todo.facade.TodoFacade;
+import spring.study.todo.facade.TodoApiFacade;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/todo")
 public class TodoApiController {
-    private final TodoFacade todoFacade;
+    private final TodoApiFacade todoFacade;
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
+    private final CommonApiFacade commonFacade;
 
     @GetMapping
     public ResponseEntity<?> list(@RequestParam(required = false) Boolean completed,

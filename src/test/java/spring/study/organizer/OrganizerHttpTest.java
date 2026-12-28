@@ -6,11 +6,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.admin.component.DeploymentMetadata;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
-import spring.study.organizer.facade.ReminderFacade;
-import spring.study.organizer.facade.RoomPlannerFacade;
+import spring.study.organizer.facade.ReminderApiFacade;
+import spring.study.organizer.facade.RoomPlannerApiFacade;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -19,14 +19,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OrganizerHttpTest {
     final JwtManager session = mock(JwtManager.class);
     final PersonalOrganizer personal = mock(PersonalOrganizer.class);
-    final ChatSendFacade chat = mock(ChatSendFacade.class);
-    final ReminderFacade reminders = mock(ReminderFacade.class);
+    final ChatSendApiFacade chat = mock(ChatSendApiFacade.class);
+    final ReminderApiFacade reminders = mock(ReminderApiFacade.class);
     final Member owner = mock(Member.class);
     MockMvc mvc;
 
     @BeforeEach
     void setup() {
-        var controller = new OrganizerController(session, personal, mock(RoomPlannerFacade.class), reminders, chat,
+        var controller = new OrganizerController(session, personal, mock(RoomPlannerApiFacade.class), reminders, chat,
                 mock(CalendarService.class), mock(DeploymentMetadata.class));
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }

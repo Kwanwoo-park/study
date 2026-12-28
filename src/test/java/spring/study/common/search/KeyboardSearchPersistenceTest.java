@@ -9,7 +9,7 @@ import spring.study.H2JpaTest;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.collection.controller.CollectionApiController;
 import spring.study.collection.entity.Collection;
-import spring.study.collection.facade.CollectionFacade;
+import spring.study.collection.facade.CollectionApiFacade;
 import spring.study.collection.service.CollectionService;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.JwtManager;
@@ -142,7 +142,7 @@ class KeyboardSearchPersistenceTest {
         JwtManager jwt = mock(JwtManager.class);
         when(jwt.requireMember()).thenReturn(owner);
         var mvc = MockMvcBuilders.standaloneSetup(new CollectionApiController(
-                new CollectionFacade(collections, mock(ImageS3Service.class)), jwt)).build();
+                new CollectionApiFacade(collections, mock(ImageS3Service.class)), jwt)).build();
 
         mvc.perform(get("/api/collection/load")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.collection.length()").value(30))

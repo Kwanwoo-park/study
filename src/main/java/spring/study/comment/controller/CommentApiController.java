@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import spring.study.comment.dto.CommentRequestDto;
-import spring.study.comment.facade.CommentFacade;
+import spring.study.comment.facade.CommentApiFacade;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.ModeratedContent;
@@ -16,7 +16,7 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/comment")
 public class CommentApiController {
     private final JwtManager jwtManager;
-    private final CommentFacade commentFacade;
+    private final CommentApiFacade commentFacade;
     private final ModerationFacade moderationFacade;
 
     @PostMapping("")

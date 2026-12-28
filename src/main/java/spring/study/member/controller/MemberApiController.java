@@ -9,23 +9,23 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.common.component.ClientIpResolver;
-import spring.study.common.facade.CommonFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.dto.PasswordVerificationRequestDto;
 import spring.study.member.entity.Member;
-import spring.study.member.facade.MemberFacade;
-import spring.study.member.facade.MemberWithdrawalFacade;
-import spring.study.member.facade.RegistrationEmailFacade;
+import spring.study.member.facade.MemberApiFacade;
+import spring.study.member.facade.MemberWithdrawalApiFacade;
+import spring.study.member.facade.RegistrationEmailViewFacade;
 
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/member")
 public class MemberApiController {
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
-    private final MemberFacade memberFacade;
-    private final MemberWithdrawalFacade withdrawal;
+    private final CommonApiFacade commonFacade;
+    private final MemberApiFacade memberFacade;
+    private final MemberWithdrawalApiFacade withdrawal;
 
     @PatchMapping("/login")
     public ResponseEntity<?> loginAction(
@@ -49,7 +49,7 @@ public class MemberApiController {
     @PostMapping("/register")
     public ResponseEntity<?> registerAction(@RequestBody @Valid MemberRequestDto memberRequestDto,
                                             HttpServletRequest request) {
-        return memberFacade.register(memberRequestDto, RegistrationEmailFacade.currentAttempt(request));
+        return memberFacade.register(memberRequestDto, RegistrationEmailViewFacade.currentAttempt(request));
     }
 
     @GetMapping("/duplicateCheck")

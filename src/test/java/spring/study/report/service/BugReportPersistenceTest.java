@@ -13,15 +13,15 @@ import spring.study.notification.repository.NotificationRepository;
 import spring.study.notification.service.NotificationService;
 import spring.study.report.dto.BugReportRequest;
 import spring.study.report.entity.BugProgress;
-import spring.study.report.facade.BugReportFacade;
+import spring.study.report.facade.BugReportApiFacade;
 import spring.study.report.repository.ReportRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @H2JpaTest
-@Import({BugReportService.class, BugReportFacade.class, MemberService.class, NotificationService.class})
+@Import({BugReportService.class, BugReportApiFacade.class, MemberService.class, NotificationService.class})
 class BugReportPersistenceTest {
-    @Autowired BugReportFacade reports;
+    @Autowired BugReportApiFacade reports;
     @Autowired MemberRepository members;
     @Autowired ReportRepository contentReports;
     @Autowired NotificationRepository notifications;

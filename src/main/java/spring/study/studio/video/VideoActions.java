@@ -6,9 +6,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.MessageType;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.member.entity.Member;
-import spring.study.studio.facade.VideoNoteFacade;
+import spring.study.studio.facade.VideoNoteApiFacade;
 
 import java.util.List;
 import java.util.Objects;
@@ -20,9 +20,9 @@ import java.util.UUID;
 public class VideoActions {
     private final VideoLibrary videos;
     private final VideoCatalog catalog;
-    private final ChatSendFacade chat;
+    private final ChatSendApiFacade chat;
     private final VideoNotes notes;
-    private final VideoNoteFacade videoNotes;
+    private final VideoNoteApiFacade videoNotes;
 
     @PostMapping("/videos/{id}/notes")
     public void add(@AuthenticationPrincipal Member me,@PathVariable int id,@RequestBody VideoNotes.Edit edit) {

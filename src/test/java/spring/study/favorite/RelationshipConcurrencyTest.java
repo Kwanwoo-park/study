@@ -15,9 +15,9 @@ import spring.study.common.config.JacksonConfig;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.component.BoardReactions;
-import spring.study.favorite.facade.FavoriteFacade;
+import spring.study.favorite.facade.FavoriteApiFacade;
 import spring.study.favorite.service.FavoriteService;
-import spring.study.follow.facade.FollowFacade;
+import spring.study.follow.facade.FollowApiFacade;
 import spring.study.follow.service.FollowService;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
@@ -34,15 +34,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 @H2JpaTest
-@Import({MemberService.class, BoardService.class, BoardPurchases.class, FavoriteService.class, FollowService.class, BoardReactions.class, FavoriteFacade.class, FollowFacade.class, VisibilityAccessPolicy.class})
+@Import({MemberService.class, BoardService.class, BoardPurchases.class, FavoriteService.class, FollowService.class, BoardReactions.class, FavoriteApiFacade.class, FollowApiFacade.class, VisibilityAccessPolicy.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RelationshipConcurrencyTest {
     @Autowired MemberRepository members;
     @Autowired BoardService boards;
-    @Autowired FavoriteFacade likes;
+    @Autowired FavoriteApiFacade likes;
     @Autowired BoardReactions reactions;
     @Autowired FavoriteService favorites;
-    @Autowired FollowFacade follows;
+    @Autowired FollowApiFacade follows;
     @Autowired FollowService links;
     @MockitoBean NotificationService notifications;
 

@@ -9,14 +9,14 @@ import spring.study.common.component.ClientIpResolver;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.dto.MobileAuthRequest;
 import spring.study.jwt.dto.MobileOAuthExchangeRequest;
-import spring.study.jwt.facade.MobileAuthFacade;
+import spring.study.jwt.facade.MobileAuthApiFacade;
 import spring.study.member.dto.MemberRequestDto;
 
 @RestController
 @RequestMapping("/api/mobile/auth")
 @RequiredArgsConstructor
 public class MobileAuthController {
-    private final MobileAuthFacade mobileAuthFacade;
+    private final MobileAuthApiFacade mobileAuthFacade;
     private final JwtManager jwtManager;
 
     @GetMapping("/me")

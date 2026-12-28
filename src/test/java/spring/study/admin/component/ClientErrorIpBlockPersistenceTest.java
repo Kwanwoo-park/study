@@ -230,7 +230,7 @@ class ClientErrorIpBlockPersistenceTest {
         when(rooms.find(room.getRoomId())).thenReturn(room);
         when(members.exist(member, room)).thenReturn(true);
         when(messages.findExisting("fixture-pending")).thenReturn(Optional.empty());
-        var chat = new spring.study.chat.facade.ChatFacade(rooms, members, messages, null, null, null, null, null, null, null);
+        var chat = new spring.study.chat.facade.ChatApiFacade(rooms, members, messages, null, null, null, null, null, null, null);
         var request = new MockHttpServletRequest("GET", "/api/chat/message/fixture-pending/receipt");
         request.setRemoteAddr(address);
         recordResponse(request, 404, () -> chat.messageReceipt(room.getRoomId(), "fixture-pending", member).getStatusCode().value());

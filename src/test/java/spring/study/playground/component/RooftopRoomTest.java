@@ -12,7 +12,7 @@ import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
 import spring.study.playground.service.RooftopHistoryService;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 
 import java.util.ArrayList;
 
@@ -135,7 +135,7 @@ class RooftopRoomTest {
     @Test
     void failedSaveNeverGoesLive() {
         var history = mock(RooftopHistoryService.class);
-        var chat = new RooftopChat(room, history, mock(ModerationPolicy.class), mock(ReportFacade.class));
+        var chat = new RooftopChat(room, history, mock(ModerationPolicy.class), mock(ReportApiFacade.class));
         Member author = Member.builder().id(41L).role(Role.USER).build();
         room.enter("a", 41, "구름", AvatarProfile.DEFAULT);
         when(history.save(author, "구름", "안녕!")).thenThrow(new IllegalStateException("save failed"));

@@ -17,7 +17,7 @@ import org.springframework.web.context.request.*;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.domain.*;
 import spring.study.chat.entity.*;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.chat.repository.AudioCallStateStore;
 import spring.study.chat.service.*;
 import spring.study.common.service.JwtManager;
@@ -97,7 +97,7 @@ class ChatClientTest {
     }
 
     @Test void draftConflictDoesNotOverwriteAnotherDevice() {
-        var client=new ChatClientFacade(rooms,members,null,null,changes,null,null,null);
+        var client=new ChatClientApiFacade(rooms,members,null,null,changes,null,null,null);
         var controller=new ClientController(auth,null,null,client,null,changes,db,null);
         var first=tx.execute(s->controller.save("room",new ClientController.Draft("one",0)));
         assertEquals(1,first.revision());
@@ -159,9 +159,9 @@ class ChatClientTest {
 
     @Test void filesResumeOnceAndRespectVisibility(@TempDir Path root) throws Exception {
         var service=mock(ChatMessageService.class);
-        var sender=mock(ChatSendFacade.class);
+        var sender=mock(ChatSendApiFacade.class);
         doReturn(ResponseEntity.ok().build()).when(sender).messageSend(any());
-        var client=new ChatClientFacade(rooms,members,service,null,changes,null,null,null);
+        var client=new ChatClientApiFacade(rooms,members,service,null,changes,null,null,null);
         var storage=new AttachmentStorage(new MockEnvironment().withProperty("chat.files.root",root.toString()));
         var files=new ChatFiles(client,sender,auth,db,storage);
         var id=UUID.randomUUID().toString();

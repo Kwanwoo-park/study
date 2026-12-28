@@ -52,7 +52,7 @@ class AudioCallFacadeTest {
     private final AudioCallStateStore callStateStore = new InMemoryAudioCallStateStore();
     private final NotificationService notificationService = mock(NotificationService.class);
 
-    private AudioCallFacade facade;
+    private AudioCallApiFacade facade;
     private ChatRoom room;
     private Member caller;
     private Member receiver;
@@ -60,7 +60,7 @@ class AudioCallFacadeTest {
 
     @BeforeEach
     void setUp() {
-        facade = new AudioCallFacade(new AudioCallSignalingService(callStateStore), memberService,
+        facade = new AudioCallApiFacade(new AudioCallSignalingService(callStateStore), memberService,
                 roomService, roomMemberService, mock(IceServerService.class), messagingTemplate, notificationService);
         room = ChatRoom.builder().id(1L).roomId("room-1").name("group").count(3L).build();
         caller = member(1L, "caller@test.com", "발신자");

@@ -8,9 +8,9 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestBody;
 import spring.study.chat.dto.ChatMessageRequestDto;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.chat.dto.AudioCallSignalRequest;
-import spring.study.chat.facade.AudioCallFacade;
+import spring.study.chat.facade.AudioCallApiFacade;
 
 import java.security.Principal;
 
@@ -18,8 +18,8 @@ import java.security.Principal;
 @RequiredArgsConstructor
 @Slf4j
 public class ChatWebSocketApiController {
-    private final ChatSendFacade chatSendFacade;
-    private final AudioCallFacade audioCallFacade;
+    private final ChatSendApiFacade chatSendFacade;
+    private final AudioCallApiFacade audioCallFacade;
     @org.springframework.beans.factory.annotation.Autowired
     private spring.study.chat.client.ChatChanges changes;
 

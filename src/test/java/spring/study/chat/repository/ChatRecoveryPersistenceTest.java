@@ -23,8 +23,8 @@ import spring.study.chat.entity.ChatMessageStatus;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.entity.MessageType;
-import spring.study.chat.facade.ChatPollFacade;
-import spring.study.chat.facade.ChatRoomFacade;
+import spring.study.chat.facade.ChatPollApiFacade;
+import spring.study.chat.facade.ChatRoomApiFacade;
 import spring.study.chat.service.ChatMessageImgService;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatPollService;
@@ -214,7 +214,7 @@ class ChatRecoveryPersistenceTest {
         Member outsider = chatMember("outsider", "01055556666");
         ChatRoom room = em.persist(ChatRoom.builder().roomId("poll-room").name("모임").count(1L).build());
         em.persist(ChatRoomMember.builder().member(member).room(room).build());
-        ChatPollFacade facade = new ChatPollFacade(roomService, roomMembers, polls, votes,
+        ChatPollApiFacade facade = new ChatPollApiFacade(roomService, roomMembers, polls, votes,
                 new TransactionRunner(transactionManager), mock(SimpMessagingTemplate.class));
 
         facade.create(room.getRoomId(), new ChatPollRequest("언제 모일까요?", List.of("토요일", "일요일"), 24), member);
@@ -324,8 +324,8 @@ class ChatRecoveryPersistenceTest {
                         row -> assertThat(row.unreadCount()).isZero());
     }
 
-    private ChatRoomFacade roomFacade() {
-        return new ChatRoomFacade(roomService, roomMembers, null, mock(ChatPresenceService.class),
+    private ChatRoomApiFacade roomFacade() {
+        return new ChatRoomApiFacade(roomService, roomMembers, null, mock(ChatPresenceService.class),
                 history, mock(NotificationService.class));
     }
 

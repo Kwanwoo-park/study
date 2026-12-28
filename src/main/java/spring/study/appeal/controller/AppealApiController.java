@@ -9,8 +9,8 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.appeal.dto.AppealRequestDto;
 import spring.study.appeal.dto.AppealVerificationConfirmRequest;
 import spring.study.appeal.dto.AppealVerificationSendRequest;
-import spring.study.appeal.facade.AppealFacade;
-import spring.study.common.facade.CommonFacade;
+import spring.study.appeal.facade.AppealApiFacade;
+import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 
@@ -18,9 +18,9 @@ import spring.study.member.entity.Member;
 @RequiredArgsConstructor
 @RequestMapping("/api/appeal")
 public class AppealApiController {
-    private final AppealFacade appealFacade;
+    private final AppealApiFacade appealFacade;
     private final JwtManager jwtManager;
-    private final CommonFacade commonFacade;
+    private final CommonApiFacade commonFacade;
 
     @GetMapping("/context")
     public ResponseEntity<?> context() {

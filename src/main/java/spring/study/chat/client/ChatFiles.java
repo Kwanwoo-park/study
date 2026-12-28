@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.*;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 
@@ -26,8 +26,8 @@ import java.util.*;
 public class ChatFiles {
     private static final int CHUNK=1024*1024;
     private static final long DAY=86_400_000L;
-    private final ChatClientFacade client;
-    private final ChatSendFacade sender;
+    private final ChatClientApiFacade client;
+    private final ChatSendApiFacade sender;
     private final JwtManager auth;
     private final JdbcTemplate db;
     private final AttachmentStorage storage;

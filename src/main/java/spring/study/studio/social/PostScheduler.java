@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import spring.study.board.facade.BoardFacade;
+import spring.study.board.facade.BoardApiFacade;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.time.ServiceTime;
 
@@ -13,7 +13,7 @@ import spring.study.common.time.ServiceTime;
 @Slf4j
 public class PostScheduler {
     private final PostShelf shelf;
-    private final BoardFacade boards;
+    private final BoardApiFacade boards;
     private final TransactionRunner transactions;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private spring.study.common.cache.StudyCache cache;

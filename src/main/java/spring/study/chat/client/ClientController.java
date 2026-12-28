@@ -19,8 +19,8 @@ public class ClientController {
     private final JwtManager auth;
     private final ChatDevices devices;
     private final CallLedger ledger;
-    private final ChatClientFacade client;
-    private final spring.study.chat.facade.ChatSendFacade sender;
+    private final ChatClientApiFacade client;
+    private final spring.study.chat.facade.ChatSendApiFacade sender;
 
     public record Pending(String id,String roomId,String message,String replyToId) {}
 

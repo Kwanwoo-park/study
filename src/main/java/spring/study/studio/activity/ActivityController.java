@@ -16,27 +16,27 @@ import static spring.study.studio.Checks.text;
 @RequiredArgsConstructor
 @RequestMapping("/api/studio")
 public class ActivityController {
-    private final ChallengeFacade challenges;
-    private final ProfileFacade profiles;
+    private final ChallengeApiFacade challenges;
+    private final ProfileApiFacade profiles;
     private final ModerationPolicy moderation;
 
     public record Participation(boolean join) {}
     public record Created(String code) {}
 
     @GetMapping("/challenges")
-    public List<ChallengeFacade.Summary> list(@AuthenticationPrincipal Member me) {
+    public List<ChallengeApiFacade.Summary> list(@AuthenticationPrincipal Member me) {
         return challenges.list(me);
     }
 
     @PostMapping("/challenges")
-    public Created create(@AuthenticationPrincipal Member me, @RequestBody ChallengeFacade.Create input) {
+    public Created create(@AuthenticationPrincipal Member me, @RequestBody ChallengeApiFacade.Create input) {
         if (input.linkOpen() || input.room() != null)
             validate(me, text(input.title(), 80) + "\n" + text(input.goal(), 240));
         return new Created(challenges.create(me, input));
     }
 
     @GetMapping("/challenges/{key}")
-    public ChallengeFacade.Detail detail(@AuthenticationPrincipal Member me, @PathVariable UUID key,
+    public ChallengeApiFacade.Detail detail(@AuthenticationPrincipal Member me, @PathVariable UUID key,
                                          @RequestParam(defaultValue = "0") int page) {
         return challenges.detail(me, key, page);
     }
@@ -47,7 +47,7 @@ public class ActivityController {
     }
 
     @PutMapping("/challenges/{key}/reminder")
-    public void reminder(@AuthenticationPrincipal Member me, @PathVariable UUID key, @RequestBody ChallengeFacade.Reminder input) {
+    public void reminder(@AuthenticationPrincipal Member me, @PathVariable UUID key, @RequestBody ChallengeApiFacade.Reminder input) {
         challenges.reminder(me,key,input);
     }
 
@@ -57,7 +57,7 @@ public class ActivityController {
     }
 
     @PutMapping("/challenges/{key}/today")
-    public void today(@AuthenticationPrincipal Member me, @PathVariable UUID key, @RequestBody ChallengeFacade.Check input) {
+    public void today(@AuthenticationPrincipal Member me, @PathVariable UUID key, @RequestBody ChallengeApiFacade.Check input) {
         if (input.done() && input.note() != null && !input.note().isBlank() && challenges.shared(me, key))
             validate(me, text(input.note(), 160));
         challenges.check(me, key, input);
@@ -80,39 +80,39 @@ public class ActivityController {
     }
 
     @GetMapping("/profile/posts")
-    public List<ProfileFacade.Pick> posts(@AuthenticationPrincipal Member me, @RequestParam(defaultValue = "") String q,
+    public List<ProfileApiFacade.Pick> posts(@AuthenticationPrincipal Member me, @RequestParam(defaultValue = "") String q,
                                           @RequestParam(defaultValue = "0") int page) {
         return profiles.posts(me,q,page);
     }
 
     @GetMapping("/profile/preview")
-    public ProfileFacade.Profile preview(@AuthenticationPrincipal Member me) {
+    public ProfileApiFacade.Profile preview(@AuthenticationPrincipal Member me) {
         return profiles.preview(me);
     }
 
     @PostMapping("/profile/preview")
-    public ProfileFacade.Profile previewDraft(@AuthenticationPrincipal Member me, @RequestBody ProfileFacade.Edit input,
+    public ProfileApiFacade.Profile previewDraft(@AuthenticationPrincipal Member me, @RequestBody ProfileApiFacade.Edit input,
                                               @RequestParam(defaultValue = "false") boolean follower) {
         return profiles.preview(me, input, follower);
     }
 
     @GetMapping("/profile")
-    public ProfileFacade.Profile own(@AuthenticationPrincipal Member me) {
+    public ProfileApiFacade.Profile own(@AuthenticationPrincipal Member me) {
         return profiles.view(me, null);
     }
 
     @GetMapping("/profile/{id}")
-    public ProfileFacade.Profile profile(@AuthenticationPrincipal Member me, @PathVariable long id) {
+    public ProfileApiFacade.Profile profile(@AuthenticationPrincipal Member me, @PathVariable long id) {
         return profiles.view(me, id);
     }
 
     @GetMapping("/profile/options")
-    public ProfileFacade.Options options(@AuthenticationPrincipal Member me) {
+    public ProfileApiFacade.Options options(@AuthenticationPrincipal Member me) {
         return profiles.options(me);
     }
 
     @PutMapping("/profile")
-    public void save(@AuthenticationPrincipal Member me, @RequestBody ProfileFacade.Edit input) {
+    public void save(@AuthenticationPrincipal Member me, @RequestBody ProfileApiFacade.Edit input) {
         require(input.intro() != null && input.goal() != null && input.intro().length() <= 200 && input.goal().length() <= 100,
                 "자기소개와 목표를 확인해 주세요.");
         validate(me, input.intro() + "\n" + input.goal());

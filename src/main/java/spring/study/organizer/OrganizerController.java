@@ -9,11 +9,11 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
-import spring.study.organizer.facade.ReminderFacade;
-import spring.study.organizer.facade.RoomPlannerFacade;
+import spring.study.organizer.facade.ReminderApiFacade;
+import spring.study.organizer.facade.RoomPlannerApiFacade;
 
 import java.time.YearMonth;
 import java.util.Map;
@@ -23,9 +23,9 @@ import java.util.Map;
 public class OrganizerController {
     private final JwtManager auth;
     private final PersonalOrganizer personal;
-    private final RoomPlannerFacade rooms;
-    private final ReminderFacade reminders;
-    private final ChatSendFacade chat;
+    private final RoomPlannerApiFacade rooms;
+    private final ReminderApiFacade reminders;
+    private final ChatSendApiFacade chat;
     private final CalendarService calendar;
     private final spring.study.admin.component.DeploymentMetadata deployment;
 

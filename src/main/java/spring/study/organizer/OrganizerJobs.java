@@ -8,7 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.MessageType;
-import spring.study.chat.facade.ChatSendFacade;
+import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.common.component.TransactionRunner;
 import spring.study.common.time.ServiceTime;
 import spring.study.notification.entity.Group;
@@ -21,7 +21,7 @@ import spring.study.todo.entity.Todo;
 public class OrganizerJobs {
     private final TransactionRunner transactions;
     private final EntityManager em;
-    private final ChatSendFacade chat;
+    private final ChatSendApiFacade chat;
     private final NotificationService alerts;
 
     @Scheduled(fixedDelay = 3600000)

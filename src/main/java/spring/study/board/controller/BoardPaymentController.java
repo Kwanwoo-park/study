@@ -9,14 +9,14 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import spring.study.board.dto.BoardPurchaseRequest;
-import spring.study.board.facade.BoardPaymentFacade;
+import spring.study.board.facade.BoardPaymentApiFacade;
 import spring.study.common.service.JwtManager;
 
 @Controller
 @RequiredArgsConstructor
 public class BoardPaymentController {
     private final JwtManager jwt;
-    private final BoardPaymentFacade payments;
+    private final BoardPaymentApiFacade payments;
 
     @GetMapping("/api/board/purchase")
     public ResponseEntity<?> options(CsrfToken token) {

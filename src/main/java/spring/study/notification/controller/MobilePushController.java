@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.member.entity.Member;
-import spring.study.notification.facade.MobilePushFacade;
+import spring.study.notification.facade.MobilePushApiFacade;
 
 import java.util.UUID;
 
@@ -16,7 +16,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MobilePushController {
     private final JwtManager auth;
-    private final MobilePushFacade push;
+    private final MobilePushApiFacade push;
 
     @GetMapping("/preview")
     public ResponseEntity<?> preview() {
@@ -25,7 +25,7 @@ public class MobilePushController {
     }
 
     @PutMapping("/preview")
-    public ResponseEntity<?> preview(@RequestBody MobilePushFacade.Preference preference) {
+    public ResponseEntity<?> preview(@RequestBody MobilePushApiFacade.Preference preference) {
         Member member = auth.requireMember();
         return push.preview(member, preference.enabled());
     }
@@ -37,13 +37,13 @@ public class MobilePushController {
     }
 
     @PutMapping("/rooms/{id}/mute")
-    public ResponseEntity<?> mute(@PathVariable String id, @RequestBody MobilePushFacade.Preference preference) {
+    public ResponseEntity<?> mute(@PathVariable String id, @RequestBody MobilePushApiFacade.Preference preference) {
         Member member = auth.requireMember();
         return push.mute(member, id, preference.enabled());
     }
 
     @PutMapping("/devices/{id}")
-    public ResponseEntity<?> register(@PathVariable UUID id, @RequestBody MobilePushFacade.Device body,
+    public ResponseEntity<?> register(@PathVariable UUID id, @RequestBody MobilePushApiFacade.Device body,
                                       HttpServletRequest request) {
         Member member = auth.requireMember();
         return push.register(id, member, body, (String) request.getAttribute(JwtAuthenticationFilter.SESSION_ID));

@@ -9,8 +9,8 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
 import spring.study.recommendation.dto.VideoForm;
-import spring.study.recommendation.facade.RecommendationFacade;
-import spring.study.recommendation.facade.RecommendationFacade.Catalog;
+import spring.study.recommendation.facade.RecommendationApiFacade;
+import spring.study.recommendation.facade.RecommendationApiFacade.Catalog;
 
 import java.util.Map;
 
@@ -19,7 +19,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MobileRecommendationController {
     private final JwtManager auth;
-    private final RecommendationFacade editor;
+    private final RecommendationApiFacade editor;
 
     @GetMapping(value = "/recommendation", params = "native")
     public ResponseEntity<Catalog> catalog(@RequestParam(defaultValue = "0") int page,

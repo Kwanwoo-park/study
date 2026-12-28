@@ -10,7 +10,7 @@ import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.NotificationPeriod;
-import spring.study.notification.facade.NotificationFacade;
+import spring.study.notification.facade.NotificationApiFacade;
 
 import java.time.LocalDateTime;
 
@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 @RequestMapping("/api/notification")
 public class NotificationApiController {
     private final JwtManager jwtManager;
-    private final NotificationFacade notificationFacade;
+    private final NotificationApiFacade notificationFacade;
 
     @GetMapping(value = "/stream", produces = "text/event-stream")
     public SseEmitter streamNotification(HttpServletRequest request) {

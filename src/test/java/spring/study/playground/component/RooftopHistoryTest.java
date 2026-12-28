@@ -21,7 +21,7 @@ import spring.study.playground.repository.PlaygroundMessageRepository;
 import spring.study.playground.service.RooftopHistoryService;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.entity.ReportReason;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 
 import java.util.stream.IntStream;
 
@@ -78,7 +78,7 @@ class RooftopHistoryTest {
     void emptyingTheRoomKeepsModeratedTextNamesOwnershipAndReports() {
         var room = new RooftopRoom(mock(RooftopJournal.class));
         var moderator = mock(ModerationPolicy.class);
-        var reports = mock(ReportFacade.class);
+        var reports = mock(ReportApiFacade.class);
         var chat = new RooftopChat(room, history, moderator, reports);
         room.enter("old", author.getId(), "옥상 주민", AvatarProfile.DEFAULT);
         when(moderator.validate("차단할 말", author)).thenReturn(3);

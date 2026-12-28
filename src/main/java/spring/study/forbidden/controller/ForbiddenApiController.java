@@ -8,14 +8,14 @@ import spring.study.forbidden.dto.ForbiddenRequestDto;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.entity.ReportReason;
 import spring.study.report.entity.ReportTargetType;
-import spring.study.report.facade.ReportFacade;
+import spring.study.report.facade.ReportApiFacade;
 
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/forbidden/word")
 public class ForbiddenApiController {
     private final JwtManager jwtManager;
-    private final ReportFacade reportFacade;
+    private final ReportApiFacade reportFacade;
 
     // Older mobile clients submit a word without a report reason.
     @PostMapping("/apply")

@@ -14,7 +14,7 @@ import spring.study.aws.service.ImageS3Service;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.entity.Diary;
-import spring.study.diary.facade.DiaryFacade;
+import spring.study.diary.facade.DiaryApiFacade;
 import spring.study.diary.service.DiaryImageService;
 import spring.study.diary.service.DiaryService;
 import spring.study.member.entity.Member;
@@ -30,10 +30,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @H2JpaTest
-@Import({DiaryFacade.class, DiaryService.class, DiaryImageService.class})
+@Import({DiaryApiFacade.class, DiaryService.class, DiaryImageService.class})
 class DiaryPrivacyTest {
     @Autowired private TestEntityManager em;
-    @Autowired private DiaryFacade facade;
+    @Autowired private DiaryApiFacade facade;
     @MockitoBean private ImageS3Service s3;
     private final JwtManager auth = mock(JwtManager.class);
     private MockMvc mvc;

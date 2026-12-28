@@ -6,9 +6,9 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.dto.HubSection;
 import spring.study.member.entity.Member;
-import spring.study.studio.facade.DiscoveryFacade;
-import spring.study.studio.facade.WorkspaceFacade.Review;
-import spring.study.studio.facade.WorkspaceFacade;
+import spring.study.studio.facade.DiscoveryApiFacade;
+import spring.study.studio.facade.WorkspaceApiFacade.Review;
+import spring.study.studio.facade.WorkspaceApiFacade;
 import spring.study.studio.work.WorkspaceService.Focus;
 
 import java.time.YearMonth;
@@ -21,8 +21,8 @@ import static spring.study.studio.Checks.require;
 @RequiredArgsConstructor
 public class Workspace {
     private final WorkspaceService workspace;
-    private final DiscoveryFacade discovery;
-    private final WorkspaceFacade reviews;
+    private final DiscoveryApiFacade discovery;
+    private final WorkspaceApiFacade reviews;
 
     @GetMapping("/discover")
     public List<HubSection> filter(@AuthenticationPrincipal Member me,@RequestParam(defaultValue="") String query,

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.recommendation.dto.VideoForm;
-import spring.study.recommendation.facade.RecommendationFacade;
+import spring.study.recommendation.facade.RecommendationApiFacade;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class RecommendationController {
     private final JwtManager auth;
-    private final RecommendationFacade recommendations;
+    private final RecommendationApiFacade recommendations;
 
     @ModelAttribute
     void headers(HttpServletResponse response) {

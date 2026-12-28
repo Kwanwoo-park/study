@@ -13,7 +13,7 @@ import spring.study.board.component.BoardPurchases;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardService;
 import spring.study.comment.entity.Comment;
-import spring.study.comment.facade.CommentFacade;
+import spring.study.comment.facade.CommentApiFacade;
 import spring.study.comment.service.CommentService;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
@@ -32,10 +32,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @H2JpaTest
 @TestPropertySource(properties = {"spring.jpa.open-in-view=false"})
-@Import({CommentFacade.class, CommentService.class, BoardService.class, BoardPurchases.class, ReplyService.class, VisibilityAccessPolicy.class})
+@Import({CommentApiFacade.class, CommentService.class, BoardService.class, BoardPurchases.class, ReplyService.class, VisibilityAccessPolicy.class})
 class CommentListPersistenceTest {
     @Autowired private TestEntityManager entityManager;
-    @Autowired private CommentFacade comments;
+    @Autowired private CommentApiFacade comments;
     @MockitoBean private NotificationService notifications;
 
     @Test

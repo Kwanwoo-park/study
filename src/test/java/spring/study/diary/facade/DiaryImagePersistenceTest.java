@@ -27,9 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @H2JpaTest
 @TestPropertySource(properties = {"cloud.aws.s3.bucketName=test"})
-@Import({ImageS3Service.class, DiaryFacade.class, DiaryService.class, DiaryImageService.class})
+@Import({ImageS3Service.class, DiaryApiFacade.class, DiaryService.class, DiaryImageService.class})
 class DiaryImagePersistenceTest {
-    @Autowired private DiaryFacade facade;
+    @Autowired private DiaryApiFacade facade;
     @Autowired private DiaryRepository diaryRepository;
     @Autowired private DiaryImageRepository images;
     @Autowired private TestEntityManager em;

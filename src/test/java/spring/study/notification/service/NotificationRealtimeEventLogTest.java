@@ -29,7 +29,7 @@ import static org.mockito.Mockito.*;
 import spring.study.admin.entity.IntegrationEventLogOperation;
 import spring.study.admin.entity.IntegrationEventLogOutcome;
 import spring.study.admin.entity.IntegrationEventLogRoute;
-import spring.study.notification.facade.NotificationFacade;
+import spring.study.notification.facade.NotificationApiFacade;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 

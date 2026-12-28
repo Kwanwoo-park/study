@@ -20,7 +20,7 @@ import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import spring.study.admin.config.IpBlockSecurityConfig;
 import spring.study.admin.entity.BlockedIp;
-import spring.study.admin.facade.IpBlockFacade;
+import spring.study.admin.facade.IpBlockViewFacade;
 import spring.study.admin.service.IpBlockService;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.jwt.component.JwtAuthenticationFilter;
@@ -164,7 +164,7 @@ class IpBlockSecurityTest {
     @Configuration
     @EnableWebMvc
     @EnableWebSecurity
-    @Import({RateLimitTestConfig.class, IpBlockSecurityConfig.class, IpBlockController.class, IpBlockFacade.class})
+    @Import({RateLimitTestConfig.class, IpBlockSecurityConfig.class, IpBlockController.class, IpBlockViewFacade.class})
     static class Config {
         @Bean
         IpBlockService blocks() { return mock(IpBlockService.class); }

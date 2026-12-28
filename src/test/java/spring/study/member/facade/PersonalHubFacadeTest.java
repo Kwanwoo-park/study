@@ -38,7 +38,7 @@ class PersonalHubFacadeTest {
     @Mock TodoService todos;
     @Mock MemoService memos;
     @Mock ChatRoomMemberService rooms;
-    @InjectMocks PersonalHubFacade hub;
+    @InjectMocks PersonalHubApiFacade hub;
 
     private final Member viewer = Member.builder().id(7L).build();
     private final MemoSummaryDto memo = new MemoSummaryDto(4L, "회의", "요약", null, false, 1L, null, null);

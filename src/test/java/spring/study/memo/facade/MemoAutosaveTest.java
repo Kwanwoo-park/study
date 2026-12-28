@@ -41,13 +41,13 @@ class MemoAutosaveTest {
     private final Member owner = Member.builder().id(1L).role(Role.USER).build();
     private final AtomicReference<MemoDraft> cached = new AtomicReference<>();
     private final AtomicBoolean failAcknowledgement = new AtomicBoolean();
-    private MemoFacade facade;
+    private MemoApiFacade facade;
 
     @BeforeEach
     void setUp() {
         cached.set(MemoDraft.persisted(new MemoResponseDto(10L, "제목", "원본", MemoColor.LAVENDER, false, 0, null, null), owner.getId()));
         MemoDraftService drafts = new MemoDraftService(redis, new MemoAutosaveProperties());
-        facade = new MemoFacade(database, drafts, mock(SharedNotes.class));
+        facade = new MemoApiFacade(database, drafts, mock(SharedNotes.class));
         lenient().when(redis.find(10L)).thenAnswer(call -> Optional.ofNullable(cached.get()));
         lenient().when(redis.lock(eq(10L), anyString(), anyLong())).thenReturn(true);
         lenient().when(redis.due(anyLong(), anyInt())).thenReturn(List.of(10L));

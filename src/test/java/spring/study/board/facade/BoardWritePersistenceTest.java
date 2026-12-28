@@ -295,7 +295,7 @@ class BoardWritePersistenceTest {
 
     private MockMvc mvc(BoardImgService imageService) {
         var publisher = new BoardPublisher(boardService, imageService, storage, transactions, accounts);
-        var facade = new BoardFacade(null, boardService, null, null, null, null, null, publisher, null);
+        var facade = new BoardApiFacade(null, boardService, null, null, null, null, null, publisher, null);
         JwtManager jwt = mock(JwtManager.class);
         when(jwt.requireMember()).thenReturn(member);
         var controller = new BoardApiController(facade, jwt, mock(ModerationFacade.class), null);
