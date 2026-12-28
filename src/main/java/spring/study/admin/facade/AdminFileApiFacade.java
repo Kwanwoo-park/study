@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.admin.dto.Download;
 import spring.study.admin.service.AdminFileService;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 
 import java.nio.charset.StandardCharsets;
@@ -20,7 +21,7 @@ public class AdminFileApiFacade {
     private final MultipartProperties multipartProperties;
 
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+        return ApiResponses.ok(Map.of(
                 "headerName", token.getHeaderName(),
                 "token", token.getToken(),
                 "maxFileSize", multipartProperties.getMaxFileSize().toBytes()
@@ -28,13 +29,13 @@ public class AdminFileApiFacade {
     }
 
     public ResponseEntity<?> list(int page) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(adminFileService.list(page));
+        return ApiResponses.object(adminFileService.list(page));
     }
 
     public ResponseEntity<?> upload(MultipartFile file, Member member) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
-                .body(adminFileService.upload(file, member.getId()));
+                .body(ApiResponses.payload(adminFileService.upload(file, member.getId())));
     }
 
     public ResponseEntity<?> download(String id) {

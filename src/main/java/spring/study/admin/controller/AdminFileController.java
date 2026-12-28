@@ -18,27 +18,27 @@ import spring.study.member.entity.Member;
 @RequestMapping("/api/admin/files")
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminFileController {
-    private final AdminFileApiFacade adminFileFacade;
+    private final AdminFileApiFacade adminFileApiFacade;
 
     @GetMapping("/csrf")
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return adminFileFacade.csrf(token);
+        return adminFileApiFacade.csrf(token);
     }
 
     @GetMapping({"", "/"})
     public ResponseEntity<?> list(@RequestParam(defaultValue = "0") int page) {
-        return adminFileFacade.list(page);
+        return adminFileApiFacade.list(page);
     }
 
     @AdminSessionCheck.Required
     @PostMapping(value = {"", "/"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> upload(@RequestParam("file") MultipartFile file, @AuthenticationPrincipal Member member) {
-        return adminFileFacade.upload(file, member);
+        return adminFileApiFacade.upload(file, member);
     }
 
     @AdminSessionCheck.Required(recent = true)
     @GetMapping("/{id}/download")
     public ResponseEntity<?> download(@PathVariable String id) {
-        return adminFileFacade.download(id);
+        return adminFileApiFacade.download(id);
     }
 }
