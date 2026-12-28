@@ -31,6 +31,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 @RequiredArgsConstructor
@@ -52,7 +53,7 @@ public class BoardService {
 
     @Transactional
     public Board save(BoardRequestDto dto) {
-        var saved = boardRepository.save(dto.toEntity());
+        Board saved = boardRepository.save(dto.toEntity());
         if ("LIVE".equals(saved.getPublication())) events.publishEvent(Mention.post(saved));
         return saved;
     }
@@ -76,14 +77,14 @@ public class BoardService {
 
     @Transactional(readOnly = true)
     public BoardFeedPage searchFeed(Member viewer, String keyword, boolean savedOnly, int page, int limit) {
-        var slice = search(viewer, keyword, savedOnly, page, limit);
+        Slice<Board> slice = search(viewer, keyword, savedOnly, page, limit);
         return BoardFeedPage.search(slice, projection(slice, viewer));
     }
 
     @Transactional(readOnly = true)
     public List<BoardSearchCard> searchCards(Member viewer, String keyword, boolean savedOnly, BoardSearchGroup selected, int page) {
-        var patterns = KeyboardSearch.containsPatterns(keyword);
-        var pageable = PageRequest.of(page, 10);
+        KeyboardSearch.LikePatterns patterns = KeyboardSearch.containsPatterns(keyword);
+        PageRequest pageable = PageRequest.of(page, 10);
         List<BoardSearchCard> cards = new ArrayList<>();
         for (BoardSearchGroup group : BoardSearchGroup.values()) {
             if (selected != null && selected != group) continue;
@@ -106,18 +107,18 @@ public class BoardService {
 
     @Transactional(readOnly = true)
     public BoardFeedPage homeFeed(Member viewer, BoardCursor cursor) {
-        var slice = boardRepository.homeFeed(viewer, cursor.time(), cursor.id(), cursor.pageable());
+        Slice<Board> slice = boardRepository.homeFeed(viewer, cursor.time(), cursor.id(), cursor.pageable());
         return BoardFeedPage.from(slice, cursor, () -> boardRepository.countHomeFeed(viewer), projection(slice, viewer));
     }
 
     @Transactional(readOnly = true)
     public BoardFeedPage profileFeed(Member author, Member viewer, boolean includePrivate, BoardCursor cursor) {
-        var slice = boardRepository.profileFeed(author, includePrivate, cursor.time(), cursor.id(), cursor.pageable());
+        Slice<Board> slice = boardRepository.profileFeed(author, includePrivate, cursor.time(), cursor.id(), cursor.pageable());
         return BoardFeedPage.from(slice, cursor, () -> countByMember(author, includePrivate), projection(slice, viewer));
     }
 
     private Function<Board, BoardResponseDto> projection(Slice<Board> slice, Member viewer) {
-        var owned = purchases.purchasedIds(viewer, slice.getContent());
+        Set<Long> owned = purchases.purchasedIds(viewer, slice.getContent());
         return board -> new BoardResponseDto(board, board.isPaid()
                 && !board.getMember().getId().equals(viewer.getId()) && !owned.contains(board.getId()));
     }
@@ -141,6 +142,12 @@ public class BoardService {
     @Transactional(readOnly = true)
     public Board findById(Long id) {
         return findOptional(id).orElseThrow(() -> new ResourceNotFoundException("존재하지 않는 게시글입니다"));
+    }
+
+    @Transactional(readOnly = true)
+    public Board findForDiscussion(Long id) {
+        return boardRepository.findForDiscussionById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("존재하지 않는 게시글입니다"));
     }
 
     @Transactional(readOnly = true)

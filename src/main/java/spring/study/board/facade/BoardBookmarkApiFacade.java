@@ -2,15 +2,17 @@ package spring.study.board.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.CacheControl;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.entity.Board;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 
 import java.util.Map;
@@ -32,17 +34,16 @@ public class BoardBookmarkApiFacade {
         } catch (DataIntegrityViolationException exception) {
             if (!bookmarks.contains(member, boardId)) throw exception;
         }
-        return ResponseEntity.ok(Map.of("saved", true));
+        return ApiResponses.ok(Map.of("saved", true));
     }
 
     public ResponseEntity<?> list(Member member, int page) {
-        var saved = bookmarks.list(member, page);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Map.of("entries", saved.getContent(), "hasNext", saved.hasNext()));
+        Page<BoardBookmarkDto> saved = bookmarks.list(member, page);
+        return ApiResponses.ok(Map.of("entries", saved.getContent(), "hasNext", saved.hasNext()));
     }
 
     public ResponseEntity<?> delete(Long boardId, Member member) {
         bookmarks.delete(member, boardId);
-        return ResponseEntity.ok(Map.of("saved", false));
+        return ApiResponses.ok(Map.of("saved", false));
     }
 }

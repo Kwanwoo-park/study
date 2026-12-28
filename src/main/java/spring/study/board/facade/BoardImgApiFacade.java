@@ -15,6 +15,7 @@ import spring.study.board.entity.BoardImg;
 import spring.study.board.service.BoardService;
 import spring.study.common.component.ImageFiles;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 
 import java.io.IOException;
@@ -53,13 +54,13 @@ public class BoardImgApiFacade {
             case OK -> null;
         };
         if (problem != null) {
-            return ResponseEntity.badRequest().body(Map.of("result", -99, "message", problem));
+            return ApiResponses.badRequest(Map.of("result", -99, "message", problem));
         }
 
         Board board = boardService.findById(id);
 
         if (!VisibilityAccessPolicy.isOwnerOrAdmin(board.getMember(), member)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+            return ApiResponses.status(HttpStatus.FORBIDDEN, Map.of(
                     "result", -403,
                     "message", "본인 게시글에만 이미지를 추가할 수 있습니다"
             ));
@@ -69,13 +70,13 @@ public class BoardImgApiFacade {
             publisher.addPhotos(board, files);
         } catch (Exception e) {
             log.error("게시글 사진을 추가하지 못했습니다", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+            return ApiResponses.status(HttpStatus.INTERNAL_SERVER_ERROR, Map.of(
                     "result", -1,
                     "message", "오류가 발생하였습니다"
             ));
         }
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", files.size()
         ));
     }

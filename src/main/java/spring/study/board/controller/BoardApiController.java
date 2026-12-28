@@ -12,6 +12,7 @@ import spring.study.board.facade.BoardApiFacade;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.ApiResponses;
 import spring.study.common.web.ModeratedContent;
 import spring.study.member.entity.Member;
 
@@ -24,7 +25,7 @@ import static spring.study.board.entity.Board.CONTENT_LIMIT;
 @RestController
 @RequestMapping("/api/board")
 public class BoardApiController {
-    private final BoardApiFacade boardFacade;
+    private final BoardApiFacade boardApiFacade;
     private final JwtManager jwtManager;
     private final ModerationFacade moderationFacade;
     private final BoardBookmarkApiFacade bookmarkFacade;
@@ -32,7 +33,7 @@ public class BoardApiController {
     @GetMapping("/shared-previews")
     public ResponseEntity<?> sharedPreviews(@RequestParam List<Long> ids) {
         Member member = jwtManager.requireMember();
-        return boardFacade.sharedPreviews(ids, member);
+        return boardApiFacade.sharedPreviews(ids, member);
     }
 
     @PutMapping("/bookmarks/{boardId}")
@@ -53,7 +54,7 @@ public class BoardApiController {
             @RequestParam(defaultValue = "10", name = "limit") int limit,
             @RequestParam(required = false) String before) {
         Member member = jwtManager.requireMember();
-        return boardFacade.load(cursor, limit, before, member);
+        return boardApiFacade.load(cursor, limit, before, member);
     }
 
     @GetMapping("/search")
@@ -63,7 +64,7 @@ public class BoardApiController {
             @RequestParam(defaultValue = "0") int cursor,
             @RequestParam(defaultValue = "20") int limit) {
         Member member = jwtManager.requireMember();
-        return boardFacade.search(cursor, limit, query, savedOnly, member);
+        return boardApiFacade.search(cursor, limit, query, savedOnly, member);
     }
 
     @GetMapping("/member/detail")
@@ -73,13 +74,13 @@ public class BoardApiController {
             @RequestParam(defaultValue = "10", name = "limit") int limit,
             @RequestParam(required = false) String before) {
         Member member = jwtManager.requireMember();
-        return boardFacade.loadMemberBoards(cursor, limit, before, email, member);
+        return boardApiFacade.loadMemberBoards(cursor, limit, before, email, member);
     }
 
     @GetMapping("/detail")
     public ResponseEntity<?> detail(@RequestParam Long id) {
         Member member = jwtManager.requireMember();
-        return boardFacade.detail(id, member);
+        return boardApiFacade.detail(id, member);
     }
 
     @PostMapping(value = "/write", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -97,13 +98,13 @@ public class BoardApiController {
         if (content.length() > CONTENT_LIMIT) throw new IllegalArgumentException("본문은 8,000자까지 입력해 주세요.");
         if (publishId != null) {
             if (!publishId.matches("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
-                return ResponseEntity.badRequest().body(Map.of("message", "게시 요청 ID가 올바르지 않습니다"));
+                return ApiResponses.badRequest(Map.of("message", "게시 요청 ID가 올바르지 않습니다"));
             }
-            Long existing = boardFacade.publishedId(member, publishId);
-            if (existing != null) return ResponseEntity.ok(Map.of("result", existing));
+            Long existing = boardApiFacade.publishedId(member, publishId);
+            if (existing != null) return ApiResponses.ok(Map.of("result", existing));
         }
 
-        var rejection = ModeratedContent.BOARD.rejectionFor(
+        ResponseEntity<?> rejection = ModeratedContent.BOARD.rejectionFor(
                 moderationFacade.validate(content, member, response));
         if (rejection != null) return rejection;
 
@@ -123,17 +124,17 @@ public class BoardApiController {
         }
         if (publishAt != null && !publishAt.isAfter(spring.study.common.time.ServiceTime.now()))
             return spring.study.common.component.BusinessResponse.INVALID_INPUT.expected(
-                    ResponseEntity.badRequest().body(Map.of("message", "예약 시각은 현재보다 늦어야 합니다.")));
+                    ApiResponses.badRequest(Map.of("message", "예약 시각은 현재보다 늦어야 합니다.")));
         post.setDraft(draft);
         post.setPublishAt(publishAt);
         post.setPublishId(publishId);
-        return boardFacade.write(post, files, member);
+        return boardApiFacade.write(post, files, member);
     }
 
     @PostMapping(value = "/write", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> rejectTextOnlyPost() {
         jwtManager.requireMember();
-        return ResponseEntity.badRequest().body(Map.of(
+        return ApiResponses.badRequest(Map.of(
                 "result", -99,
                 "message", "사진을 한 장 이상 첨부해 주세요. 앱을 사용 중이라면 최신 버전에서 다시 시도해 주세요."
         ));
@@ -142,21 +143,21 @@ public class BoardApiController {
     @PatchMapping("/view")
     public ResponseEntity<?> boardViewAction(@RequestBody BoardRequestDto boardRequestDto, HttpServletResponse response) {
         Member member = jwtManager.requireMember();
-        ResponseEntity<?> permission = boardFacade.validateUpdate(boardRequestDto.getId(), member);
+        ResponseEntity<?> permission = boardApiFacade.validateUpdate(boardRequestDto.getId(), member);
         if (permission != null) return permission;
 
         if (boardRequestDto.getContent() != null && boardRequestDto.getContent().length() > CONTENT_LIMIT)
             throw new IllegalArgumentException("본문은 8,000자까지 입력해 주세요.");
-        var rejection = ModeratedContent.BOARD.rejectionFor(
+        ResponseEntity<?> rejection = ModeratedContent.BOARD.rejectionFor(
                 moderationFacade.validate(boardRequestDto.getContent(), member, response));
         if (rejection != null) return rejection;
 
-        return boardFacade.update(boardRequestDto, member);
+        return boardApiFacade.update(boardRequestDto, member);
     }
 
     @DeleteMapping("/view/delete")
     public ResponseEntity<?> boardViewDeleteAction(@RequestParam Long id) {
         Member member = jwtManager.requireMember();
-        return boardFacade.deleteBoard(id, member);
+        return boardApiFacade.deleteBoard(id, member);
     }
 }

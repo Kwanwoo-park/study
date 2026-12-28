@@ -15,12 +15,12 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/boardImg")
 public class BoardImgApiController {
-    private final BoardImgApiFacade boardImgFacade;
+    private final BoardImgApiFacade boardImgApiFacade;
     private final JwtManager jwtManager;
 
     @GetMapping("/paid/{boardId}/{imageId}")
     public ResponseEntity<byte[]> paidPhoto(@PathVariable Long boardId, @PathVariable Long imageId) {
-        return boardImgFacade.paidPhoto(boardId, imageId, jwtManager.requireMember());
+        return boardImgApiFacade.paidPhoto(boardId, imageId, jwtManager.requireMember());
     }
 
     @PostMapping("/save")
@@ -28,6 +28,6 @@ public class BoardImgApiController {
             @RequestParam Long id,
             @RequestPart("file") List<MultipartFile> file) {
         Member member = jwtManager.requireMember();
-        return boardImgFacade.imageSave(file, id, member);
+        return boardImgApiFacade.imageSave(file, id, member);
     }
 }

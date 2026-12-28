@@ -1,5 +1,8 @@
 package spring.study.board.facade;
 
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -102,7 +105,7 @@ class BoardWritePersistenceTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(multipart("/api/board/write").param("content", "본문"))
                 .andExpect(status().isBadRequest());
-        for (var file : List.of(
+        for (MockMultipartFile file : List.of(
                 new MockMultipartFile("file", "empty.png", "image/png", new byte[0]),
                 photo("wrong-format.jpg"),
                 new MockMultipartFile("file", "text.png", "image/png", new byte[]{1, 2, 3}))) {
@@ -119,7 +122,7 @@ class BoardWritePersistenceTest {
         doAnswer(call -> "https://example.test/" + call.getArgument(1, String.class))
                 .when(storage).uploadImageToS3(any(), anyString());
 
-        var api = mvc(boardImgs);
+        MockMvc api = mvc(boardImgs);
         String id = UUID.randomUUID().toString();
         String first = api.perform(multipart("/api/board/write").file(photo("first.png")).file(photo("second.png"))
                         .param("content", "사진 게시글").param("visibility", "PRIVATE").param("publishId", id))
@@ -140,8 +143,8 @@ class BoardWritePersistenceTest {
 
     @Test
     void paidPostRequiresAnOwnedCheckingAccountAndStoresOnlyThePublicIntroForPreview() throws Exception {
-        var number = accounts.createAccount(member, null, null).getAccount();
-        var api = mvc(boardImgs);
+        String number = accounts.createAccount(member, null, null).getAccount();
+        MockMvc api = mvc(boardImgs);
         for (String invalid : List.of("-1", "0", "1000001", "7.5")) {
             api.perform(paidPost(invalid, number).param("preview", "소개"))
                     .andExpect(status().isBadRequest());
@@ -150,7 +153,7 @@ class BoardWritePersistenceTest {
                 .andExpect(status().isBadRequest());
         verify(storage, never()).uploadPaidPhoto(any(), anyString());
         doAnswer(call -> {
-            var photo = BoardImg.builder().imgSrc(call.getArgument(1, String.class)).build();
+            BoardImg photo = BoardImg.builder().imgSrc(call.getArgument(1, String.class)).build();
             photo.setPhotoKey(new byte[32]);
             return photo;
         }).when(storage).uploadPaidPhoto(any(), anyString());
@@ -203,7 +206,7 @@ class BoardWritePersistenceTest {
     }
 
     @Test
-    void searchesVisiblePostsAcrossKeyboardLayoutsAndFiltersBookmarks() {
+    void searchesVisiblePostsAcrossKeyboardLayoutsAndFiltersBookmarks(@Autowired EntityManagerFactory factory) {
         String unique = UUID.randomUUID().toString();
         Member outsider = members.save(Member.builder().email(unique + "@example.test").name("다른 회원").pwd("test")
                 .phone(unique).birth("2000-01-01").profile("profile.png").role(Role.USER).build());
@@ -215,8 +218,18 @@ class BoardWritePersistenceTest {
         bookmarks.save(new BoardBookmark(member, saved));
         bookmarks.save(new BoardBookmark(member, privateBoard));
 
-        assertThat(boardService.search(member, "dkssud " + suffix, false, 0, 20))
-                .extracting(Board::getId).containsExactlyInAnyOrder(saved.getId(), own.getId());
+        Statistics stats = factory.unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            assertThat(boardService.searchFeed(member, "dkssud " + suffix, false, 0, 20).boards())
+                    .extracting(row -> row.getId()).containsExactlyInAnyOrder(saved.getId(), own.getId());
+            // Both authors are joined in the feed query; the second query loads photos in a batch.
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
         assertThat(boardService.search(member, "dkssud " + suffix, true, 0, 20))
                 .extracting(Board::getId).containsExactly(saved.getId());
     }
@@ -235,9 +248,9 @@ class BoardWritePersistenceTest {
         }
         bookmarks.save(new BoardBookmark(member, hidden));
         bookmarks.save(new BoardBookmark(member, visible));
-        var groups = boardService.searchCards(member, key, false, null, 0);
+        List<BoardSearchCard> groups = boardService.searchCards(member, key, false, null, 0);
         assertThat(groups).extracting(BoardSearchCard::group).containsExactly(BoardSearchGroup.values());
-        for (var card : groups) {
+        for (BoardSearchCard card : groups) {
             assertThat(card.hits().getContent()).singleElement().satisfies(hit ->
                     assertThat(hit.boardId()).isEqualTo(card.group() == BoardSearchGroup.CONTENT ? bodyHit.getId() : visible.getId()));
         }
@@ -294,16 +307,16 @@ class BoardWritePersistenceTest {
     }
 
     private MockMvc mvc(BoardImgService imageService) {
-        var publisher = new BoardPublisher(boardService, imageService, storage, transactions, accounts);
-        var facade = new BoardApiFacade(null, boardService, null, null, null, null, null, publisher, null);
+        BoardPublisher publisher = new BoardPublisher(boardService, imageService, storage, transactions, accounts);
+        BoardApiFacade facade = new BoardApiFacade(null, boardService, null, null, null, null, null, publisher, null);
         JwtManager jwt = mock(JwtManager.class);
         when(jwt.requireMember()).thenReturn(member);
-        var controller = new BoardApiController(facade, jwt, mock(ModerationFacade.class), null);
+        BoardApiController controller = new BoardApiController(facade, jwt, mock(ModerationFacade.class), null);
         return MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
     private MockMultipartFile photo(String filename) throws IOException {
-        var bytes = new ByteArrayOutputStream();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", bytes);
         return new MockMultipartFile("file", filename, "image/png", bytes.toByteArray());
     }

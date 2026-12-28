@@ -2,6 +2,7 @@ package spring.study.board.repository;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Page;
@@ -34,6 +35,10 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     Optional<Long> anyPublishId(Long owner, String key);
 
     Optional<Board> findByMemberAndPublishId(Member member, String publishId);
+
+    // Comment and reaction pages check access without loading the post's photos.
+    @EntityGraph(attributePaths = "member")
+    Optional<Board> findForDiscussionById(Long id);
 
     String VISIBLE_TO_VIEWER = """
              where (b.visibility = PUBLIC or b.member = :viewer
@@ -90,6 +95,7 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
             + " or (" + UNLOCKED + " and (" + BODY_MATCH
             + " or exists (select c.id from comment c where c.board = b and " + COMMENT_MATCH + ")"
             + " or exists (select r.id from reply r where r.comment.board = b and " + REPLY_MATCH + "))))" + POST_ORDER)
+    @EntityGraph(attributePaths = "member")
     Slice<Board> search(Member viewer, boolean savedOnly, LikePatterns patterns, Pageable pageable);
 
     @Query(POST_HIT + VISIBLE_POSTS + "(" + PREVIEW_MATCH + " or (" + UNLOCKED + " and " + BODY_MATCH + "))" + POST_ORDER)
@@ -119,7 +125,7 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
             """;
 
     @Query("select b " + HOME_FEED + BEFORE)
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "member")
+    @EntityGraph(attributePaths = "member")
     Slice<Board> homeFeed(Member viewer, LocalDateTime time, Long id, Pageable pageable);
 
     @Query("select count(b) " + HOME_FEED)
@@ -128,7 +134,7 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     String AUTHOR_POSTS = "from board b where b.member = :author and (:includePrivate = true or b.visibility = PUBLIC) ";
 
     @Query("select b " + AUTHOR_POSTS + BEFORE)
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "member")
+    @EntityGraph(attributePaths = "member")
     Slice<Board> profileFeed(Member author, boolean includePrivate, LocalDateTime time, Long id, Pageable pageable);
 
     @Transactional(readOnly = true)

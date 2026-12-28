@@ -27,6 +27,7 @@ import spring.study.common.component.ImageFiles;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.service.VisibilityAccessPolicy.BoardScope;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
@@ -34,6 +35,7 @@ import spring.study.member.service.MemberService;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -51,7 +53,7 @@ public class BoardApiFacade {
 
     public ResponseEntity<?> sharedPreviews(List<Long> ids, Member viewer) {
         if (ids.isEmpty() || ids.size() > 100) {
-            return ResponseEntity.badRequest().body(Map.of("message", "게시글은 한 번에 1~100개까지 조회할 수 있습니다."));
+            return ApiResponses.badRequest(Map.of("message", "게시글은 한 번에 1~100개까지 조회할 수 있습니다."));
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(boardService.sharedPreviews(ids, viewer));
     }
@@ -65,21 +67,21 @@ public class BoardApiFacade {
     public ResponseEntity<?> search(int page, int limit, String query, boolean savedOnly, Member member) {
         String keyword = query.strip();
         if (keyword.length() > 255) return inputError("검색어는 255자 이내로 입력해 주세요.");
-        var cursor = BoardCursor.parse(page, limit, null);
+        BoardCursor cursor = BoardCursor.parse(page, limit, null);
         return feed(boardService.searchFeed(member, keyword, savedOnly, cursor.page(), cursor.limit()), member);
     }
 
     private ResponseEntity<?> feed(BoardFeedPage page, Member member) {
-        var ids = page.boards().stream().filter(b -> !b.isLocked()).map(BoardResponseDto::getId).toList();
-        var favorites = favoriteService.summarize(member, ids);
-        var data = page.response();
+        List<Long> ids = page.boards().stream().filter(b -> !b.isLocked()).map(BoardResponseDto::getId).toList();
+        FavoriteService.Summary favorites = favoriteService.summarize(member, ids);
+        Map<String, Object> data = page.response();
         data.put("reaction", favorites.mine());
         data.put("like", favorites.liked());
         data.put("like_count", favorites.counts());
         data.put("bookmarkedIds", bookmarkService.findSavedIds(member, page.ids()));
         data.put("comment_count", commentService.countByBoardIds(ids));
         data.put("email", member.getEmail());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(data);
+        return ApiResponses.ok(data);
     }
 
     @Transactional(readOnly = true)
@@ -89,21 +91,21 @@ public class BoardApiFacade {
         BoardScope scope = visibilityPolicy.boardScope(author, loginMember, author.getVisibility());
         if (scope == BoardScope.DENIED) return forbiddenVisibility();
 
-        var page = boardService.profileFeed(author, loginMember, scope == BoardScope.INCLUDING_PRIVATE,
+        BoardFeedPage page = boardService.profileFeed(author, loginMember, scope == BoardScope.INCLUDING_PRIVATE,
                 BoardCursor.parse(cursor, limit, before));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page.response());
+        return ApiResponses.ok(page.response());
     }
 
     @Transactional(readOnly = true)
     public ResponseEntity<?> detail(Long id, Member member) {
         try {
-            var found = details.find(id, member);
+            Optional<BoardDetailReader.Detail> found = details.find(id, member);
             if (found.isEmpty()) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                return ApiResponses.status(HttpStatus.NOT_FOUND, Map.of(
                         "result", -1, "message", "존재하지 않는 게시글"));
             }
-            var detail = found.get();
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+            BoardDetailReader.Detail detail = found.get();
+            return ApiResponses.ok(Map.of(
                     "result", 10,
                     "board", detail.board(),
                     "like", detail.liked(),
@@ -126,7 +128,7 @@ public class BoardApiFacade {
 
     public ResponseEntity<?> write(BoardRequestDto dto, List<MultipartFile> files, Member member) {
         Long existing = publishedId(member, dto.getPublishId());
-        if (existing != null) return ResponseEntity.ok(Map.of("result", existing));
+        if (existing != null) return ApiResponses.ok(Map.of("result", existing));
         String problem = switch (ImageFiles.checkPhotos(files)) {
             case EMPTY -> "사진을 한 장 이상 첨부해 주세요.";
             case TOO_MANY -> "사진은 최대 10장까지 첨부할 수 있습니다.";
@@ -136,7 +138,7 @@ public class BoardApiFacade {
         if (problem != null) return inputError(problem);
 
         try {
-            return ResponseEntity.ok(Map.of("result", publisher.publish(dto, files, member)));
+            return ApiResponses.ok(Map.of("result", publisher.publish(dto, files, member)));
         } catch (BusinessStateException invalid) {
             return inputError(invalid.getMessage());
         } catch (SdkException failure) {
@@ -146,26 +148,26 @@ public class BoardApiFacade {
             } else {
                 log.error("게시글 사진 S3 요청 실패 ({})", failure.getClass().getSimpleName());
             }
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+            return ApiResponses.status(HttpStatus.INTERNAL_SERVER_ERROR, Map.of(
                     "result", -500, "message", "게시글 사진을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
             ));
         } catch (IOException | RuntimeException failure) {
             log.error("게시글과 사진을 저장하지 못했습니다", failure);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+            return ApiResponses.status(HttpStatus.INTERNAL_SERVER_ERROR, Map.of(
                     "result", -500, "message", "게시글을 저장하지 못했습니다. 다시 시도해 주세요."
             ));
         }
     }
 
     private ResponseEntity<?> inputError(String message) {
-        return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of("result", -99, "message", message)));
+        return BusinessResponse.INVALID_INPUT.expected(ApiResponses.badRequest(Map.of("result", -99, "message", message)));
     }
 
     public ResponseEntity<?> validateUpdate(Long id, Member member) {
         Board board = boardService.findById(id);
 
         if (!VisibilityAccessPolicy.isOwnerOrAdmin(board.getMember(), member)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+            return ApiResponses.status(HttpStatus.FORBIDDEN, Map.of(
                     "result", -1,
                     "message", "본인 게시글만 수정할 수 있습니다"
             ));
@@ -179,7 +181,7 @@ public class BoardApiFacade {
         if (validation != null)
             return validation;
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", boardService.updateBoard(dto.getId(), dto.getContent(), dto.getVisibility())
         ));
     }
@@ -189,7 +191,7 @@ public class BoardApiFacade {
         Board board = boardService.findById(boardId);
 
         if (!VisibilityAccessPolicy.isOwnerOrAdmin(board.getMember(), member))
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+            return ApiResponses.status(HttpStatus.FORBIDDEN, Map.of(
                     "result", -1,
                     "message", "본인 게시글만 지울 수 있습니다"
             ));
@@ -202,7 +204,7 @@ public class BoardApiFacade {
             purge(board);
         }
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "email", member.getEmail()
         ));
@@ -215,7 +217,7 @@ public class BoardApiFacade {
     }
 
     private ResponseEntity<?> forbiddenVisibility() {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+        return ApiResponses.status(HttpStatus.FORBIDDEN, Map.of(
                 "result", -1,
                 "message", "비공개 설정으로 조회할 수 없습니다."
         ));
