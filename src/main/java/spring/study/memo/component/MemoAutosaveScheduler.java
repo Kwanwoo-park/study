@@ -14,15 +14,15 @@ import java.util.concurrent.ScheduledFuture;
 @Component
 @Slf4j
 public class MemoAutosaveScheduler {
-    private final MemoApiFacade memoFacade;
+    private final MemoApiFacade memoApiFacade;
     private final TaskScheduler scheduler;
     private final MemoAutosaveProperties properties;
     private ScheduledFuture<?> task;
     private long nextAttemptAt;
     private int failures;
 
-    public MemoAutosaveScheduler(MemoApiFacade memoFacade, @Qualifier("memoAutosaveTaskScheduler") TaskScheduler scheduler, MemoAutosaveProperties properties) {
-        this.memoFacade = memoFacade;
+    public MemoAutosaveScheduler(MemoApiFacade memoApiFacade, @Qualifier("memoAutosaveTaskScheduler") TaskScheduler scheduler, MemoAutosaveProperties properties) {
+        this.memoApiFacade = memoApiFacade;
         this.scheduler = scheduler;
         this.properties = properties;
     }
@@ -43,7 +43,7 @@ public class MemoAutosaveScheduler {
             return;
 
         try {
-            memoFacade.flushDue();
+            memoApiFacade.flushDue();
             failures = 0;
         } catch (RuntimeException exception) {
             nextAttemptAt = System.currentTimeMillis() + Math.min(60000, 1000L << Math.min(failures++, 6));

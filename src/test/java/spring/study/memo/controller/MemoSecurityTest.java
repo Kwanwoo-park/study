@@ -89,7 +89,9 @@ class MemoSecurityTest {
         when(service.find(1L, admin)).thenReturn(new MemoResponseDto(1L, "메모", "내용", MemoColor.LAVENDER, false, 0L, null, null));
         when(service.persist(any())).thenReturn(true);
         mvc.perform(withCsrf(patch("/api/memos/1/settings")).contentType("application/json").content(JSON))
-                .andExpect(status().isOk()).andExpect(jsonPath("color").value("MINT"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.result").value(10)).andExpect(jsonPath("$.fields").doesNotExist())
+                .andExpect(jsonPath("color").value("MINT"))
                 .andExpect(jsonPath("pinned").value(true)).andExpect(jsonPath("version").value(1));
     }
 

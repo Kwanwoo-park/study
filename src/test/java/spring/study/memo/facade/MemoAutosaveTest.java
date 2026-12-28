@@ -136,8 +136,8 @@ class MemoAutosaveTest {
         String content = "이미 임시 저장한 본문";
         facade.saveDraft(10L, new MemoContentRequestDto(title, content, 0L, UUID.randomUUID().toString()), owner);
         when(database.persist(any())).thenReturn(true);
-        MemoResponseDto result = (MemoResponseDto) facade.updateSettings(10L,
-                new MemoSettingsRequestDto(MemoColor.MINT, true, 1L, UUID.randomUUID().toString()), owner).getBody();
+        MemoResponseDto result = facade.updateSettings(10L,
+                new MemoSettingsRequestDto(MemoColor.MINT, true, 1L, UUID.randomUUID().toString()), owner).getBody().fields();
         assertThat(result.version()).isEqualTo(2);
         assertThat(result.pending()).isFalse();
         verify(database).persist(argThat(draft -> draft.memo().title().equals(title)

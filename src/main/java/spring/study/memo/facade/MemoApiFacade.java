@@ -11,12 +11,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.common.web.ApiResponses;
+import spring.study.common.web.ApiResponses.Payload;
 import spring.study.memo.dto.MemoContentRequestDto;
 import spring.study.memo.dto.MemoDraft;
+import spring.study.memo.dto.MemoPageDto;
 import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoSettingsRequestDto;
 import spring.study.memo.dto.MemoSaveStatusDto;
+import spring.study.memo.entity.Memo;
 import spring.study.memo.entity.MemoColor;
 import spring.study.memo.service.MemoDraftService;
 import spring.study.memo.service.MemoService;
@@ -40,25 +44,25 @@ public class MemoApiFacade {
     private final SharedNotes sharedNotes;
 
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "headerName", token.getHeaderName(),
                 "token", token.getToken()
         ));
     }
 
-    public ResponseEntity<?> list(Member member, String query, boolean pinnedOnly, MemoColor color, int page) {
-        return ok(memoService.list(member, query, pinnedOnly, color, page));
+    public ResponseEntity<Payload<MemoPageDto>> list(Member member, String query, boolean pinnedOnly, MemoColor color, int page) {
+        return ApiResponses.object(memoService.list(member, query, pinnedOnly, color, page));
     }
 
     public ResponseEntity<?> history(Long id, Member member) {
         requireMember(member);
-        var draft = load(id, member);
+        MemoDraft draft = load(id, member);
         if (draft.deleted()) throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
-        var saved = draft.conflicted() ? memoService.find(id, member) : draft.response();
-        return ok(Map.of("current", saved, "history", memoService.history(id, member)));
+        MemoResponseDto saved = draft.conflicted() ? memoService.find(id, member) : draft.response();
+        return ApiResponses.ok(Map.of("current", saved, "history", memoService.history(id, member)));
     }
 
-    public ResponseEntity<?> find(Long id, Member member) {
+    public ResponseEntity<Payload<MemoResponseDto>> find(Long id, Member member) {
         requireMember(member);
 
         MemoDraft draft = load(id, member);
@@ -66,10 +70,10 @@ public class MemoApiFacade {
         if (draft.deleted())
             throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
 
-        return ok(draft.response());
+        return ApiResponses.object(draft.response());
     }
 
-    public ResponseEntity<?> reload(Long id, Long version, Member member) {
+    public ResponseEntity<Payload<MemoResponseDto>> reload(Long id, Long version, Member member) {
         requireMember(member);
 
         return draftService.withLock(id, token -> {
@@ -79,7 +83,7 @@ public class MemoApiFacade {
                 throw new ResourceNotFoundException("메모가 삭제되었습니다");
 
             if (!draft.conflicted())
-                return ok(draft.response());
+                return ApiResponses.object(draft.response());
 
             if (version == null || version != draft.memo().version())
                 throw new BusinessStateException("메모가 다시 변경되었습니다. 내용을 보관한 뒤 다시 열어 주세요");
@@ -88,11 +92,11 @@ public class MemoApiFacade {
 
             draftService.store(persisted, token);
 
-            return ok(persisted.response());
+            return ApiResponses.object(persisted.response());
         });
     }
 
-    public ResponseEntity<?> status(Long id, Member member) {
+    public ResponseEntity<Payload<MemoSaveStatusDto>> status(Long id, Member member) {
         requireMember(member);
 
         MemoDraft draft = load(id, member);
@@ -100,10 +104,10 @@ public class MemoApiFacade {
         if (draft.deleted())
             throw new ResourceNotFoundException("메모가 삭제되었습니다");
 
-        return ok(new MemoSaveStatusDto(draft));
+        return ApiResponses.object(new MemoSaveStatusDto(draft));
     }
 
-    public ResponseEntity<?> create(MemoRequestDto request, Member member, boolean draftOnly) {
+    public ResponseEntity<Payload<MemoResponseDto>> create(MemoRequestDto request, Member member, boolean draftOnly) {
         requireMember(member);
 
         draftService.requireDurability();
@@ -131,7 +135,7 @@ public class MemoApiFacade {
                 if (cached.get().ownerId() != member.getId() || cached.get().deleted())
                     throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
 
-                return ok(cached.get().response());
+                return ApiResponses.object(cached.get().response());
             }
 
             MemoDraft draft = MemoDraft.persisted(created, member.getId());
@@ -144,26 +148,26 @@ public class MemoApiFacade {
 
             return ResponseEntity.created(URI.create("/api/memos/" + created.id()))
                     .cacheControl(CacheControl.noStore())
-                    .body(draft.response());
+                    .body(ApiResponses.payload(draft.response()));
         });
     }
 
     @Transactional
-    public ResponseEntity<?> openShared(Member viewer, long id) {
+    public ResponseEntity<Payload<MemoResponseDto>> openShared(Member viewer, long id) {
         return find(id, sharedNotes.ownerForRead(viewer, id));
     }
 
     @Transactional
-    public ResponseEntity<?> saveShared(Member editor, long id, MemoContentRequestDto request) {
+    public ResponseEntity<Payload<MemoSaveStatusDto>> saveShared(Member editor, long id, MemoContentRequestDto request) {
         spring.study.studio.Checks.require(request.version() != null, "최신 메모를 다시 열어 주세요.");
-        var note = sharedNotes.lockForEdit(editor, id);
-        var edit = writeDraft(id, request, note.getOwner());
+        Memo note = sharedNotes.lockForEdit(editor, id);
+        DraftEdit edit = writeDraft(id, request, note.getOwner());
         sharedNotes.recordChange(note, editor, edit.before().memo(), edit.after().memo());
-        return ok(new MemoSaveStatusDto(edit.after()));
+        return ApiResponses.object(new MemoSaveStatusDto(edit.after()));
     }
 
-    public ResponseEntity<?> saveDraft(Long id, MemoContentRequestDto request, Member member) {
-        return ok(new MemoSaveStatusDto(writeDraft(id, request, member).after()));
+    public ResponseEntity<Payload<MemoSaveStatusDto>> saveDraft(Long id, MemoContentRequestDto request, Member member) {
+        return ApiResponses.object(new MemoSaveStatusDto(writeDraft(id, request, member).after()));
     }
 
     private record DraftEdit(MemoDraft before, MemoDraft after) {}
@@ -180,7 +184,7 @@ public class MemoApiFacade {
         });
     }
 
-    public ResponseEntity<?> update(Long id, MemoRequestDto request, Member member) {
+    public ResponseEntity<Payload<MemoResponseDto>> update(Long id, MemoRequestDto request, Member member) {
         requireMember(member);
 
         return draftService.withLock(id, token -> {
@@ -194,7 +198,7 @@ public class MemoApiFacade {
         });
     }
 
-    public ResponseEntity<?> updateSettings(Long id, MemoSettingsRequestDto request, Member member) {
+    public ResponseEntity<Payload<MemoResponseDto>> updateSettings(Long id, MemoSettingsRequestDto request, Member member) {
         requireMember(member);
 
         return draftService.withLock(id, token -> {
@@ -297,11 +301,11 @@ public class MemoApiFacade {
         return saved;
     }
 
-    private ResponseEntity<?> persistResponse(MemoDraft draft, String token) {
+    private ResponseEntity<Payload<MemoResponseDto>> persistResponse(MemoDraft draft, String token) {
         try {
-            return ok(persist(draft, token).response());
+            return ApiResponses.object(persist(draft, token).response());
         } catch (DataAccessException exception) {
-            return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(draft.response());
+            return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(ApiResponses.payload(draft.response()));
         }
     }
 
@@ -376,9 +380,5 @@ public class MemoApiFacade {
     private void validateText(String title, String content) {
         if (title.length() > 120 || content.length() > 20000)
             throw new IllegalArgumentException("제목은 120자, 내용은 20,000자 이내로 작성해 주세요");
-    }
-
-    private ResponseEntity<?> ok(Object body) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 }

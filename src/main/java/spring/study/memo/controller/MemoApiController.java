@@ -16,11 +16,11 @@ import spring.study.member.entity.Member;
 @RequiredArgsConstructor
 @RequestMapping("/api/memos")
 public class MemoApiController {
-    private final MemoApiFacade memoFacade;
+    private final MemoApiFacade memoApiFacade;
 
     @GetMapping("/csrf")
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return memoFacade.csrf(token);
+        return memoApiFacade.csrf(token);
     }
 
     @GetMapping({"", "/"})
@@ -29,55 +29,55 @@ public class MemoApiController {
                                   @RequestParam(defaultValue = "false") boolean pinnedOnly,
                                   @RequestParam(required = false) MemoColor color,
                                   @RequestParam(defaultValue = "0") int page) {
-        return memoFacade.list(member, query, pinnedOnly, color, page);
+        return memoApiFacade.list(member, query, pinnedOnly, color, page);
     }
 
     @GetMapping("/{id}/history")
     public ResponseEntity<?> history(@PathVariable Long id, @AuthenticationPrincipal Member member) {
-        return memoFacade.history(id, member);
+        return memoApiFacade.history(id, member);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<?> find(@PathVariable Long id, @AuthenticationPrincipal Member member) {
-        return memoFacade.find(id, member);
+        return memoApiFacade.find(id, member);
     }
 
     @PostMapping({"", "/"})
     public ResponseEntity<?> create(@RequestBody MemoRequestDto request,
                                     @AuthenticationPrincipal Member member,
                                     @RequestParam(defaultValue = "false") boolean draft) {
-        return memoFacade.create(request, member, draft);
+        return memoApiFacade.create(request, member, draft);
     }
 
     @PatchMapping("/{id}/draft")
     public ResponseEntity<?> saveDraft(@PathVariable Long id,
                                        @RequestBody MemoContentRequestDto request,
                                        @AuthenticationPrincipal Member member) {
-        return memoFacade.saveDraft(id, request, member);
+        return memoApiFacade.saveDraft(id, request, member);
     }
 
     @GetMapping("/{id}/status")
     public ResponseEntity<?> status(@PathVariable Long id, @AuthenticationPrincipal Member member) {
-        return memoFacade.status(id, member);
+        return memoApiFacade.status(id, member);
     }
 
     @PostMapping("/{id}/reload")
     public ResponseEntity<?> reload(@PathVariable Long id, @RequestParam Long version, @AuthenticationPrincipal Member member) {
-        return memoFacade.reload(id, version, member);
+        return memoApiFacade.reload(id, version, member);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<?> update(@PathVariable Long id, @RequestBody MemoRequestDto request, @AuthenticationPrincipal Member member) {
-        return memoFacade.update(id, request, member);
+        return memoApiFacade.update(id, request, member);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id, @RequestParam Long version, @AuthenticationPrincipal Member member) {
-        return memoFacade.delete(id, version, member);
+        return memoApiFacade.delete(id, version, member);
     }
 
     @PatchMapping("/{id}/settings")
     public ResponseEntity<?> updateSettings(@PathVariable Long id, @RequestBody MemoSettingsRequestDto request, @AuthenticationPrincipal Member member) {
-        return memoFacade.updateSettings(id, request, member);
+        return memoApiFacade.updateSettings(id, request, member);
     }
 }
