@@ -27,11 +27,11 @@ class RedisChatClusterIntegrationTest {
         final SessionRevocationRelay sessions;
 
         Node(RedisTestServer server) throws Exception {
-            var redis=new StringRedisTemplate(server.connection());
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
             sessions = new SessionRevocationRelay(redis, event -> {
                 if (event instanceof SessionRevocationRelay.RemoteClose remote) revoked.add(remote.sessionId());
             }, "cluster-test");
-            var relay=new ChatClusterRelay(redis,broker,users,"cluster-test");
+            ChatClusterRelay relay = new ChatClusterRelay(redis,broker,users,"cluster-test");
             broker.addInterceptor(relay);
             broker.subscribe(m->received.add(new String((byte[])m.getPayload())+"/"+SimpMessageHeaderAccessor.getSessionId(m.getHeaders())));
             listener.setConnectionFactory(server.connection());
@@ -42,7 +42,7 @@ class RedisChatClusterIntegrationTest {
         }
 
         void send(String path,String session,String data) {
-            var headers=SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+            SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
             headers.setDestination(path);
             if (session!=null) headers.setSessionId(session);
             broker.send(MessageBuilder.createMessage(data.getBytes(),headers.getMessageHeaders()));
@@ -51,8 +51,9 @@ class RedisChatClusterIntegrationTest {
     }
 
     @Test void forwardsOnlyTheRevokedSessionWithoutEcho(@TempDir Path path) throws Exception {
-        try (var redis = RedisTestServer.start(path, RedisTestServer.availablePort(), "no");
-             var left = new Node(redis); var right = new Node(redis)) {
+        try (RedisTestServer redis = RedisTestServer.start(path, RedisTestServer.availablePort(), "no");
+             Node left = new Node(redis);
+             Node right = new Node(redis)) {
             String id = java.util.UUID.randomUUID().toString();
             left.sessions.publish(new DeviceSessionRevoked(id));
             assertThat(right.revoked.poll(3, SECONDS)).isEqualTo(id);
@@ -62,14 +63,15 @@ class RedisChatClusterIntegrationTest {
     }
 
     @Test void forwardsRoomChangesOnceAndRestrictsCallsToTargetDevice(@TempDir Path path) throws Exception {
-        try(var redis=RedisTestServer.start(path,RedisTestServer.availablePort(),"no");
-            var left=new Node(redis);var right=new Node(redis)) {
+        try (RedisTestServer redis = RedisTestServer.start(path,RedisTestServer.availablePort(),"no");
+            Node left = new Node(redis);
+            Node right = new Node(redis)) {
             for(String value:java.util.List.of("CREATE","EDIT","DELETE","POLL_UPDATED")) {
                 left.send("/sub/chat/room/a",null,value);
                 assertThat(left.received.poll(3,SECONDS)).isEqualTo(value+"/null");
                 assertThat(right.received.poll(3,SECONDS)).isEqualTo(value+"/null");
             }
-            var callee=mock(SimpUser.class);
+            SimpUser callee = mock(SimpUser.class);
             when(right.users.getUser("callee")).thenReturn(callee);
             when(callee.getSession("device")).thenReturn(mock(SimpSession.class));
             left.send("/user/callee/queue/audio-call","device","OFFER");

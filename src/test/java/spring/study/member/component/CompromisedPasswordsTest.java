@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.*;
 class CompromisedPasswordsTest {
     @Test
     void matchesOnlyPositiveCountsAndSendsOnlyRangePrefix() {
-        var service = new CompromisedPasswords("required") {
+        CompromisedPasswords service = new CompromisedPasswords("required") {
             @Override String range(String prefix) {
                 assertThat(prefix).isEqualTo("A9993");
                 return "E364706816ABA3E25717850C26C9CD0D89D:5\r\n";
@@ -24,7 +24,7 @@ class CompromisedPasswordsTest {
     @Test
     void serviceOutageRespectsConfiguredPolicy() {
         for (String mode : new String[]{"off", "best-effort", "required"}) {
-            var service = new CompromisedPasswords(mode) {
+            CompromisedPasswords service = new CompromisedPasswords(mode) {
                 @Override String range(String prefix) throws IOException {
                     assertThat(mode).isNotEqualTo("off");
                     throw new IOException();

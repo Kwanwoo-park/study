@@ -1,5 +1,6 @@
 package spring.study.playground.component;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +18,9 @@ import spring.study.studio.Marks;
 import spring.study.studio.roof.Raid;
 import spring.study.studio.roof.RoofActions;
 import spring.study.studio.work.WorkspaceService;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +44,7 @@ class RooftopGrowthTest {
     @Autowired RoofActions club;
 
     private long join(String name, String phone) {
-        var member = Member.builder().email(name + "@example.test").pwd("unused").name(name)
+        Member member = Member.builder().email(name + "@example.test").pwd("unused").name(name)
                 .role(Role.USER).phone(phone).birth("2000-01-01").profile("default.png").build();
         em.persist(member);
         long id = member.getId();
@@ -55,7 +58,7 @@ class RooftopGrowthTest {
         long second = join("second", "01090000002");
         assertThat(growth.progress(first).xp()).isEqualTo(10);
         assertThat(growth.progress(first).xp()).isEqualTo(10);
-        var reward = new AvatarLook(1, 0, 0, 0, 0, 0, 4);
+        AvatarLook reward = new AvatarLook(1, 0, 0, 0, 0, 0, 4);
         assertThatThrownBy(() -> growth.checkReward(first, reward)).isInstanceOf(IllegalArgumentException.class);
         room.startBattle("first", room.onlineId(second), 100);
         assertThat(room.matches(first)).isEmpty();
@@ -75,9 +78,9 @@ class RooftopGrowthTest {
         });
         room.leave("second");
         // Restart before the next broadcast or worker tick. Both outcomes must be recoverable.
-        var restored = new RooftopRoom(new RooftopJournal(journal));
+        RooftopRoom restored = new RooftopRoom(new RooftopJournal(journal));
         assertThat(restored.pendingResults()).hasSize(1);
-        var sides = restored.pendingResults().get(0);
+        List<RooftopRoom.Outcome> sides = restored.pendingResults().get(0);
         assertThat(sides).hasSize(2);
         growth.record(sides);
         em.flush();
@@ -90,7 +93,7 @@ class RooftopGrowthTest {
         assertThat(room.pendingResults()).isEmpty();
         em.flush();
         em.clear();
-        var progress = growth.progress(first);
+        RooftopGrowth.Progress progress = growth.progress(first);
         assertThat(progress.battles()).hasSize(1);
         assertThat(progress.battles().get(0).online()).isNull();
         assertThat(progress.xp()).isEqualTo(55);
@@ -98,11 +101,11 @@ class RooftopGrowthTest {
         assertThat(progress.level()).isEqualTo(2);
         assertThat(progress.weekly().get(0).wins()).isOne();
         assertThat(progress.mastery().get(0).wins()).isOne();
-        var json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(progress);
+        JsonNode json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(progress);
         assertThat(json.path("weekly").get(0).path("wins").asInt()).isOne();
         assertThat(json.path("battles").get(0).path("turns").asInt()).isOne();
         assertThat(json.toString()).doesNotContain("memberId", "opponentId", "email", "eventKey");
-        var loser = growth.progress(second);
+        RooftopGrowth.Progress loser = growth.progress(second);
         assertThat(loser.xp()).isEqualTo(40);
         assertThat(loser.battles().get(0).online()).isEqualTo(room.onlineId(first));
         growth.savePreset(first, 1, reward);
@@ -125,7 +128,7 @@ class RooftopGrowthTest {
         room.battleUpdates(301);
         growth.record(room.pendingResults().get(0));
         room.recorded(key);
-        var progress = growth.progress(id);
+        RooftopGrowth.Progress progress = growth.progress(id);
         assertThat(progress.practice()).hasSize(1);
         assertThat(progress.weekly()).isEmpty();
         assertThat(progress.battles()).isEmpty();
@@ -135,20 +138,20 @@ class RooftopGrowthTest {
     @Test
     void previousSeasonUnlocksOneCrownWithoutAddingFakeBattles() {
         long id = join("champ", "01090000011");
-        var member = em.find(Member.class, id);
-        var crown = new AvatarLook(1, 0, 0, 0, 0, 0, 5);
+        Member member = em.find(Member.class, id);
+        AvatarLook crown = new AvatarLook(1, 0, 0, 0, 0, 0, 5);
         assertThatThrownBy(() -> growth.checkReward(id, crown)).isInstanceOf(IllegalArgumentException.class);
-        var start = YearMonth.from(ServiceTime.today()).atDay(1).atStartOfDay();
-        var win = new RoofRecord("deciding", member, start.minusSeconds(1), "win", 20);
+        LocalDateTime start = YearMonth.from(ServiceTime.today()).atDay(1).atStartOfDay();
+        RoofRecord win = new RoofRecord("deciding", member, start.minusSeconds(1), "win", 20);
         win.match(3, false, null, "상대", BattleElement.AIR, BattleElement.FIRE);
         em.persist(win);
-        var practice = new RoofRecord("training", member, start, "win", 20);
+        RoofRecord practice = new RoofRecord("training", member, start, "win", 20);
         practice.match(3, true, null, "연습", BattleElement.AIR, BattleElement.FIRE);
         em.persist(practice);
         season.award();
         season.award();
         em.flush();
-        var table = season.table(id);
+        RooftopSeason.Table table = season.table(id);
         assertThat(table.winners()).singleElement().satisfies(rank -> {
             assertThat(rank.mine()).isTrue();
             assertThat(rank.wins()).isOne();
@@ -167,12 +170,12 @@ class RooftopGrowthTest {
     @Test
     void attendanceCanOnlyBeClaimedOnceAndGardenFurnitureIsFree() {
         long id = join("regular", "01090000012");
-        var member = em.find(Member.class, id);
+        Member member = em.find(Member.class, id);
         growth.progress(id);
         for (int n = 1; n <= 6; n++)
             em.persist(new RoofRecord("visit-" + n, member, ServiceTime.now().minusDays(n), "visit", 10));
-        var claim = new RoofActions.Change("claim", 3, 0, "");
-        var place = new RoofActions.Change("place", 4, 0, "");
+        RoofActions.Change claim = new RoofActions.Change("claim", 3, 0, "");
+        RoofActions.Change place = new RoofActions.Change("place", 4, 0, "");
         assertThat(club.profile(member).titles()).contains("옥상 단골").doesNotContain("옥상 지킴이");
         club.change(member, claim);
         assertThat(club.profile(member).coins()).isEqualTo(5);

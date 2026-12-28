@@ -1,8 +1,10 @@
 package spring.study.playground.component;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
+import spring.study.playground.entity.AvatarLook;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -11,14 +13,14 @@ class RooftopOutfitTest {
 
     @Test
     void newAndLegacyOutfitsExposeListAndFirstItem() {
-        var look = clothing();
+        ObjectNode look = clothing();
         look.put("accessory", 3);
         assertThat(OutfitReader.read(look).accessories()).containsExactly(3);
         look.remove("accessory");
         look.putArray("accessories").add(3).add(1).add(3);
-        var outfit = OutfitReader.read(look);
+        AvatarLook outfit = OutfitReader.read(look);
         assertThat(outfit.accessories()).containsExactly(1, 3);
-        var json = mapper.valueToTree(outfit);
+        JsonNode json = mapper.valueToTree(outfit);
         assertThat(json.path("accessory").intValue()).isEqualTo(1);
         assertThat(json.path("accessories").toString()).isEqualTo("[1,3]");
         assertThat(json.has("accessoryMask")).isFalse();
@@ -28,11 +30,11 @@ class RooftopOutfitTest {
 
     @Test
     void rgbOverridesRoundTripThroughTheSocketWithoutLosingBlackOrDefaults() throws Exception {
-        var look = clothing().put("accessory", 0);
+        ObjectNode look = clothing().put("accessory", 0);
         assertThat(OutfitReader.read(look).colors()).isNull();
-        var colors = look.putObject("colors");
+        ObjectNode colors = look.putObject("colors");
         colors.put("hairColor", 0).put("top", 0xffffff).put("shoes", 0x0011ff);
-        var outfit = OutfitReader.read(look);
+        AvatarLook outfit = OutfitReader.read(look);
         assertThat(outfit.colors().skin()).isNull();
         assertThat(outfit.colors().hairColor()).isZero();
         assertThat(mapper.valueToTree(outfit).get("colors")).isEqualTo(colors);
@@ -45,7 +47,7 @@ class RooftopOutfitTest {
 
     @Test
     void rejectsUnknownItemsAndMalformedSelections() throws Exception {
-        var look = clothing();
+        ObjectNode look = clothing();
         assertThatThrownBy(() -> OutfitReader.read(look)).isInstanceOf(IllegalArgumentException.class);
         for (String invalid : new String[]{"null", "1", "{}", "[0]", "[-1]", "[6]", "[1.5]", "[\"2\"]", "[null]"}) {
             look.set("accessories", mapper.readTree(invalid));

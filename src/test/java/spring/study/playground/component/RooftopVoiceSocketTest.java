@@ -37,7 +37,7 @@ class RooftopVoiceSocketTest {
     record Visitor(WebSocketSession session, String avatar, List<JsonNode> inbox) {}
 
     private Visitor enter(long memberId) throws Exception {
-        var login = new RooftopAccess.Login(memberId, "device-" + memberId, "127.0.0.1");
+        RooftopAccess.Login login = new RooftopAccess.Login(memberId, "device-" + memberId, "127.0.0.1");
         when(access.current(login)).thenReturn(Member.builder().id(memberId).name("옥상 주민").role(Role.USER).build());
         when(avatars.load(memberId)).thenReturn(new AvatarProfile(AvatarLook.DEFAULT, null, null, BattleElement.FIRE));
         when(history.page(memberId, null)).thenReturn(new RooftopHistoryService.Page(List.of(), null));
@@ -70,10 +70,10 @@ class RooftopVoiceSocketTest {
 
     @Test
     void voicePeersOnlyReceivePublicPresenceDuringSomeoneElsesBattle() throws Exception {
-        var host = enter(1);
-        var guest = enter(2);
-        var listener = enter(3);
-        for (var player : List.of(host, guest, listener)) send(player, Map.of("type", "voiceJoin", "round", 1));
+        Visitor host = enter(1);
+        Visitor guest = enter(2);
+        Visitor listener = enter(3);
+        for (Visitor player : List.of(host, guest, listener)) send(player, Map.of("type", "voiceJoin", "round", 1));
         send(host, Map.of("type", "battle", "action", "challenge", "to", guest.avatar()));
         socket.broadcast();
         String id = latestBattle(guest).get("id").asText();
@@ -82,7 +82,7 @@ class RooftopVoiceSocketTest {
         send(guest, Map.of("type", "battle", "action", "accept", "id", id));
         socket.broadcast();
 
-        var move = Map.of("type", "battle", "action", "move", "id", id, "turn", 1, "move", "SHIELD");
+        Map<String, Object> move = Map.of("type", "battle", "action", "move", "id", id, "turn", 1, "move", "SHIELD");
         send(listener, move);
         assertThat(listener.inbox().get(listener.inbox().size() - 1).get("type").asText()).isEqualTo("battleError");
         send(host, move);
@@ -105,13 +105,13 @@ class RooftopVoiceSocketTest {
 
     @Test
     void voiceSetupTargetsOnePeerAndRetriesAfterRateLimit() throws Exception {
-        var caller = enter(1);
-        var peer = enter(2);
-        var observer = enter(3);
+        Visitor caller = enter(1);
+        Visitor peer = enter(2);
+        Visitor observer = enter(3);
         send(caller, Map.of("type", "voiceJoin", "round", 1));
         send(peer, Map.of("type", "voiceJoin", "round", 1));
         String destination = peer.avatar() + ".1";
-        var offer = Map.of("type", "voiceSignal", "round", 1, "to", destination,
+        Map<String, Object> offer = Map.of("type", "voiceSignal", "round", 1, "to", destination,
                 "kind", "offer", "sdp", "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n");
         send(observer, offer);
         assertThat(peer.inbox()).isEmpty();

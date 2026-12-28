@@ -18,7 +18,7 @@ class RooftopBattleTest {
     private String match;
 
     private String enter(String connection, long member) {
-        var profile = new AvatarProfile(AvatarLook.DEFAULT, null, null, BattleElement.FIRE);
+        AvatarProfile profile = new AvatarProfile(AvatarLook.DEFAULT, null, null, BattleElement.FIRE);
         return room.enter(connection, member, connection, profile).self();
     }
 
@@ -28,7 +28,7 @@ class RooftopBattleTest {
 
     private RooftopBattle.View invite() {
         room.startBattle("a", guest, 100);
-        var view = update("b", 100);
+        RooftopBattle.View view = update("b", 100);
         match = view.id();
         return view;
     }
@@ -51,9 +51,9 @@ class RooftopBattleTest {
 
     @Test
     void failedJournalDefersFinalAnnouncementUntilCommit() throws Exception {
-        var journal = mock(RooftopJournal.class);
+        RooftopJournal journal = mock(RooftopJournal.class);
         org.mockito.Mockito.doThrow(new java.io.IOException("unavailable")).when(journal).save(org.mockito.ArgumentMatchers.anyList());
-        var arena = new RooftopRoom(journal);
+        RooftopRoom arena = new RooftopRoom(journal);
         arena.enter("a", 1, "player", new AvatarProfile(AvatarLook.DEFAULT, null, null, BattleElement.FIRE));
         arena.startBattle("a", null, 100);
         String id = arena.battleUpdates(100).get(0).view().id();
@@ -70,7 +70,7 @@ class RooftopBattleTest {
         enter("c", 3);
         assertThatThrownBy(() -> room.startBattle("a", host, 0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> room.startBattle("a", "missing", 0)).isInstanceOf(IllegalArgumentException.class);
-        var invitation = invite();
+        RooftopBattle.View invitation = invite();
         assertThat(invitation.phase()).isEqualTo("incoming");
         assertThat(invitation.rival().avatar().id()).isEqualTo(host);
         assertThatThrownBy(() -> room.battleAction("a", match, "accept", 0, "", 110)).isInstanceOf(IllegalArgumentException.class);
@@ -96,26 +96,26 @@ class RooftopBattleTest {
         assertThatThrownBy(() -> play("a", 1, "INVALID")).isInstanceOf(IllegalArgumentException.class);
         play("a", 1, "PULSE");
         assertThatThrownBy(() -> play("a", 1, "SHIELD")).isInstanceOf(IllegalArgumentException.class);
-        var waiting = update("b", 301);
+        RooftopBattle.View waiting = update("b", 301);
         assertThat(waiting.selected()).isNull();
         assertThat(waiting.rival().last()).isNull();
         assertThat(waiting.me().hp()).isEqualTo(100);
         assertThat(room.battleUpdates(302)).isEmpty();
         play("b", 1, "SHIELD");
-        var result = update("a", 302);
+        RooftopBattle.View result = update("a", 302);
         assertThat(result.me().hp()).isEqualTo(88);
         assertThat(result.rival().hp()).isEqualTo(100);
         assertThat(result.me().stars()).isEqualTo(2);
         assertThatThrownBy(() -> play("a", 1, "PULSE")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> play("b", 2, "SHIELD")).isInstanceOf(IllegalArgumentException.class);
-        var next = turn(2, "PULSE", "PULSE");
+        RooftopBattle.View next = turn(2, "PULSE", "PULSE");
         assertThat(next.me().hp()).isEqualTo(68);
         assertThat(next.rival().hp()).isEqualTo(80);
-        var third = turn(3, "BLOOM", "METEOR");
+        RooftopBattle.View third = turn(3, "BLOOM", "METEOR");
         assertThat(third.me().hp()).isEqualTo(54);
         assertThat(third.me().heals()).isEqualTo(1);
         assertThat(third.rival().stars()).isZero();
-        var fourth = turn(4, "BLOOM", "PULSE");
+        RooftopBattle.View fourth = turn(4, "BLOOM", "PULSE");
         assertThat(fourth.me().heals()).isZero();
         assertThatThrownBy(() -> play("a", 5, "BLOOM")).isInstanceOf(IllegalArgumentException.class);
     }
@@ -123,7 +123,7 @@ class RooftopBattleTest {
     @Test
     void changingAnOutfitDoesNotChangeThePlayersElement() {
         room.customize("a", new AvatarProfile(AvatarLook.DEFAULT, "새이름", null, BattleElement.WATER));
-        var pose = room.tick(90).players().get(0);
+        RooftopRoom.Pose pose = room.tick(90).players().get(0);
         assertThat(pose.name()).isEqualTo("새이름");
         assertThat(pose.element()).isEqualTo(BattleElement.FIRE);
         accept();
@@ -134,31 +134,31 @@ class RooftopBattleTest {
     @Test
     void flameTicksExactlyThreeTimesAndDoesNotStack() {
         accept();
-        var hit = turn(1, "FLAME", "PULSE");
+        RooftopBattle.View hit = turn(1, "FLAME", "PULSE");
         assertThat(hit.me().stars()).isZero();
         assertThat(hit.rival().hp()).isEqualTo(90);
         assertThat(hit.rival().burnTurns()).isEqualTo(2);
         assertThat(hit.rival().burnDamage()).isEqualTo(10);
 
         play("b", 2, "SHIELD");
-        var waiting = update("b", 302);
+        RooftopBattle.View waiting = update("b", 302);
         assertThat(waiting.me().hp()).isEqualTo(90);
         assertThat(waiting.me().burnTurns()).isEqualTo(2);
         assertThat(room.battleUpdates(303)).isEmpty();
         play("a", 2, "PULSE");
-        var blocked = update("a", 304);
+        RooftopBattle.View blocked = update("a", 304);
         assertThat(blocked.rival().hp()).isEqualTo(80);
         assertThat(blocked.rival().burnTurns()).isOne();
         assertThat(blocked.rival().burnDamage()).isEqualTo(10);
         assertThatThrownBy(() -> play("a", 3, "FLAME")).hasMessageContaining("이미 화상");
 
-        var last = turn(3, "PULSE", "BLOOM");
+        RooftopBattle.View last = turn(3, "PULSE", "BLOOM");
         assertThat(last.rival().restored()).isEqualTo(20);
         assertThat(last.rival().damage()).isEqualTo(30);
         assertThat(last.rival().burnDamage()).isEqualTo(10);
         assertThat(last.rival().hp()).isEqualTo(70);
         assertThat(last.rival().burnTurns()).isZero();
-        var clear = turn(4, "SHIELD", "SHIELD");
+        RooftopBattle.View clear = turn(4, "SHIELD", "SHIELD");
         assertThat(clear.rival().hp()).isEqualTo(70);
         assertThat(clear.rival().burnDamage()).isZero();
         assertThat(turn(5, "FLAME", "PULSE").rival().burnTurns()).isEqualTo(2);
@@ -167,7 +167,7 @@ class RooftopBattleTest {
     @Test
     void shieldReflectsFlameAndPreventsIgnition() {
         accept();
-        var blocked = turn(1, "SHIELD", "FLAME");
+        RooftopBattle.View blocked = turn(1, "SHIELD", "FLAME");
         assertThat(blocked.me().hp()).isEqualTo(100);
         assertThat(blocked.me().burnTurns()).isZero();
         assertThat(blocked.rival().hp()).isEqualTo(88);
@@ -179,13 +179,13 @@ class RooftopBattleTest {
     @Test
     void bothPlayersCanBurnAndDamageStopsAtZero() {
         accept();
-        var first = turn(1, "FLAME", "FLAME");
+        RooftopBattle.View first = turn(1, "FLAME", "FLAME");
         assertThat(first.me().burnTurns()).isEqualTo(2);
         assertThat(first.rival().burnTurns()).isEqualTo(2);
         turn(2, "PULSE", "PULSE");
         turn(3, "PULSE", "PULSE");
         turn(4, "FLAME", "FLAME");
-        var end = turn(5, "PULSE", "PULSE");
+        RooftopBattle.View end = turn(5, "PULSE", "PULSE");
         assertThat(end.me().hp()).isZero();
         assertThat(end.rival().hp()).isZero();
         assertThat(end.me().damage()).isEqualTo(20);
@@ -199,7 +199,7 @@ class RooftopBattleTest {
         accept();
         for (int i = 1; i <= 3; i++) turn(i, "PULSE", "PULSE");
         turn(4, move, "PULSE");
-        var end = turn(5, "PULSE", "PULSE");
+        RooftopBattle.View end = turn(5, "PULSE", "PULSE");
         assertThat(end.result()).isEqualTo("draw");
         assertThat(end.me().hp()).isZero();
         assertThat(end.rival().hp()).isZero();
@@ -216,7 +216,7 @@ class RooftopBattleTest {
             String move = i % 2 == 1 ? "SHIELD" : i == 6 ? "BLOOM" : "PULSE";
             turn(i, move, move);
         }
-        var end = turn(12, "METEOR", "PULSE");
+        RooftopBattle.View end = turn(12, "METEOR", "PULSE");
         assertThat(end.result()).isEqualTo("win");
         assertThat(end.turn()).isEqualTo(12);
         assertThat(end.rival().hp()).isPositive();
@@ -239,7 +239,7 @@ class RooftopBattleTest {
         accept();
         enter("c", 3);
         room.startBattle("c", null, 400);
-        var practice = update("c", 400);
+        RooftopBattle.View practice = update("c", 400);
         assertThat(practice.rival().avatar().name()).isEqualTo("몽실이");
         room.leave("b");
         assertThat(update("a", 401).result()).isEqualTo("win");

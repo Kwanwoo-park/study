@@ -60,14 +60,14 @@ class WithdrawalEventsTest {
 
     @Test
     void onlyACommittedWithdrawalEvictsCacheAndClosesTheSession() throws Exception {
-        var member = members.save(Member.builder().email("leave@example.test").pwd("unused").name("visitor")
+        Member member = members.save(Member.builder().email("leave@example.test").pwd("unused").name("visitor")
                 .role(Role.USER).phone("01090000051").birth("2000-01-01").profile("default.png").build());
         long id = member.getId();
-        var login = new RooftopAccess.Login(id, "device", "127.0.0.1");
+        RooftopAccess.Login login = new RooftopAccess.Login(id, "device", "127.0.0.1");
         when(access.current(login)).thenReturn(member);
         when(avatars.load(id)).thenReturn(new AvatarProfile(AvatarLook.DEFAULT, null, null, BattleElement.WATER));
         when(history.page(id, null)).thenReturn(new RooftopHistoryService.Page(List.of(), null));
-        var session = mock(WebSocketSession.class);
+        WebSocketSession session = mock(WebSocketSession.class);
         when(session.getId()).thenReturn("withdrawal");
         when(session.getAttributes()).thenReturn(Map.of(RooftopAccess.LOGIN, login));
         when(session.isOpen()).thenReturn(true);

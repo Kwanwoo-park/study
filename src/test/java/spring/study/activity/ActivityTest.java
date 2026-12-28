@@ -31,7 +31,7 @@ class ActivityTest {
     @MockitoBean RedisTemplate<String,String> redis;
 
     private Member member(int id) {
-        var user = Member.builder().email("a"+id+"@example.test").name("member").pwd("test")
+        Member user = Member.builder().email("a"+id+"@example.test").name("member").pwd("test")
                 .phone("0101234000"+id).birth("2000-01-01").profile("profile.png").role(Role.USER).build();
         em.persist(user);
         return user;
@@ -39,16 +39,16 @@ class ActivityTest {
 
     @Test
     void scoresAndSearchRespectUndoReplayAndCurrentVisibility() {
-        var author = member(1);
-        var reader = member(2);
-        var board = Board.builder().content("Kafka streams").member(author).build();
-        var other = Board.builder().content("Spring").member(author).build();
+        Member author = member(1);
+        Member reader = member(2);
+        Board board = Board.builder().content("Kafka streams").member(author).build();
+        Board other = Board.builder().content("Spring").member(author).build();
         em.persist(board);
         em.persist(other);
         em.flush();
         when(redis.opsForZSet()).thenThrow(new org.springframework.data.redis.RedisConnectionFailureException("offline"));
         projection.accept(Activity.of(BOARD,author.getId(),board.getId(),null),0,false);
-        var like = Activity.of(LIKE,reader.getId(),board.getId(),null);
+        Activity like = Activity.of(LIKE,reader.getId(),board.getId(),null);
         assertThat(projection.accept(like,1,false)).isTrue();
         assertThat(projection.accept(like,2,true)).isFalse();
         em.flush();
@@ -69,10 +69,10 @@ class ActivityTest {
 
     @Test
     void stayingOnTheSamePayeeThresholdDoesNotRepeatTheAlert() {
-        var sender = member(0);
+        Member sender = member(0);
         when(members.findAdministrators()).thenReturn(java.util.List.of(sender));
         for (int i=1; i<=5; i++) {
-            var other = member(i);
+            Member other = member(i);
             projection.accept(Activity.of(TRANSFER,sender.getId(),i,other.getId()),i,false);
             if (i==5) projection.accept(Activity.of(TRANSFER,sender.getId(),6,other.getId()),6,false);
         }
@@ -81,8 +81,8 @@ class ActivityTest {
 
     @Test
     void reportAndPaymentSignalsAreReversibleAndReplayNeverNotifies() {
-        var source = member(0);
-        var id = source.getId();
+        Member source = member(0);
+        Long id = source.getId();
         long first = 0;
         for (long i=1;i<=5;i++) {
             long actor = member((int)i).getId();
@@ -98,7 +98,7 @@ class ActivityTest {
         projection.accept(Activity.of(TALK,id,"room",null),13,false);
         projection.accept(Activity.of(IMAGE,id,"room",null),14,false);
         em.flush();
-        var overview = queries.summary(System.currentTimeMillis()+1);
+        ActivityQueries.Summary overview = queries.summary(System.currentTimeMillis()+1);
         assertThat(overview.alerts()).isEmpty();
         assertThat(overview.chat().rooms()).isOne();
         assertThat(overview.chat().lastMinute()).isEqualTo(2);

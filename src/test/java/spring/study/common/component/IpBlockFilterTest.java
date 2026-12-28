@@ -1,5 +1,6 @@
 package spring.study.common.component;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -27,21 +28,21 @@ class IpBlockFilterTest {
 
     @Test
     void proxyOnlyRejectsDirectAndMissingAddressesAndSharesTheValidatedIp() throws Exception {
-        var strict = new IpBlockFilter(new IpBlockClientAddress(List.of("192.0.2.7"), true, "X-Forwarded-For"),
+        IpBlockFilter strict = new IpBlockFilter(new IpBlockClientAddress(List.of("192.0.2.7"), true, "X-Forwarded-For"),
                 blocks, mapper, new BlockedIpMessage(locations), mock(spring.study.admin.service.LoginMonitor.class));
-        var direct = request("/api/member/login", "application/json", null);
+        MockHttpServletRequest direct = request("/api/member/login", "application/json", null);
         direct.addHeader("X-Forwarded-For", "203.0.113.9");
-        var forbidden = new MockHttpServletResponse();
-        var chain = new MockFilterChain();
+        MockHttpServletResponse forbidden = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
         strict.doFilter(direct, forbidden, chain);
         assertThat(forbidden.getStatus()).isEqualTo(403);
-        var invalid = request("/api/member/login", "application/json", null);
+        MockHttpServletRequest invalid = request("/api/member/login", "application/json", null);
         invalid.setRemoteAddr("192.0.2.7");
-        var badRequest = new MockHttpServletResponse();
+        MockHttpServletResponse badRequest = new MockHttpServletResponse();
         strict.doFilter(invalid, badRequest, chain);
         assertThat(badRequest.getStatus()).isEqualTo(400);
         assertThat(chain.getRequest()).isNull();
-        var valid = request("/api/member/login", "application/json", null);
+        MockHttpServletRequest valid = request("/api/member/login", "application/json", null);
         valid.setRemoteAddr("192.0.2.7");
         valid.addHeader("X-Forwarded-For", "203.0.113.9");
         strict.doFilter(valid, new MockHttpServletResponse(), chain);
@@ -51,8 +52,8 @@ class IpBlockFilterTest {
 
     @Test
     void koreanIpOverridesEnglishPreference() throws Exception {
-        var request = request("/board/main", "text/html,application/xhtml+xml", Locale.ENGLISH);
-        var response = reject(request, new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR"));
+        MockHttpServletRequest request = request("/board/main", "text/html,application/xhtml+xml", Locale.ENGLISH);
+        MockHttpServletResponse response = reject(request, new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR"));
 
         assertThat(response.getContentType()).startsWith("text/html");
         assertThat(response.getHeader(HttpHeaders.CONTENT_LANGUAGE)).isEqualTo("ko");
@@ -61,30 +62,31 @@ class IpBlockFilterTest {
 
     @Test
     void blockJsonKeepsFormatAndUsesLegacyCountry() throws Exception {
-        var request = request("/api/board/load", "text/html", Locale.ENGLISH);
-        var response = reject(request, new IpLocationResponse("일본", null, null, "일본", true, null));
+        MockHttpServletRequest request = request("/api/board/load", "text/html", Locale.ENGLISH);
+        MockHttpServletResponse response = reject(request, new IpLocationResponse("일본", null, null, "일본", true, null));
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getHeader(HttpHeaders.CONTENT_LANGUAGE)).isEqualTo("ja");
-        var body = mapper.readTree(response.getContentAsString());
+        JsonNode body = mapper.readTree(response.getContentAsString());
         assertThat(body.path("result").asInt()).isEqualTo(-403);
         assertThat(body.path("message").asText()).isEqualTo("ハッキングの疑いがあるため、アクセスをブロックします。");
     }
 
     @Test
     void unknownIpUsesBrowserLanguageOrEnglish() throws Exception {
-        var browser = request("/board/main", "text/html", Locale.forLanguageTag("zh-TW"));
-        var preferred = reject(browser, IpLocationResponse.unknown());
+        MockHttpServletRequest browser = request("/board/main", "text/html", Locale.forLanguageTag("zh-TW"));
+        MockHttpServletResponse preferred = reject(browser, IpLocationResponse.unknown());
         assertThat(preferred.getHeader(HttpHeaders.CONTENT_LANGUAGE)).isEqualTo("zh-Hant");
         assertThat(preferred.getContentAsString()).contains("因疑似駭客攻擊，已封鎖存取。");
 
-        var defaultLanguage = reject(request("/api/board/load", "application/json", null), IpLocationResponse.unknown());
+        MockHttpServletResponse defaultLanguage = reject(request("/api/board/load", "application/json", null),
+                IpLocationResponse.unknown());
         assertThat(defaultLanguage.getHeader(HttpHeaders.CONTENT_LANGUAGE)).isEqualTo("en");
         assertThat(defaultLanguage.getContentAsString()).contains("Access blocked due to suspected hacking.");
     }
 
     private MockHttpServletRequest request(String path, String accept, Locale locale) {
-        var request = new MockHttpServletRequest("GET", path);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
         request.setRemoteAddr(ADDRESS);
         request.addHeader(HttpHeaders.ACCEPT, accept);
         if (locale != null) {
@@ -97,8 +99,8 @@ class IpBlockFilterTest {
     private MockHttpServletResponse reject(MockHttpServletRequest request, IpLocationResponse location) throws Exception {
         when(blocks.isBlocked(ADDRESS)).thenReturn(true);
         when(locations.findForBlockedClient(ADDRESS)).thenReturn(location);
-        var response = new MockHttpServletResponse();
-        var chain = new MockFilterChain();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
         filter.doFilter(request, response, chain);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");

@@ -1,5 +1,6 @@
 package spring.study.kafka.component;
 
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -25,8 +26,8 @@ import static org.mockito.Mockito.*;
 
 class BatchTraceTest {
     @Test void malformedHeadersAndOlderRecordsRemainUntraced() {
-        var dto = ChatMessageRequestDto.builder().id("legacy").build();
-        var header = new org.apache.kafka.common.header.internals.RecordHeaders();
+        ChatMessageRequestDto dto = ChatMessageRequestDto.builder().id("legacy").build();
+        RecordHeaders header = new RecordHeaders();
         KafkaEventHeaders.write(header, 7L, null);
         assertThat(KafkaEventHeaders.eventId(header)).isEqualTo("outbox-7");
         assertThat(KafkaEventHeaders.traceId(header)).isNull();
@@ -36,14 +37,14 @@ class BatchTraceTest {
     }
 
     @Test void failedSocketHandoffIsTracedAndDoesNotMarkTheMessageDelivered() {
-        var traces = new TraceFlow();
-        var redis = mock(StringRedisTemplate.class);
-        var socket = mock(SimpMessagingTemplate.class);
-        var chat = new ChatRealtimePublisher(redis, socket, new KafkaOperationsProperties(), traces);
-        var message = ChatMessageRequestDto.builder().id("retry").roomId("a").build();
-        var failure = new IllegalStateException("send failed");
+        TraceFlow traces = new TraceFlow();
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        SimpMessagingTemplate socket = mock(SimpMessagingTemplate.class);
+        ChatRealtimePublisher chat = new ChatRealtimePublisher(redis, socket, new KafkaOperationsProperties(), traces);
+        ChatMessageRequestDto message = ChatMessageRequestDto.builder().id("retry").roomId("a").build();
+        IllegalStateException failure = new IllegalStateException("send failed");
         doThrow(failure).when(socket).convertAndSend("/sub/chat/room/a", message);
-        try (var ignored = traces.open(UUID.randomUUID().toString())) {
+        try (TraceFlow.Scope ignored = traces.open(UUID.randomUUID().toString())) {
             assertThatThrownBy(() -> chat.publish(message)).isSameAs(failure);
         }
         verify(redis, never()).opsForValue();
@@ -54,26 +55,26 @@ class BatchTraceTest {
     }
 
     @Test void skippingTheFirstRecordDoesNotShiftTheTraceOfTheNextWebSocketSend() {
-        var traces = new TraceFlow();
-        var service = mock(ChatMessageService.class);
-        var redis = mock(StringRedisTemplate.class, RETURNS_DEEP_STUBS);
-        var socket = mock(SimpMessagingTemplate.class);
-        var chat = new ChatRealtimePublisher(redis, socket, new KafkaOperationsProperties(), traces);
-        var consumer = new MessageConsumer(chat, mock(MemberService.class), mock(ChatRoomService.class), service,
+        TraceFlow traces = new TraceFlow();
+        ChatMessageService service = mock(ChatMessageService.class);
+        StringRedisTemplate redis = mock(StringRedisTemplate.class, RETURNS_DEEP_STUBS);
+        SimpMessagingTemplate socket = mock(SimpMessagingTemplate.class);
+        ChatRealtimePublisher chat = new ChatRealtimePublisher(redis, socket, new KafkaOperationsProperties(), traces);
+        MessageConsumer consumer = new MessageConsumer(chat, mock(MemberService.class), mock(ChatRoomService.class), service,
                 mock(NotificationRealtimePublisher.class), mock(IntegrationEventLogService.class), mock(NotificationService.class), mock(PushDelivery.class), traces);
-        var first = ChatMessageRequestDto.builder().id("hidden").roomId("a").build();
-        var second = ChatMessageRequestDto.builder().id("visible").roomId("b").build();
-        var batch = List.of(first, second);
+        ChatMessageRequestDto first = ChatMessageRequestDto.builder().id("hidden").roomId("a").build();
+        ChatMessageRequestDto second = ChatMessageRequestDto.builder().id("visible").roomId("b").build();
+        List<ChatMessageRequestDto> batch = List.of(first, second);
         when(service.checkMessage(batch)).thenReturn(batch);
         when(service.saveBatch(any(), any(), any(), eq(batch))).thenReturn(List.of(second));
         when(redis.hasKey(anyString())).thenReturn(false);
-        var id1 = UUID.randomUUID().toString();
-        var id2 = UUID.randomUUID().toString();
+        String id1 = UUID.randomUUID().toString();
+        String id2 = UUID.randomUUID().toString();
         consumer.consume(batch, List.of(Map.of(KafkaTopics.TRACE_HEADER, id1.getBytes(StandardCharsets.US_ASCII)),
                 Map.of(KafkaTopics.TRACE_HEADER, id2.getBytes(StandardCharsets.US_ASCII))));
         verify(socket).convertAndSend("/sub/chat/room/b", second);
 
-        var recorded = traces.drain();
+        List<TraceFlow.Step> recorded = traces.drain();
         assertThat(recorded.stream().filter(r -> r.traceId().equals(id1))).extracting(TraceFlow.Step::stage)
                 .containsExactly(TraceFlow.Stage.KAFKA_CHAT);
         assertThat(recorded.stream().filter(r -> r.traceId().equals(id2))).extracting(TraceFlow.Step::stage)

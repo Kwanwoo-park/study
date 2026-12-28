@@ -6,6 +6,7 @@ import spring.study.common.time.ServiceTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import spring.study.notification.service.NotificationService;
 import spring.study.todo.repository.TodoRepository;
 import spring.study.todo.dto.TodoResponseDto;
 import spring.study.todo.entity.TodoFrequency;
+import spring.study.todo.entity.TodoSeries;
 import spring.study.todo.service.TodoService;
 import spring.study.todo.service.TodoSeriesService;
 
@@ -125,7 +127,7 @@ class TodoDueNotificationSchedulerTest {
                 CompletableFuture.runAsync(() -> scheduler.sendDueNotifications(third)),
                 CompletableFuture.runAsync(() -> scheduler.sendDueNotifications(third))
         ).join();
-        var pending = todos.findByMember(owner, false, 0, 10);
+        Page<TodoResponseDto> pending = todos.findByMember(owner, false, 0, 10);
         assertThat(pending).extracting(TodoResponseDto::dueDate)
                 .containsExactlyInAnyOrder(sunday.plusWeeks(1), third);
         assertThat(pending).allSatisfy(todo -> {
@@ -141,7 +143,7 @@ class TodoDueNotificationSchedulerTest {
         series.stop(first.seriesId(), owner);
         series.stop(first.seriesId(), owner);
         scheduler.sendDueNotifications(third.plusWeeks(1));
-        var history = todos.findByMember(owner, null, 0, 10);
+        Page<TodoResponseDto> history = todos.findByMember(owner, null, 0, 10);
         assertThat(history).hasSize(3).noneMatch(TodoResponseDto::repeatActive);
     }
 
@@ -150,7 +152,7 @@ class TodoDueNotificationSchedulerTest {
         Member owner = createMember("daily@example.test", "01066667777");
         LocalDate today = ServiceTime.today();
         assertThatThrownBy(() -> start(owner, TodoFrequency.DAILY, null)).isInstanceOf(IllegalArgumentException.class);
-        var first = start(owner, TodoFrequency.DAILY, today.minusWeeks(1));
+        TodoResponseDto first = start(owner, TodoFrequency.DAILY, today.minusWeeks(1));
         scheduler.sendDueNotifications(today.plusDays(1));
         scheduler.sendDueNotifications(today.plusDays(1));
         assertThat(todos.findByMember(owner, null, 0, 10)).extracting(TodoResponseDto::dueDate)
@@ -161,7 +163,7 @@ class TodoDueNotificationSchedulerTest {
 
     private TodoResponseDto start(Member owner, TodoFrequency frequency, LocalDate firstDue) {
         return transactions.write(() -> {
-            var rule = series.start(owner, "독서 회고", "/board/view?id=7", frequency, firstDue);
+            TodoSeries rule = series.start(owner, "독서 회고", "/board/view?id=7", frequency, firstDue);
             return todos.createOccurrence(rule, firstDue);
         });
     }

@@ -17,11 +17,11 @@ import static org.mockito.Mockito.*;
 class SecurityMailQueueTest {
     @Test
     void onlyLeaseHolderSendsAndRetriesAreBounded() {
-        var jobs = mock(SecurityMailRepository.class);
-        var sender = mock(JavaMailSender.class);
-        var service = new SecurityMailQueue(jobs, sender);
+        SecurityMailRepository jobs = mock(SecurityMailRepository.class);
+        JavaMailSender sender = mock(JavaMailSender.class);
+        SecurityMailQueue service = new SecurityMailQueue(jobs, sender);
         ReflectionTestUtils.setField(service, "from", "service@example.test");
-        var job = new SecurityMail(10L, SecurityMail.Kind.PASSWORD);
+        SecurityMail job = new SecurityMail(10L, SecurityMail.Kind.PASSWORD);
         ReflectionTestUtils.setField(job, "id", 1L);
         when(jobs.findRecipient(eq(1L), anyString())).thenReturn(Optional.of(Member.builder().email("account@example.test").build()));
         when(jobs.claim(eq(1L), anyInt(), any(), anyString(), any())).thenReturn(0, 1);

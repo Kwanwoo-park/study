@@ -19,6 +19,8 @@ import spring.study.member.entity.Member;
 import spring.study.notification.dto.NotificationDispatch;
 import spring.study.studio.social.Mention;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @H2JpaTest
@@ -30,13 +32,13 @@ class ActivityOutboxTest {
 
     @Test
     void businessEventsAreContentFreeAndRolledBackTogether() {
-        var actor = Member.builder().id(9L).email("sensitive@example.test").build();
-        var post = Board.builder().id(8L).content("sensitive post").member(actor).build();
+        Member actor = Member.builder().id(9L).email("sensitive@example.test").build();
+        Board post = Board.builder().id(8L).content("sensitive post").member(actor).build();
         events.publishEvent(Mention.post(post));
         events.publishEvent(new NotificationDispatch(123,9));
         events.publishEvent(Activity.personal(Activity.Kind.DIARY,9));
         outbox.flush();
-        var entries = outbox.findAll();
+        List<KafkaOutboxEvent> entries = outbox.findAll();
         assertThat(entries).extracting(KafkaOutboxEvent::getTopic).containsExactlyInAnyOrder(
                 KafkaTopics.NOTIFICATION, KafkaTopics.ACTIVITY,KafkaTopics.ACTIVITY,KafkaTopics.ACTIVITY);
         assertThat(entries).extracting(KafkaOutboxEvent::getPayload).allSatisfy(value ->

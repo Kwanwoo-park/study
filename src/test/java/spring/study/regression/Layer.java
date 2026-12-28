@@ -26,11 +26,11 @@ enum Layer {
     }
 
     static Index index(Resource[] classes) throws IOException {
-        var readers = new CachingMetadataReaderFactory();
+        CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory();
         Map<String, Layer> layers = new HashMap<>();
         Map<String, String> enclosingTypes = new HashMap<>();
-        for (var resource : classes) {
-            var metadata = readers.getMetadataReader(resource).getAnnotationMetadata();
+        for (Resource resource : classes) {
+            AnnotationMetadata metadata = readers.getMetadataReader(resource).getAnnotationMetadata();
             String name = metadata.getClassName();
             String enclosing = metadata.getEnclosingClassName();
             // Records and helpers belong to their enclosing type. Nested beans have their own boundary.

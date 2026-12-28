@@ -1,7 +1,9 @@
 package spring.study.integration;
 
+import kafka.server.BrokerServer;
 import spring.study.common.trace.TraceFlow;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -65,7 +67,7 @@ class KafkaOutboxIntegrationTest {
         for (int attempt = 0; attempt < 9; attempt++) event.recordFailure("previous attempt", LocalDateTime.now().minusSeconds(1));
         Long id = repository.save(event).getId();
 
-        var kafka = broker.getCluster().brokers().values().iterator().next();
+        BrokerServer kafka = broker.getCluster().brokers().values().iterator().next();
         kafka.shutdown();
         kafka.awaitShutdown();
 
@@ -78,10 +80,11 @@ class KafkaOutboxIntegrationTest {
         assertThat(dispatcher.publishPendingEvents().processedCount()).isEqualTo(1);
         assertThat(repository.findById(id)).isEmpty();
 
-        var properties = KafkaTestUtils.consumerProps(broker, "infrastructure-test", false);
-        try (var consumer = new KafkaConsumer<>(properties, new StringDeserializer(), new StringDeserializer())) {
+        Map<String, Object> properties = KafkaTestUtils.consumerProps(broker, "infrastructure-test", false);
+        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(properties, new StringDeserializer(), new StringDeserializer())) {
             broker.consumeFromAnEmbeddedTopic(consumer, KafkaTopics.CHAT);
-            var record = KafkaTestUtils.getSingleRecord(consumer, KafkaTopics.CHAT, Duration.ofSeconds(10));
+            ConsumerRecord<String, String> record = KafkaTestUtils.getSingleRecord(consumer,
+                    KafkaTopics.CHAT, Duration.ofSeconds(10));
             assertThat(new String(record.headers().lastHeader(KafkaTopics.TRACE_HEADER).value(), StandardCharsets.US_ASCII)).isEqualTo(event.getTraceId());
             assertThat(record.key()).isEqualTo("test-room");
             assertThat(record.value()).contains("message-id");

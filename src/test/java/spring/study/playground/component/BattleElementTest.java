@@ -14,8 +14,8 @@ class BattleElementTest {
     private String id;
 
     private void start(BattleElement a, BattleElement b) {
-        var host = new RooftopBattle.Avatar("a", "하늘", AvatarLook.DEFAULT, a);
-        var guest = new RooftopBattle.Avatar("b", "바다", AvatarLook.DEFAULT, b);
+        RooftopBattle.Avatar host = new RooftopBattle.Avatar("a", "하늘", AvatarLook.DEFAULT, a);
+        RooftopBattle.Avatar guest = new RooftopBattle.Avatar("b", "바다", AvatarLook.DEFAULT, b);
         battle = new RooftopBattle(host, guest, 0);
         id = battle.view("b", 0).id();
         battle.act("b", id, "accept", 0, "", 1);
@@ -32,15 +32,15 @@ class BattleElementTest {
     void eachSkillHasTwoAdvantagesTwoWeaknessesAndTwoNeutralMatches() {
         assertThat(BattleMove.SKILLS).hasSize(6);
         assertThat(BattleMove.SKILLS.values()).extracting(BattleMove.Skill::move).doesNotHaveDuplicates();
-        for (var a : values()) {
-            var skill = BattleMove.SKILLS.get(a);
+        for (BattleElement a : values()) {
+            BattleMove.Skill skill = BattleMove.SKILLS.get(a);
             assertThat(skill.move().element).isEqualTo(a);
             assertThat(skill.vs().values()).extracting(BattleMove.Power::percent)
                     .containsExactlyInAnyOrder(80, 80, 100, 100, 120, 120);
-            for (var b : values()) {
+            for (BattleElement b : values()) {
                 assertThat(a.powerAgainst(b) + b.powerAgainst(a)).isEqualTo(200);
                 start(a, b);
-                var result = turn(skill.move().name(), "PULSE");
+                RooftopBattle.View result = turn(skill.move().name(), "PULSE");
                 assertThat(result.me().damage()).isEqualTo(20);
                 assertThat(result.rival().damage()).isEqualTo(skill.vs().get(b).damage());
             }
@@ -50,18 +50,18 @@ class BattleElementTest {
     @Test
     void wrongSkillRejectedWithoutConsumingTurnAndNoConsecutiveUse() {
         start(WATER, EARTH);
-        for (var skill : BattleMove.SKILLS.values()) {
+        for (BattleMove.Skill skill : BattleMove.SKILLS.values()) {
             if (skill.move() == BattleMove.TIDE) continue;
             assertThatThrownBy(() -> turn(skill.move().name(), "PULSE")).hasMessageContaining("내 속성");
         }
         turn("PULSE", "PULSE");
-        var wave = turn("TIDE", "PULSE");
+        RooftopBattle.View wave = turn("TIDE", "PULSE");
         assertThat(wave.me().restored()).isEqualTo(12);
         assertThat(wave.me().stars()).isOne();
         assertThat(wave.rival().damage()).isEqualTo(22);
         assertThatThrownBy(() -> turn("TIDE", "PULSE")).hasMessageContaining("연속");
         turn("PULSE", "PULSE");
-        var blocked = turn("TIDE", "SHIELD");
+        RooftopBattle.View blocked = turn("TIDE", "SHIELD");
         assertThat(blocked.me().restored()).isZero();
         assertThat(blocked.me().damage()).isEqualTo(12);
         assertThat(blocked.rival().damage()).isZero();
@@ -70,7 +70,7 @@ class BattleElementTest {
     @Test
     void quakeBreaksShieldAndGustRewardsPredictingStarMoves() {
         start(EARTH, FIRE);
-        var quake = turn("QUAKE", "SHIELD");
+        RooftopBattle.View quake = turn("QUAKE", "SHIELD");
         assertThat(quake.rival().damage()).isEqualTo(38);
         assertThat(quake.me().damage()).isZero();
         start(AIR, GRASS);
@@ -78,7 +78,7 @@ class BattleElementTest {
         start(AIR, WATER);
         turn("PULSE", "PULSE");
         turn("PULSE", "PULSE");
-        var gust = turn("GUST", "METEOR");
+        RooftopBattle.View gust = turn("GUST", "METEOR");
         assertThat(gust.rival().damage()).isEqualTo(36);
         assertThat(gust.me().damage()).isEqualTo(44);
     }
@@ -86,13 +86,13 @@ class BattleElementTest {
     @Test
     void electricityDrainsOnlyAvailableStarsAfterSpendingAndRespectsShield() {
         start(ELECTRIC, WATER);
-        var hit = turn("VOLT", "PULSE");
+        RooftopBattle.View hit = turn("VOLT", "PULSE");
         assertThat(hit.rival().stars()).isOne();
         assertThat(hit.rival().lostStars()).isOne();
         turn("PULSE", "PULSE");
         assertThat(turn("VOLT", "SHIELD").rival().stars()).isEqualTo(3);
         start(WATER, ELECTRIC);
-        var both = turn("TIDE", "VOLT");
+        RooftopBattle.View both = turn("TIDE", "VOLT");
         assertThat(both.me().stars()).isZero();
         assertThat(both.me().lostStars()).isZero();
         assertThat(both.rival().damage()).isEqualTo(14);
@@ -102,14 +102,14 @@ class BattleElementTest {
     void vinesBlockRecoveryInEitherOrderForOneTurnOnly() {
         start(GRASS, WATER);
         turn("PULSE", "PULSE");
-        var vines = turn("ROOT", "BLOOM");
+        RooftopBattle.View vines = turn("ROOT", "BLOOM");
         assertThat(vines.rival().healBlocked()).isTrue();
         assertThat(vines.rival().restored()).isZero();
         assertThat(vines.rival().heals()).isOne();
         assertThat(turn("PULSE", "BLOOM").rival().restored()).isEqualTo(30);
         start(WATER, GRASS);
         turn("PULSE", "PULSE");
-        var tide = turn("TIDE", "ROOT");
+        RooftopBattle.View tide = turn("TIDE", "ROOT");
         assertThat(tide.me().healBlocked()).isTrue();
         assertThat(tide.me().restored()).isZero();
         assertThat(tide.rival().damage()).isEqualTo(14);

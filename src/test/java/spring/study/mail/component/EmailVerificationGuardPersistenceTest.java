@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -65,10 +66,10 @@ class EmailVerificationGuardPersistenceTest {
         }))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        var savedBlock = attempts.findById(emailDigest).orElseThrow();
+        EmailVerificationAttempt savedBlock = attempts.findById(emailDigest).orElseThrow();
         assertThat(savedBlock.getBlockedEmail()).isEqualTo(EMAIL);
 
-        var newGuard = new EmailVerificationGuard(attempts);
+        EmailVerificationGuard newGuard = new EmailVerificationGuard(attempts);
         assertThat(newGuard.isBlocked(emailDigest)).isTrue();
         assertThatThrownBy(() -> newGuard.requireAllowed(emailDigest)).isInstanceOf(ResponseStatusException.class);
     }
@@ -81,7 +82,7 @@ class EmailVerificationGuardPersistenceTest {
         Instant legacyBlockedAt = Instant.now().minus(Duration.ofDays(2));
         jdbc.update("INSERT INTO email_verification_attempt (email_digest, blocked_at) VALUES (?, ?)",
                 legacyDigest, Timestamp.from(legacyBlockedAt));
-        var legacyBlock = attempts.findById(legacyDigest).orElseThrow();
+        EmailVerificationAttempt legacyBlock = attempts.findById(legacyDigest).orElseThrow();
         assertThat(legacyBlock.getBlockedEmail()).isNull();
 
         jdbc.update("INSERT INTO email_verification_attempt (email_digest) VALUES (?)", pendingDigest);
@@ -92,7 +93,7 @@ class EmailVerificationGuardPersistenceTest {
         assertThatThrownBy(() -> guard.requireAllowedForSend(legacyDigest, "legacy@example.test"))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        var updatedBlock = attempts.findById(legacyDigest).orElseThrow();
+        EmailVerificationAttempt updatedBlock = attempts.findById(legacyDigest).orElseThrow();
         assertThat(updatedBlock.getBlockedEmail()).isEqualTo("legacy@example.test");
         assertThat(updatedBlock.getBlockedAt()).isEqualTo(legacyBlock.getBlockedAt());
     }
@@ -102,7 +103,7 @@ class EmailVerificationGuardPersistenceTest {
         String emailDigest = "f".repeat(64);
 
         guard.block(emailDigest, EMAIL);
-        var original = attempts.findById(emailDigest).orElseThrow();
+        EmailVerificationAttempt original = attempts.findById(emailDigest).orElseThrow();
         assertThat(original.getBlockedEmail()).isEqualTo(EMAIL);
         assertThat(original.getBlockedAt()).isNotNull();
         assertThat(guard.isBlocked(emailDigest)).isTrue();
@@ -111,7 +112,7 @@ class EmailVerificationGuardPersistenceTest {
         assertThatThrownBy(() -> guard.requireAllowedForSend(emailDigest, EMAIL))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        var saved = attempts.findById(emailDigest).orElseThrow();
+        EmailVerificationAttempt saved = attempts.findById(emailDigest).orElseThrow();
         assertThat(saved.getBlockedAt()).isEqualTo(original.getBlockedAt());
         assertThat(saved.getBlockedEmail()).isEqualTo(EMAIL);
     }
@@ -119,8 +120,8 @@ class EmailVerificationGuardPersistenceTest {
     @Test
     void simultaneousFailuresLeaveOnePermanentBlock() throws Exception {
         String emailDigest = "2".repeat(64);
-        var workers = Executors.newFixedThreadPool(6);
-        var start = new CountDownLatch(1);
+        ExecutorService workers = Executors.newFixedThreadPool(6);
+        CountDownLatch start = new CountDownLatch(1);
         List<Future<?>> requests = new ArrayList<>();
         try {
             for (int index = 0; index < 6; index++) {
@@ -132,7 +133,7 @@ class EmailVerificationGuardPersistenceTest {
             }
             start.countDown();
 
-            for (var request : requests) request.get(10, TimeUnit.SECONDS);
+            for (Future<?> request : requests) request.get(10, TimeUnit.SECONDS);
             assertThat(guard.listBlocked().stream().filter(block -> block.getEmailDigest().equals(emailDigest)))
                     .singleElement().satisfies(block -> {
                         assertThat(block.getBlockedEmail()).isEqualTo(EMAIL);

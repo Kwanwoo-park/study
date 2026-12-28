@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Import;
 import spring.study.H2JpaTest;
 import spring.study.common.trace.TraceFlow;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,14 +31,14 @@ class DiagnosticsPersistenceTest {
         history.compact(now);
         assertThat(history.window(1)).extracting(ResourcePoint::getHeapBytes).containsExactly(40L);
         assertThat(history.window(7)).extracting(ResourcePoint::getHeapBytes).containsExactly(40L, 30L, 15L);
-        var points = history.window(30);
+        List<ResourcePoint> points = history.window(30);
         assertThat(points).hasSize(3);
         assertThat(points.get(2).samples).isEqualTo(2);
         assertThat(points.get(2).gcCount).isEqualTo(4);
     }
 
     private void sample(long at, String deploy, long heap) {
-        var p = new ResourcePoint();
+        ResourcePoint p = new ResourcePoint();
         p.sampledAt = at;
         p.deployment = deploy;
         p.heapBytes = heap;
@@ -47,11 +48,11 @@ class DiagnosticsPersistenceTest {
     }
 
     @Test void timelineSeparatesNestedScopesAndOmitsExpiredSteps() {
-        var id = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
         long now = System.currentTimeMillis();
-        try (var flow = flowRecorder.open(id.toString())) {
+        try (TraceFlow.Scope flow = flowRecorder.open(id.toString())) {
             assertThat(flowRecorder.link()).isEqualTo(id.toString());
-            try (var ignored = flowRecorder.open(UUID.randomUUID().toString())) {
+            try (TraceFlow.Scope ignored = flowRecorder.open(UUID.randomUUID().toString())) {
                 flowRecorder.add(now, TraceFlow.Stage.WEBSOCKET, TraceFlow.Result.FAILED);
             }
             flowRecorder.add(now, TraceFlow.Stage.KAFKA_SEND, TraceFlow.Result.RETRY);

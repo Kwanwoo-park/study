@@ -59,7 +59,7 @@ class ApiSecurityConfigTest {
     void newApisFailClosedAndAdminApisRequireTheAdminRole() throws Exception {
         for (String path : new String[]{"/api/new-feature", "/api/member/search", "/api/mobile/auth/me",
                 "/api/appeal/context", "/api/member/duplicateCheck", "/api/admin/member/online"}) {
-            var denied = send("GET", path);
+            MockHttpServletResponse denied = send("GET", path);
             assertThat(denied.getStatus()).as(path).isEqualTo(401);
             assertThat(denied.getContentAsString()).contains("\"result\":-10");
             assertThat(denied.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -73,19 +73,19 @@ class ApiSecurityConfigTest {
 
     @Test
     void browserWritesKeepCsrfAndOnlyVerifiedBearerRequestsCanSkipIt() throws Exception {
-        var csrf = send("GET", "/api/member/csrf");
-        var cookie = csrf.getCookie("__Host-STUDY-CSRF");
-        var login = new MockHttpServletRequest("PATCH", "/api/member/login");
+        MockHttpServletResponse csrf = send("GET", "/api/member/csrf");
+        Cookie cookie = csrf.getCookie("__Host-STUDY-CSRF");
+        MockHttpServletRequest login = new MockHttpServletRequest("PATCH", "/api/member/login");
         assertThat(send("PATCH", "/api/member/login").getStatus()).isEqualTo(403);
         assertThat(send("POST", "/api/member/admin-login").getStatus()).isEqualTo(403);
         login.setCookies(cookie);
         login.addHeader("X-Study-CSRF", csrf.getContentAsString());
         assertThat(send(login).getStatus()).isEqualTo(204);
-        var write = new MockHttpServletRequest("PATCH", "/api/member/visibility");
-        var access = new Cookie(JwtCookieService.ACCESS_COOKIE, "user");
+        MockHttpServletRequest write = new MockHttpServletRequest("PATCH", "/api/member/visibility");
+        Cookie access = new Cookie(JwtCookieService.ACCESS_COOKIE, "user");
         write.setCookies(access);
         assertThat(send(write).getStatus()).isEqualTo(403);
-        var authorized = new MockHttpServletRequest("PATCH", "/api/member/visibility");
+        MockHttpServletRequest authorized = new MockHttpServletRequest("PATCH", "/api/member/visibility");
         authorized.setCookies(access, cookie);
         authorized.addHeader("X-Study-CSRF", csrf.getContentAsString());
         assertThat(send(authorized).getStatus()).isEqualTo(204);
@@ -95,7 +95,7 @@ class ApiSecurityConfigTest {
     }
 
     private MockHttpServletResponse bearer(String method, String path, String token) throws Exception {
-        var request = new MockHttpServletRequest(method, path);
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         request.addHeader("Authorization", "Bearer " + token);
         return send(request);
     }
@@ -105,7 +105,7 @@ class ApiSecurityConfigTest {
     }
 
     private MockHttpServletResponse send(MockHttpServletRequest request) throws Exception {
-        var response = new MockHttpServletResponse();
+        MockHttpServletResponse response = new MockHttpServletResponse();
         security.doFilter(request, response, (req, res) -> {
             if (request.getRequestURI().equals("/api/member/csrf")) {
                 res.getWriter().write(((CsrfToken) req.getAttribute(CsrfToken.class.getName())).getToken());
@@ -121,11 +121,11 @@ class ApiSecurityConfigTest {
     @Import({RateLimitTestConfig.class, ApiSecurityConfig.class, BoardPaymentSecurity.class})
     static class Config {
         @Bean JwtAuthenticationFilter jwt() {
-            var provider = mock(JwtTokenProvider.class);
-            var cache = mock(MemberTokenCacheService.class);
+            JwtTokenProvider provider = mock(JwtTokenProvider.class);
+            MemberTokenCacheService cache = mock(MemberTokenCacheService.class);
             for (Role role : new Role[]{Role.USER, Role.ADMIN}) {
                 String token = role == Role.USER ? "user" : "admin";
-                var member = Member.builder().id(role == Role.USER ? 1L : 2L).email(token + "@example.test").role(role).build();
+                Member member = Member.builder().id(role == Role.USER ? 1L : 2L).email(token + "@example.test").role(role).build();
                 when(provider.parse(token, "access")).thenReturn(new TokenClaims(member.getId(), member.getEmail(),
                         role.getValue(), "access", "test", Instant.now().plusSeconds(600), "test-session", Instant.now()));
                 when(cache.findOrLoad(eq(member.getId()), any())).thenReturn(Optional.of(member));

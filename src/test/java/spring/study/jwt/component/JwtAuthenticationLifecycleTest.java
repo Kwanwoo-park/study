@@ -108,19 +108,19 @@ class JwtAuthenticationLifecycleTest {
     @ParameterizedTest
     @ValueSource(longs = {60, 600, 1900})
     void renewalDoesNotExtendTheAdminDownloadWindow(long secondsAgo) throws Exception {
-        var admin = Member.builder().id(17L).email("admin@example.test").role(Role.ADMIN)
+        Member admin = Member.builder().id(17L).email("admin@example.test").role(Role.ADMIN)
                 .lastLoginTime(LocalDateTime.now()).build();
-        var then = Instant.now().minusSeconds(secondsAgo).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
-        var refresh = provider.createRefreshToken(admin, "browser", then);
+        Instant then = Instant.now().minusSeconds(secondsAgo).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        IssuedToken refresh = provider.createRefreshToken(admin, "browser", then);
         when(refreshTokens.isValid(refresh.jti(), admin.getId())).thenReturn(true);
         when(cache.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
         request.setRequestURI("/api/admin/files/fixture/download");
         request.setCookies(new Cookie(JwtCookieService.REFRESH_COOKIE, refresh.value()));
-        var method = new HandlerMethod(mock(AdminFileController.class),
+        HandlerMethod method = new HandlerMethod(mock(AdminFileController.class),
                 AdminFileController.class.getMethod("download", String.class));
         filter.doFilter(request, response, (req, res) ->
                 assertThat(new AdminSessionCheck().preHandle(request, response, method)).isEqualTo(secondsAgo < 600));
-        var token = response.getCookie(JwtCookieService.ACCESS_COOKIE).getValue();
+        String token = response.getCookie(JwtCookieService.ACCESS_COOKIE).getValue();
         assertThat(provider.parse(token, "access").adminVerifiedAt()).isEqualTo(then);
         assertThat(response.getStatus()).isEqualTo(secondsAgo < 600 ? 200 : 403);
         if (secondsAgo >= 600) assertThat(response.getContentAsString()).contains("ADMIN_RELOGIN_REQUIRED");

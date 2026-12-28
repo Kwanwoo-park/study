@@ -3,6 +3,7 @@ package spring.study.integration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import spring.study.common.component.RateLimit.Bucket;
 import spring.study.common.component.RequestRateLimiter;
@@ -13,7 +14,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.*;
 import static spring.study.common.component.RateLimit.*;
@@ -24,21 +27,21 @@ class RedisRateLimitIntegrationTest {
 
     @Test
     void concurrentSessionsShareBurstLimits() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var web = new RequestRateLimiter(redis);
-            var mobile = new RequestRateLimiter(new StringRedisTemplate(server.connection()));
-            var user = MEMBER.forSubject(member(7));
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            RequestRateLimiter web = new RequestRateLimiter(redis);
+            RequestRateLimiter mobile = new RequestRateLimiter(new StringRedisTemplate(server.connection()));
+            Bucket user = MEMBER.forSubject(member(7));
             web.check(List.of(MEMBER.forSubject(member(8))));
-            var calls = new ArrayList<Callable<Boolean>>();
+            ArrayList<Callable<Boolean>> calls = new ArrayList<>();
             for (int i = 0; i < 20; i++) {
                 calls.add(() -> allowed(web, user));
                 calls.add(() -> allowed(mobile, user));
             }
-            var workers = Executors.newFixedThreadPool(8);
+            ExecutorService workers = Executors.newFixedThreadPool(8);
             try {
                 int accepted = 0;
-                for (var result : workers.invokeAll(calls)) if (result.get()) accepted++;
+                for (Future<Boolean> result : workers.invokeAll(calls)) if (result.get()) accepted++;
                 assertThat(accepted).isEqualTo(20);
             } finally {
                 workers.shutdownNow();
@@ -48,7 +51,7 @@ class RedisRateLimitIntegrationTest {
             assertThat(allowed(mobile, user)).isTrue();
             assertThat(allowed(web, user)).isFalse();
 
-            var guest = GUEST.forSubject(ip("192.0.2.1"));
+            Bucket guest = GUEST.forSubject(ip("192.0.2.1"));
             for (int i = 0; i < 10; i++) web.check(List.of(guest));
             assertThat(allowed(mobile, guest)).isFalse();
             Thread.sleep(1050);
@@ -59,15 +62,15 @@ class RedisRateLimitIntegrationTest {
 
     @Test
     void overlappingLimitsWaitLongestWithoutCharge() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var limits = new RequestRateLimiter(redis);
-            var user = MEMBER.forSubject(member(10));
-            var write = WRITE.forSubject(member(10));
-            var transfer = TRANSFER.forSubject(member(10));
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            RequestRateLimiter limits = new RequestRateLimiter(redis);
+            Bucket user = MEMBER.forSubject(member(10));
+            Bucket write = WRITE.forSubject(member(10));
+            Bucket transfer = TRANSFER.forSubject(member(10));
             // Seed the rolling windows from the same clock as rate-limit.lua.
             long now;
-            try (var client = server.connection().getConnection()) {
+            try (RedisConnection client = server.connection().getConnection()) {
                 now = client.serverCommands().time();
             }
             redis.opsForList().leftPushAll(user.key(), Collections.nCopies(300, Long.toString(now - 40000)));
@@ -87,9 +90,9 @@ class RedisRateLimitIntegrationTest {
 
     @Test
     void accountAndIpHaveIndependentBudgetsAcrossEndpoints() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var limits = new RequestRateLimiter(redis);
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            RequestRateLimiter limits = new RequestRateLimiter(redis);
             String address = ip("192.0.2.13");
             String account = email("Member@example.test");
             assertThat(account).isEqualTo(email(" member@EXAMPLE.TEST ")).doesNotContain("@");
@@ -112,10 +115,10 @@ class RedisRateLimitIntegrationTest {
 
     @Test
     void adminFailuresAreSharedAcrossChannelsAndIndependentOfMailAndEnrollment() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var web = new RequestRateLimiter(redis);
-            var mobile = new RequestRateLimiter(new StringRedisTemplate(server.connection()));
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            RequestRateLimiter web = new RequestRateLimiter(redis);
+            RequestRateLimiter mobile = new RequestRateLimiter(new StringRedisTemplate(server.connection()));
             String address = email("admin@example.test");
             String account = member(9);
             for (int i = 0; i < 3; i++) web.check(SEND_CODE, address);
@@ -127,7 +130,7 @@ class RedisRateLimitIntegrationTest {
             for (int i = 0; i < 6; i++) mobile.requireAvailable(ADMIN_VERIFY, account);
             assertThat(redis.hasKey(key)).isFalse();
             for (int i = 0; i < 5; i++) {
-                var channel = i % 2 == 0 ? web : mobile;
+                RequestRateLimiter channel = i % 2 == 0 ? web : mobile;
                 channel.requireAvailable(ADMIN_VERIFY, account);
                 channel.check(ADMIN_VERIFY, account);
             }

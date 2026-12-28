@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import spring.study.H2JpaTest;
 import spring.study.board.dto.BoardBookmarkDto;
 import spring.study.board.dto.BoardCursor;
@@ -16,6 +19,9 @@ import spring.study.common.entity.CommonVisibility;
 import spring.study.follow.entity.Follow;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,25 +38,28 @@ class BoardBookmarkPersistenceTest {
         Board one = em.persist(Board.builder().content("one").member(author).build());
         Board two = em.persist(Board.builder().content("two").member(author).build());
         em.flush();
-        var time = java.time.LocalDateTime.of(2001, 1, 1, 12, 0);
+        LocalDateTime time = LocalDateTime.of(2001, 1, 1, 12, 0);
         em.getEntityManager().createQuery("update board b set b.registerTime = :t").setParameter("t", time).executeUpdate();
         em.clear();
-        var size = org.springframework.data.domain.PageRequest.of(0, 1);
-        var first = boards.homeFeed(author, null, null, size);
+        PageRequest size = PageRequest.of(0, 1);
+        Slice<Board> first = boards.homeFeed(author, null, null, size);
         assertThat(first.hasNext()).isTrue();
         assertThat(first.getContent().get(0).getId()).isEqualTo(two.getId());
-        var page = BoardFeedPage.from(first, BoardCursor.parse(0, 1, null), () -> boards.countHomeFeed(author), BoardResponseDto::new);
+        BoardFeedPage page = BoardFeedPage.from(first, BoardCursor.parse(0, 1, null),
+                () -> boards.countHomeFeed(author), BoardResponseDto::new);
         assertThat(page.response()).containsEntry("nextCursor", 2).containsEntry("totalCount", 2L);
-        var anchor = BoardCursor.parse(1, 1, page.nextBefore());
+        BoardCursor anchor = BoardCursor.parse(1, 1, page.nextBefore());
         assertThat(anchor.pageable().getOffset()).isZero();
-        var newer = em.persist(Board.builder().content("newer").member(em.find(Member.class, author.getId())).build());
+        Board newer = em.persist(Board.builder().content("newer").member(em.find(Member.class, author.getId())).build());
         em.flush();
         em.getEntityManager().createQuery("update board b set b.registerTime = :t where b.id = :id")
                 .setParameter("t", time.plusMinutes(1)).setParameter("id", newer.getId()).executeUpdate();
         em.clear();
-        var last = boards.homeFeed(author, anchor.time(), anchor.id(), anchor.pageable());
+        Slice<Board> last = boards.homeFeed(author, anchor.time(), anchor.id(), anchor.pageable());
         assertThat(last).extracting(Board::getId).containsExactly(one.getId());
-        var result = BoardFeedPage.from(last, anchor, () -> { throw new AssertionError("Keyset pages must not count the feed"); }, BoardResponseDto::new);
+        BoardFeedPage result = BoardFeedPage.from(last, anchor, () -> {
+            throw new AssertionError("Keyset pages must not count the feed");
+        }, BoardResponseDto::new);
         assertThat(result.response()).containsEntry("nextCursor", 0).doesNotContainKeys("nextBefore", "totalCount");
         em.find(Board.class, one.getId()).changeVisibility(CommonVisibility.PRIVATE);
         assertThat(boards.profileFeed(author, false, anchor.time(), anchor.id(), size)).isEmpty();
@@ -64,7 +73,7 @@ class BoardBookmarkPersistenceTest {
         Board post = em.persist(Board.builder().content("가".repeat(150)).member(author).build());
         em.persist(BoardImg.builder().board(post).imgSrc("/img/first.webp").build());
         em.persist(BoardImg.builder().board(post).imgSrc("/img/second.webp").build());
-        var ids = java.util.List.of(post.getId());
+        List<Long> ids = List.of(post.getId());
         assertThat(boards.sharedPreviews(ids, reader)).containsExactly(
                 new BoardBookmarkDto(post.getId(), author.getName(), "가".repeat(120), "/img/first.webp"));
         post.changeVisibility(CommonVisibility.PRIVATE);
@@ -116,7 +125,7 @@ class BoardBookmarkPersistenceTest {
         em.flush();
         em.clear();
 
-        var firstPage = bookmarks.list(reader, 0);
+        Page<BoardBookmarkDto> firstPage = bookmarks.list(reader, 0);
         assertThat(firstPage.getTotalElements()).isEqualTo(21);
         assertThat(firstPage.getContent()).hasSize(20);
         assertThat(firstPage.getContent().get(0).boardId()).isEqualTo(withImages.getId());

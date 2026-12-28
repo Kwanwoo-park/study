@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -32,7 +33,7 @@ class StaticResourceHandlingTest {
 
     @Test
     void legacyWorkerUrlServesRetirementScript() throws Exception {
-        var response = mvc.perform(get("/service-worker.js").header("Service-Worker", "script"))
+        MockHttpServletResponse response = mvc.perform(get("/service-worker.js").header("Service-Worker", "script"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse();
 
@@ -42,10 +43,10 @@ class StaticResourceHandlingTest {
 
     @Test
     void legacyProfileAssetResolvesOnEveryPage() throws Exception {
-        var member = Member.builder().profile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg").build();
+        Member member = Member.builder().profile("KakaoTalk_Photo_2023-04-14-21-36-15.jpeg").build();
 
         assertThat(member.getProfile()).isEqualTo(Member.DEFAULT_PROFILE);
-        var response = mvc.perform(get(member.getProfile()).accept("image/*"))
+        MockHttpServletResponse response = mvc.perform(get(member.getProfile()).accept("image/*"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse();
 

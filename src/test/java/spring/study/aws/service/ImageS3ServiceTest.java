@@ -9,10 +9,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import spring.study.aws.component.ImageDeletionWorker;
+import spring.study.aws.entity.ImageDeletion;
 import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
 import spring.study.common.component.ImageFiles;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -30,13 +34,13 @@ class ImageS3ServiceTest {
     @Test
     void paidPhotosOnlyStoreEncryptedBytesInTheImageBucket() throws Exception {
         ReflectionTestUtils.setField(service, "bucketName", "test-images");
-        var file = file("photo.jpg");
-        var key = BoardImg.paidObjectKey(file.getOriginalFilename());
-        var photo = service.uploadPaidPhoto(file, key);
-        var put = ArgumentCaptor.forClass(PutObjectRequest.class);
-        var body = ArgumentCaptor.forClass(RequestBody.class);
+        MockMultipartFile file = file("photo.jpg");
+        String key = BoardImg.paidObjectKey(file.getOriginalFilename());
+        BoardImg photo = service.uploadPaidPhoto(file, key);
+        ArgumentCaptor<PutObjectRequest> put = ArgumentCaptor.forClass(PutObjectRequest.class);
+        ArgumentCaptor<RequestBody> body = ArgumentCaptor.forClass(RequestBody.class);
         verify(s3).putObject(put.capture(), body.capture());
-        var encrypted = body.getValue().contentStreamProvider().newStream().readAllBytes();
+        byte[] encrypted = body.getValue().contentStreamProvider().newStream().readAllBytes();
         assertThat(put.getValue().contentType()).isEqualTo("application/octet-stream");
         assertThat(encrypted).isNotEqualTo(file.getBytes());
         assertThat(photo.getPhotoKey()).hasSize(32);
@@ -52,7 +56,7 @@ class ImageS3ServiceTest {
         for (String type : List.of("jpg", "png", "gif")) {
             byte[] data = file("photo." + type).getBytes();
             int offset = switch (type) { case "jpg" -> 2; case "png" -> 33; default -> data.length - 1; };
-            var out = new java.io.ByteArrayOutputStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
             out.write(data, 0, offset);
             switch (type) {
                 case "jpg" -> out.writeBytes(new byte[]{-1,-31,0,37,69,120,105,102,0,0,
@@ -61,7 +65,7 @@ class ImageS3ServiceTest {
                 case "gif" -> out.writeBytes(new byte[]{33,-2,3,'G','P','S',0});
             }
             out.write(data, offset, data.length - offset);
-            var clean = spring.study.common.component.PhotoPrivacy.clean(new MockMultipartFile("file", out.toByteArray()));
+            byte[] clean = spring.study.common.component.PhotoPrivacy.clean(new MockMultipartFile("file", out.toByteArray()));
             assertThat(new String(clean, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain("GPS");
             if (type.equals("jpg")) assertThat(clean).containsSubsequence(new byte[]{1,18,0,3,0,0,0,1,0,6});
             assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(clean)).getWidth()).isEqualTo(3);
@@ -99,7 +103,7 @@ class ImageS3ServiceTest {
         service.deleteImgSrc(List.of("https://example.test/diary.gif"));
 
         verifyNoInteractions(s3);
-        var queued = ArgumentCaptor.forClass(spring.study.aws.entity.ImageDeletion.class);
+        ArgumentCaptor<ImageDeletion> queued = ArgumentCaptor.forClass(ImageDeletion.class);
         verify(jobs, times(3)).save(queued.capture());
         stubUrls();
         queued.getAllValues().forEach(job -> service.removeIfUnused(job.getLocation()));
@@ -112,9 +116,9 @@ class ImageS3ServiceTest {
     @Test
     void workerLeavesSharedImagesAndRetriesStorageFailures() {
         stubUrls();
-        var worker = new spring.study.aws.component.ImageDeletionWorker(jobs, service);
-        var shared = new spring.study.aws.entity.ImageDeletion("shared.jpg");
-        var failed = new spring.study.aws.entity.ImageDeletion("retry.jpg");
+        ImageDeletionWorker worker = new ImageDeletionWorker(jobs, service);
+        ImageDeletion shared = new ImageDeletion("shared.jpg");
+        ImageDeletion failed = new ImageDeletion("retry.jpg");
         when(jobs.findFirst50ByDueAtLessThanEqualOrderByDueAtAscIdAsc(any())).thenReturn(List.of(shared, failed));
         when(jobs.inUse(argThat(values -> values.contains("https://test-images.example.test/shared.jpg")))).thenReturn(true);
         doThrow(new IllegalStateException("storage unavailable")).when(s3).deleteObject(any(DeleteObjectRequest.class));
@@ -137,7 +141,7 @@ class ImageS3ServiceTest {
 
     private void stubUrls() {
         ReflectionTestUtils.setField(service, "bucketName", "test-images");
-        var urls = mock(S3Utilities.class);
+        S3Utilities urls = mock(S3Utilities.class);
         when(s3.utilities()).thenReturn(urls);
         when(urls.getUrl(any(GetUrlRequest.class))).thenAnswer(call ->
                 new java.net.URL("https://test-images.example.test/" + call.getArgument(0, GetUrlRequest.class).key()));
@@ -145,9 +149,9 @@ class ImageS3ServiceTest {
 
     private MockMultipartFile file(String name) {
         try {
-            var data = new java.io.ByteArrayOutputStream();
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
             String format = name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
-            var image = new java.awt.image.BufferedImage(3, 3, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            BufferedImage image = new BufferedImage(3, 3, BufferedImage.TYPE_INT_RGB);
             javax.imageio.ImageIO.write(image, format, data);
             return new MockMultipartFile("file", name, "image/" + format, data.toByteArray());
         } catch (IOException failure) { throw new AssertionError(failure); }

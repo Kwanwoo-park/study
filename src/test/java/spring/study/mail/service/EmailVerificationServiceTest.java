@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
+import org.mockito.InOrder;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -32,6 +33,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.*;
@@ -70,7 +72,7 @@ class EmailVerificationServiceTest {
         String code = mailedCode();
         assertThat(code).matches(purpose == EmailVerificationPurpose.EMAIL ? "[A-Za-z0-9]{8}" : "\\d{6}");
         String challenge = challenge(code);
-        var order = inOrder(sender, values);
+        InOrder order = inOrder(sender, values);
         order.verify(sender).send(message);
         order.verify(values).set(codeKey(purpose), challenge, Duration.ofMinutes(5));
         when(values.get(codeKey(purpose))).thenReturn(challenge);
@@ -84,7 +86,7 @@ class EmailVerificationServiceTest {
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
 
         if (purpose == EmailVerificationPurpose.PASSWORD_CHANGE) {
-            var proof = key(purpose, "verified");
+            String proof = key(purpose, "verified");
             when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(codeKey(purpose), proof)),
                     eq(challenge), eq(digest(SESSION)), eq("600"))).thenReturn(1L, 0L);
             when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(proof)), eq(digest(SESSION))))
@@ -155,7 +157,7 @@ class EmailVerificationServiceTest {
         assertThat(message.getAllRecipients()).singleElement().hasToString(EMAIL);
         String code = mailedCode();
 
-        var order = inOrder(sender, values);
+        InOrder order = inOrder(sender, values);
         order.verify(sender).send(message);
         order.verify(values).set(registrationKey(attempt), EMAIL + "\n" + digest(code), Duration.ofMinutes(5));
     }
@@ -351,7 +353,7 @@ class EmailVerificationServiceTest {
     }
 
     private String mailedCode() throws Exception {
-        var matcher = Pattern.compile("<p class=\"verification-code\"[^>]*>([^<]+)</p>").matcher((String) message.getContent());
+        Matcher matcher = Pattern.compile("<p class=\"verification-code\"[^>]*>([^<]+)</p>").matcher((String) message.getContent());
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
     }

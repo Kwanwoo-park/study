@@ -26,10 +26,10 @@ class ActivitySummaryTest {
     }
 
     private void complete(long memberId, String pattern) {
-        var member = Member.builder().id(memberId).build();
+        Member member = Member.builder().id(memberId).build();
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(member, null, List.of()));
-        var request = new MockHttpServletRequest();
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, pattern);
         stats.afterCompletion(request, new MockHttpServletResponse(), this, null);
     }
@@ -65,7 +65,7 @@ class ActivitySummaryTest {
 
     @Test
     void repeatedRequestsCountOnlyOnceAndReturnUsesYesterdayAsDenominator() {
-        var today = LocalDate.of(2026, 12, 17);
+        LocalDate today = LocalDate.of(2026, 12, 17);
         stats.visit(today.minusDays(14), 8, "board");
         stats.visit(today.minusDays(1), 1, "board");
         stats.visit(today.minusDays(1), 2, "todo");
@@ -74,7 +74,7 @@ class ActivitySummaryTest {
         stats.visit(today, 3, "todo");
         stats.visit(today, 4, "todo");
         assertThat(stats.snapshot()).hasSize(2);
-        var row = stats.snapshot().get(0);
+        ActivitySummary.Day row = stats.snapshot().get(0);
         assertThat(row.members()).isEqualTo(3);
         assertThat(row.returning()).isOne();
         assertThat(row.returnPercent()).isEqualTo(50);

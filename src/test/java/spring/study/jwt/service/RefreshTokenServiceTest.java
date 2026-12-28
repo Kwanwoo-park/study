@@ -19,12 +19,16 @@ import spring.study.jwt.component.JwtFilterFixture;
 import spring.study.jwt.component.JwtTokenProvider;
 import spring.study.jwt.component.LoginSessions;
 import spring.study.jwt.component.RefreshTokenRotation;
+import spring.study.jwt.component.SessionRenewal;
+import spring.study.jwt.dto.AuthenticationTokens;
 import spring.study.jwt.dto.IssuedToken;
+import spring.study.jwt.dto.TokenClaims;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.component.PasswordChangeSecurity;
 import spring.study.member.service.UserService;
 import spring.study.member.repository.MemberRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import spring.study.jwt.entity.RefreshToken;
 import spring.study.jwt.entity.TokenName;
 import spring.study.jwt.facade.JwtAuthenticationFacade;
 import spring.study.jwt.repository.RefreshTokenRepository;
@@ -35,7 +39,9 @@ import spring.study.member.service.MemberService;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -141,14 +147,14 @@ class RefreshTokenServiceTest {
         Member member = member(21L);
         Duration ttl = Duration.ofDays(1);
         refreshTokenService.save("old-token", member, ttl);
-        var start = new CountDownLatch(1);
-        var workers = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
         try {
-            var first = workers.submit(() -> {
+            Future<Boolean> first = workers.submit(() -> {
                 start.await();
                 return rotation.rotate("old-token", "first-new-token", member, ttl, null);
             });
-            var second = workers.submit(() -> {
+            Future<Boolean> second = workers.submit(() -> {
                 start.await();
                 return rotation.rotate("old-token", "second-new-token", member, ttl, null);
             });
@@ -200,10 +206,10 @@ class RefreshTokenServiceTest {
         assertThat(refreshTokenService.isValid("rotated-device", member.getId())).isFalse();
 
         when(memberTokenCacheService.findOrLoad(eq(member.getId()), any(Duration.class))).thenReturn(Optional.of(member));
-        var filter = JwtFilterFixture.create(provider, memberService, new JwtCookieService(),
+        JwtAuthenticationFilter filter = JwtFilterFixture.create(provider, memberService, new JwtCookieService(),
                 refreshTokenService, memberTokenCacheService, mock(OnlineUserService.class), rotation);
         for (String session : new String[]{removed, retained}) {
-            var request = new MockHttpServletRequest();
+            MockHttpServletRequest request = new MockHttpServletRequest();
             request.addHeader("Authorization", "Bearer " + provider.createAccessToken(member, session).value());
             try {
                 filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
@@ -220,7 +226,7 @@ class RefreshTokenServiceTest {
     void passwordChangeClosesAllSessionsOnlyForThatMember() {
         Member first = members.saveAndFlush(member(null));
         Member other = member(999L);
-        var ttl = Duration.ofDays(2);
+        Duration ttl = Duration.ofDays(2);
         refreshTokenService.saveSession("first-web", first, ttl, null, "web-session", "WEB");
         refreshTokenService.saveSession("first-app", first, ttl, null, "app-session", "MOBILE");
         refreshTokenService.saveSession("other-web", other, ttl, null, "unrelated", "WEB");
@@ -239,21 +245,21 @@ class RefreshTokenServiceTest {
 
     @Test
     void aReplayedMobileRefreshRevokesOnlyItsDeviceAfterTheConcurrencyWindow() {
-        var provider = JwtFilterFixture.tokens();
-        var owner = member(41L);
-        var old = provider.createRefreshToken(owner, "device");
-        var claims = provider.parse(old.value(), TokenName.REFRESH.getValue());
-        var ttl = provider.refreshTokenDuration();
+        JwtTokenProvider provider = JwtFilterFixture.tokens();
+        Member owner = member(41L);
+        IssuedToken old = provider.createRefreshToken(owner, "device");
+        TokenClaims claims = provider.parse(old.value(), TokenName.REFRESH.getValue());
+        Duration ttl = provider.refreshTokenDuration();
         refreshTokenService.saveSession(old.jti(), owner, ttl, null, "device", "MOBILE");
         refreshTokenService.saveSession("other-token", owner, ttl, null, "browser", "WEB");
-        var renewal = new spring.study.jwt.component.SessionRenewal(provider, memberService,
+        SessionRenewal renewal = new SessionRenewal(provider, memberService,
                 refreshTokenService, memberTokenCacheService, rotation);
-        var next = renewal.rotateTokens(owner, claims, null).orElseThrow();
+        AuthenticationTokens next = renewal.rotateTokens(owner, claims, null).orElseThrow();
         assertThat(next.refreshToken()).isNotEqualTo(old.value());
         assertThat(refreshTokenService.isValid(old.jti(), owner.getId())).isFalse();
         refreshTokenService.rejectReuse(claims);
         assertThat(refreshTokenService.isSessionValid("device", owner.getId())).isTrue();
-        var current = refreshTokenRepository.findByMemberIdAndSessionId(owner.getId(), "device").orElseThrow();
+        RefreshToken current = refreshTokenRepository.findByMemberIdAndSessionId(owner.getId(), "device").orElseThrow();
         ReflectionTestUtils.setField(current, "lastSeenAt", java.time.Instant.now().minusSeconds(61));
         refreshTokenRepository.flush();
         refreshTokenService.rejectReuse(claims);

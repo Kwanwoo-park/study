@@ -11,7 +11,7 @@ class TemplatePlanTest {
     private static final LocalDate START = LocalDate.of(2027, 12, 31);
 
     @Test void supportsFixedAndRelativeDatesWithoutTreatingInlineTextAsTasks() {
-        var plan = TemplatePlan.read("# 새해\n문장 - [ ] 예시\n- [X] 계획 @+1\n- [ ] 결과 @2028-02-29\n- [ ] 날짜 없음", START);
+        TemplatePlan plan = TemplatePlan.read("# 새해\n문장 - [ ] 예시\n- [X] 계획 @+1\n- [ ] 결과 @2028-02-29\n- [ ] 날짜 없음", START);
         assertThat(plan.notes()).isEqualTo("# 새해\n문장 - [ ] 예시");
         assertThat(plan.steps()).containsExactly(
                 new TemplatePlan.Step("계획", START.plusDays(1)),

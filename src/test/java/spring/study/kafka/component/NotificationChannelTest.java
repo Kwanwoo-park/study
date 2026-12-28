@@ -15,15 +15,15 @@ import static org.mockito.Mockito.*;
 class NotificationChannelTest {
     @Test
     void replayOnlyRunsTheFailedChannel() {
-        var web = mock(NotificationRealtimePublisher.class);
-        var push = mock(PushDelivery.class);
-        var notifications = mock(NotificationService.class);
-        var consumer = new MessageConsumer(null,null,null,null,web,mock(IntegrationEventLogService.class),
+        NotificationRealtimePublisher web = mock(NotificationRealtimePublisher.class);
+        PushDelivery push = mock(PushDelivery.class);
+        NotificationService notifications = mock(NotificationService.class);
+        MessageConsumer consumer = new MessageConsumer(null,null,null,null,web,mock(IntegrationEventLogService.class),
                 notifications,push,mock(TraceFlow.class));
-        var current = mock(Notification.class);
+        Notification current = mock(Notification.class);
         when(current.getId()).thenReturn(5L);
         when(notifications.findForDelivery(5L)).thenReturn(current);
-        var record = new ConsumerRecord<>(KafkaTopics.NOTIFICATION,0,1,"user",current);
+        ConsumerRecord<String, Notification> record = new ConsumerRecord<>(KafkaTopics.NOTIFICATION,0,1,"user",current);
         consumer.consumePush(record);
         verifyNoInteractions(push);
         record.headers().add(KafkaTopics.SPLIT_DELIVERY,new byte[]{1});

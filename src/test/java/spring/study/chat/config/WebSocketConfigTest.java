@@ -34,7 +34,7 @@ class WebSocketConfigTest {
 
     @Test
     void sockJsSendAcceptsTheConfiguredOrigin() throws Exception {
-        try (var context = chatContext("chat.websocket.allowed-origins=" + CHAT_ORIGIN)) {
+        try (AnnotationConfigWebApplicationContext context = chatContext("chat.websocket.allowed-origins=" + CHAT_ORIGIN)) {
             MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
             mvc.perform(post(SOCK_JS_SESSION + "/xhr").header(HttpHeaders.ORIGIN, CHAT_ORIGIN))
@@ -52,7 +52,7 @@ class WebSocketConfigTest {
 
     @Test
     void omittedOriginSettingUsesTheSameOriginPolicy() throws Exception {
-        try (var context = chatContext()) {
+        try (AnnotationConfigWebApplicationContext context = chatContext()) {
             MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
             mvc.perform(get("/ws/chat/info").header(HttpHeaders.ORIGIN, "http://localhost"))
@@ -63,7 +63,7 @@ class WebSocketConfigTest {
     }
 
     private AnnotationConfigWebApplicationContext chatContext(String... properties) {
-        var context = new AnnotationConfigWebApplicationContext();
+        AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
         TestPropertySourceUtils.addInlinedPropertiesToEnvironment(context, properties);
         context.register(WebSocketConfig.class, MvcTestConfiguration.class);

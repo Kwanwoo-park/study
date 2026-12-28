@@ -45,7 +45,7 @@ class MobilePushDeliveryTest {
     }
 
     private void joinRoom() {
-        var room = mock(ChatRoom.class);
+        ChatRoom room = mock(ChatRoom.class);
         when(rooms.find("room")).thenReturn(room);
         when(participants.find(member, room)).thenReturn(membership);
     }
@@ -55,13 +55,13 @@ class MobilePushDeliveryTest {
         joinRoom();
         when(member.isAudioCallEnabled()).thenReturn(true);
         when(member.isPushPreview()).thenReturn(true);
-        var mac = new PushDevice("m", 8L, PushDevice.Platform.MACOS, "apns", "session");
-        var ios = new PushDevice("i", 8L, PushDevice.Platform.IOS, "apns-ios", "session");
-        var android = new PushDevice("a", 8L, PushDevice.Platform.ANDROID, "fcm", "session");
+        PushDevice mac = new PushDevice("m", 8L, PushDevice.Platform.MACOS, "apns", "session");
+        PushDevice ios = new PushDevice("i", 8L, PushDevice.Platform.IOS, "apns-ios", "session");
+        PushDevice android = new PushDevice("a", 8L, PushDevice.Platform.ANDROID, "fcm", "session");
         when(devices.find(8L)).thenReturn(List.of(mac, ios, android));
         when(transport.send(any(PushDevice.class), anyLong(), anyString(), anyString(), anyString()))
                 .thenReturn(MobilePushTransport.Outcome.SENT);
-        var call = Notification.builder().id(11L).member(member).message("private")
+        Notification call = Notification.builder().id(11L).member(member).message("private")
                 .readStatus(Status.UNREAD).notiGroup(Group.CALL).url("/chat/chatRoom?roomId=room&callId=c").build();
         call.changeUpdateTime(LocalDateTime.now().minusMinutes(1));
         delivery.deliver(call);
@@ -79,12 +79,12 @@ class MobilePushDeliveryTest {
 
     @Test
     void dueAlertsHideTextAndPruneExpiredDevices() throws Exception {
-        var device = new PushDevice("a", 8L, PushDevice.Platform.ANDROID, "fcm", "session");
+        PushDevice device = new PushDevice("a", 8L, PushDevice.Platform.ANDROID, "fcm", "session");
         when(devices.find(8L)).thenReturn(List.of(device));
         when(transport.send(device, 10L, "오늘 마감하는 할 일", "앱에서 내용을 확인하세요."))
                 .thenReturn(MobilePushTransport.Outcome.INVALID_DEVICE);
 
-        var notification = Notification.builder().id(10L).member(member).message("개인 할 일")
+        Notification notification = Notification.builder().id(10L).member(member).message("개인 할 일")
                 .readStatus(Status.UNREAD).notiGroup(Group.ADMIN).url("/todo").build();
         notification.changeUpdateTime(LocalDateTime.now());
         delivery.deliver(notification);
@@ -107,11 +107,11 @@ class MobilePushDeliveryTest {
     void actionablePushHonorsQuietHoursRoomExceptionsAndMutedRooms() throws Exception {
         joinRoom();
         when(member.quietAt(any())).thenReturn(true);
-        var ios = new PushDevice("i", 8L, PushDevice.Platform.IOS, "apns", "session").withActions(true);
+        PushDevice ios = new PushDevice("i", 8L, PushDevice.Platform.IOS, "apns", "session").withActions(true);
         when(devices.find(8L)).thenReturn(List.of(ios));
         when(transport.send(ios, 11L, "새 채팅", "앱에서 내용을 확인하세요.", "STUDY_CHAT"))
                 .thenReturn(MobilePushTransport.Outcome.SENT);
-        var notification = Notification.builder().id(11L).member(member).message("비공개")
+        Notification notification = Notification.builder().id(11L).member(member).message("비공개")
                 .readStatus(Status.UNREAD).notiGroup(Group.CHAT).url("room").build();
         notification.changeUpdateTime(LocalDateTime.now());
         notification.setTargetId("m");
@@ -122,7 +122,7 @@ class MobilePushDeliveryTest {
         when(membership.isPushMuted()).thenReturn(true);
         delivery.deliver(notification);
         verify(transport).send(ios, 11L, "새 채팅", "앱에서 내용을 확인하세요.", "STUDY_CHAT");
-        var result = delivery.summary(PushDevice.Platform.IOS);
+        PushDelivery.Summary result = delivery.summary(PushDevice.Platform.IOS);
         org.assertj.core.api.Assertions.assertThat(result.sent()).isOne();
         org.assertj.core.api.Assertions.assertThat(result.percent()).isEqualTo(100);
     }

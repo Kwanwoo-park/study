@@ -23,28 +23,29 @@ class PlaygroundLoginTest {
             "https://example.test/, /board/main"
     })
     void webLoginUsesOnlyTheSavedPlaygroundChoice(String next, String destination) throws Exception {
-        var cookies = new JwtCookieService();
-        var requests = new CookieOAuth2AuthorizationRequestComponent(JwtFilterFixture.tokens(), cookies);
-        var login = new MockHttpServletRequest();
+        JwtCookieService cookies = new JwtCookieService();
+        CookieOAuth2AuthorizationRequestComponent requests = new CookieOAuth2AuthorizationRequestComponent(
+                JwtFilterFixture.tokens(), cookies);
+        MockHttpServletRequest login = new MockHttpServletRequest();
         if (next != null) login.setParameter("next", next);
-        var redirect = new MockHttpServletResponse();
-        var oauth = OAuth2AuthorizationRequest.authorizationCode()
+        MockHttpServletResponse redirect = new MockHttpServletResponse();
+        OAuth2AuthorizationRequest oauth = OAuth2AuthorizationRequest.authorizationCode()
                 .authorizationUri("https://example.test/authorize").clientId("client").state("state")
                 .redirectUri("https://example.test/callback").build();
         requests.saveAuthorizationRequest(oauth, login, redirect);
 
-        var callback = new MockHttpServletRequest();
+        MockHttpServletRequest callback = new MockHttpServletRequest();
         callback.setCookies(redirect.getCookie(JwtCookieService.OAUTH2_REQUEST_COOKIE));
         callback.setParameter("next", "playground");
-        var result = new MockHttpServletResponse();
-        var saved = requests.removeAuthorizationRequest(callback, result);
+        MockHttpServletResponse result = new MockHttpServletResponse();
+        OAuth2AuthorizationRequest saved = requests.removeAuthorizationRequest(callback, result);
         assertThat(saved.getAuthorizationRequestUri()).isEqualTo(oauth.getAuthorizationRequestUri());
         assertThat(saved.getState()).isEqualTo(oauth.getState());
 
-        var members = mock(MemberService.class);
+        MemberService members = mock(MemberService.class);
         org.mockito.Mockito.when(members.findMember("user"))
                 .thenReturn(spring.study.member.entity.Member.builder().role(spring.study.member.entity.Role.USER).build());
-        var handler = new AuthSuccessHandler(mock(AdminLogin.class), members, mock(JwtAuthenticationFacade.class),
+        AuthSuccessHandler handler = new AuthSuccessHandler(mock(AdminLogin.class), members, mock(JwtAuthenticationFacade.class),
                 cookies, mock(MobileOAuthCodeService.class));
         handler.onAuthenticationSuccess(callback, result, new TestingAuthenticationToken("user", null));
         assertThat(result.getRedirectedUrl()).isEqualTo(destination);

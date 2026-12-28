@@ -19,6 +19,7 @@ import spring.study.playground.entity.AvatarColors;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.AvatarPosition;
 import spring.study.playground.entity.AvatarProfile;
+import spring.study.playground.entity.BattleElement;
 import spring.study.playground.repository.PlaygroundAvatarRepository;
 import spring.study.playground.facade.AvatarFacade;
 import spring.study.playground.service.AvatarService;
@@ -39,10 +40,10 @@ class AvatarPersistenceTest {
     @Test
     void lookSurvivesSeparateTransactionsAndBelongsOnlyToItsOwner() {
         long first = member("first"), second = member("second");
-        var element = avatars.load(first).element();
+        BattleElement element = avatars.load(first).element();
         assertThat(element).isNotNull();
         assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, null, null, element));
-        var changed = new AvatarLook(3, 2, 4, 4, 1, 3, 2);
+        AvatarLook changed = new AvatarLook(3, 2, 4, 4, 1, 3, 2);
         wardrobe.save(first, changed, null);
         assertThat(avatars.load(first)).isEqualTo(new AvatarProfile(changed, null, null, element));
         wardrobe.save(first, changed, "  새벽별  ");
@@ -61,17 +62,17 @@ class AvatarPersistenceTest {
     @Test
     void customColorsSurviveReloadAndLegacyEditsUntilExplicitlyReset() {
         long id = member("palette");
-        var colors = new AvatarColors(0, 0x010203, 0xffffff, 0x0066cc, 0xd2a3b4);
-        var look = new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5, colors);
+        AvatarColors colors = new AvatarColors(0, 0x010203, 0xffffff, 0x0066cc, 0xd2a3b4);
+        AvatarLook look = new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5, colors);
         wardrobe.save(id, look, null);
         assertThat(avatars.load(id).look()).isEqualTo(look);
         wardrobe.save(id, new AvatarLook(2, 3, 1, 4, 3, 1, 1), "새 이름");
         assertThat(avatars.load(id).look()).isEqualTo(look);
 
-        var partial = new AvatarColors(null, 0, null, null, null);
+        AvatarColors partial = new AvatarColors(null, 0, null, null, null);
         wardrobe.save(id, new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5, partial), null);
         assertThat(avatars.load(id).look().colors()).isEqualTo(partial);
-        var reset = new AvatarColors(null, null, null, null, null);
+        AvatarColors reset = new AvatarColors(null, null, null, null, null);
         wardrobe.save(id, new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5, reset), null);
         assertThat(avatars.load(id).look()).isEqualTo(new AvatarLook(2, 3, 1, 4, 3, 1, 1, 5));
     }
@@ -79,11 +80,11 @@ class AvatarPersistenceTest {
     @Test
     void firstVisitAssignsLegacyAvatarsOnceWithoutChangingNameOrPosition() {
         long id = member("legacy");
-        var position = new AvatarPosition(1.0, 2.0, .5);
+        AvatarPosition position = new AvatarPosition(1.0, 2.0, .5);
         wardrobe.save(id, AvatarLook.DEFAULT, "별사탕");
         avatars.savePosition(id, position);
         jdbc.update("UPDATE playground_avatar SET battle_element = NULL WHERE member_id = ?", id);
-        var profile = avatars.load(id);
+        AvatarProfile profile = avatars.load(id);
         assertThat(profile.element()).isNotNull();
         assertThat(profile.characterName()).isEqualTo("별사탕");
         assertThat(profile.position()).isEqualTo(position);
@@ -95,10 +96,10 @@ class AvatarPersistenceTest {
     void invalidNamePreservesAvatar() {
         long id = member("stargazer");
         String name = "🌙".repeat(24);
-        var saved = wardrobe.save(id, AvatarLook.DEFAULT, name);
+        AvatarProfile saved = wardrobe.save(id, AvatarLook.DEFAULT, name);
         assertThat(avatars.load(id).characterName()).isEqualTo(name);
         forbidden.save(Forbidden.builder().word("금지이름").status(Status.APPROVAL).risk(Risk.LOW).build());
-        var otherLook = new AvatarLook(2, 2, 2, 2, 2, 2, 2);
+        AvatarLook otherLook = new AvatarLook(2, 2, 2, 2, 2, 2, 2);
         for (String invalid : new String[]{name + "별", "alias@example.test", "별\n빛", "\u200B", "새금지이름"}) {
             assertThatThrownBy(() -> wardrobe.save(id, otherLook, invalid)).isInstanceOf(IllegalArgumentException.class);
         }
@@ -108,16 +109,16 @@ class AvatarPersistenceTest {
     @Test
     void positionAndWardrobeWritesKeepEachOthersFieldsAndBelongToOneMember() {
         long id = member("walker"), other = member("bystander");
-        var first = new AvatarPosition(3.25, 2.75, Math.PI / 2);
+        AvatarPosition first = new AvatarPosition(3.25, 2.75, Math.PI / 2);
         avatars.savePosition(id, first);
-        var element = profiles.findById(id).orElseThrow().profile().element();
+        BattleElement element = profiles.findById(id).orElseThrow().profile().element();
         assertThat(element).isNotNull();
         assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(AvatarLook.DEFAULT, null, first, element));
 
-        var look = new AvatarLook(2, 1, 0, 4, 1, 2, 1);
+        AvatarLook look = new AvatarLook(2, 1, 0, 4, 1, 2, 1);
         wardrobe.save(id, look, "산책자");
         assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(look, "산책자", first, element));
-        var last = new AvatarPosition(-1.25, 3.0, -.5);
+        AvatarPosition last = new AvatarPosition(-1.25, 3.0, -.5);
         avatars.savePosition(id, last);
         assertThat(avatars.load(id)).isEqualTo(new AvatarProfile(look, "산책자", last, element));
         assertThat(avatars.load(other).position()).isNull();
@@ -134,9 +135,9 @@ class AvatarPersistenceTest {
         assertThat(avatars.load(id).look().accessories()).containsExactly(3);
 
         wardrobe.save(id, new AvatarLook(1, 0, 0, 0, 0, 0, 1, 7), null);
-        var position = new AvatarPosition(1.25, 2.75, -.5);
+        AvatarPosition position = new AvatarPosition(1.25, 2.75, -.5);
         avatars.savePosition(id, position);
-        var saved = avatars.load(id);
+        AvatarProfile saved = avatars.load(id);
         assertThat(saved.look().accessories()).containsExactly(1, 2, 3);
         assertThat(saved.look().accessory()).isEqualTo(1);
         assertThat(saved.characterName()).isEqualTo("구름");

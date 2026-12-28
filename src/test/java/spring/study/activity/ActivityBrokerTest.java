@@ -1,5 +1,6 @@
 package spring.study.activity;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -22,21 +23,22 @@ import static org.mockito.Mockito.*;
 class ActivityBrokerTest {
     @Test
     void readsActivityAndReplaysOnlyTheProjection() throws Exception {
-        var broker = new EmbeddedKafkaKraftBroker(1,1,KafkaTopics.ACTIVITY);
+        EmbeddedKafkaKraftBroker broker = new EmbeddedKafkaKraftBroker(1,1,KafkaTopics.ACTIVITY);
         broker.afterPropertiesSet();
-        var mapper = new JacksonConfig().objectMapper();
-        var projection = mock(ActivityProjection.class);
-        var recovery = mock(DeadLetterPublishingRecoverer.class);
-        var streams = new ActivityStream(broker.getBrokersAsString(),"test",mapper,projection,recovery,new KafkaOperationsProperties());
-        var replay = new ActivityReplay(broker.getBrokersAsString(),"test",mapper,projection,mock(PostIndex.class));
-        try (var writer = new KafkaProducer<>(Map.of("bootstrap.servers",broker.getBrokersAsString()),
+        ObjectMapper mapper = new JacksonConfig().objectMapper();
+        ActivityProjection projection = mock(ActivityProjection.class);
+        DeadLetterPublishingRecoverer recovery = mock(DeadLetterPublishingRecoverer.class);
+        ActivityStream streams = new ActivityStream(
+                broker.getBrokersAsString(),"test",mapper,projection,recovery,new KafkaOperationsProperties());
+        ActivityReplay replay = new ActivityReplay(broker.getBrokersAsString(),"test",mapper,projection,mock(PostIndex.class));
+        try (KafkaProducer<String, byte[]> writer = new KafkaProducer<>(Map.of("bootstrap.servers",broker.getBrokersAsString()),
                 new StringSerializer(),new ByteArraySerializer())) {
-            var event = Activity.personal(Activity.Kind.MEMO,1);
+            Activity event = Activity.personal(Activity.Kind.MEMO,1);
             writer.send(new ProducerRecord<>(KafkaTopics.ACTIVITY,event.key(),mapper.writeValueAsBytes(event))).get(15,TimeUnit.SECONDS);
             streams.start();
             verify(projection,timeout(30000)).accept(event,0,false);
             streams.stop();
-            var pending = Activity.personal(Activity.Kind.LOGIN,1);
+            Activity pending = Activity.personal(Activity.Kind.LOGIN,1);
             writer.send(new ProducerRecord<>(KafkaTopics.ACTIVITY,pending.key(),mapper.writeValueAsBytes(pending))).get(15,TimeUnit.SECONDS);
             assertThat(replay.start(1)).isTrue();
             verify(projection,timeout(15000)).accept(event,0,true);

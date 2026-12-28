@@ -42,10 +42,11 @@ class OAuthRateLimitTest {
 
     @Test
     void newAccountChecksSignupBeforeInsert() {
-        var request = new MockHttpServletRequest();
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.6");
         when(current.getObject()).thenReturn(request);
-        var budgets = List.of(RateLimit.LOGIN.forSubject(RateLimit.email(EMAIL)), RateLimit.SIGNUP.forSubject(RateLimit.ip("192.0.2.6")));
+        List<RateLimit.Bucket> budgets = List.of(RateLimit.LOGIN.forSubject(RateLimit.email(EMAIL)),
+                RateLimit.SIGNUP.forSubject(RateLimit.ip("192.0.2.6")));
         doThrow(new RateLimitExceeded(900)).when(limits).check(budgets);
         assertThatThrownBy(() -> service().saveMember(OAuthAttributes.builder().email(EMAIL).build()))
                 .isInstanceOf(RateLimitExceeded.class);
@@ -54,7 +55,7 @@ class OAuthRateLimitTest {
 
     @Test
     void returningMemberUsesOnlyTheAccountLoginLimit() {
-        var member = Member.builder().id(1L).email(EMAIL).build();
+        Member member = Member.builder().id(1L).email(EMAIL).build();
         when(members.findByEmail(EMAIL)).thenReturn(Optional.of(member));
         assertThat(service().saveMember(OAuthAttributes.builder().email(EMAIL).build())).isSameAs(member);
         verify(limits).check(List.of(RateLimit.LOGIN.forSubject(RateLimit.email(EMAIL))));
@@ -63,14 +64,14 @@ class OAuthRateLimitTest {
 
     @Test
     void oidcUsesTheEmailFromTheVerifiedIdentity() {
-        var client = ClientRegistration.withRegistrationId("fixture").clientId("local").clientSecret("local")
+        ClientRegistration client = ClientRegistration.withRegistrationId("fixture").clientId("local").clientSecret("local")
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).scope("openid")
                 .redirectUri("https://fixture.test/callback").authorizationUri("https://fixture.test/auth")
                 .tokenUri("https://fixture.test/token").build();
         Instant now = Instant.now();
-        var id = OidcIdToken.withTokenValue("fixture").issuedAt(now).expiresAt(now.plusSeconds(60))
+        OidcIdToken id = OidcIdToken.withTokenValue("fixture").issuedAt(now).expiresAt(now.plusSeconds(60))
                 .subject("local-member").claim("email", EMAIL).build();
-        var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "local", now, now.plusSeconds(60));
+        OAuth2AccessToken token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "local", now, now.plusSeconds(60));
         assertThat(service().loadOidcUser(new OidcUserRequest(client, token, id)).getEmail()).isEqualTo(EMAIL);
         verify(limits).check(RateLimit.LOGIN, RateLimit.email(EMAIL));
     }

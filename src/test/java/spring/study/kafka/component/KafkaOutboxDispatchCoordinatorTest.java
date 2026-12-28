@@ -39,7 +39,7 @@ class KafkaOutboxDispatchCoordinatorTest {
 
     @Test
     void newWorkPreemptsLocalRetriesButNotBrokerCooldown() {
-        var retry = LocalDateTime.now(clock).plusSeconds(5);
+        LocalDateTime retry = LocalDateTime.now(clock).plusSeconds(5);
         when(dispatcher.publishPendingEvents()).thenReturn(KafkaDispatchResult.waiting(retry), KafkaDispatchResult.failed(0, retry));
         scheduled.get(0).task().run();
         coordinator.requestDispatch();

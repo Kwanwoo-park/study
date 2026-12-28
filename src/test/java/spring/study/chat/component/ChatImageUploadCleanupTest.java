@@ -25,7 +25,7 @@ class ChatImageUploadCleanupTest {
         TransactionRunner transactions = mock(TransactionRunner.class);
         doAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get()).when(transactions).write(any());
         LocalDateTime time = LocalDateTime.now().minusHours(25);
-        var upload = new ChatImageUpload("upload", 1L, 2L, time.plusHours(1));
+        ChatImageUpload upload = new ChatImageUpload("upload", 1L, 2L, time.plusHours(1));
         assertThat(upload.markReady(time)).isTrue();
         when(uploads.findExpiredIds()).thenReturn(List.of(upload.getId()));
         when(uploads.lock(upload.getId())).thenReturn(upload);

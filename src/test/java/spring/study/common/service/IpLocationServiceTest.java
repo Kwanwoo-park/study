@@ -19,6 +19,7 @@ import spring.study.common.dto.IpLocationResponse;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -49,14 +50,14 @@ class IpLocationServiceTest {
 
     @Test
     void onlyManualLookupCallsProviderByDefault() {
-        try (var context = new AnnotationConfigApplicationContext()) {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.setEnvironment(new MockEnvironment());
             context.registerBean(RedisTemplate.class, () -> redis);
             context.registerBean("ipLocationRestTemplate", RestTemplate.class, () -> client);
             context.registerBean(ObjectMapper.class, () -> mapper);
             context.register(IpLocationService.class);
             context.refresh();
-            var service = context.getBean(IpLocationService.class);
+            IpLocationService service = context.getBean(IpLocationService.class);
             assertThat(service.incidentLookupEnabled()).isTrue();
             assertThat(service.cachedLocations(List.of(IP))).isEmpty();
             assertThat(service.findForBlockedClient(IP)).isEqualTo(IpLocationResponse.unknown());
@@ -73,11 +74,11 @@ class IpLocationServiceTest {
 
     @Test
     void globalOptOutDisablesBothLookupsUnlessManualLookupIsExplicitlyEnabled() {
-        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", false, null);
+        IpLocationService service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", false, null);
         assertThat(service.incidentLookupEnabled()).isFalse();
         assertThat(service.find(IP)).isEqualTo(IpLocationResponse.unknown());
         assertThat(service.findForBlockedClient(IP)).isEqualTo(IpLocationResponse.unknown());
-        var manual = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", false, true);
+        IpLocationService manual = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", false, true);
         assertThat(manual.incidentLookupEnabled()).isTrue();
         assertThat(manual.findForBlockedClient(IP)).isEqualTo(IpLocationResponse.unknown());
         provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
@@ -102,9 +103,9 @@ class IpLocationServiceTest {
 
     @Test
     void internalAddressesHaveLocalLabelsAndNeverReachTheProvider() {
-        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", null, true);
-        var addresses = List.of("192.168.1.10", "100.64.0.1", "100.127.255.255", "fc00::1", "fd12:3456::1");
-        var locations = service.cachedLocations(addresses);
+        IpLocationService service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", null, true);
+        List<String> addresses = List.of("192.168.1.10", "100.64.0.1", "100.127.255.255", "fc00::1", "fd12:3456::1");
+        Map<String, IpLocationResponse> locations = service.cachedLocations(addresses);
         for (String address : addresses) {
             assertThat(locations).containsEntry(address, IpLocationResponse.internal());
             assertThat(service.find(address)).isEqualTo(IpLocationResponse.internal());
@@ -115,12 +116,12 @@ class IpLocationServiceTest {
 
     @Test
     void listReadsDistinctPublicIpsOnceWithoutLookingUpMissesOrBrokenEntries() throws Exception {
-        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
-        var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
+        IpLocationService service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
+        IpLocationResponse cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
         when(cache.multiGet(anyCollection())).thenReturn(Arrays.asList(
                 null, "{broken", mapper.writeValueAsString(cached), mapper.writeValueAsString(IpLocationResponse.unknown())));
 
-        var result = service.cachedLocations(Arrays.asList(IP, IP, "127.0.0.1", "UNKNOWN", null,
+        Map<String, IpLocationResponse> result = service.cachedLocations(Arrays.asList(IP, IP, "127.0.0.1", "UNKNOWN", null,
                 "192.0.2.11", "[2001:db8::1]", "2001:db8::1", "192.0.2.12"));
 
         verify(cache).multiGet(argThat(keys -> List.copyOf(keys).equals(List.of(
@@ -135,7 +136,7 @@ class IpLocationServiceTest {
 
     @Test
     void listDoesNotFallBackToProviderWhenRedisIsUnavailable() {
-        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
+        IpLocationService service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
         when(cache.multiGet(anyCollection())).thenThrow(new IllegalStateException("offline"));
         assertThat(service.cachedLocations(List.of())).isEmpty();
         assertThat(service.cachedLocations(List.of(IP, "127.0.0.1")))
@@ -152,7 +153,7 @@ class IpLocationServiceTest {
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-token"))
                 .andRespond(withSuccess(LOCATION_JSON, MediaType.APPLICATION_JSON));
 
-        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", " test-token ", true, null);
+        IpLocationService service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", " test-token ", true, null);
 
         IpLocationResponse location = service.find(IP);
         assertThat(location.displayName()).isEqualTo("대한민국 · Gyeonggi-do · Goyang-si");
@@ -166,7 +167,8 @@ class IpLocationServiceTest {
         String lookup = "https://location.example.test/lookup/" + IP;
         provider.expect(requestTo(lookup)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         provider.expect(requestTo(lookup)).andRespond(withSuccess(LOCATION_JSON, MediaType.APPLICATION_JSON));
-        var service = new IpLocationService(redis, client, mapper, "https://location.example.test/lookup", "", true, null);
+        IpLocationService service = new IpLocationService(redis, client, mapper,
+                "https://location.example.test/lookup", "", true, null);
 
         assertThat(service.find(IP)).isEqualTo(IpLocationResponse.unknown());
         assertThat(service.find(IP).available()).isTrue();
@@ -177,11 +179,11 @@ class IpLocationServiceTest {
     @Test
     void rateLimitPausesProviderAndServesCache() throws Exception {
         String cachedIp = "192.0.2.11";
-        var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
+        IpLocationResponse cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
         when(cache.get("ip-location:" + cachedIp)).thenReturn(mapper.writeValueAsString(cached));
         provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, "120"));
-        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
+        IpLocationService service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
 
         assertThat(service.find(IP)).isEqualTo(IpLocationResponse.unknown());
         assertThat(service.find("192.0.2.12")).isEqualTo(IpLocationResponse.unknown());
@@ -194,7 +196,7 @@ class IpLocationServiceTest {
         when(cache.setIfAbsent("ip-location-blocked-lookup:" + IP, "1", Duration.ofMinutes(1))).thenReturn(true, false);
         provider.expect(requestTo("https://ipinfo.io/" + IP + "/json"))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        var service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
+        IpLocationService service = new IpLocationService(redis, client, mapper, "https://ipinfo.io", "", true, null);
 
         assertThat(service.findForBlockedClient(IP)).isEqualTo(IpLocationResponse.unknown());
         assertThat(service.findForBlockedClient(IP)).isEqualTo(IpLocationResponse.unknown());

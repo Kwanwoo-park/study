@@ -15,13 +15,13 @@ import static org.mockito.Mockito.*;
 class MemoDraftCleanupWorkerTest {
     @Test
     void retriesBusyDraftAndNeverRemovesAnotherOwnersDraft() {
-        var jobs = mock(MemoDraftCleanupRepository.class);
-        var redis = mock(MemoDraftRepository.class);
-        var drafts = new MemoDraftService(redis, new MemoAutosaveProperties());
-        var first = new MemoDraftCleanup(10L, 1L);
-        var next = new MemoDraftCleanup(11L, 1L);
-        var mismatched = new MemoDraftCleanup(12L, 1L);
-        var otherDraft = mock(MemoDraft.class);
+        MemoDraftCleanupRepository jobs = mock(MemoDraftCleanupRepository.class);
+        MemoDraftRepository redis = mock(MemoDraftRepository.class);
+        MemoDraftService drafts = new MemoDraftService(redis, new MemoAutosaveProperties());
+        MemoDraftCleanup first = new MemoDraftCleanup(10L, 1L);
+        MemoDraftCleanup next = new MemoDraftCleanup(11L, 1L);
+        MemoDraftCleanup mismatched = new MemoDraftCleanup(12L, 1L);
+        MemoDraft otherDraft = mock(MemoDraft.class);
         when(otherDraft.ownerId()).thenReturn(2L);
         when(jobs.findFirst50ByDueAtLessThanEqualOrderByDueAtAscIdAsc(any())).thenReturn(List.of(first, next, mismatched));
         when(redis.lock(anyLong(), anyString(), anyLong())).thenReturn(true);

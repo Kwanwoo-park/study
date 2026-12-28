@@ -16,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RedisPresenceIntegrationTest {
     @Test
     void onlineCountsDeduplicateDevicesAndWatchingRequiresTheLiveEdge(@TempDir Path directory) throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var users = new OnlineUserService(redis);
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            OnlineUserService users = new OnlineUserService(redis);
             users.connectWeb("7");
             users.markMobileActive(7L);
             users.markMobileActive(8L);
@@ -27,8 +27,8 @@ class RedisPresenceIntegrationTest {
             users.markMobileInactive(8L);
             assertThat(users.findOnlineMemberIds()).containsExactly(7L);
 
-            var rooms = new ChatPresenceService(redis);
-            var viewer = Member.builder().id(7L).build();
+            ChatPresenceService rooms = new ChatPresenceService(redis);
+            Member viewer = Member.builder().id(7L).build();
             rooms.active("a", viewer, true);
             rooms.active("a", viewer, true);
             assertThat(rooms.countActiveConnections()).isOne();

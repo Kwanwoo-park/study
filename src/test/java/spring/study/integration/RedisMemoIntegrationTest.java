@@ -33,13 +33,13 @@ class RedisMemoIntegrationTest {
     @Test
     void unflushedDraftAndDueEntrySurviveRedisRestart() throws Exception {
         int port = RedisTestServer.availablePort();
-        var time = LocalDateTime.now();
+        LocalDateTime time = LocalDateTime.now();
         long now = System.currentTimeMillis();
-        var response = new MemoResponseDto(1L, "제목", "DB에 반영하기 전의 내용", MemoColor.MINT, false, 2L, time, time);
-        var draft = new MemoDraft(response, 9L, 1L, now, now, 0, 0, false, false, "operation-1");
+        MemoResponseDto response = new MemoResponseDto(1L, "제목", "DB에 반영하기 전의 내용", MemoColor.MINT, false, 2L, time, time);
+        MemoDraft draft = new MemoDraft(response, 9L, 1L, now, now, 0, 0, false, false, "operation-1");
 
         try (RedisTestServer server = RedisTestServer.start(directory, port, "yes")) {
-            var repository = repository(server);
+            MemoDraftRepository repository = repository(server);
             repository.requireDurability();
             assertThat(repository.lock(1L, "test-lock", 30000)).isTrue();
             repository.store(draft, "test-lock", now, 600);
@@ -47,7 +47,7 @@ class RedisMemoIntegrationTest {
         }
 
         try (RedisTestServer server = RedisTestServer.start(directory, port, "yes")) {
-            var repository = repository(server);
+            MemoDraftRepository repository = repository(server);
             repository.requireDurability();
             assertThat(repository.find(1L)).contains(draft);
             assertThat(repository.due(now, 5)).containsExactly(1L);

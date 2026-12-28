@@ -15,13 +15,13 @@ import static org.mockito.Mockito.*;
 class YouTubeDurationsTest {
     @Test
     void onlyFetchesMissingYouTubeLengthsOnceIncludingUnavailableItems() {
-        var lookup = spy(new YouTubeDurations(new ObjectMapper(), "test"));
-        var page = new PageImpl<>(List.of(
+        YouTubeDurations lookup = spy(new YouTubeDurations(new ObjectMapper(), "test"));
+        PageImpl<VideoItem> page = new PageImpl<>(List.of(
                 video(1, "https://youtu.be/aaaaaaaaaaa", 90),
                 video(2, "https://youtube.com/shorts/bbbbbbbbbbb", null),
                 video(3, "https://youtu.be/ccccccccccc", null),
                 video(4, "https://vimeo.com/1234", null)));
-        var ids = List.of("bbbbbbbbbbb", "ccccccccccc");
+        List<String> ids = List.of("bbbbbbbbbbb", "ccccccccccc");
         doReturn(Map.of("bbbbbbbbbbb", 3602)).when(lookup).fetch(anyList());
         for (int i = 0; i < 2; i++) {
             assertThat(lookup.fill(page)).extracting(VideoItem::duration).containsExactly("1:30", "1:00:02", "", "");
@@ -31,8 +31,8 @@ class YouTubeDurationsTest {
 
     @Test
     void ignoresLiveStreamsAndInvalidDurationsWithinABatch() throws Exception {
-        var lookup = new YouTubeDurations(new ObjectMapper(), "test");
-        var seconds = lookup.parse("""
+        YouTubeDurations lookup = new YouTubeDurations(new ObjectMapper(), "test");
+        Map<String, Integer> seconds = lookup.parse("""
                 {"items":[
                   {"id":"first","snippet":{"liveBroadcastContent":"none"},"contentDetails":{"duration":"PT1H2M3S"}},
                   {"id":"live","snippet":{"liveBroadcastContent":"live"},"contentDetails":{"duration":"PT1H"}},

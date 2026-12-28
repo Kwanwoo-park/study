@@ -31,7 +31,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -42,14 +44,15 @@ class PasswordAttemptLimiterIntegrationTest {
 
     @Test
     void concurrentChecksShareFiveSlotsAndCannotLockAnAccountBeforeVerification() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var web = new PasswordAttemptLimiter(redis, mock(LoginMonitor.class));
-            var app = new PasswordAttemptLimiter(new StringRedisTemplate(server.connection()), mock(LoginMonitor.class));
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            PasswordAttemptLimiter web = new PasswordAttemptLimiter(redis, mock(LoginMonitor.class));
+            PasswordAttemptLimiter app = new PasswordAttemptLimiter(new StringRedisTemplate(server.connection()),
+                    mock(LoginMonitor.class));
             String ip = "203.0.113.5";
             String account = "first@example.test";
-            var first = web.reserve(ip, account);
-            var workers = Executors.newFixedThreadPool(8);
+            PasswordAttemptLimiter.Attempt first = web.reserve(ip, account);
+            ExecutorService workers = Executors.newFixedThreadPool(8);
             try {
                 Callable<Boolean> login = () -> {
                     try {
@@ -61,17 +64,17 @@ class PasswordAttemptLimiterIntegrationTest {
                     }
                 };
                 int admitted = 0;
-                for (var request : workers.invokeAll(Collections.nCopies(8, login))) if (request.get()) admitted++;
+                for (Future<Boolean> request : workers.invokeAll(Collections.nCopies(8, login))) if (request.get()) admitted++;
                 assertThat(admitted).isEqualTo(4);
             } finally {
                 workers.shutdownNow();
             }
-            var other = web.reserve(ip, "another@example.test");
+            PasswordAttemptLimiter.Attempt other = web.reserve(ip, "another@example.test");
             app.release(other);
             assertThat(redis.opsForZSet().size(first.keys().get(2))).isEqualTo(5L);
             assertThatThrownBy(() -> app.reserve(ip, account)).isInstanceOf(RateLimitExceeded.class);
             web.succeeded(first);
-            var replacement = app.reserve(ip, account);
+            PasswordAttemptLimiter.Attempt replacement = app.reserve(ip, account);
             assertThatThrownBy(() -> web.reserve(ip, account)).isInstanceOf(RateLimitExceeded.class);
             app.release(replacement);
             assertThat(web.failed(web.reserve(ip, account))).isEqualTo(4);
@@ -80,14 +83,14 @@ class PasswordAttemptLimiterIntegrationTest {
 
     @Test
     void passwordApprovalIsSessionBoundAndRepeatedMistakesPauseOnlyThatPurpose() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var sender = mock(JavaMailSender.class);
-            var guard = mock(EmailVerificationGuard.class);
-            var mail = new EmailVerificationService(redis, sender, mock(Pop3BounceMailbox.class),
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            JavaMailSender sender = mock(JavaMailSender.class);
+            EmailVerificationGuard guard = mock(EmailVerificationGuard.class);
+            EmailVerificationService mail = new EmailVerificationService(redis, sender, mock(Pop3BounceMailbox.class),
                     guard, mock(RequestRateLimiter.class), new EmailCodeVerifier(redis, guard));
             String email = "owner@example.test";
-            var purpose = EmailVerificationPurpose.PASSWORD_CHANGE;
+            EmailVerificationPurpose purpose = EmailVerificationPurpose.PASSWORD_CHANGE;
             String key = purpose.getKeyPrefix() + "code:7";
             String pause = purpose.getKeyPrefix() + "pause:" + RateLimit.digest(email);
             String saved = RateLimit.digest("first") + "\n" + RateLimit.digest("123456");
@@ -117,26 +120,26 @@ class PasswordAttemptLimiterIntegrationTest {
 
     @Test
     void fifthConfirmedFailureLocksTheAccountAcrossIpsAndClientsUntilTimeoutOrReset() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var members = mock(MemberService.class);
-            var mail = mock(SecurityMailQueue.class);
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            MemberService members = mock(MemberService.class);
+            SecurityMailQueue mail = mock(SecurityMailQueue.class);
             when(members.findAdministrators()).thenReturn(java.util.List.of(Member.builder().id(99L).role(Role.ADMIN).build()));
             doThrow(new IllegalStateException("queue unavailable")).doNothing()
                     .when(mail).enqueueSpike(java.util.List.of(99L));
-            var events = mock(ApplicationEventPublisher.class);
-            var monitor = new LoginMonitor(redis, events, 4);
-            var security = new LoginSecurityFacade(monitor, members, mail);
+            ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+            LoginMonitor monitor = new LoginMonitor(redis, events, 4);
+            LoginSecurityFacade security = new LoginSecurityFacade(monitor, members, mail);
             doAnswer(call -> { security.retrySpike(); return null; })
                     .when(events).publishEvent(any(LoginMonitor.Spike.class));
-            var web = new PasswordAttemptLimiter(redis, monitor);
-            var app = new PasswordAttemptLimiter(new StringRedisTemplate(server.connection()), monitor);
-            var encoder = new BCryptPasswordEncoder(4);
+            PasswordAttemptLimiter web = new PasswordAttemptLimiter(redis, monitor);
+            PasswordAttemptLimiter app = new PasswordAttemptLimiter(new StringRedisTemplate(server.connection()), monitor);
+            BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
             String email = "target@example.test";
-            var member = Member.builder().email(email).role(Role.USER).pwd(encoder.encode("correct")).build();
+            Member member = Member.builder().email(email).role(Role.USER).pwd(encoder.encode("correct")).build();
             when(members.findMemberOrNull(email)).thenReturn(member);
-            var guard = new PasswordLoginGuard(members, encoder, mock(IpBlockService.class), web);
-            var first = app.reserve("192.0.2.1", " TARGET@example.test ");
+            PasswordLoginGuard guard = new PasswordLoginGuard(members, encoder, mock(IpBlockService.class), web);
+            PasswordAttemptLimiter.Attempt first = app.reserve("192.0.2.1", " TARGET@example.test ");
             assertThat(app.failed(first)).isEqualTo(4);
             for (int i = 2; i <= 4; i++) {
                 String source = "192.0.2." + i;
@@ -149,7 +152,7 @@ class PasswordAttemptLimiterIntegrationTest {
                         assertThat(e.getMessage()).contains("5회", "15분");
                     });
             String lock = first.keys().get(4);
-            var stats = monitor.snapshot();
+            LoginMonitor.Snapshot stats = monitor.snapshot();
             assertThat(stats.totals()).containsEntry("failure", 5L).containsEntry("locked", 1L);
             assertThat(stats.accounts().get(0).sources()).isEqualTo(5);
             assertThat(stats.locks()).hasSize(1);
@@ -182,12 +185,12 @@ class PasswordAttemptLimiterIntegrationTest {
 
     @Test
     void successesResetAccountFailuresButDoNotEraseSourceLimits() throws Exception {
-        try (var server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var limits = new PasswordAttemptLimiter(redis, mock(LoginMonitor.class));
+        try (RedisTestServer server = RedisTestServer.start(directory, RedisTestServer.availablePort(), "no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            PasswordAttemptLimiter limits = new PasswordAttemptLimiter(redis, mock(LoginMonitor.class));
             String account = "target@example.test";
             String source = "198.51.100.3";
-            var first = limits.reserve(source, account);
+            PasswordAttemptLimiter.Attempt first = limits.reserve(source, account);
             limits.failed(first);
             redis.opsForZSet().add(first.keys().get(0), first.id(), 0); // Simulate an expired account failure.
             for (int i = 0; i < 4; i++) assertThat(limits.failed(limits.reserve(source, account))).isEqualTo(4 - i);

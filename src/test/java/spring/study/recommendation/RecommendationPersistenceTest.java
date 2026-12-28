@@ -4,17 +4,20 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.H2JpaTest;
+import spring.study.member.entity.Member;
 import spring.study.recommendation.dto.VideoItem;
 import spring.study.recommendation.dto.VideoLink;
 import spring.study.recommendation.service.RecommendationService;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 
@@ -34,10 +37,10 @@ class RecommendationPersistenceTest {
 
     @Test
     void durationSurvivesReloadAndCanBeClearedWhenReplacingTheSource() {
-        var link = VideoLink.parse("https://vimeo.com/123").orElseThrow();
+        VideoLink link = VideoLink.parse("https://vimeo.com/123").orElseThrow();
         recommendations.save(new VideoItem(null, "긴 영상", link, null, 0, 3600));
         reload();
-        var original = recommendations.list(0).getContent().get(0);
+        VideoItem original = recommendations.list(0).getContent().get(0);
         assertThat(original.duration()).isEqualTo("1:00:00");
         recommendations.save(new VideoItem(original.id(), "수정", link, null, 0, 59));
         reload();
@@ -49,7 +52,7 @@ class RecommendationPersistenceTest {
 
     @Test
     void savedVideoIsPrivateAndSavingDoesNotCountAsPlayback() {
-        var owner = spring.study.member.entity.Member.builder().email("watch@example.test").pwd("unused")
+        Member owner = Member.builder().email("watch@example.test").pwd("unused")
                 .name("tester").role(spring.study.member.entity.Role.USER).phone("01090000000")
                 .birth("2000-01-01").profile("avatar.png").build();
         em.persist(owner);
@@ -68,7 +71,7 @@ class RecommendationPersistenceTest {
     void viewsArePerVideoAndMemberAndSurviveEditing() {
         recommendations.save(video(null, "https://vimeo.com/123", "처음"));
         recommendations.save(video(null, "https://vimeo.com/456", "다음"));
-        var list = recommendations.list(0).getContent();
+        List<VideoItem> list = recommendations.list(0).getContent();
         int id = list.get(0).id();
         when(redisTemplate.opsForValue()).thenReturn(viewKeys);
         String key = "recommendation:view:" + id + ":";
@@ -94,7 +97,7 @@ class RecommendationPersistenceTest {
         recommendations.save(video(null, "https://vimeo.com/12345", "여러 회원이 본 영상"));
         int id = recommendations.list(0).getContent().get(0).id();
         try {
-            var views = IntStream.rangeClosed(1, 8)
+            CompletableFuture[] views = IntStream.rangeClosed(1, 8)
                     .mapToObj(member -> CompletableFuture.runAsync(() -> recommendations.recordView(id, member)))
                     .toArray(CompletableFuture[]::new);
             CompletableFuture.allOf(views).join();
@@ -107,19 +110,19 @@ class RecommendationPersistenceTest {
     @Test
     void additionsPreservePreviousVideosAndUpdatesAndDeletesOnlyAffectTheirTarget() {
         assertThat(recommendations.list(0)).isEmpty();
-        var first = video(null, "https://vimeo.com/12345678", "첫 영상");
-        var second = video(null, "https://youtu.be/M7lc1UVf-VE", "다음 영상");
+        VideoItem first = video(null, "https://vimeo.com/12345678", "첫 영상");
+        VideoItem second = video(null, "https://youtu.be/M7lc1UVf-VE", "다음 영상");
         assertThat(recommendations.save(first)).isEqualTo(SAVED);
         assertThat(recommendations.save(second)).isEqualTo(SAVED);
         reload();
-        var items = recommendations.list(0).getContent();
+        List<VideoItem> items = recommendations.list(0).getContent();
         assertThat(items).extracting(VideoItem::title).containsExactly("다음 영상", "첫 영상");
         int older = items.get(1).id();
         int newer = items.get(0).id();
         String duplicate = "https://youtube.com/shorts/M7lc1UVf-VE?si=123";
         assertThat(recommendations.save(video(null, duplicate, "중복"))).isEqualTo(DUPLICATE);
         assertThat(recommendations.save(video(older, duplicate, "중복"))).isEqualTo(DUPLICATE);
-        var edit = new VideoItem(older, "수정", VideoLink.parse("https://example.test/clip.mp4").orElseThrow(),
+        VideoItem edit = new VideoItem(older, "수정", VideoLink.parse("https://example.test/clip.mp4").orElseThrow(),
                 "https://example.test/thumb.jpg");
         assertThat(recommendations.save(edit)).isEqualTo(SAVED);
         reload();
@@ -138,8 +141,8 @@ class RecommendationPersistenceTest {
             recommendations.save(video(null, "https://vimeo.com/" + i, "영상 " + i));
         }
         reload();
-        var newest = recommendations.list(-1);
-        var oldest = recommendations.list(1);
+        Page<VideoItem> newest = recommendations.list(-1);
+        Page<VideoItem> oldest = recommendations.list(1);
         assertThat(newest.getNumberOfElements()).isEqualTo(12);
         assertThat(newest.getContent().get(0).title()).isEqualTo("영상 13");
         assertThat(oldest).extracting(VideoItem::title).containsExactly("영상 1");

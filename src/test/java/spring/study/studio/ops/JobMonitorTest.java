@@ -6,6 +6,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.admin.component.SystemResourceMonitor;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.*;
 
 class JobMonitorTest {
@@ -25,9 +27,9 @@ class JobMonitorTest {
     }
 
     @Test void reportsPartialFailuresEvenWhenTheSchedulerContinues() {
-        try (var context=new AnnotationConfigApplicationContext(Config.class,MixedBatch.class)) {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Config.class,MixedBatch.class)) {
             context.getBean(MixedBatch.class).run();
-            var snapshot=context.getBean(JobMonitor.class).snapshot();
+            List<JobMonitor.Job> snapshot = context.getBean(JobMonitor.class).snapshot();
             assertThat(snapshot).filteredOn(job->job.name().endsWith("MixedBatch.run")).singleElement()
                     .satisfies(job->{
                         assertThat(job.last().total()).isEqualTo(3);
@@ -39,8 +41,8 @@ class JobMonitorTest {
     }
 
     @Test void runsOnlyRegisteredSafeJobsAndKeepsTheirSchedule() {
-        try (var context = new AnnotationConfigApplicationContext(Config.class)) {
-            var jobs = context.getBean(JobMonitor.class);
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Config.class)) {
+            JobMonitor jobs = context.getBean(JobMonitor.class);
             assertThatThrownBy(() -> jobs.trigger("SavingsAutoTransferScheduler.processSavingsPayments"))
                     .isInstanceOf(ResponseStatusException.class);
             org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))

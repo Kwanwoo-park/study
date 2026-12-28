@@ -1,5 +1,6 @@
 package spring.study.mail.component;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -25,19 +26,19 @@ class SecurityNoticeListenerTest {
         RedisTemplate<String, String> redis = mock(RedisTemplate.class);
         ValueOperations<String, String> values = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(values);
-        var markers = new HashSet<String>();
+        HashSet<String> markers = new HashSet<>();
         when(redis.hasKey(anyString())).thenAnswer(call -> markers.contains(call.getArgument(0)));
         when(values.setIfAbsent(anyString(), eq("1"), eq(Duration.ofDays(180))))
                 .thenAnswer(call -> markers.add(call.getArgument(0)));
-        var sender = mock(SecurityMailQueue.class);
-        var listener = new SecurityNoticeListener(sender, redis, new JwtCookieService());
-        var request = new MockHttpServletRequest();
-        var response = new MockHttpServletResponse();
-        var event = new SecurityNotice(11L, "member@example.test", "WEB");
+        SecurityMailQueue sender = mock(SecurityMailQueue.class);
+        SecurityNoticeListener listener = new SecurityNoticeListener(sender, redis, new JwtCookieService());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        SecurityNotice event = new SecurityNotice(11L, "member@example.test", "WEB");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, response));
         try {
             listener.onNotice(event);
-            var cookie = response.getCookie("study_browser");
+            Cookie cookie = response.getCookie("study_browser");
             assertThat(cookie.isHttpOnly()).isTrue();
             request.setCookies(cookie);
             listener.onNotice(event);

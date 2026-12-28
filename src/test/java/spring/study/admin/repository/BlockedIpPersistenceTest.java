@@ -53,9 +53,9 @@ class BlockedIpPersistenceTest {
     void committedBlockAppliesToNewFiltersAndDuplicateRegistrationKeepsOriginalRecord() throws Exception {
         String address = ClientIpResolver.canonicalAddress("2001:db8::4");
         service.block(address, 7L);
-        var original = repository.findById(address).orElseThrow();
+        BlockedIp original = repository.findById(address).orElseThrow();
         service.block(address, 8L);
-        var saved = repository.findById(address).orElseThrow();
+        BlockedIp saved = repository.findById(address).orElseThrow();
 
         assertThat(saved.getBlockedAt()).isEqualTo(original.getBlockedAt());
         assertThat(saved.getBlockedByMemberId()).isEqualTo(7L);
@@ -63,19 +63,19 @@ class BlockedIpPersistenceTest {
 
         IpLocationService locations = mock(IpLocationService.class);
         when(locations.findForBlockedClient(address)).thenReturn(IpLocationResponse.unknown());
-        var filter = new IpBlockFilter(new IpBlockClientAddress(List.of()), new IpBlockService(repository, event -> {}),
+        IpBlockFilter filter = new IpBlockFilter(new IpBlockClientAddress(List.of()), new IpBlockService(repository, event -> {}),
                 new ObjectMapper(), new BlockedIpMessage(locations), mock(spring.study.admin.service.LoginMonitor.class));
-        var request = new MockHttpServletRequest("POST", "/api/member/login");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/member/login");
         request.setRemoteAddr("2001:0db8:0:0:0:0:0:0004");
-        var response = new MockHttpServletResponse();
-        var chain = new MockFilterChain();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
 
         filter.doFilter(request, response, chain);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(chain.getRequest()).isNull();
 
-        var allowed = new MockHttpServletRequest("POST", "/api/member/login");
+        MockHttpServletRequest allowed = new MockHttpServletRequest("POST", "/api/member/login");
         allowed.setRemoteAddr("2001:db8::5");
         filter.doFilter(allowed, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(allowed);

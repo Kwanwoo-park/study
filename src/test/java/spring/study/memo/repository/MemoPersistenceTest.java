@@ -9,6 +9,8 @@ import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoDraft;
 import java.time.LocalDateTime;
+import java.util.List;
+import spring.study.memo.dto.MemoSnapshot;
 import spring.study.memo.dto.MemoSummaryDto;
 import spring.study.memo.dto.MemoPageDto;
 import spring.study.memo.entity.MemoColor;
@@ -33,8 +35,8 @@ class MemoPersistenceTest {
     @Test
     void withdrawalQueuesOnlyTheOwnersRedisKeysAndDeletesTheirMemos() {
         Member owner = member("owner");
-        var memo = service.create(request("remove", "private", false, null), owner);
-        var other = service.create(request("keep", "private", false, null), member("other"));
+        MemoResponseDto memo = service.create(request("remove", "private", false, null), owner);
+        MemoResponseDto other = service.create(request("keep", "private", false, null), member("other"));
         service.deleteByMember(owner);
         entityManager.flush();
         entityManager.clear();
@@ -84,7 +86,7 @@ class MemoPersistenceTest {
         assertThat(service.persist(draft)).isTrue();
         assertThat(service.persist(draft)).isTrue();
         assertThat(service.find(original.id(), owner)).isEqualTo(snapshot);
-        var versions = service.history(original.id(), owner);
+        List<MemoSnapshot> versions = service.history(original.id(), owner);
         assertThat(versions).hasSize(1);
         assertThat(versions.get(0).content()).isEqualTo("원본");
         assertThatThrownBy(() -> service.history(original.id(), member("outsider")))
@@ -96,11 +98,11 @@ class MemoPersistenceTest {
     @Test
     void recoveryKeepsTheTenMostRecentSavedBodies() {
         Member owner = member("history-owner");
-        var memo = service.create(request("기록", "0", false, null), owner);
+        MemoResponseDto memo = service.create(request("기록", "0", false, null), owner);
         for (int n = 1; n <= 12; n++) {
-            var next = new MemoResponseDto(memo.id(), "기록", Integer.toString(n), memo.color(), false,
+            MemoResponseDto next = new MemoResponseDto(memo.id(), "기록", Integer.toString(n), memo.color(), false,
                     memo.version() + 1, memo.createdAt(), LocalDateTime.now().withNano(0));
-            var draft = new MemoDraft(next, owner.getId(), memo.version(), 1, 1, 0, 0, false, false, "op-" + n);
+            MemoDraft draft = new MemoDraft(next, owner.getId(), memo.version(), 1, 1, 0, 0, false, false, "op-" + n);
             assertThat(service.persist(draft)).isTrue();
             memo = next;
         }

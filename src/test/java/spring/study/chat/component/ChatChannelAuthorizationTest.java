@@ -10,6 +10,7 @@ import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
@@ -51,12 +52,12 @@ class ChatChannelAuthorizationTest {
     @Test
     void deliveryRechecksSubscriberMembership() throws Exception {
         authorization.inbound().preSend(frame(StompCommand.CONNECT, null, member), null);
-        var subscription = frame(StompCommand.SUBSCRIBE, DESTINATION, null);
+        Message<?> subscription = frame(StompCommand.SUBSCRIBE, DESTINATION, null);
         assertThatThrownBy(() -> authorization.inbound().preSend(subscription, null)).isInstanceOf(AccessDeniedException.class);
 
         when(members.canReceive(member.getEmail(), "room-1")).thenReturn(true);
         assertThat(authorization.inbound().preSend(subscription, null)).isSameAs(subscription);
-        var outgoing = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        SimpMessageHeaderAccessor outgoing = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
         outgoing.setSessionId("session-1");
         outgoing.setDestination(DESTINATION);
         Message<?> delivery = MessageBuilder.createMessage(new byte[0], outgoing.getMessageHeaders());
@@ -72,7 +73,7 @@ class ChatChannelAuthorizationTest {
                 .isInstanceOf(AccessDeniedException.class);
         authorization.inbound().preSend(frame(StompCommand.CONNECT, null, member), null);
 
-        var send = frame(StompCommand.SEND, "/api/chat/message/send", null);
+        Message<?> send = frame(StompCommand.SEND, "/api/chat/message/send", null);
         assertThat(authorization.inbound().preSend(send, null)).isSameAs(send);
         assertThatThrownBy(() -> authorization.inbound().preSend(frame(StompCommand.SEND, DESTINATION, null), null))
                 .isInstanceOf(AccessDeniedException.class);
@@ -80,15 +81,15 @@ class ChatChannelAuthorizationTest {
 
     @Test
     void rejectedSendNotifiesOnlyTheSendingSession() throws Exception {
-        var template = mock(SimpMessagingTemplate.class);
+        SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
         when(broker.getObject()).thenReturn(template);
-        var inbound = authorization.inbound();
+        ChannelInterceptor inbound = authorization.inbound();
         inbound.preSend(frame(StompCommand.CONNECT, null, member), null);
         inbound.preSend(frame(StompCommand.SUBSCRIBE, "/user/queue/request-limit", null), null);
         verifyNoInteractions(limits);
 
         doThrow(new RateLimitExceeded(18)).doNothing().when(limits).check(RateLimit.WS_MESSAGE, RateLimit.member(1));
-        var send = frame(StompCommand.SEND, "/api/chat/message/send", null);
+        Message<?> send = frame(StompCommand.SEND, "/api/chat/message/send", null);
         assertThat(inbound.preSend(send, null)).isNull();
         verify(template).convertAndSendToUser(eq(member.getEmail()), eq("/queue/request-limit"),
                 eq(Map.of("destination", "/api/chat/message/send", "message", new RateLimitExceeded(18).getMessage(), "retryAfter", "18")),
@@ -100,7 +101,7 @@ class ChatChannelAuthorizationTest {
     void blockAppliesToExistingChatSessionSendAndDelivery() throws Exception {
         authorization.inbound().preSend(frame(StompCommand.CONNECT, null, member), null);
         when(members.canReceive(member.getEmail(), "room-1")).thenReturn(true);
-        var outgoing = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        SimpMessageHeaderAccessor outgoing = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
         outgoing.setSessionId("session-1");
         outgoing.setDestination(DESTINATION);
         Message<?> delivery = MessageBuilder.createMessage(new byte[0], outgoing.getMessageHeaders());
@@ -113,12 +114,12 @@ class ChatChannelAuthorizationTest {
     }
 
     private Message<?> frame(StompCommand command, String destination, Member principal) throws Exception {
-        var headers = StompHeaderAccessor.create(command);
+        StompHeaderAccessor headers = StompHeaderAccessor.create(command);
         headers.setSessionId("session-1");
         headers.setDestination(destination);
         if (principal != null) {
             headers.setUser(UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
-            var request = new MockHttpServletRequest();
+            MockHttpServletRequest request = new MockHttpServletRequest();
             request.setRemoteAddr(IP_ADDRESS);
             Map<String, Object> attributes = new HashMap<>();
             authorization.handshake().beforeHandshake(new ServletServerHttpRequest(request), null, null, attributes);

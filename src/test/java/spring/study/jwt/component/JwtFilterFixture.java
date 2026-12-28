@@ -14,7 +14,7 @@ public final class JwtFilterFixture {
     private JwtFilterFixture() {}
 
     public static JwtTokenProvider tokens() {
-        var provider = new JwtTokenProvider(new ObjectMapper());
+        JwtTokenProvider provider = new JwtTokenProvider(new ObjectMapper());
         ReflectionTestUtils.setField(provider, "configuredSecret", "test-secret-that-is-at-least-thirty-two-bytes-long");
         ReflectionTestUtils.setField(provider, "issuer", "study-test");
         ReflectionTestUtils.setField(provider, "accessTokenMinutes", 15L);
@@ -34,7 +34,7 @@ public final class JwtFilterFixture {
     }
 
     public static JwtAuthenticationFilter bearer(JwtTokenProvider provider, MemberTokenCacheService cache) {
-        var tokens = mock(RefreshTokenService.class);
+        RefreshTokenService tokens = mock(RefreshTokenService.class);
         org.mockito.Mockito.when(tokens.isSessionValid(org.mockito.ArgumentMatchers.eq("test-session"),
                 org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         return create(provider, mock(MemberService.class), new JwtCookieService(),

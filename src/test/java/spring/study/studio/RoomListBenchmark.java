@@ -2,6 +2,7 @@ package spring.study.studio;
 
 import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,18 +46,19 @@ class RoomListBenchmark {
         viewer = new TransactionTemplate(manager).execute(tx -> {
             Member owner = member(0);
             for (int i = 1; i <= ROOMS; i++) {
-                var peer = member(i);
-                var room = ChatRoom.builder().roomId("direct-" + i).name(owner.getEmail() + " " + peer.getEmail()).count(2L).build();
+                Member peer = member(i);
+                ChatRoom room = ChatRoom.builder().roomId("direct-" + i)
+                        .name(owner.getEmail() + " " + peer.getEmail()).count(2L).build();
                 em.persist(room);
-                for (var person : List.of(owner, peer)) em.persist(ChatRoomMember.builder().room(room).member(person).build());
+                for (Member person : List.of(owner, peer)) em.persist(ChatRoomMember.builder().room(room).member(person).build());
             }
             return owner;
         });
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
-        var expected = fetch(false);
+        List<RoomAccess.Room> expected = fetch(false);
         assertThat(expected).hasSize(ROOMS).isEqualTo(fetch(true));
-        var pool = Executors.newFixedThreadPool(WORKERS);
+        ExecutorService pool = Executors.newFixedThreadPool(WORKERS);
         try {
             for (int n = 0; n < 20; n++) {
                 fetch(false);
@@ -70,7 +72,7 @@ class RoomListBenchmark {
     }
 
     private Member member(int index) {
-        var m = Member.builder().email("peer" + index + "@example.test").name("peer" + index).pwd("test-hash")
+        Member m = Member.builder().email("peer" + index + "@example.test").name("peer" + index).pwd("test-hash")
                 .phone(String.format(Locale.ROOT, "010%08d", index)).birth("2000-01-01").profile("profile.png").role(Role.USER).build();
         em.persist(m);
         return m;
@@ -82,7 +84,8 @@ class RoomListBenchmark {
             // Prior room-list algorithm; break last-chat ties consistently in both versions.
             return em.createQuery("select c.room from ChatRoomMember c where c.member=:me order by c.room.lastChatTime desc, c.room.id desc", ChatRoom.class)
                     .setParameter("me", viewer).getResultList().stream().map(room -> {
-                        var peer = em.createQuery("select c.member from ChatRoomMember c where c.room=:room order by c.member.name", Member.class)
+                        String peer = em.createQuery(
+                                "select c.member from ChatRoomMember c where c.room=:room order by c.member.name", Member.class)
                                 .setParameter("room", room).getResultList().stream().filter(m -> !m.getId().equals(viewer.getId()))
                                 .map(Member::getName).findFirst().orElse("대화방");
                         return new RoomAccess.Room(room.getRoomId(), peer);
@@ -91,12 +94,12 @@ class RoomListBenchmark {
     }
 
     private void measure(ExecutorService pool, boolean optimized, List<RoomAccess.Room> expected) throws Exception {
-        var stats = em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        Statistics stats = em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
         stats.clear();
         long[] times = new long[WORKERS * ITERATIONS];
-        var ready = new CountDownLatch(WORKERS);
-        var start = new CountDownLatch(1);
-        var results = new ArrayList<Future<?>>();
+        CountDownLatch ready = new CountDownLatch(WORKERS);
+        CountDownLatch start = new CountDownLatch(1);
+        ArrayList<Future<?>> results = new ArrayList<>();
         for (int w = 0; w < WORKERS; w++) {
             int offset = w * ITERATIONS;
             results.add(pool.submit(() -> {
@@ -104,7 +107,7 @@ class RoomListBenchmark {
                 start.await();
                 for (int i = 0; i < ITERATIONS; i++) {
                     long t = System.nanoTime();
-                    var rooms = fetch(optimized);
+                    List<RoomAccess.Room> rooms = fetch(optimized);
                     times[offset + i] = System.nanoTime() - t;
                     if (!expected.equals(rooms)) throw new AssertionError("Room list mismatch");
                 }
@@ -114,7 +117,7 @@ class RoomListBenchmark {
         assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
         long begin = System.nanoTime();
         start.countDown();
-        for (var result : results) result.get(60, TimeUnit.SECONDS);
+        for (Future<?> result : results) result.get(60, TimeUnit.SECONDS);
         long elapsed = System.nanoTime() - begin;
         Arrays.sort(times);
         long statements = stats.getPrepareStatementCount();

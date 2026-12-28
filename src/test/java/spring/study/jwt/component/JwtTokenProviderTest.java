@@ -2,6 +2,8 @@ package spring.study.jwt.component;
 
 import org.junit.jupiter.api.Test;
 import spring.study.common.exception.JwtValidationException;
+import spring.study.jwt.dto.IssuedToken;
+import spring.study.jwt.dto.TokenClaims;
 import spring.study.jwt.entity.TokenName;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -18,12 +20,12 @@ class JwtTokenProviderTest {
 
     @Test
     void onlyAdminSessionsWithARecordedEmailCheckCanAuthenticate() {
-        var admin = Member.builder().id(8L).email("admin@test.com").role(Role.ADMIN).build();
+        Member admin = Member.builder().id(8L).email("admin@test.com").role(Role.ADMIN).build();
         String unverified = tokenProvider.createAccessToken(admin, "admin-session").value();
         assertThrows(JwtValidationException.class, () -> tokenProvider.parse(unverified, TokenName.ACCESS.getValue()));
-        var verified = Instant.now().minusSeconds(1900).truncatedTo(ChronoUnit.SECONDS);
-        var refresh = tokenProvider.createRefreshToken(admin, "admin-session", verified);
-        var claims = tokenProvider.parse(refresh.value(), TokenName.REFRESH.getValue());
+        Instant verified = Instant.now().minusSeconds(1900).truncatedTo(ChronoUnit.SECONDS);
+        IssuedToken refresh = tokenProvider.createRefreshToken(admin, "admin-session", verified);
+        TokenClaims claims = tokenProvider.parse(refresh.value(), TokenName.REFRESH.getValue());
         assertEquals(verified, claims.adminVerifiedAt());
     }
 

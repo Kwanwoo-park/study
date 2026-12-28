@@ -8,6 +8,7 @@ import org.springframework.asm.Opcodes;
 import org.springframework.core.io.Resource;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,7 +39,7 @@ final class LayerCalls {
     static List<String> violations(Resource[] classes, Layer.Index layers) throws IOException {
         LayerCalls graph = new LayerCalls(layers);
         for (Resource resource : classes) {
-            try (var input = resource.getInputStream()) {
+            try (InputStream input = resource.getInputStream()) {
                 graph.read(new ClassReader(input));
             }
         }

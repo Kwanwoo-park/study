@@ -8,6 +8,7 @@ import spring.study.board.entity.Board;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
 import spring.study.comment.service.CommentService;
+import spring.study.common.dto.Reactions;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.service.FavoriteService;
@@ -52,12 +53,12 @@ class BoardDetailReaderTest {
     void publicPostDoesNotExposePrivateNeighborsToNonFollowers() {
         Board post = post(CommonVisibility.PUBLIC);
         when(boards.neighbors(10L, author, false)).thenReturn(new BoardService.Neighbors(12L, 8L));
-        var reactions = new spring.study.common.dto.Reactions(java.util.Map.of("👍", 2L), "👍");
+        Reactions reactions = new Reactions(java.util.Map.of("👍", 2L), "👍");
         when(favorites.reactions(viewer, 10L)).thenReturn(reactions);
         when(comments.countComments(post)).thenReturn(3L);
         when(bookmarks.contains(viewer, 10L)).thenReturn(true);
 
-        var detail = reader.find(10L, viewer).orElseThrow();
+        BoardDetailReader.Detail detail = reader.find(10L, viewer).orElseThrow();
 
         assertThat(detail.board().getId()).isEqualTo(post.getId());
         assertThat(detail.board().isLocked()).isFalse();
@@ -70,10 +71,10 @@ class BoardDetailReaderTest {
     void authorAndFollowersCanNavigatePrivatePosts(boolean isAuthor) {
         post(CommonVisibility.PRIVATE);
         when(follows.existsByFollowerAndFollowing(viewer, author)).thenReturn(true);
-        var neighbors = new BoardService.Neighbors(11L, 9L);
+        BoardService.Neighbors neighbors = new BoardService.Neighbors(11L, 9L);
         when(boards.neighbors(10L, author, true)).thenReturn(neighbors);
 
-        var detail = reader.find(10L, isAuthor ? author : viewer).orElseThrow();
+        BoardDetailReader.Detail detail = reader.find(10L, isAuthor ? author : viewer).orElseThrow();
         assertThat(detail.neighbors()).isEqualTo(neighbors);
     }
 

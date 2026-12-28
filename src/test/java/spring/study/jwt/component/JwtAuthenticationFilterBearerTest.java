@@ -29,15 +29,15 @@ class JwtAuthenticationFilterBearerTest {
 
     @Test
     void bearerAccessTokenAuthenticatesWithoutCookies() throws Exception {
-        var provider = JwtFilterFixture.tokens();
-        var member = Member.builder().id(9L).email("mobile@test.com").role(Role.USER).build();
-        var cookieService = mock(JwtCookieService.class);
-        var tokenCache = mock(MemberTokenCacheService.class);
-        var onlineUserService = mock(OnlineUserService.class);
-        var sessions = mock(RefreshTokenService.class);
+        JwtTokenProvider provider = JwtFilterFixture.tokens();
+        Member member = Member.builder().id(9L).email("mobile@test.com").role(Role.USER).build();
+        JwtCookieService cookieService = mock(JwtCookieService.class);
+        MemberTokenCacheService tokenCache = mock(MemberTokenCacheService.class);
+        OnlineUserService onlineUserService = mock(OnlineUserService.class);
+        RefreshTokenService sessions = mock(RefreshTokenService.class);
         when(sessions.isSessionValid("device", 9L)).thenReturn(true);
         when(tokenCache.findOrLoad(eq(9L), any(Duration.class))).thenReturn(Optional.of(member));
-        var filter = JwtFilterFixture.create(provider, mock(MemberService.class), cookieService,
+        JwtAuthenticationFilter filter = JwtFilterFixture.create(provider, mock(MemberService.class), cookieService,
                 sessions, tokenCache, onlineUserService, mock(RefreshTokenRotation.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + provider.createAccessToken(member, "device").value());

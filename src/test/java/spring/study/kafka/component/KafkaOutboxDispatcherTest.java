@@ -55,7 +55,7 @@ class KafkaOutboxDispatcherTest {
     void recordsBrokerSuccessBeforeOutboxDelete() {
         when(repository.deleteClaim(eq(1L), anyString())).thenReturn(1);
         when(kafka.send(ArgumentMatchers.<ProducerRecord<String, Object>>any())).thenReturn(CompletableFuture.completedFuture(null));
-        var result = dispatcher.publishPendingEvents();
+        KafkaDispatchResult result = dispatcher.publishPendingEvents();
         assertFalse(result.failed());
         org.junit.jupiter.api.Assertions.assertEquals(1, result.processedCount());
         InOrder order = org.mockito.Mockito.inOrder(kafka, logs, repository);

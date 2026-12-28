@@ -2,6 +2,7 @@ package spring.study.payment;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -17,6 +18,8 @@ import spring.study.mail.component.EmailCodeVerifier;
 import spring.study.mail.entity.EmailVerificationPurpose;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.member.entity.Member;
+
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -44,10 +47,10 @@ class PaymentApprovalTest {
         pay("222", 99_999);
         assertThatThrownBy(() -> pay("222", 100_000)).isInstanceOf(ResponseStatusException.class);
         request.setAttribute(JwtAuthenticationFilter.SESSION_ID, "current");
-        var pending = assertThrows(PaymentApproval.Required.class, () -> pay("222", 100_000));
+        PaymentApproval.Required pending = assertThrows(PaymentApproval.Required.class, () -> pay("222", 100_000));
         verifyNoInteractions(mail, codes);
         verify(limits).check(RateLimit.TRANSFER, RateLimit.member(1L));
-        var response = new PaymentApprovalAdvice(mail, limits).challenge(pending, request);
+        ResponseEntity<?> response = new PaymentApprovalAdvice(mail, limits).challenge(pending, request);
         assertThat(response.getStatusCode().value()).isEqualTo(428);
         assertThat(response.getBody().toString()).contains("PAYMENT_APPROVAL", "6789", "판매자")
                 .doesNotContain(user.getEmail(), pending.binding, "123456789");
@@ -71,12 +74,12 @@ class PaymentApprovalTest {
     void pendingAndInvalidTransactionsDoNotMoveMoney() {
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         request.setAttribute(JwtAuthenticationFilter.SESSION_ID, "current");
-        var accounts = new AccountService(mock(AccountRepository.class), approval);
-        var source = Account.builder().member(user).account("111").name("출금")
+        AccountService accounts = new AccountService(mock(AccountRepository.class), approval);
+        Account source = Account.builder().member(user).account("111").name("출금")
                 .accountType(AccountType.DEPOSIT_WITHDRAWAL).amount(100_000L).build();
-        var target = Account.builder().member(seller).account("222").name("정산")
+        Account target = Account.builder().member(seller).account("222").name("정산")
                 .accountType(AccountType.DEPOSIT_WITHDRAWAL).amount(0L).build();
-        var now = java.time.LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
         assertThrows(IllegalArgumentException.class, () -> accounts.tranAccount(source, target, 200_000L, now, "key"));
         assertThrows(PaymentApproval.Required.class, () -> accounts.tranAccount(source, target, 100_000L, now, "key"));
         assertThrows(PaymentApproval.Required.class, () -> accounts.pay(source, user, target, seller, 100_000, "구매", "1"));

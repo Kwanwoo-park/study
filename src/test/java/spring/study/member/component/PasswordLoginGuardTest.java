@@ -27,10 +27,10 @@ class PasswordLoginGuardTest {
 
     @Test
     void onlyWrongCredentialsCountAndCorrectCredentialsResetTheAccount() {
-        var attempt = new PasswordAttemptLimiter.Attempt("request", List.of(), "account", "source");
+        PasswordAttemptLimiter.Attempt attempt = new PasswordAttemptLimiter.Attempt("request", List.of(), "account", "source");
         when(limits.reserve(IP, EMAIL)).thenReturn(attempt);
         when(limits.failed(attempt)).thenReturn(4, 3);
-        var member = Member.builder().email(EMAIL).role(Role.USER).pwd(encoder.encode("fixture")).build();
+        Member member = Member.builder().email(EMAIL).role(Role.USER).pwd(encoder.encode("fixture")).build();
         when(members.findMemberOrNull(EMAIL)).thenReturn(null, member);
         for (int n = 0; n < 2; n++) {
             assertThatThrownBy(() -> guard.authenticate(EMAIL, "invalid", IP))

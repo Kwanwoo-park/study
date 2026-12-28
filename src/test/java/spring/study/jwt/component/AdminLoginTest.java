@@ -55,7 +55,7 @@ class AdminLoginTest {
                 .when(values).set(anyString(), anyString(), eq(EmailVerificationService.CODE_TTL));
         when(values.get(anyString())).thenAnswer(call -> store.get((String) call.getArgument(0)));
         when(values.getAndDelete(anyString())).thenAnswer(call -> store.remove((String) call.getArgument(0)));
-        var members = mock(MemberService.class);
+        MemberService members = mock(MemberService.class);
         when(members.findByIdForUpdate(9L)).thenReturn(Optional.of(admin));
         when(members.updateLastLoginTime(9L)).thenReturn(admin);
         login = new AdminLogin(redis, mail, limits, members, sessions, new JwtCookieService(),
@@ -64,16 +64,16 @@ class AdminLoginTest {
 
     @Test
     void noSessionBeforeProofAndWebChallengeCannotBeRedeemedOnMobileOrTwice() {
-        var ticket = webChallenge(response);
+        Cookie ticket = webChallenge(response);
         assertThat(ticket.isHttpOnly()).isTrue();
-        var controller = new AdminLoginController(login);
+        AdminLoginController controller = new AdminLoginController(login);
         verify(limits).check(RateLimit.SEND_CODE, RateLimit.email(admin.getEmail()));
         verify(mail).send(EmailVerificationPurpose.ADMIN_LOGIN, "9", admin.getEmail(), ticket.getValue());
-        var model = new ExtendedModelMap();
+        ExtendedModelMap model = new ExtendedModelMap();
         assertThat(controller.page(ticket.getValue(), response, model)).isEqualTo("member/admin-code");
         assertThat(model.get("recoveryAvailable")).isEqualTo(false);
         assertThat(controller.page("", response, model)).isEqualTo("redirect:/member/login");
-        var proof = new AdminLogin.Proof(ticket.getValue(), "012345");
+        AdminLogin.Proof proof = new AdminLogin.Proof(ticket.getValue(), "012345");
         assertThatThrownBy(() -> login.finishMobile(proof, request)).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(sessions);
         assertThat(login.finishWeb(proof, request, response).getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -86,7 +86,7 @@ class AdminLoginTest {
     @Test
     void onlyWrongEmailProofsCountTowardsTheAdminLimit() {
         webChallenge(response);
-        var wrong = new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        ResponseStatusException wrong = new ResponseStatusException(HttpStatus.BAD_REQUEST);
         doThrow(wrong).when(mail).verifyAdminLogin(eq("9"), eq(admin.getEmail()), eq("123456"), anyString());
         assertThatThrownBy(() -> login.finishWeb(new AdminLogin.Proof(null, "123456"), request, response))
                 .isSameAs(wrong);
@@ -105,12 +105,12 @@ class AdminLoginTest {
         assertThatThrownBy(() -> login.mobile(admin)).isInstanceOf(ResponseStatusException.class);
         assertThat(store).isEmpty();
         when(recovery.available(9L)).thenReturn(true);
-        var body = mobileChallenge();
+        Map<String, Object> body = mobileChallenge();
         assertThat(body).containsEntry("emailSent", false).containsEntry("recoveryAvailable", true);
-        var ticket = webChallenge(response);
+        Cookie ticket = webChallenge(response);
         assertThat(login.webOptions(ticket.getValue())).isEqualTo(AdminLogin.Options.RECOVERY);
         String code = "A".repeat(32);
-        var proof = new AdminLogin.Proof((String) body.get("challenge"), code);
+        AdminLogin.Proof proof = new AdminLogin.Proof((String) body.get("challenge"), code);
         assertThatThrownBy(() -> login.finishMobile(proof, request)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> login.finishWeb(new AdminLogin.Proof(null, "012345"), request, response))
                 .isInstanceOf(ResponseStatusException.class);
@@ -129,7 +129,7 @@ class AdminLoginTest {
 
     @Test
     void mailLimitsAllowOnlyPreissuedRecoveryAndNeverSkipProof() {
-        var limited = new RateLimitExceeded(30);
+        RateLimitExceeded limited = new RateLimitExceeded(30);
         doThrow(limited).doThrow(limited).doNothing().when(limits)
                 .check(RateLimit.SEND_CODE, RateLimit.email(admin.getEmail()));
         assertThatThrownBy(() -> login.mobile(admin)).isSameAs(limited);
@@ -138,9 +138,9 @@ class AdminLoginTest {
         assertThat(mobileChallenge()).containsEntry("emailSent", false).containsEntry("recoveryAvailable", true);
         verifyNoInteractions(mail);
         doThrow(limited).when(mail).send(any(), any(), any(), any());
-        var ticket = webChallenge(response);
+        Cookie ticket = webChallenge(response);
         assertThat(login.webOptions(ticket.getValue())).isEqualTo(AdminLogin.Options.RECOVERY);
-        var digits = new AdminLogin.Proof(null, "012345");
+        AdminLogin.Proof digits = new AdminLogin.Proof(null, "012345");
         assertThatThrownBy(() -> login.finishWeb(digits, request, response)).isInstanceOf(ResponseStatusException.class);
         verify(mail, never()).verifyAdminLogin(any(), any(), any(), any());
         verifyNoInteractions(sessions);
@@ -150,13 +150,13 @@ class AdminLoginTest {
     void enrolledAdminUsesAuthenticatorOrBackupAndCannotRedeemAnOldEmailChallenge() {
         webChallenge(response);
         when(totp.enabled(9L)).thenReturn(true);
-        var proof = new AdminLogin.Proof(null, "012345");
+        AdminLogin.Proof proof = new AdminLogin.Proof(null, "012345");
         assertThatThrownBy(() -> login.finishWeb(proof, request, response)).isInstanceOf(ResponseStatusException.class);
         verify(mail, never()).verifyAdminLogin(any(), any(), any(), any());
         clearInvocations(mail, limits);
         when(recovery.available(9L)).thenReturn(true);
         assertThat(mobileChallenge()).containsEntry("authenticator", true);
-        var browser = new MockHttpServletResponse();
+        MockHttpServletResponse browser = new MockHttpServletResponse();
         webChallenge(browser);
         when(totp.verify(9L, "012345")).thenReturn(AdminTotp.Verification.INVALID, AdminTotp.Verification.ACCEPTED);
         assertThatThrownBy(() -> login.finishWeb(proof, request, browser)).isInstanceOf(ResponseStatusException.class);
@@ -174,12 +174,12 @@ class AdminLoginTest {
         when(totp.verify(9L, "123456")).thenReturn(AdminTotp.Verification.ALREADY_USED);
         when(totp.verify(9L, "234567")).thenReturn(AdminTotp.Verification.ACCEPTED);
         webChallenge(response);
-        var enrolled = new AdminLogin.Proof(null, "123456");
+        AdminLogin.Proof enrolled = new AdminLogin.Proof(null, "123456");
         assertThatThrownBy(() -> login.finishWeb(enrolled, request, response))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
         verifyNoInteractions(sessions);
-        var next = new AdminLogin.Proof(null, "234567");
+        AdminLogin.Proof next = new AdminLogin.Proof(null, "234567");
         assertThat(login.finishWeb(next, request, response).getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(sessions).completeWeb(eq(admin), eq(request), eq(response), any());
         verify(limits, times(2)).requireAvailable(RateLimit.ADMIN_VERIFY, RateLimit.member(9L));
@@ -190,22 +190,22 @@ class AdminLoginTest {
     @Test
     void mobileRecoveryWorksWithBlockedDeliveryButNotWithChangedPasswordOrRevokedRole() {
         when(recovery.available(9L)).thenReturn(true);
-        var first = mobileChallenge();
+        Map<String, Object> first = mobileChallenge();
         assertThat(first).containsEntry("emailSent", true).containsEntry("recoveryAvailable", true);
         String code = "B".repeat(32);
         admin.changePwd("new hash");
         assertThatThrownBy(() -> login.finishMobile(new AdminLogin.Proof((String) first.get("challenge"), code), request))
                 .isInstanceOf(ResponseStatusException.class);
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(mail).send(any(), any(), any(), any());
-        var blocked = mobileChallenge();
+        Map<String, Object> blocked = mobileChallenge();
         assertThat(blocked).containsEntry("emailSent", false);
-        var proof = new AdminLogin.Proof((String) blocked.get("challenge"), code);
+        AdminLogin.Proof proof = new AdminLogin.Proof((String) blocked.get("challenge"), code);
         admin.changeRole(Role.USER);
         assertThatThrownBy(() -> login.finishMobile(proof, request)).isInstanceOf(ResponseStatusException.class);
         verify(recovery, never()).recover(any(), any());
         verifyNoInteractions(sessions);
         admin.changeRole(Role.ADMIN);
-        var current = new AdminLogin.Proof((String) mobileChallenge().get("challenge"), code);
+        AdminLogin.Proof current = new AdminLogin.Proof((String) mobileChallenge().get("challenge"), code);
         when(recovery.recover(admin, code)).thenReturn(true);
         when(sessions.completeMobile(eq(admin), any())).thenReturn(
                 new AuthenticationTokens("access", "refresh", Instant.now(), Instant.now()));
@@ -216,7 +216,7 @@ class AdminLoginTest {
 
     private Cookie webChallenge(MockHttpServletResponse browser) {
         assertThat(login.web(admin, browser).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
-        var ticket = browser.getCookie("study_admin_challenge");
+        Cookie ticket = browser.getCookie("study_admin_challenge");
         request.setCookies(ticket);
         return ticket;
     }

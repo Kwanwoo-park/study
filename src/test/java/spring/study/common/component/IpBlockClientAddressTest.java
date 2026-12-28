@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class IpBlockClientAddressTest {
     @Test
     void directRequestsKeepTheConnectionAddress() {
-        var request = new MockHttpServletRequest();
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("::ffff:198.51.100.20");
         request.addHeader("X-Forwarded-For", "203.0.113.12");
 
@@ -20,7 +20,7 @@ class IpBlockClientAddressTest {
 
     @Test
     void enforcesBlocksUsingTrustedProxyChain() {
-        var request = new MockHttpServletRequest();
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.22");
         request.addHeader("X-Forwarded-For", "203.0.113.12, 192.0.2.21");
 
@@ -29,8 +29,8 @@ class IpBlockClientAddressTest {
 
     @Test
     void walkStartsAtLastHeaderAndStopsAtFirstUntrustedHop() {
-        var source = new IpBlockClientAddress(List.of("192.0.2.0/24"), true, "X-Forwarded-For");
-        var request = new MockHttpServletRequest();
+        IpBlockClientAddress source = new IpBlockClientAddress(List.of("192.0.2.0/24"), true, "X-Forwarded-For");
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.22");
         request.addHeader("X-Forwarded-For", "203.0.113.10");
         request.addHeader("X-Forwarded-For", "198.51.100.60, 192.0.2.18");
@@ -43,8 +43,8 @@ class IpBlockClientAddressTest {
 
     @Test
     void singleAddressHeaderHasToComeFromConfiguredProxyAndBeUnambiguous() {
-        var source = new IpBlockClientAddress(List.of("192.0.2.22"), true, "CF-Connecting-IP");
-        var request = new MockHttpServletRequest();
+        IpBlockClientAddress source = new IpBlockClientAddress(List.of("192.0.2.22"), true, "CF-Connecting-IP");
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("10.0.0.8");
         request.addHeader("CF-Connecting-IP", "203.0.113.11");
         request.addHeader("X-Forwarded-For", "203.0.113.10");

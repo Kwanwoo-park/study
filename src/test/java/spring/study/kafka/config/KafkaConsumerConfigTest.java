@@ -1,10 +1,15 @@
 package spring.study.kafka.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.record.TimestampType;
+import org.apache.kafka.common.serialization.Deserializer;
+import org.apache.kafka.common.serialization.Serializer;
 import org.junit.jupiter.api.Test;
+import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.config.MethodKafkaListenerEndpoint;
+import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.listener.BatchMessageListener;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.support.JsonKafkaHeaderMapper;
@@ -34,13 +39,13 @@ import static org.mockito.Mockito.mock;
 class KafkaConsumerConfigTest {
     @Test
     void chatReadsLegacyJsonAndKeepsRawHeaders() throws Exception {
-        var mappers = new JacksonConfig();
-        var config = new KafkaConsumerConfig("localhost:29092", "test", mappers.kafkaJsonMapper(),
+        JacksonConfig mappers = new JacksonConfig();
+        KafkaConsumerConfig config = new KafkaConsumerConfig("localhost:29092", "test", mappers.kafkaJsonMapper(),
                 100, 1000, new KafkaOperationsProperties());
-        var factory = config.chatBatchListenerFactory(
+        ConcurrentKafkaListenerContainerFactory<String, ChatMessageRequestDto> factory = config.chatBatchListenerFactory(
                 mock(KafkaEventLogRetryListener.class), mock(DeadLetterPublishingRecoverer.class));
 
-        var headers = new RecordHeaders();
+        RecordHeaders headers = new RecordHeaders();
         headers.add("schema-version", "2".getBytes(UTF_8));
         headers.add(JsonKafkaHeaderMapper.JSON_TYPES, "{\"schema-version\":\"java.lang.Integer\"}".getBytes(UTF_8));
         headers.add("__TypeId__", "java.util.LinkedHashMap".getBytes(UTF_8));
@@ -52,25 +57,26 @@ class KafkaConsumerConfigTest {
                 "type", "TALK", "message", "hello", "replyToId", "message-0",
                 "registerTime", registerTime, "extraProperty", "ignored"));
 
-        var consumerFactory = config.chatConsumerFactory();
+        ConsumerFactory<String, ChatMessageRequestDto> consumerFactory = config.chatConsumerFactory();
         ChatMessageRequestDto chat;
-        try (var deserializer = consumerFactory.getValueDeserializer()) {
+        try (Deserializer<ChatMessageRequestDto> deserializer = consumerFactory.getValueDeserializer()) {
             deserializer.configure(consumerFactory.getConfigurationProperties(), false);
             chat = deserializer.deserialize(KafkaTopics.CHAT, headers, payload);
         }
 
-        var receiver = new ChatBatchReceiver();
-        var handlerFactory = new DefaultMessageHandlerMethodFactory();
+        ChatBatchReceiver receiver = new ChatBatchReceiver();
+        DefaultMessageHandlerMethodFactory handlerFactory = new DefaultMessageHandlerMethodFactory();
         handlerFactory.afterPropertiesSet();
-        var endpoint = new MethodKafkaListenerEndpoint<String, ChatMessageRequestDto>();
+        MethodKafkaListenerEndpoint<String, ChatMessageRequestDto> endpoint = new MethodKafkaListenerEndpoint<>();
         endpoint.setBean(receiver);
         endpoint.setMethod(ChatBatchReceiver.class.getMethod("receive", List.class, List.class));
         endpoint.setMessageHandlerMethodFactory(handlerFactory);
         endpoint.setTopics(KafkaTopics.CHAT);
 
         @SuppressWarnings("unchecked")
-        var listener = (BatchMessageListener<String, ChatMessageRequestDto>) factory.createListenerContainer(endpoint)
-                .getContainerProperties().getMessageListener();
+        BatchMessageListener<String, ChatMessageRequestDto> listener =
+                (BatchMessageListener<String, ChatMessageRequestDto>) factory.createListenerContainer(endpoint)
+                        .getContainerProperties().getMessageListener();
         listener.onMessage(List.of(new ConsumerRecord<>(KafkaTopics.CHAT, 0, 0, -1,
                 TimestampType.NO_TIMESTAMP_TYPE, -1, payload.length, "room-1", chat, headers, Optional.empty())), null, null);
 
@@ -88,18 +94,18 @@ class KafkaConsumerConfigTest {
 
     @Test
     void legacyReadersAndRawReplayStayCompatible() throws Exception {
-        var mappers = new JacksonConfig();
-        var legacyMapper = mappers.objectMapper();
-        var config = new KafkaProducerConfig("localhost:29092", mappers.kafkaJsonMapper());
+        JacksonConfig mappers = new JacksonConfig();
+        ObjectMapper legacyMapper = mappers.objectMapper();
+        KafkaProducerConfig config = new KafkaProducerConfig("localhost:29092", mappers.kafkaJsonMapper());
         LocalDateTime registerTime = LocalDateTime.of(2026, 11, 17, 9, 15, 20, 123456000);
         Member member = Member.builder().id(7L).role(Role.USER).email("recipient@example.test").pwd("fixture-password").build();
         Notification notification = Notification.builder().id(12L).member(member).notiGroup(Group.ADMIN)
                 .readStatus(Status.UNREAD).message("오늘 마감인 할 일").url("/todo").build();
         notification.changeRegisterTime(registerTime);
 
-        try (var serializer = config.producerFactory().getValueSerializer();
-             var recoverySerializer = config.recoveryProducerFactory().getValueSerializer()) {
-            var headers = new RecordHeaders();
+        try (Serializer<Object> serializer = config.producerFactory().getValueSerializer();
+             Serializer<Object> recoverySerializer = config.recoveryProducerFactory().getValueSerializer()) {
+            RecordHeaders headers = new RecordHeaders();
             byte[] payload = serializer.serialize(KafkaTopics.NOTIFICATION, headers, notification);
             Notification decoded = legacyMapper.readValue(payload, Notification.class);
             assertThat(decoded.getMember().getId()).isEqualTo(member.getId());

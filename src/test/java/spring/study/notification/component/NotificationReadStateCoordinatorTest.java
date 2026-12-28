@@ -21,6 +21,7 @@ import spring.study.member.entity.Role;
 import spring.study.member.repository.MemberRepository;
 import spring.study.notification.dto.NotificationReadState;
 import spring.study.notification.entity.Group;
+import spring.study.notification.entity.Notification;
 import spring.study.notification.repository.NotificationRepository;
 import spring.study.notification.service.NotificationService;
 
@@ -47,7 +48,7 @@ class NotificationReadStateCoordinatorTest {
     void readStateUpdatesAfterCommitAndRetriesRedis() {
         Member member = Member.builder().id(7L).build();
         LocalDateTime cutoff = LocalDateTime.now();
-        var read = new NotificationReadState(member.getId(), null, null, null, cutoff);
+        NotificationReadState read = new NotificationReadState(member.getId(), null, null, null, cutoff);
         doThrow(new IllegalStateException("offline")).doNothing().when(publisher).publishReadState(read);
 
         transactions.executeWithoutResult(status -> {
@@ -75,7 +76,7 @@ class NotificationReadStateCoordinatorTest {
                 .pwd("unused").phone("01000001234").birth("20000101").profile("profile.png").build());
 
         Long rolledBackId = transactions.execute(status -> {
-            var notification = notifications.createNotification(member, "rollback", Group.ADMIN);
+            Notification notification = notifications.createNotification(member, "rollback", Group.ADMIN);
             assertQueued(member, notification.getId());
             status.setRollbackOnly();
             return notification.getId();
@@ -83,7 +84,7 @@ class NotificationReadStateCoordinatorTest {
         assertThat(records.findById(rolledBackId)).isEmpty();
         assertThat(outbox.findAll()).filteredOn(event -> member.getId().toString().equals(event.getEventKey())).isEmpty();
 
-        var saved = notifications.createNotification(member, "commit", Group.ADMIN);
+        Notification saved = notifications.createNotification(member, "commit", Group.ADMIN);
         assertThat(records.findById(saved.getId())).isPresent();
         assertQueued(member, saved.getId());
     }

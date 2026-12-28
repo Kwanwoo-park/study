@@ -1,5 +1,6 @@
 package spring.study.integration;
 
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisServerCommands.ShutdownOption;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -31,7 +32,7 @@ record RedisTestServer(Process process, LettuceConnectionFactory connection) imp
 
         try {
             awaitReady(process, port);
-            var factory = new LettuceConnectionFactory(new RedisStandaloneConfiguration("127.0.0.1", port));
+            LettuceConnectionFactory factory = new LettuceConnectionFactory(new RedisStandaloneConfiguration("127.0.0.1", port));
             factory.afterPropertiesSet();
             return new RedisTestServer(process, factory);
         } catch (Exception exception) {
@@ -47,7 +48,8 @@ record RedisTestServer(Process process, LettuceConnectionFactory connection) imp
             try (Socket socket = new Socket("127.0.0.1", port)) {
                 socket.setSoTimeout(500);
                 socket.getOutputStream().write("PING\r\n".getBytes(StandardCharsets.US_ASCII));
-                var reply = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                BufferedReader reply = new BufferedReader(
+                        new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
                 if ("+PONG".equals(reply.readLine())) return;
             } catch (IOException failure) {
                 lastFailure = failure;
@@ -66,7 +68,7 @@ record RedisTestServer(Process process, LettuceConnectionFactory connection) imp
 
     @Override
     public void close() throws InterruptedException {
-        try (var client = connection.getConnection()) {
+        try (RedisConnection client = connection.getConnection()) {
             client.serverCommands().shutdown(ShutdownOption.NOSAVE);
         } finally {
             try {

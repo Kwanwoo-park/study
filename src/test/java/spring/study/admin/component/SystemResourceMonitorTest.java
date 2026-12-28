@@ -1,5 +1,6 @@
 package spring.study.admin.component;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import spring.study.admin.dto.SystemResourceSample;
@@ -13,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SystemResourceMonitorTest {
     @Test
     void usesAvailableInsteadOfFreeOnlyWhenHostAndJvmLimitsMatch() {
-        var lines = List.of("MemTotal:  4096 kB", "MemFree:   128 kB", "MemAvailable:   2048 kB", "Cached: 1024 kB");
+        List<String> lines = List.of("MemTotal:  4096 kB", "MemFree:   128 kB", "MemAvailable:   2048 kB", "Cached: 1024 kB");
         assertThat(SystemResourceMonitor.parseMemory(lines, 4096L * 1024)).containsEntry("MemAvailable", 2048L * 1024);
         assertThat(SystemResourceMonitor.parseMemory(lines, 2048L * 1024)).isEmpty();
         assertThat(SystemResourceMonitor.parseMemory(List.of("MemTotal: 4096 kB"), 4096L * 1024)).isEmpty();
@@ -25,8 +26,8 @@ class SystemResourceMonitorTest {
         Map<String, Object> first = monitor.status();
         assertThat(monitor.status().get("resourceHistory")).isEqualTo(first.get("resourceHistory"));
 
-        var body = new ObjectMapper().valueToTree(first);
-        var jvm = body.required("jvm");
+        JsonNode body = new ObjectMapper().valueToTree(first);
+        JsonNode jvm = body.required("jvm");
         long committed = jvm.required("heapCommittedBytes").longValue();
         assertThat(committed).isBetween(jvm.required("heapUsedBytes").longValue(), jvm.required("heapMaxBytes").longValue());
         assertThat(body.required("disk").required("totalBytes").longValue()).isNotNegative();
@@ -51,10 +52,10 @@ class SystemResourceMonitorTest {
 
     @Test
     void retainsRealSamplesInOneSecondAndThirtySecondBuckets() {
-        var recent = new ArrayDeque<SystemResourceSample>();
-        var history = new ArrayDeque<SystemResourceSample>();
+        ArrayDeque<SystemResourceSample> recent = new ArrayDeque<>();
+        ArrayDeque<SystemResourceSample> history = new ArrayDeque<>();
         for (long time = 0; time <= 1_830_000; time += 1_000) {
-            var point = new SystemResourceSample(time, 45D, null, 50D, 60D, 30D);
+            SystemResourceSample point = new SystemResourceSample(time, 45D, null, 50D, 60D, 30D);
             SystemResourceMonitor.append(recent, point, 1_000);
             SystemResourceMonitor.append(history, point, 30_000);
         }
@@ -62,10 +63,10 @@ class SystemResourceMonitorTest {
         assertThat(recent.getFirst().sampledAt()).isEqualTo(1_770_000);
         assertThat(history).hasSize(61);
         assertThat(history.getFirst().sampledAt()).isEqualTo(59_000);
-        var manual = new SystemResourceSample(1_830_500, null, null, 40D, null, null);
+        SystemResourceSample manual = new SystemResourceSample(1_830_500, null, null, 40D, null, null);
         SystemResourceMonitor.append(recent, manual, 1_000);
         assertThat(recent).hasSize(60).endsWith(manual);
-        var earlier = new SystemResourceSample(10, null, null, null, null, null);
+        SystemResourceSample earlier = new SystemResourceSample(10, null, null, null, null, null);
         SystemResourceMonitor.append(recent, earlier, 1_000);
         assertThat(recent).containsExactly(earlier);
     }

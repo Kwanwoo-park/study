@@ -7,15 +7,15 @@ import static org.assertj.core.api.Assertions.*;
 
 class RaidTest {
     @Test void participantsShareDamageButCannotRepeatTurnsOrCollectTwice() {
-        var raid=new Raid();
+        Raid raid = new Raid();
         long start=1000;
-        var first=raid.status(1,1,null,start);
+        Raid.View first = raid.status(1,1,null,start);
         String id=first.id();
         assertThatThrownBy(()->raid.act(1,1,id,1,"bolt",start)).isInstanceOf(ResponseStatusException.class);
         raid.act(1,1,id,1,"strike",start);
         assertThatThrownBy(()->raid.act(1,1,id,1,"strike",start)).isInstanceOf(ResponseStatusException.class);
         raid.act(2,2,id,1,"bolt",start);
-        var second=raid.status(2,2,null,start+8001);
+        Raid.View second = raid.status(2,2,null,start+8001);
         assertThat(second.health()).isEqualTo(178);
         assertThat(second.team()).isEqualTo(106);
         long now=start+8001;

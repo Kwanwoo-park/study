@@ -1,5 +1,7 @@
 package spring.study.admin.config;
 
+import jakarta.servlet.AsyncContext;
+import jakarta.servlet.ServletRegistration;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -7,6 +9,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServer;
 import org.springframework.boot.webmvc.error.DefaultErrorAttributes;
 import org.springframework.boot.webmvc.error.ErrorAttributes;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
@@ -35,32 +38,34 @@ import static org.mockito.Mockito.mock;
 class SystemIncidentConfigTest {
     @Test
     void recordsFinalTomcatErrorsOnceEvenWhenAsync() throws Exception {
-        var recorded = new LinkedBlockingQueue<RecordedIncident>();
+        LinkedBlockingQueue<RecordedIncident> recorded = new LinkedBlockingQueue<>();
         SystemIncidentFacade incidents = mock(SystemIncidentFacade.class);
         doAnswer(call -> {
             HttpServletRequest request = call.getArgument(0);
             recorded.add(new RecordedIncident(request.getRequestURI(), call.getArgument(1), call.getArgument(2)));
             return null;
         }).when(incidents).record(any(HttpServletRequest.class), anyInt(), nullable(Throwable.class));
-        var errors = new DefaultErrorAttributes();
-        var beans = new StaticListableBeanFactory(Map.of("incidents", incidents, "errors", errors));
-        var factory = new TomcatServletWebServerFactory(0);
+        DefaultErrorAttributes errors = new DefaultErrorAttributes();
+        StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("incidents", incidents, "errors", errors));
+        TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory(0);
         factory.setAddress(InetAddress.getByName("127.0.0.1"));
         new SystemIncidentConfig().systemIncidentAccessLog(beans.getBeanProvider(SystemIncidentFacade.class),
                 beans.getBeanProvider(ErrorAttributes.class)).customize(factory);
 
-        var failure = new IllegalStateException("dependency unavailable");
-        var disconnected = new AsyncRequestNotUsableException("Response not usable after response errors.");
-        var writeFailure = new AsyncRequestNotUsableException("ServletOutputStream failed to write", new IOException("server output failed"));
-        var server = factory.getWebServer(context -> {
-            var servlet = context.addServlet("response-fixture", new HttpServlet() {
+        IllegalStateException failure = new IllegalStateException("dependency unavailable");
+        AsyncRequestNotUsableException disconnected = new AsyncRequestNotUsableException(
+                "Response not usable after response errors.");
+        AsyncRequestNotUsableException writeFailure = new AsyncRequestNotUsableException(
+                "ServletOutputStream failed to write", new IOException("server output failed"));
+        WebServer server = factory.getWebServer(context -> {
+            ServletRegistration.Dynamic servlet = context.addServlet("response-fixture", new HttpServlet() {
                 @Override
                 protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
                     String path = request.getRequestURI();
                     if (path.equals("/missing")) {
                         response.sendError(404);
                     } else if (path.equals("/async-unavailable") || path.equals("/api/notification/stream")) {
-                        var async = request.startAsync();
+                        AsyncContext async = request.startAsync();
                         boolean stream = path.equals("/api/notification/stream");
                         Exception error = failure;
                         if (stream) error = "closed".equals(request.getParameter("state")) ? disconnected : writeFailure;
@@ -79,7 +84,7 @@ class SystemIncidentConfigTest {
         });
         server.start();
         try {
-            var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
             for (int code : List.of(400, 401, 403, 429, 500, 502, 599)) {
                 String path = "/" + code;
                 assertThat(send(client, server.getPort(), path)).isEqualTo(code);
@@ -103,7 +108,7 @@ class SystemIncidentConfigTest {
     }
 
     private int send(HttpClient client, int port, String path) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(5)).build();
         return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }

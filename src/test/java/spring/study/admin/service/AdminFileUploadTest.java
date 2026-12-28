@@ -47,7 +47,7 @@ class AdminFileUploadTest {
                         .blockPublicPolicy(true).restrictPublicBuckets(true).build()).build());
         when(s3.getBucketVersioning(any(GetBucketVersioningRequest.class))).thenReturn(GetBucketVersioningResponse.builder()
                 .status(BucketVersioningStatus.ENABLED).build());
-        var uploaded = PutObjectResponse.builder().versionId("new-version").build();
+        PutObjectResponse uploaded = PutObjectResponse.builder().versionId("new-version").build();
         when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return uploaded;
@@ -75,7 +75,7 @@ class AdminFileUploadTest {
         existingFile("old-version");
         doAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            var winner = repository.findById(ID).orElseThrow();
+            AdminFile winner = repository.findById(ID).orElseThrow();
             winner.pinVersion("winning-version");
             repository.saveAndFlush(winner);
             return PutObjectResponse.builder().versionId("new-version").build();

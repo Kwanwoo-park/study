@@ -9,9 +9,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ApiPercentileTest {
     @Test void requestScopeLinksOnlyItsOwnOutboxAndClearsAfterTheRequest() throws Exception {
-        var traces = new TraceFlow();
-        var metrics = new ApiMetrics(traces);
-        var response = new MockHttpServletResponse();
+        TraceFlow traces = new TraceFlow();
+        ApiMetrics metrics = new ApiMetrics(traces);
+        MockHttpServletResponse response = new MockHttpServletResponse();
         metrics.doFilter(new MockHttpServletRequest("POST", "/api/message"), response, (request, result) ->
                 assertThat(traces.link()).isEqualTo(response.getHeader("X-Study-Request")));
         String id = response.getHeader("X-Study-Request");
@@ -26,10 +26,10 @@ class ApiPercentileTest {
     }
 
     @Test void latencyAndErrorsAreGroupedByRoute() {
-        var metrics=new ApiMetrics(new TraceFlow());
+        ApiMetrics metrics = new ApiMetrics(new TraceFlow());
         for(int i=1;i<=100;i++) metrics.record("GET /api/studio/rooms/{code}", i>95?500:200,i);
         metrics.record("GET /api/studio/month",429,9000);
-        var row=metrics.snapshot().routes().get(0);
+        ApiMetrics.Row row = metrics.snapshot().routes().get(0);
         assertThat(row.calls()).isEqualTo(100);
         assertThat(row.averageMs()).isEqualTo(50);
         assertThat(row.p95()).isEqualTo(95);

@@ -18,11 +18,13 @@ import spring.study.common.entity.CommonVisibility;
 import spring.study.common.service.OnlineUserService;
 import spring.study.common.time.ServiceTime;
 import spring.study.follow.entity.Follow;
+import spring.study.kafka.component.MessageProducer;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.studio.project.ProjectEditors;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,9 +46,9 @@ class RedisFeaturesIntegrationTest {
 
     @Test
     void leasesRankingsAndSessions(@TempDir Path directory) throws Exception {
-        try (var server = RedisTestServer.start(directory,RedisTestServer.availablePort(),"no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var cache = new StudyCache(redis,new ObjectMapper());
+        try (RedisTestServer server = RedisTestServer.start(directory,RedisTestServer.availablePort(),"no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            StudyCache cache = new StudyCache(redis,new ObjectMapper());
             assertThat(cache.read("test:1",20,Long.class,() -> 7L)).isEqualTo(7);
             assertThat(cache.read("test:1",20,Long.class,() -> 8L)).isEqualTo(7);
             assertThat(cache.stats().get("test").hits()).isOne();
@@ -56,10 +58,10 @@ class RedisFeaturesIntegrationTest {
                 return 3L;
             });
             assertThat(cache.read("test:2",10,Long.class,() -> 4L)).isEqualTo(4);
-            var ttl = java.time.Duration.ofSeconds(30);
-            var producer = org.mockito.Mockito.mock(spring.study.kafka.component.MessageProducer.class);
+            Duration ttl = Duration.ofSeconds(30);
+            MessageProducer producer = org.mockito.Mockito.mock(MessageProducer.class);
             for (int i=0;i<2;i++) {
-                var recorder = new ViewRecorder(producer);
+                ViewRecorder recorder = new ViewRecorder(producer);
                 ReflectionTestUtils.setField(recorder,"cache",cache);
                 recorder.record(new ViewRecorder.View(123,42,true));
             }
@@ -69,22 +71,22 @@ class RedisFeaturesIntegrationTest {
             cache.release("test-lock","expired");
             assertThat(cache.claim("test-lock","other",ttl)).isFalse();
             cache.runScheduled("job",ttl,() -> cache.runScheduled("job",ttl,() -> fail("duplicate")));
-            var ranks = new Rankings(redis,cache);
-            var tied = List.of(new Rankings.Score(9,3),new Rankings.Score(10,3));
+            Rankings ranks = new Rankings(redis,cache);
+            List<Rankings.Score> tied = List.of(new Rankings.Score(9,3),new Rankings.Score(10,3));
             assertThat(ranks.top("test",10,() -> tied)).isEqualTo(tied);
             assertThat(ranks.top("test",10,List::of)).isEqualTo(tied);
             ranks.invalidate("test");
             assertThat(ranks.top("test",10,List::of)).isEmpty();
-            var editors = new ProjectEditors(redis);
-            var one = UUID.randomUUID();
-            var two = UUID.randomUUID();
+            ProjectEditors editors = new ProjectEditors(redis);
+            UUID one = UUID.randomUUID();
+            UUID two = UUID.randomUUID();
             editors.update(1,7,new ProjectEditors.Session(one,true));
             editors.update(1,7,new ProjectEditors.Session(two,true));
             editors.update(1,7,new ProjectEditors.Session(one,false));
             assertThat(editors.update(1,8,new ProjectEditors.Session(one,true))).containsExactly(7L);
             editors.update(1,7,new ProjectEditors.Session(two,false));
             assertThat(editors.update(1,8,new ProjectEditors.Session(one,true))).isEmpty();
-            var online = new OnlineUserService(redis);
+            OnlineUserService online = new OnlineUserService(redis);
             online.connectWeb("1");
             online.markMobileActive(1L);
             online.markMobileActive(2L);
@@ -97,7 +99,7 @@ class RedisFeaturesIntegrationTest {
     }
 
     private Member member(int id) {
-        var user = Member.builder().email("a"+id+"@example.test").name("member" + id).pwd("test")
+        Member user = Member.builder().email("a"+id+"@example.test").name("member" + id).pwd("test")
                 .phone("0101234000"+id).birth("2000-01-01").profile("profile.png").role(Role.USER).build();
         user.changeVisibility(CommonVisibility.PUBLIC);
         em.persist(user);
@@ -106,21 +108,21 @@ class RedisFeaturesIntegrationTest {
 
     @Test
     void privateActivityAndLiveWindows(@TempDir Path directory) throws Exception {
-        try (var server = RedisTestServer.start(directory,RedisTestServer.availablePort(),"no")) {
-            var redis = new StringRedisTemplate(server.connection());
-            var cache = new StudyCache(redis,new ObjectMapper());
-            var posts = new DiscoverPosts(db,em,redis);
+        try (RedisTestServer server = RedisTestServer.start(directory,RedisTestServer.availablePort(),"no")) {
+            StringRedisTemplate redis = new StringRedisTemplate(server.connection());
+            StudyCache cache = new StudyCache(redis,new ObjectMapper());
+            DiscoverPosts posts = new DiscoverPosts(db,em,redis);
             ReflectionTestUtils.setField(posts,"cache",cache);
-            var signals = new ActivitySignals(redis,posts,cache);
-            var history = new SearchMemory(redis,em);
-            var me = member(1);
-            var other = member(2);
-            var author = member(3);
-            var board = Board.builder().content("Kafka news").member(author).build();
+            ActivitySignals signals = new ActivitySignals(redis,posts,cache);
+            SearchMemory history = new SearchMemory(redis,em);
+            Member me = member(1);
+            Member other = member(2);
+            Member author = member(3);
+            Board board = Board.builder().content("Kafka news").member(author).build();
             em.persist(board);
             em.flush();
             db.update("insert into activity_search_term (board_id,term) values (?,?)", board.getId(),"kafka");
-            var search = new SearchMemory.Change(SEARCH,"Kafka");
+            SearchMemory.Change search = new SearchMemory.Change(SEARCH,"Kafka");
             assertThat(history.history(me,search).searches()).isEmpty();
             assertThat(redis.opsForSet().members("study:trend:" + ServiceTime.today() + ":" + me.getId()))
                     .hasSize(1).doesNotContain("kafka");
@@ -135,11 +137,11 @@ class RedisFeaturesIntegrationTest {
             assertThat(history.history(me,null).posts()).hasSize(1);
             assertThat(history.history(me,new SearchMemory.Change(CLEAR,null)).posts()).isEmpty();
             assertThat(history.history(me,new SearchMemory.Change(DISABLE,null)).enabled()).isFalse();
-            var range = DiscoverPosts.Range.HOUR;
+            DiscoverPosts.Range range = DiscoverPosts.Range.HOUR;
             assertThat(posts.discover(me,range)).isEmpty();
             int offset = 0;
-            for (var kind : List.of(LIKE,UNLIKE)) {
-                var event = Activity.of(kind,me.getId(),board.getId(),null);
+            for (Activity.Kind kind : List.of(LIKE,UNLIKE)) {
+                Activity event = Activity.of(kind,me.getId(),board.getId(),null);
                 db.update("insert into activity_event(event_id,actor,kind,subject,occurred_at,source_offset) values(?,?,?,?,?,?)",
                         event.eventId(),me.getId(),kind.name(),event.subject(),event.occurredAt(),++offset);
                 signals.projected(new ActivitySignals.Projected(event));
@@ -164,7 +166,7 @@ class RedisFeaturesIntegrationTest {
             for (int id=4;id<=9;id++) em.persist(Follow.builder().follower(member(id)).following(author).build());
             em.flush();
             assertThat(history.history(me,null).popular()).isEmpty();
-            var people = new PeopleDiscovery(em,redis,cache);
+            PeopleDiscovery people = new PeopleDiscovery(em,redis,cache);
             assertThat(people.suggest(me)).hasSize(6);
             assertThat(redis.opsForSet().size("study:following:"+me.getId())).isOne();
             other.changeVisibility(CommonVisibility.PRIVATE);

@@ -17,7 +17,7 @@ class VideoLinkTest {
             "https://www.youtube-nocookie.com/embed/M7lc1UVf-VE"
     })
     void onlyTheSelectedYoutubeVideoIsShared(String input) {
-        var video = VideoLink.parse(input).orElseThrow();
+        VideoLink video = VideoLink.parse(input).orElseThrow();
         assertThat(video.url()).isEqualTo("https://www.youtube.com/watch?v=M7lc1UVf-VE");
         assertThat(video.thumbnail()).isEqualTo("https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg");
         assertThat(video.playerUrl(false)).startsWith("https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?")
@@ -27,7 +27,7 @@ class VideoLinkTest {
 
     @Test
     void keepsVimeoPrivacyHash() {
-        var video = VideoLink.parse("https://player.vimeo.com/video/123456?h=04abcde321&share=copy").orElseThrow();
+        VideoLink video = VideoLink.parse("https://player.vimeo.com/video/123456?h=04abcde321&share=copy").orElseThrow();
         assertThat(video.url()).isEqualTo("https://vimeo.com/123456/04abcde321");
         assertThat(VideoLink.parse(video.url())).contains(video);
         assertThat(video.playerUrl(true)).isEqualTo(
@@ -37,7 +37,7 @@ class VideoLinkTest {
     @Test
     void directVideoUrlsKeepQueryStringsAndNeverBecomeFrames() {
         String url = "https://cdn.example.test/v/clip.MP4?x=a%2Fb&v=1";
-        var video = VideoLink.parse("  " + url + " ").orElseThrow();
+        VideoLink video = VideoLink.parse("  " + url + " ").orElseThrow();
         assertThat(video.url()).isEqualTo(url);
         assertThat(video.defaultTitle()).isEqualTo("clip.MP4");
         assertThat(video.playerUrl(true)).isNull();

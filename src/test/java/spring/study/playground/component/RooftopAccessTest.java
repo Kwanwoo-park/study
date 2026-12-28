@@ -24,18 +24,18 @@ import static org.mockito.Mockito.*;
 class RooftopAccessTest {
     @Test
     void checksGuestDeviceIpAndAccountOnSocketJoin() {
-        var blocks = mock(IpBlockService.class);
-        var tokens = mock(RefreshTokenService.class);
-        var members = mock(MemberService.class);
-        var access = new RooftopAccess(new IpBlockClientAddress(List.of()), blocks, tokens, members);
-        var request = new MockHttpServletRequest("GET", "/ws/playground");
+        IpBlockService blocks = mock(IpBlockService.class);
+        RefreshTokenService tokens = mock(RefreshTokenService.class);
+        MemberService members = mock(MemberService.class);
+        RooftopAccess access = new RooftopAccess(new IpBlockClientAddress(List.of()), blocks, tokens, members);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/playground");
         request.setRemoteAddr("192.0.2.1");
-        var servlet = new ServletServerHttpRequest(request);
-        var response = new ServletServerHttpResponse(new MockHttpServletResponse());
+        ServletServerHttpRequest servlet = new ServletServerHttpRequest(request);
+        ServletServerHttpResponse response = new ServletServerHttpResponse(new MockHttpServletResponse());
         Map<String, Object> attributes = new HashMap<>();
         assertThat(access.beforeHandshake(servlet, response, null, attributes)).isFalse();
 
-        var member = Member.builder().id(17L).name("하늘").role(Role.USER).build();
+        Member member = Member.builder().id(17L).name("하늘").role(Role.USER).build();
         request.setUserPrincipal(UsernamePasswordAuthenticationToken.authenticated(member, null, member.getAuthorities()));
         assertThat(access.beforeHandshake(servlet, response, null, attributes)).isFalse();
         request.setAttribute(JwtAuthenticationFilter.SESSION_ID, "device");

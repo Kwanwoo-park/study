@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import spring.study.H2JpaTest;
 import spring.study.admin.dto.IncidentRequestContext;
@@ -26,7 +27,7 @@ class SystemIncidentRepositoryTest {
 
     @Test
     void expiresOldAddressesWithoutDeletingIncidentHistory() {
-        var cutoff = LocalDateTime.now().minusDays(30);
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(30);
         for (int i = 0; i <= 1; i++) {
             repository.save(SystemIncident.builder().occurredAt(cutoff.minusDays(i).plusSeconds(1))
                     .requestMethod("GET").requestPath("/test").requestIp("192.0.2.7").openKey("key" + i)
@@ -58,7 +59,7 @@ class SystemIncidentRepositoryTest {
         assertThat(service.countUnacknowledged()).isEqualTo(32);
 
         Long newestId = recent.get(0).getId();
-        var history = service.findHistory(0, null);
+        Page<SystemIncident> history = service.findHistory(0, null);
         assertThat(history.getTotalElements()).isEqualTo(33);
         assertThat(history.getContent()).hasSize(30).extracting(SystemIncident::getId)
                 .startsWith(acknowledged.getId(), newestId);
@@ -88,10 +89,10 @@ class SystemIncidentRepositoryTest {
         repository.save(incident(first.plusSeconds(31), 500));
         repository.save(incident(first.plusSeconds(32), 599));
 
-        var clientErrors = service.findHistory(0, HttpStatus.Series.CLIENT_ERROR);
+        Page<SystemIncident> clientErrors = service.findHistory(0, HttpStatus.Series.CLIENT_ERROR);
         assertThat(clientErrors.getTotalElements()).isEqualTo(31);
         assertThat(clientErrors.getContent()).hasSize(30).extracting(SystemIncident::getHttpStatus).containsOnly(499);
-        var lastClientPage = service.findHistory(99, HttpStatus.Series.CLIENT_ERROR);
+        Page<SystemIncident> lastClientPage = service.findHistory(99, HttpStatus.Series.CLIENT_ERROR);
         assertThat(lastClientPage.getNumber()).isEqualTo(1);
         assertThat(lastClientPage.getContent()).extracting(SystemIncident::getHttpStatus).containsExactly(400);
         assertThat(service.findHistory(0, HttpStatus.Series.SERVER_ERROR).getContent())
@@ -101,8 +102,8 @@ class SystemIncidentRepositoryTest {
     @Test
     void recordsHttpStatusAndGroupsOnlyMatchingOpenIncidents() {
         SystemIncidentService recorder = new SystemIncidentService(repository);
-        var request = new IncidentRequestContext("GET", "/test-recorded-errors", null);
-        var unavailable = new IllegalStateException("dependency unavailable");
+        IncidentRequestContext request = new IncidentRequestContext("GET", "/test-recorded-errors", null);
+        IllegalStateException unavailable = new IllegalStateException("dependency unavailable");
 
         recorder.record(request, 500, unavailable);
         recorder.record(request, 503, unavailable);
