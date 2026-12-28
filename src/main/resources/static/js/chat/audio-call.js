@@ -19,7 +19,7 @@
     const deviceControls = document.getElementById('audio-call-devices');
     const inputSelect = document.getElementById('audio-call-input');
     const outputSelect = document.getElementById('audio-call-output');
-    const joinedCallSignals = new Set(['ACCEPT', 'ACCEPTED', 'OFFER', 'ANSWER', 'ICE_CANDIDATE']);
+    const joinedCallSignals = new Set(['ACCEPT', 'ACCEPTED', 'OFFER', 'ANSWER', 'ICE_CANDIDATE', 'REJOIN', 'REPLACED']);
 
     let rtcConfig = null;
     let stompClient = null;
@@ -39,6 +39,7 @@
     });
     let wakeLock = null;
     let joinedCall = false;
+    let pendingInvitation = null;
     let autoAcceptCallId = new URLSearchParams(window.location.search).get('acceptAudioCall');
     const peerConnections = new Map();
     const media = callMedia(peerConnections);
@@ -51,6 +52,7 @@
         cameraButton.disabled = sharing || track.readyState === 'ended';
         shareButton.textContent = sharing ? '공유 중지' : '화면 공유';
         shareButton.setAttribute('aria-pressed', String(sharing));
+        sendMediaState();
     }, message => setConnectionStatus(message, 'error'));
     let pendingSignals = [];
     let signalTimer = null;
@@ -74,6 +76,7 @@
     }
 
     function onStompDisconnected() {
+        pendingInvitation = null;
         clearTimeout(signalTimer);
         signalTimer = null;
         pendingSignals = [];
@@ -103,13 +106,14 @@
         }
     }
 
-    async function startCall(video) {
+    async function startCall(video, existing = null) {
         if (activeCallId) return;
         if (!stompClient?.connected) {
             endCallWithMessage('채팅 서버에 연결되지 않았습니다.');
             return;
         }
-        const callId = createCallId();
+        clearTimeout(callNoticeTimeout);
+        const callId = existing ? existing.id : createCallId();
         activeCallId = callId;
         videoCall = video;
         showPanel(`${video ? '카메라와 마이크를' : '마이크를'} 준비하는 중입니다.`);
@@ -120,10 +124,13 @@
             joinedCall = true;
             participantStates.set(email, {name: '나', state: 'connected'});
             renderParticipants();
-            showPanel(`${video ? '영상 통화' : '그룹 음성 통화'} 응답을 기다리는 중입니다.`);
+            showPanel(existing ? '진행 중인 통화에 연결하고 있어요.' : `${video ? '영상 통화' : '그룹 음성 통화'} 응답을 기다리는 중입니다.`);
             setConnectionStatus('응답 대기 중', 'connecting');
             setCallControls(false);
-            if (!sendSignal('CALL', {video})) {
+            const type = existing ? (existing.takeover ? 'TAKEOVER' : 'JOIN') : 'CALL';
+            const resumeKey = existing ? Array.from(crypto.getRandomValues(new Uint8Array(32)),
+                byte => byte.toString(16).padStart(2, '0')).join('') : undefined;
+            if (!sendSignal(type, {video, resumeKey})) {
                 endCallWithMessage('채팅 서버에 연결되지 않았습니다.');
                 return;
             }
@@ -177,15 +184,34 @@
         if (signal.error) return handleSignalError(signal);
 
         if (signal.type === 'CALL') {
-            displayIncomingCall(signal);
+            await displayIncomingCall(signal);
             return;
         }
+        if (signal.callId === pendingInvitation && ['HANGUP', 'DISCONNECTED', 'ADMIN_TERMINATED'].includes(signal.type))
+            pendingInvitation = null;
         if (signal.callId !== activeCallId) return;
         if (!joinedCall && joinedCallSignals.has(signal.type)) return;
 
         const senderName = signal.senderName || signal.senderEmail;
 
         switch (signal.type) {
+            case 'MEDIA': {
+                const peer = participantStates.get(signal.senderEmail);
+                if (peer && /^[01]{3}$/.test(signal.sdp)) {
+                    peer.media = (signal.sdp[0] === '0' ? ' · 음소거' : '') +
+                        (signal.sdp[2] === '1' ? ' · 화면 공유' : signal.sdp[1] === '1' ? ' · 영상' : '');
+                    renderParticipants();
+                }
+                break;
+            }
+            case 'TRANSFERRED':
+                endCallWithMessage('다른 기기에서 통화를 이어받았습니다.');
+                break;
+            case 'REPLACED':
+            case 'REJOIN':
+                removePeer(signal.senderEmail);
+                await connectAcceptedPeer(signal.senderEmail, signal.senderName);
+                break;
             case 'ACCEPT':
                 await connectAcceptedPeer(signal.senderEmail, signal.senderName);
                 break;
@@ -289,11 +315,15 @@
             {credentials: 'include'}
         );
         if (response.status === 204 || !response.ok || !stompClient?.connected) return;
-        displayIncomingCall(await response.json());
+        await displayIncomingCall(await response.json());
     }
 
-    function displayIncomingCall(signal) {
+    async function displayIncomingCall(signal) {
         if (activeCallId || !signal || !signal.callId) return;
+        pendingInvitation = signal.callId;
+        if (autoAcceptCallId !== signal.callId && (await loadDeviceAlerts()).calls === false) return;
+        if (pendingInvitation !== signal.callId || activeCallId || !stompClient?.connected) return;
+        pendingInvitation = null;
         window.clearTimeout(callNoticeTimeout);
         callNoticeTimeout = null;
         activeCallId = signal.callId;
@@ -385,6 +415,7 @@
                 renderParticipants();
                 updateGroupCallStatus();
                 setCallControls(true);
+                sendMediaState();
                 startKeepAlive();
                 startDurationTimer();
                 requestWakeLock();
@@ -482,6 +513,7 @@
         audioTrack.enabled = !audioTrack.enabled;
         muteButton.innerText = audioTrack.enabled ? '음소거' : '음소거 해제';
         muteStatus.classList.toggle('is-hidden', audioTrack.enabled);
+        sendMediaState();
     }
 
     function toggleCamera() {
@@ -489,6 +521,15 @@
         if (!track || track.readyState === 'ended') return;
         track.enabled = !track.enabled;
         cameraButton.textContent = track.enabled ? '카메라 끄기' : '카메라 켜기';
+        sendMediaState();
+    }
+
+    function sendMediaState() {
+        if (!joinedCall || !localStream || !peerConnections.size) return;
+        const mic = localStream.getAudioTracks().some(track => track.enabled && track.readyState !== 'ended');
+        const camera = localStream.getVideoTracks().some(track => track.enabled && track.readyState !== 'ended');
+        const sharing = shareButton.getAttribute('aria-pressed') === 'true';
+        sendSignal('MEDIA', {sdp: [mic, camera, sharing].map(Number).join('')});
     }
 
     function cleanupCall() {
@@ -673,7 +714,7 @@
             const item = document.createElement('span');
             item.className = 'audio-call-participant';
             item.dataset.state = participant.state;
-            item.textContent = participantEmail === email ? '나' : participant.name;
+            item.textContent = participantEmail === email ? '나' : participant.name + (participant.media || '');
             participantList.appendChild(item);
         });
         participantList.classList.toggle('is-hidden', participantStates.size === 0);
@@ -825,6 +866,19 @@
     });
 
     window.audioCallClient = {
+        taken(id) {
+            if (pendingInvitation === id) pendingInvitation = null;
+            if (activeCallId === id && incomingCaller && !joinedCall) cleanupCall();
+        },
+        join(call) {
+            if (activeCallId === call.id && !joinedCall && incomingCaller) {
+                if (!call.takeover) return acceptCall();
+                cleanupCall();
+            }
+            if (activeCallId) return;
+            return startCall(call.video, call);
+        },
+        busy: id => !!activeCallId && (joinedCall || !incomingCaller || activeCallId !== id),
         onStompConnected: onStompConnected,
         onStompDisconnected: onStompDisconnected,
         onRateLimit: message => setConnectionStatus(message, 'error')
