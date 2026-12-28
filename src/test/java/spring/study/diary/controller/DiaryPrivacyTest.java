@@ -1,5 +1,7 @@
 package spring.study.diary.controller;
 
+import org.hibernate.Session;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,7 @@ import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.service.JwtManager;
 import spring.study.diary.entity.Diary;
 import spring.study.diary.facade.DiaryApiFacade;
+import spring.study.diary.facade.DiaryViewFacade;
 import spring.study.diary.service.DiaryImageService;
 import spring.study.diary.service.DiaryService;
 import spring.study.member.entity.Member;
@@ -30,10 +33,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @H2JpaTest
-@Import({DiaryApiFacade.class, DiaryService.class, DiaryImageService.class})
+@Import({DiaryViewFacade.class, DiaryApiFacade.class, DiaryService.class, DiaryImageService.class})
 class DiaryPrivacyTest {
     @Autowired private TestEntityManager em;
     @Autowired private DiaryApiFacade facade;
+    @Autowired private DiaryViewFacade views;
     @MockitoBean private ImageS3Service s3;
     private final JwtManager auth = mock(JwtManager.class);
     private MockMvc mvc;
@@ -43,7 +47,7 @@ class DiaryPrivacyTest {
     void setUp() {
         owner = member("writer", Role.USER);
         when(auth.requireMember()).thenReturn(owner);
-        mvc = MockMvcBuilders.standaloneSetup(new DiaryApiController(facade, auth), new DiaryViewController(facade, auth))
+        mvc = MockMvcBuilders.standaloneSetup(new DiaryApiController(facade, auth), new DiaryViewController(views, auth))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -72,7 +76,7 @@ class DiaryPrivacyTest {
 
     @Test
     void evenAnAdministratorCannotReadEditOrDeleteAnotherMembersDiary() throws Exception {
-        var diary = em.persistAndFlush(Diary.builder().member(owner).title("기록").content("본문").build());
+        Diary diary = em.persistAndFlush(Diary.builder().member(owner).title("기록").content("본문").build());
         Long id = diary.getId();
         when(auth.requireMember()).thenReturn(member("admin", Role.ADMIN));
         mvc.perform(get("/api/diary/list")).andExpect(jsonPath("$.totalCount").value(0));
@@ -90,7 +94,7 @@ class DiaryPrivacyTest {
     @Test
     void initialPageAndFurtherRequestsReadAtMostThirtyDiaries() throws Exception {
         when(auth.getLoginMember()).thenReturn(owner);
-        var other = member("another", Role.USER);
+        Member other = member("another", Role.USER);
         em.persist(Diary.builder().member(other).title("기록 비공개").content("본문").build());
         LocalDateTime writtenAt = LocalDateTime.of(2026, 12, 1, 12, 0);
         for (int number = 1; number <= 61; number++) {
@@ -110,9 +114,19 @@ class DiaryPrivacyTest {
                 .andExpect(jsonPath("$.diaries[0].title").value("기록 31"))
                 .andExpect(jsonPath("$.nextPage").value(2));
         mvc.perform(get("/api/diary/list").param("page", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value(1))
+                .andExpect(jsonPath("$.totalCount").value(61))
                 .andExpect(jsonPath("$.diaries.length()").value(1))
                 .andExpect(jsonPath("$.diaries[0].title").value("첫 일기"))
-                .andExpect(jsonPath("$.hasNext").value(false));
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.nextPage").value(0));
+        mvc.perform(get("/api/diary/search").param("title", "  ").param("page", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value(0))
+                .andExpect(jsonPath("$.totalCount").value(61))
+                .andExpect(jsonPath("$.diaries").isEmpty())
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.nextPage").value(0));
         mvc.perform(get("/api/diary/search").param("title", "기록")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.diaries.length()").value(30))
                 .andExpect(jsonPath("$.totalCount").value(60))
@@ -121,10 +135,43 @@ class DiaryPrivacyTest {
                 .andExpect(jsonPath("$.diaries.length()").value(30))
                 .andExpect(jsonPath("$.hasNext").value(false));
     }
+
+    @Test
+    void listAndSearchDoNotHydrateDiaryBodies() throws Exception {
+        when(auth.getLoginMember()).thenReturn(owner);
+        em.persist(Diary.builder().member(owner).title("검색 제목").content("비공개 본문".repeat(500)).build());
+        em.flush();
+        em.clear();
+        Statistics stats = em.getEntityManager().unwrap(Session.class).getSessionFactory().getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long loaded = stats.getEntityLoadCount();
+            long statements = stats.getPrepareStatementCount();
+            for (String path : new String[]{"/api/diary/list", "/api/diary/search"}) {
+                mvc.perform(get(path).param("title", "검색")).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.diaries[0].title").value("검색 제목"))
+                        .andExpect(jsonPath("$.diaries[0].visibility").value("PRIVATE"))
+                        .andExpect(jsonPath("$.diaries[0].content").doesNotExist());
+            }
+            assertThat(stats.getEntityLoadCount() - loaded).isZero();
+            assertThat(stats.getPrepareStatementCount() - statements).isEqualTo(2);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
+    void rejectsInvalidOffsetsBeforeLoadingTheListOrSearchResults() throws Exception {
+        mvc.perform(get("/api/diary/list").param("page", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/diary/search").param("title", "기록").param("page", String.valueOf(Integer.MAX_VALUE)))
+                .andExpect(status().isBadRequest());
+    }
+
     private void assertPrivateInDatabase(Long id) {
         em.flush();
         em.clear();
-        var value = em.getEntityManager().createNativeQuery("select visibility from diary where id = :id")
+        Object value = em.getEntityManager().createNativeQuery("select visibility from diary where id = :id")
                 .setParameter("id", id).getSingleResult();
         assertThat(value).isEqualTo("PRIVATE");
     }

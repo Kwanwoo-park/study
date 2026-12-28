@@ -25,48 +25,48 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("/api/diary")
 public class DiaryApiController {
-    private final DiaryApiFacade diaryFacade;
+    private final DiaryApiFacade diaryApiFacade;
     private final JwtManager jwtManager;
 
     @GetMapping("/{id}")
     public ResponseEntity<?> detail(@PathVariable Long id) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.findById(id, member);
+        return diaryApiFacade.findById(id, member);
     }
 
     @GetMapping("/list")
     public ResponseEntity<?> list(@RequestParam(defaultValue = "0") int page) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.load(member, page, DiaryApiFacade.LIST_PAGE_SIZE);
+        return diaryApiFacade.list(member, null, page);
     }
 
     @GetMapping("/search")
     public ResponseEntity<?> search(@RequestParam String title, @RequestParam(defaultValue = "0") int page) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.search(member, title, page, DiaryApiFacade.LIST_PAGE_SIZE);
+        return diaryApiFacade.list(member, title, page);
     }
 
     @PostMapping("/image/upload")
     public ResponseEntity<?> uploadImages(@RequestPart("file") List<MultipartFile> files) {
         jwtManager.requireMember();
-        return diaryFacade.uploadImages(files);
+        return diaryApiFacade.uploadImages(files);
     }
 
     @PostMapping("/write")
     public ResponseEntity<?> create(@Valid @RequestBody DiaryRequestDto requestDto) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.create(requestDto, member);
+        return diaryApiFacade.create(requestDto, member);
     }
 
     @PatchMapping("/update")
     public ResponseEntity<?> update(@Valid @RequestBody DiaryRequestDto requestDto) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.update(requestDto, member);
+        return diaryApiFacade.update(requestDto, member);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id) {
         Member member = jwtManager.requireMember();
-        return diaryFacade.delete(id, member);
+        return diaryApiFacade.delete(id, member);
     }
 }

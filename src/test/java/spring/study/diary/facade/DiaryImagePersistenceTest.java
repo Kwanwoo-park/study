@@ -7,7 +7,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
+import software.amazon.awssdk.services.s3.S3Utilities;
 import spring.study.H2JpaTest;
+import spring.study.aws.component.ImageDeletionWorker;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.diary.dto.DiaryImageRequestDto;
 import spring.study.diary.dto.DiaryRequestDto;
@@ -20,6 +22,7 @@ import spring.study.diary.service.DiaryService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
+import java.net.URL;
 import java.util.List;
 import java.util.Map;
 
@@ -46,11 +49,11 @@ class DiaryImagePersistenceTest {
 
     @Test
     void queuedKeysAndUrlsRespectLiveReferencesInBothDirections() throws Exception {
-        var url = new java.net.URL("https://test.example.test/folder/a%20b.png");
-        var key = "folder/a b.png";
-        var worker = new spring.study.aws.component.ImageDeletionWorker(jobs, storage);
+        URL url = new URL("https://test.example.test/folder/a%20b.png");
+        String key = "folder/a b.png";
+        ImageDeletionWorker worker = new ImageDeletionWorker(jobs, storage);
         // The database can round the creation timestamp up to the next microsecond.
-        var urls = org.mockito.Mockito.mock(software.amazon.awssdk.services.s3.S3Utilities.class);
+        S3Utilities urls = org.mockito.Mockito.mock(S3Utilities.class);
         org.mockito.Mockito.when(s3.utilities()).thenReturn(urls);
         org.mockito.Mockito.when(urls.getUrl(org.mockito.ArgumentMatchers.argThat(
                 (software.amazon.awssdk.services.s3.model.GetUrlRequest request) ->
@@ -115,7 +118,7 @@ class DiaryImagePersistenceTest {
     @Test
     @org.springframework.test.annotation.DirtiesContext
     void rollbackKeepsTheImageAndDiscardsTheDeletionJob() {
-        var diary = create("fixture.png");
+        DiaryResponseDto diary = create("fixture.png");
         org.springframework.test.context.transaction.TestTransaction.flagForCommit();
         org.springframework.test.context.transaction.TestTransaction.end();
         org.springframework.test.context.transaction.TestTransaction.start();

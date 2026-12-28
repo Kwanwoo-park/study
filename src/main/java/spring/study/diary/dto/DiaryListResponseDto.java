@@ -1,24 +1,20 @@
 package spring.study.diary.dto;
 
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import spring.study.common.entity.CommonVisibility;
-import spring.study.diary.entity.Diary;
 
 import java.time.LocalDateTime;
 
 @Getter
-@NoArgsConstructor
+@RequiredArgsConstructor
 public class DiaryListResponseDto {
-    private Long id;
-    private String title;
-    private CommonVisibility visibility;
-    private LocalDateTime registerTime;
+    private final Long id;
+    private final String title;
+    private final LocalDateTime registerTime;
 
-    public DiaryListResponseDto(Diary diary) {
-        this.id = diary.getId();
-        this.title = diary.getTitle();
-        this.visibility = diary.getVisibility();
-        this.registerTime = diary.getRegisterTime();
+    // A projection bypasses Diary's @PostLoad normalization of pre-migration rows.
+    public CommonVisibility getVisibility() {
+        return CommonVisibility.PRIVATE;
     }
 }

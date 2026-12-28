@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import spring.study.aws.service.ImageS3Service;
 import spring.study.common.component.ImageFiles;
+import spring.study.common.web.ApiResponses;
 import spring.study.diary.dto.DiaryImageRequestDto;
 import spring.study.diary.dto.DiaryListResponseDto;
 import spring.study.diary.dto.DiaryRequestDto;
@@ -25,12 +26,12 @@ import java.io.IOException;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static spring.study.diary.service.DiaryService.LIST_PAGE_SIZE;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class DiaryApiFacade {
-    public static final int LIST_PAGE_SIZE = 30;
-
     private final DiaryService diaryService;
     private final DiaryImageService diaryImageService;
     private final ImageS3Service imageS3Service;
@@ -53,13 +54,13 @@ public class DiaryApiFacade {
 
             log.error("일기 이미지 업로드 실패", exception);
 
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+            return ApiResponses.status(HttpStatus.INTERNAL_SERVER_ERROR, Map.of(
                     "result", -1,
                     "message", "이미지 업로드 중 오류가 발생했습니다"
             ));
         }
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", uploadedUrls.size(),
                 "imageUrls", uploadedUrls
         ));
@@ -74,7 +75,7 @@ public class DiaryApiFacade {
         images.forEach(diary::addImage);
         diaryImageService.saveAll(images);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", diary.getId(),
                 "diary", new DiaryResponseDto(diary)
         ));
@@ -82,67 +83,30 @@ public class DiaryApiFacade {
 
     @Transactional(readOnly = true)
     public ResponseEntity<?> findById(Long id, Member member) {
-        DiaryResponseDto diary = findDetail(id, member);
+        DiaryResponseDto diary = diaryService.findDetail(id, member);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", diary.getId(),
                 "diary", diary
         ));
     }
 
     @Transactional(readOnly = true)
-    public DiaryResponseDto findDetail(Long id, Member member) {
-        return new DiaryResponseDto(getOwnedDiary(id, member));
-    }
-
-    @Transactional(readOnly = true)
-    public List<DiaryListResponseDto> findByMember(Member member, int page, int size) {
-        if (member == null) {
-            throw new AccessDeniedException("로그인이 필요합니다");
-        }
-
-        return diaryService.findListByMember(member, page, size);
-    }
-
-    @Transactional(readOnly = true)
-    public ResponseEntity<?> load(Member member, int page, int size) {
-        if (member == null) {
-            throw new AccessDeniedException("로그인이 필요합니다");
-        }
-
-        List<DiaryListResponseDto> diaries = diaryService.findListByMember(member, page, size);
-        long totalCount = diaryService.countByMember(member);
-
-        return pageResponse(diaries, totalCount, page, size);
-    }
-
-    @Transactional(readOnly = true)
-    public ResponseEntity<?> search(Member member, String title, int page, int size) {
-        if (member == null) {
-            throw new AccessDeniedException("로그인이 필요합니다");
-        }
-
-        if (title == null || title.isBlank()) {
-            return load(member, page, size);
-        }
-
-        Page<DiaryListResponseDto> diaries = diaryService.searchByTitle(member, title, page, size);
-        return pageResponse(diaries.getContent(), diaries.getTotalElements(), page, size);
-    }
-
-    @Transactional(readOnly = true)
-    public long count(Member member) {
-        if (member == null) {
-            throw new AccessDeniedException("로그인이 필요합니다");
-        }
-
-        return diaryService.countByMember(member);
+    public ResponseEntity<?> list(Member member, String title, int page) {
+        Page<DiaryListResponseDto> diaries = diaryService.findPage(member, title, page, LIST_PAGE_SIZE);
+        return ApiResponses.ok(Map.of(
+                "result", diaries.getNumberOfElements(),
+                "diaries", diaries.getContent(),
+                "totalCount", diaries.getTotalElements(),
+                "hasNext", diaries.hasNext(),
+                "nextPage", diaries.hasNext() ? diaries.getNumber() + 1 : 0
+        ));
     }
 
     @Transactional
     public ResponseEntity<?> update(DiaryRequestDto requestDto, Member member) {
         validate(member, requestDto, true);
-        Diary diary = getOwnedDiary(requestDto.getId(), member);
+        Diary diary = diaryService.findByIdAndMember(requestDto.getId(), member);
         List<String> removedImageUrls = new ArrayList<>();
 
         diary.update(requestDto.getTitle(), requestDto.getContent());
@@ -170,7 +134,7 @@ public class DiaryApiFacade {
 
         imageS3Service.deleteImgSrc(removedImageUrls);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", responseDto.getId(),
                 "diary", responseDto
         ));
@@ -178,7 +142,7 @@ public class DiaryApiFacade {
 
     @Transactional
     public ResponseEntity<?> delete(Long id, Member member) {
-        Diary diary = getOwnedDiary(id, member);
+        Diary diary = diaryService.findByIdAndMember(id, member);
 
         List<String> imageUrls = diary.getImages().stream()
                 .map(DiaryImage::getImageUrl)
@@ -191,7 +155,7 @@ public class DiaryApiFacade {
             imageS3Service.deleteImgSrc(imageUrls);
         }
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", id
         ));
     }
@@ -203,14 +167,6 @@ public class DiaryApiFacade {
                 .filter(Objects::nonNull)
                 .map(DiaryImageRequestDto::toEntity)
                 .toList();
-    }
-
-    private Diary getOwnedDiary(Long id, Member member) {
-        if (member == null || member.getId() == null) {
-            throw new AccessDeniedException("로그인이 필요합니다");
-        }
-
-        return diaryService.findByIdAndMember(id, member);
     }
 
     private void validate(Member member, DiaryRequestDto requestDto, boolean requireId) {
@@ -227,17 +183,5 @@ public class DiaryApiFacade {
         } else if (requestDto.getContent() == null) {
             throw new IllegalArgumentException("본문을 입력해 주세요");
         }
-    }
-
-    private ResponseEntity<?> pageResponse(List<DiaryListResponseDto> diaries, long totalCount, int page, int size) {
-        boolean hasNext = (long) (page + 1) * size < totalCount;
-
-        return ResponseEntity.ok(Map.of(
-                "result", diaries.size(),
-                "diaries", diaries,
-                "totalCount", totalCount,
-                "hasNext", hasNext,
-                "nextPage", hasNext ? page + 1 : 0
-        ));
     }
 }
