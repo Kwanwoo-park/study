@@ -49,7 +49,7 @@ public class SecurityNoticeListener {
     private record Device(String key, Duration ttl) {}
 
     private void rememberAfterCommit(Device device) {
-        var marker = new TransactionSynchronization() {
+        TransactionSynchronization marker = new TransactionSynchronization() {
             @Override public void afterCommit() {
                 try {
                     redis.opsForValue().setIfAbsent(device.key(), "1", device.ttl());

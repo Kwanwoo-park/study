@@ -37,7 +37,7 @@ public class ChatRoomService {
 
     @Transactional
     public ChatRoom createDirectRoom(Member first, Member second) {
-        var room = createRoom(first.getEmail() + " " + second.getEmail(), 2L, true);
+        ChatRoom room = createRoom(first.getEmail() + " " + second.getEmail(), 2L, true);
         room.setDirectPair(ChatRoom.pair(first.getId(), second.getId()));
         return room;
     }
@@ -87,8 +87,8 @@ public class ChatRoomService {
         // A locking scan over every legacy room name would also block unrelated conversations.
         String code = chatRoomRepository.directCode(ChatRoom.pair(first.getId(), second.getId()));
         if (code == null) {
-            var names = List.of(first.getEmail() + " " + second.getEmail(), second.getEmail() + " " + first.getEmail());
-            var legacy = chatRoomRepository.legacyDirectCodes(first.getId(), second.getId(), names, PageRequest.of(0, 1));
+            List<String> names = List.of(first.getEmail() + " " + second.getEmail(), second.getEmail() + " " + first.getEmail());
+            List<String> legacy = chatRoomRepository.legacyDirectCodes(first.getId(), second.getId(), names, PageRequest.of(0, 1));
             if (legacy.isEmpty()) return null;
             code = legacy.get(0);
         }

@@ -73,15 +73,16 @@ public class MessageProducer implements ApplicationListener<PayloadApplicationEv
 
     @Override
     public void onApplicationEvent(PayloadApplicationEvent<NotificationDispatch> event) {
-        var notification = event.getPayload();
+        NotificationDispatch notification = event.getPayload();
         activity(Activity.personal(Kind.NOTIFICATION, notification.memberId()));
         enqueue(KafkaTopics.NOTIFICATION, Long.toString(notification.memberId()), KafkaOutboxPayloadType.NOTIFICATION, Long.toString(notification.notificationId()));
     }
 
     private void enqueue(String topic, String key, KafkaOutboxPayloadType type, String payload) {
-        var route = IntegrationEventLogRoute.kafka(topic);
+        IntegrationEventLogRoute route = IntegrationEventLogRoute.kafka(topic);
         try {
-            var event = KafkaOutboxEvent.builder().topic(topic).eventKey(key).payloadType(type).payload(payload).traceId(traces.link()).build();
+            KafkaOutboxEvent event = KafkaOutboxEvent.builder().topic(topic).eventKey(key)
+                    .payloadType(type).payload(payload).traceId(traces.link()).build();
             long start = System.currentTimeMillis();
             outboxRepository.save(event);
             traces.outbox(event.getTraceId(), start);

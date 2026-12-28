@@ -2,6 +2,7 @@ package spring.study.playground.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.member.entity.Member;
@@ -28,12 +29,12 @@ public class RooftopHistoryService {
 
     @Transactional(readOnly = true)
     public Page page(long viewer, String before) {
-        var page = before == null ? messages.findAllByOrderByIdDesc(HISTORY_PAGE)
+        Slice<PlaygroundMessage> page = before == null ? messages.findAllByOrderByIdDesc(HISTORY_PAGE)
                 : messages.findByIdLessThanOrderByIdDesc(messageId(before), HISTORY_PAGE);
-        var rows = page.getContent();
+        List<PlaygroundMessage> rows = page.getContent();
         List<Line> lines = new ArrayList<>(rows.size());
         for (int i = rows.size() - 1; i >= 0; i--) {
-            var row = rows.get(i);
+            PlaygroundMessage row = rows.get(i);
             lines.add(new Line(row.getId().toString(), row.getDisplayName(), row.getBody(), row.getMember().getId() == viewer));
         }
         String nextBefore = page.hasNext() ? lines.get(0).id() : null;
@@ -42,7 +43,7 @@ public class RooftopHistoryService {
 
     @Transactional(readOnly = true)
     public ReportTarget reportTarget(long reporter, String id) {
-        var row = messages.findById(messageId(id))
+        PlaygroundMessage row = messages.findById(messageId(id))
                 .filter(message -> message.getMember().getId() != reporter)
                 .orElseThrow(() -> new IllegalArgumentException("다른 회원의 대화를 선택해 주세요."));
         return new ReportTarget(row.getMember().getId(), row.getDisplayName(), row.getBody());

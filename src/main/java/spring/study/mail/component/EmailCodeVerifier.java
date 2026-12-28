@@ -106,7 +106,7 @@ public class EmailCodeVerifier {
     public RuntimeException recordWrongCode(EmailVerificationPurpose purpose, String address, String codeKey,
                                              String attemptKey, String savedCode) {
         String pause = pauseKey(purpose, address);
-        var keys = pause == null ? List.of(codeKey, attemptKey) : List.of(codeKey, attemptKey, pause + ":stage", pause);
+        List<String> keys = pause == null ? List.of(codeKey, attemptKey) : List.of(codeKey, attemptKey, pause + ":stage", pause);
         Long seconds = redisTemplate.execute(RECORD_CODE_FAILURE, keys, savedCode, Integer.toString(MAX_ATTEMPTS));
         return seconds != null && seconds > 0 ? paused(seconds) : invalidCode();
     }

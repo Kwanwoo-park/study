@@ -38,13 +38,13 @@ public class RoomPlanner {
 
     @Transactional(readOnly = true)
     public List<Room> list(Member owner, List<ChatRoomRow> directory) {
-        var names = new HashMap<Long, String>();
-        for (var row : directory) {
+        HashMap<Long, String> names = new HashMap<>();
+        for (ChatRoomRow row : directory) {
             String title = row.room().groupName();
             names.put(row.room().getId(), title == null || title.isBlank() ? row.previewName() : title);
         }
-        var notices = new HashMap<Long, ChatMessage>();
-        for (var message : em.createQuery("""
+        HashMap<Long, ChatMessage> notices = new HashMap<>();
+        for (ChatMessage message : em.createQuery("""
                 select m from message m join m.room r where r.noticeId=m.id and m.status=:status
                 and exists (select c.room.id from ChatRoomMember c where c.room=r and c.member=:member)
                 and not exists (select h.id from ChatMessageHidden h where h.message=m and h.member=:member)
@@ -54,8 +54,8 @@ public class RoomPlanner {
         return em.createQuery("""
                 select c from ChatRoomMember c join fetch c.room r where c.member=:member order by r.lastChatTime desc,r.id desc
                 """, ChatRoomMember.class).setParameter("member", owner).getResultList().stream().map(mine -> {
-            var room = mine.getRoom();
-            var notice = notices.get(room.getId());
+            ChatRoom room = mine.getRoom();
+            ChatMessage notice = notices.get(room.getId());
             return new Room(room.getRoomId(), names.getOrDefault(room.getId(), "채팅방"),
                     Objects.requireNonNullElse(mine.getPlacement(), "NORMAL"), mine.isBypassQuiet(),
                     notice == null ? null : notice.displayMessage(), notice == null ? null : notice.getId());
@@ -94,12 +94,12 @@ public class RoomPlanner {
     }
 
     public void notice(Member owner, ChatRoom room, String id) {
-        var previous = room.getNoticeId() == null ? null : em.find(ChatMessage.class, room.getNoticeId());
+        ChatMessage previous = room.getNoticeId() == null ? null : em.find(ChatMessage.class, room.getNoticeId());
         if (previous != null && previous.getStatus() == ChatMessageStatus.ACTIVE && !previous.isCensored()
                 && !allowed(owner, previous.getMember().getId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "기존 공지는 작성자나 관리자만 바꿀 수 있습니다.");
         if (id != null && !id.isBlank()) {
-            var msg = em.find(ChatMessage.class, id);
+            ChatMessage msg = em.find(ChatMessage.class, id);
             if (msg == null || !msg.getRoom().getId().equals(room.getId()) || msg.getType() != MessageType.TALK
                     || msg.getStatus() != ChatMessageStatus.ACTIVE || msg.isCensored() || !allowed(owner, msg.getMember().getId())
                     || em.createQuery("select count(h) from ChatMessageHidden h where h.message=:msg and h.member=:member", Long.class)
@@ -110,7 +110,7 @@ public class RoomPlanner {
     }
 
     public void schedule(Member owner, String code, Schedule request) {
-        var now = ServiceTime.now();
+        LocalDateTime now = ServiceTime.now();
         if (request.at() == null || !request.at().isAfter(now) || request.at().isAfter(now.plusYears(1))
                 || request.body() == null || request.body().isBlank() || request.body().length() > 255)
             throw new IllegalArgumentException("1년 이내의 전송 시각과 1~255자의 내용을 입력해 주세요.");
@@ -127,7 +127,7 @@ public class RoomPlanner {
                 || choice.at().isAfter(ServiceTime.now().plusYears(5)) || choice.option() < 0 || choice.option() >= poll.getOptions().size())
             throw new IllegalArgumentException("종료된 투표의 선택지와 미래 시각을 확인해 주세요.");
         int[] counts = new int[poll.getOptions().size()];
-        for (var vote : poll.getVotes()) counts[vote.getOptionIndex()]++;
+        for (ChatPollVote vote : poll.getVotes()) counts[vote.getOptionIndex()]++;
         if (counts[choice.option()] == 0 || counts[choice.option()] != Arrays.stream(counts).max().orElse(0))
             throw new IllegalArgumentException("최다 득표 항목을 선택해 주세요.");
         poll.confirm(choice.option(), choice.at().withSecond(0).withNano(0));

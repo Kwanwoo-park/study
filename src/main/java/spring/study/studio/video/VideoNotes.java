@@ -8,6 +8,7 @@ import spring.study.member.entity.Member;
 import spring.study.recommendation.dto.VideoItem;
 import spring.study.recommendation.entity.RecommendedVideo;
 import spring.study.studio.Marks;
+import spring.study.studio.MemberMark;
 import java.util.*;
 import static spring.study.studio.Checks.*;
 import static spring.study.studio.MemberMark.Kind.VIDEO_NOTE;
@@ -24,7 +25,7 @@ public class VideoNotes {
 
     @Transactional(readOnly = true)
     public VideoReference videoAt(int id, int at) {
-        var item = VideoItem.from(found(em.find(RecommendedVideo.class, id)));
+        VideoItem item = VideoItem.from(found(em.find(RecommendedVideo.class, id)));
         require(item.durationSeconds() == null || at <= item.durationSeconds(), "영상 시점을 확인해 주세요.");
         return VideoReference.at(item, at);
     }
@@ -35,10 +36,11 @@ public class VideoNotes {
 
     @Transactional(readOnly=true)
     public List<Link> links(Member me) {
-        var notes=marks.mine(me,VIDEO_NOTE);
+        List<MemberMark> notes = marks.mine(me,VIDEO_NOTE);
         if (notes.isEmpty()) return List.of();
-        var ids=notes.stream().map(m->Integer.parseInt(m.getLabel().split(":")[0])).distinct().toList();
-        var available=new HashSet<>(em.createQuery("select v.id from RecommendedVideo v where v.id in :ids",Integer.class)
+        List<Integer> ids = notes.stream().map(m->Integer.parseInt(m.getLabel().split(":")[0])).distinct().toList();
+        HashSet<Integer> available = new HashSet<>(
+                em.createQuery("select v.id from RecommendedVideo v where v.id in :ids",Integer.class)
                 .setParameter("ids",ids).getResultList());
         return notes.stream().map(m->{
             String[] parts=m.getLabel().split(":");

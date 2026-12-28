@@ -7,7 +7,11 @@ import spring.study.admin.dto.SystemResourceSample;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryMXBean;
+import java.lang.management.MemoryUsage;
+import java.lang.management.RuntimeMXBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -41,13 +45,13 @@ public class SystemResourceMonitor {
     @Scheduled(fixedDelay = SAMPLE_INTERVAL_MILLIS)
     public synchronized void sample() {
         long sampledAt = System.currentTimeMillis();
-        var cpu = new Cpu(percent(osBean.getCpuLoad()), percent(osBean.getProcessCpuLoad()), osBean.getAvailableProcessors());
-        var memory = memory();
-        var disk = disk();
-        var jvm = jvm();
+        Cpu cpu = new Cpu(percent(osBean.getCpuLoad()), percent(osBean.getProcessCpuLoad()), osBean.getAvailableProcessors());
+        Memory memory = memory();
+        Disk disk = disk();
+        Jvm jvm = jvm();
         latest = Map.of("cpu", cpu, "memory", memory, "disk", disk, "jvm", jvm, "sampledAt", sampledAt);
 
-        var point = new SystemResourceSample(sampledAt, cpu.systemPercent(), cpu.processPercent(),
+        SystemResourceSample point = new SystemResourceSample(sampledAt, cpu.systemPercent(), cpu.processPercent(),
                 memory.usedPercent(), disk.usedPercent(), jvm.heapUsedPercent());
         append(recent, point, SAMPLE_INTERVAL_MILLIS);
         append(history, point, SUMMARY_INTERVAL_MILLIS);
@@ -85,13 +89,13 @@ public class SystemResourceMonitor {
     }
 
     private Jvm jvm() {
-        var runtime = ManagementFactory.getRuntimeMXBean();
-        var memory = ManagementFactory.getMemoryMXBean();
-        var heap = memory.getHeapMemoryUsage();
-        var uptime = Duration.ofMillis(runtime.getUptime());
-        var started = LocalDateTime.ofInstant(Instant.ofEpochMilli(runtime.getStartTime()), ZoneId.systemDefault());
+        RuntimeMXBean runtime = ManagementFactory.getRuntimeMXBean();
+        MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
+        MemoryUsage heap = memory.getHeapMemoryUsage();
+        Duration uptime = Duration.ofMillis(runtime.getUptime());
+        LocalDateTime started = LocalDateTime.ofInstant(Instant.ofEpochMilli(runtime.getStartTime()), ZoneId.systemDefault());
         long collections = 0, collectionMillis = 0;
-        for (var collector : ManagementFactory.getGarbageCollectorMXBeans()) {
+        for (GarbageCollectorMXBean collector : ManagementFactory.getGarbageCollectorMXBeans()) {
             collections += Math.max(0, collector.getCollectionCount());
             collectionMillis += Math.max(0, collector.getCollectionTime());
         }

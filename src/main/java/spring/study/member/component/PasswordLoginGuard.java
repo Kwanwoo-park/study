@@ -39,7 +39,7 @@ public class PasswordLoginGuard {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "차단된 IP입니다.");
         }
 
-        var attempt = limits.reserve(address, email);
+        PasswordAttemptLimiter.Attempt attempt = limits.reserve(address, email);
         Member member;
         boolean matches;
         try {

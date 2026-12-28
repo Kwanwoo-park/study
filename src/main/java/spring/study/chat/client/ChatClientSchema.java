@@ -8,6 +8,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
+import java.sql.Connection;
 import java.sql.SQLException;
 
 @Component
@@ -18,7 +19,7 @@ public class ChatClientSchema implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws SQLException {
-        try (var connection = dataSource.getConnection()) {
+        try (Connection connection = dataSource.getConnection()) {
             if ("MySQL".equals(connection.getMetaData().getDatabaseProductName()))
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/mysql/V20261219_01__chat_clients.sql"));
         }

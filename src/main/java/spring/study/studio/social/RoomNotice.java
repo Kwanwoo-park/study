@@ -8,7 +8,7 @@ import java.util.List;
 
 public record RoomNotice(List<Member> recipients, String message, Group group, String roomId, String targetId) {
     public void deliver(NotificationService notifications) {
-        for (var member : recipients) {
+        for (Member member : recipients) {
             notifications.createUngrouped(member, message, group, roomId).setTargetId(targetId);
         }
     }

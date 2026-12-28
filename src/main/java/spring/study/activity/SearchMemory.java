@@ -14,6 +14,7 @@ import spring.study.common.time.ServiceTime;
 import spring.study.member.dto.MemberDeletedEvent;
 import spring.study.member.entity.Member;
 
+import java.time.LocalDate;
 import java.util.*;
 
 @Component
@@ -80,7 +81,7 @@ public class SearchMemory {
 
     private List<String> visible(Member me, Collection<String> terms) {
         if (terms.isEmpty()) return List.of();
-        var available = em.createQuery("""
+        List<String> available = em.createQuery("""
                 select distinct t.term from SearchTerm t, board b
                 where t.boardId=b.id and t.term in :terms and locate(t.term,lower(b.content))>0
                 """ + VISIBLE,String.class).setParameter("terms",terms).setParameter("viewer",me).getResultList();
@@ -88,9 +89,9 @@ public class SearchMemory {
     }
 
     private List<BoardSearchHit> posts(Member me, String key) {
-        var ids = redis.opsForList().range(key+":posts",0,29).stream().map(Long::valueOf).toList();
+        List<Long> ids = redis.opsForList().range(key+":posts",0,29).stream().map(Long::valueOf).toList();
         if (ids.isEmpty()) return List.of();
-        var rows = em.createQuery("""
+        List<BoardSearchHit> rows = em.createQuery("""
                 select new spring.study.board.dto.BoardSearchHit(b.id,b.member.name,substring(b.content,1,80))
                 from board b where b.id in :ids
                 """ + VISIBLE,BoardSearchHit.class).setParameter("ids",ids).setParameter("viewer",me).getResultList();
@@ -98,15 +99,15 @@ public class SearchMemory {
     }
 
     private List<String> top(Member me, String day) {
-        var words = redis.opsForZSet().reverseRangeByScore("study:trend:" + day,3,Double.POSITIVE_INFINITY,0,50);
+        Set<String> words = redis.opsForZSet().reverseRangeByScore("study:trend:" + day,3,Double.POSITIVE_INFINITY,0,50);
         return visible(me,words).stream().limit(10).toList();
     }
 
     private List<Popular> popular(Member me) {
-        var today = ServiceTime.today();
-        var words = top(me,today.toString());
+        LocalDate today = ServiceTime.today();
+        List<String> words = top(me,today.toString());
         if (words.isEmpty()) return List.of();
-        var yesterday = top(me,today.minusDays(1).toString());
+        List<String> yesterday = top(me,today.minusDays(1).toString());
         return words.stream().map(word -> new Popular(word,yesterday.contains(word) ? yesterday.indexOf(word)+1 : null)).toList();
     }
 

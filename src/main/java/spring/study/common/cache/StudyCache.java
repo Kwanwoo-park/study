@@ -49,7 +49,7 @@ public class StudyCache {
     public record Stats(long hits, long misses, long failures, Long sampleBytes) {}
 
     public Map<String,Stats> stats() {
-        var result = new TreeMap<String,Stats>();
+        TreeMap<String, Stats> result = new TreeMap<>();
         counters.forEach((feature,c) -> {
             Long bytes = null;
             if (c.sample != null) {
@@ -81,8 +81,8 @@ public class StudyCache {
     }
 
     public <T> T read(String name, int seconds, Class<T> type, Supplier<T> load) {
-        var keys = keys(name);
-        var metric = counter(name);
+        List<String> keys = keys(name);
+        Counter metric = counter(name);
         metric.sample = keys.get(0);
         String token = UUID.randomUUID().toString();
         String cached;

@@ -7,6 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import spring.study.common.time.ServiceTime;
 import java.time.*;
+import java.util.List;
 import static spring.study.studio.Checks.*;
 
 @Service
@@ -18,15 +19,15 @@ public class Maintenance {
     private volatile Plan plan=OFF;
 
     public Plan current() {
-        var p=plan;
-        var now=ServiceTime.now();
+        Plan p = plan;
+        LocalDateTime now = ServiceTime.now();
         if (p.end==null || !now.isBefore(p.end)) return OFF;
         return new Plan(p.message,p.start,p.end,!now.isBefore(p.start));
     }
 
     public synchronized void schedule(Plan value) {
         if (value!=null) {
-            var now=ServiceTime.now();
+            LocalDateTime now = ServiceTime.now();
             require(value.start!=null && value.end!=null && value.start.isBefore(value.end)
                     && value.end.isAfter(now) && value.end.isBefore(now.plusYears(1)),"점검 시작과 종료를 확인해 주세요.");
             store.maintenance(text(value.message,200),epoch(value.start),epoch(value.end));
@@ -42,9 +43,9 @@ public class Maintenance {
 
     @Scheduled(fixedDelay=15000,initialDelay=15000)
     public synchronized void reload() {
-        var rows=store.list("maintenance",1);
+        List<OpsStore.Event> rows = store.list("maintenance",1);
         if (rows.isEmpty() || rows.get(0).amount()==0) { plan=OFF;return; }
-        var row=rows.get(0);
+        OpsStore.Event row = rows.get(0);
         plan=new Plan(row.label(),time(row.amount()),time(row.latency()),false);
     }
 }

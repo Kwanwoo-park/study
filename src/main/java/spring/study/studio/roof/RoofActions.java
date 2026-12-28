@@ -9,6 +9,7 @@ import spring.study.playground.component.RooftopRoom;
 import spring.study.playground.entity.BattleElement;
 import spring.study.playground.repository.RoofRecordRepository;
 import spring.study.studio.Marks;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import static spring.study.studio.Checks.*;
@@ -39,7 +40,7 @@ public class RoofActions {
 
     private RoofLocker locker(Member me) {
         marks.lock(me);
-        var box=em.createQuery("from RoofLocker where member=:me",RoofLocker.class).setParameter("me",me)
+        RoofLocker box = em.createQuery("from RoofLocker where member=:me",RoofLocker.class).setParameter("me",me)
                 .getResultList().stream().findFirst().orElse(null);
         if(box==null) {
             box=new RoofLocker();
@@ -56,7 +57,7 @@ public class RoofActions {
     private int level(Member me) { return 1+(int)(records.experience(me.getId())/50); }
 
     private List<Quest> quests(RoofLocker box) {
-        var results=em.createQuery("""
+        List<Boolean> results = em.createQuery("""
                 select distinct r.practice from RoofRecord r where r.member=:me and r.turns>0 and r.played>=:today and r.played<:tomorrow
                 """,Boolean.class).setParameter("me",box.member).setParameter("today",box.questDay.atStartOfDay())
                 .setParameter("tomorrow",box.questDay.plusDays(1).atStartOfDay()).getResultList();
@@ -68,8 +69,8 @@ public class RoofActions {
 
     private List<String> titles(Member me,RoofLocker box) {
         int streak=0,best=0;
-        var elements=new HashSet<String>();
-        for(var r:em.createQuery("""
+        HashSet<String> elements = new HashSet<>();
+        for (Object[] r : em.createQuery("""
                 select r.result,r.element,r.opponentElement from RoofRecord r where r.member=:me and r.turns>0
                 order by r.played,r.eventKey
                 """,Object[].class).setParameter("me",me).getResultList()) {
@@ -78,7 +79,7 @@ public class RoofActions {
             if(r[1]!=null) elements.add((String)r[1]);
             if(r[2]!=null) elements.add((String)r[2]);
         }
-        var result=new ArrayList<String>();
+        ArrayList<String> result = new ArrayList<>();
         if(best>0) result.add("첫 승의 별");
         if(best>=10) result.add("10연승");
         long days = records.countByMember_IdAndResult(me.getId(), "visit");
@@ -95,29 +96,29 @@ public class RoofActions {
     }
 
     public Profile profile(Member me) {
-        var box=locker(me);
+        RoofLocker box = locker(me);
         equip(me,box);
-        var shop=new ArrayList<Item>();
-        var fish=new ArrayList<String>();
+        ArrayList<Item> shop = new ArrayList<>();
+        ArrayList<String> fish = new ArrayList<>();
         for (int i = 0; i < SHOP.size(); i++) {
             boolean furniture = i >= BADGE_PRICES.size();
             shop.add(new Item(SHOP.get(i), furniture ? 0 : BADGE_PRICES.get(i), furniture || box.has(i)));
         }
         for(int i=0;i<FISH.size();i++) fish.add((box.fish&(1<<i))!=0?FISH.get(i):"???");
-        var visits=marks.forTarget(ROOF_INVITE,me.getId().toString()).stream()
+        List<Invite> visits = marks.forTarget(ROOF_INVITE,me.getId().toString()).stream()
                 .map(m->new Invite(m.getOwner().getId(),m.getOwner().getName())).toList();
         return new Profile(box.coins,level(me),quests(box),shop,fish,box.catches,box.badge,titles(me,box),box.title,
                 box.tiles,visits,box.bite==0?0:Math.max(-1,box.bite-System.currentTimeMillis()));
     }
 
     public Map<String,String> change(Member me,Change c) {
-        var box=locker(me);
+        RoofLocker box = locker(me);
         int i=c.index;
         require(i>=0 && i<SHOP.size(),"항목 번호를 확인해 주세요.");
         String result="저장했어요.";
         switch(text(c.action,12)) {
             case "claim" -> {
-                var quests=quests(box);
+                List<Quest> quests = quests(box);
                 require(i<quests.size() && quests.get(i).ready && !quests.get(i).claimed,"완료한 퀘스트만 한 번 받을 수 있어요.");
                 box.claimed|=1<<i;
                 box.coins+=quests.get(i).coins;
@@ -144,7 +145,7 @@ public class RoofActions {
                 box.tiles=new StringBuilder(box.tiles).replace(c.slot,c.slot+1,clear?"0":String.valueOf(i)).toString();
             }
             case "invite","revoke" -> {
-                var other=found(em.createQuery("from member where email=:email",Member.class)
+                Member other = found(em.createQuery("from member where email=:email",Member.class)
                         .setParameter("email",text(c.value,255)).getResultList().stream().findFirst().orElse(null));
                 require(!other.getId().equals(me.getId()),"다른 회원을 지정해 주세요.");
                 marks.set(me,ROOF_INVITE,other.getId().toString(),c.action.equals("invite")?"visit":null);
@@ -173,9 +174,9 @@ public class RoofActions {
     }
 
     public Visit visit(Member me,long owner) {
-        var member=found(em.find(Member.class,owner));
+        Member member = found(em.find(Member.class,owner));
         allowed(marks.get(member,ROOF_INVITE,me.getId().toString())!=null);
-        var tiles=em.createQuery("select tiles from RoofLocker where member=:member",String.class)
+        String tiles = em.createQuery("select tiles from RoofLocker where member=:member",String.class)
                 .setParameter("member",member).getSingleResult();
         return new Visit(member.getName(),tiles);
     }
@@ -195,9 +196,9 @@ public class RoofActions {
 
     public Visit sign(Member me,long owner,String body) {
         marks.lock(me);
-        var garden=visit(me,owner);
-        var now=ServiceTime.now();
-        var last=em.createQuery("""
+        Visit garden = visit(me,owner);
+        LocalDateTime now = ServiceTime.now();
+        GardenEntry last = em.createQuery("""
                 from GardenEntry e where e.owner.id=:owner and e.visitor=:me and e.visitedAt>=:start order by e.id desc
                 """,GardenEntry.class).setParameter("owner",owner).setParameter("me",me)
                 .setParameter("start",now.toLocalDate().atStartOfDay()).setMaxResults(1).getSingleResultOrNull();
@@ -213,22 +214,22 @@ public class RoofActions {
     }
 
     public void removeGuest(Member me,long id) {
-        var entry=found(em.find(GardenEntry.class,id));
+        GardenEntry entry = found(em.find(GardenEntry.class,id));
         allowed(entry.owner.getId().equals(me.getId()));
         em.remove(entry);
     }
 
     @Transactional(readOnly=true)
     public Common common(Member me) {
-        var tiles=new StringBuilder("0".repeat(20));
-        for(var tile:em.createQuery("from RoofTile",RoofTile.class).getResultList())
+        StringBuilder tiles = new StringBuilder("0".repeat(20));
+        for (RoofTile tile : em.createQuery("from RoofTile",RoofTile.class).getResultList())
             tiles.setCharAt(tile.slot,(char)('0'+tile.decoration));
-        var now=ServiceTime.now();
-        var start=now.toLocalDate().with(java.time.DayOfWeek.MONDAY).atStartOfDay();
-        var active=em.createQuery("""
+        LocalDateTime now = ServiceTime.now();
+        LocalDateTime start = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).atStartOfDay();
+        List<Studying> active = em.createQuery("""
                 select f.owner,f.endsAt from FocusSession f where f.rooftop=true and f.endsAt>:now order by f.endsAt
                 """,Object[].class).setParameter("now",now).getResultList().stream().map(result->{
-            var person=(Member)result[0];
+            Member person = (Member)result[0];
             return new Studying(spring.study.playground.component.RooftopAccess.publicName(person),
                     (java.time.LocalDateTime)result[1],me.getId().equals(person.getId()));
         }).toList();
@@ -242,13 +243,13 @@ public class RoofActions {
         require(edit.slot>=0 && edit.slot<20,"배치할 위치를 선택해 주세요.");
         int index=edit.decoration;
         require(index == 0 || (index >= BADGE_PRICES.size() && index < SHOP.size()),"정원 소품을 선택해 주세요.");
-        var tile=em.find(RoofTile.class,edit.slot,LockModeType.PESSIMISTIC_WRITE);
+        RoofTile tile = em.find(RoofTile.class,edit.slot,LockModeType.PESSIMISTIC_WRITE);
         if (tile!=null) {
             allowed(tile.owner.getId().equals(me.getId()) || me.getRole()==spring.study.member.entity.Role.ADMIN);
             if (index==0) em.remove(tile);
             else tile.decoration=index;
         } else if (index!=0) {
-            var fresh=new RoofTile();
+            RoofTile fresh = new RoofTile();
             fresh.slot=edit.slot;
             fresh.decoration=index;
             fresh.owner=me;
@@ -257,17 +258,17 @@ public class RoofActions {
     }
 
     public Raid.View state(Member me) {
-        var last=em.createQuery("select lastRaid from RoofLocker where member=:me",String.class)
+        List<String> last = em.createQuery("select lastRaid from RoofLocker where member=:me",String.class)
                 .setParameter("me",me).getResultList();
         return raid.status(me.getId(),level(me),last.isEmpty()?null:last.get(0),System.currentTimeMillis());
     }
 
     public Raid.View turn(Member me,Turn turn) {
-        var box=locker(me);
+        RoofLocker box = locker(me);
         int level=level(me);
         long now=System.currentTimeMillis();
         if("reward".equals(turn.action)) {
-            var view=raid.status(me.getId(),level,box.lastRaid,now);
+            Raid.View view = raid.status(me.getId(),level,box.lastRaid,now);
             require(view.eligible() && view.id().equals(turn.id),"이미 받았거나 전투 보상 시간이 지났어요.");
             box.lastRaid=view.id();
             box.coins+=20;

@@ -30,7 +30,7 @@ public class BoardPaymentSecurity {
 
     private SecurityFilterChain protect(HttpSecurity http, MemberRequestFilters filters, String pattern,
                                         String path, String cookie) throws Exception {
-        var csrf = new CookieCsrfTokenRepository();
+        CookieCsrfTokenRepository csrf = new CookieCsrfTokenRepository();
         csrf.setCookieName(cookie);
         csrf.setCookiePath(path);
         return filters.apply(http).securityMatcher(pattern)

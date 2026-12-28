@@ -28,7 +28,7 @@ public class BoardPurchases {
     }
 
     public Set<Long> purchasedIds(Member viewer, List<Board> posts) {
-        var ids = posts.stream().filter(Board::isPaid)
+        List<Long> ids = posts.stream().filter(Board::isPaid)
                 .filter(b -> !b.getMember().getId().equals(viewer.getId())).map(Board::getId).toList();
         return ids.isEmpty() ? Set.of() : purchases.purchasedIds(viewer, ids);
     }

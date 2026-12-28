@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import spring.study.memo.entity.MemoDraftCleanup;
 import spring.study.memo.repository.MemoDraftCleanupRepository;
 import spring.study.memo.service.MemoDraftService;
 import java.time.Instant;
@@ -18,7 +19,7 @@ public class MemoDraftCleanupWorker {
     @Scheduled(fixedDelay = 30000, initialDelay = 5000)
     public void cleanup() {
         // The queue row is visible only after the withdrawal transaction commits.
-        for (var job : jobs.findFirst50ByDueAtLessThanEqualOrderByDueAtAscIdAsc(Instant.now())) {
+        for (MemoDraftCleanup job : jobs.findFirst50ByDueAtLessThanEqualOrderByDueAtAscIdAsc(Instant.now())) {
             Long id = job.getId();
             try {
                 drafts.removeForWithdrawal(id, job.getOwnerId());

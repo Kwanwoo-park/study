@@ -8,6 +8,7 @@ import org.apache.kafka.streams.*;
 import org.apache.kafka.streams.kstream.Consumed;
 import org.apache.kafka.streams.processor.api.ContextualProcessor;
 import org.apache.kafka.streams.processor.api.Record;
+import org.apache.kafka.streams.processor.api.RecordMetadata;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -46,21 +47,22 @@ class ActivityStream implements SmartLifecycle {
     }
 
     Topology topology() {
-        var builder = new StreamsBuilder();
+        StreamsBuilder builder = new StreamsBuilder();
         // The durable store is MySQL: the event id and its effects commit together before the offset.
         builder.stream(KafkaTopics.ACTIVITY, Consumed.with(Serdes.String(), Serdes.ByteArray()))
                 .process(() -> new ContextualProcessor<String, byte[], Void, Void>() {
                     @Override
                     public void process(Record<String, byte[]> record) {
-                        var meta = context().recordMetadata().orElseThrow();
+                        RecordMetadata meta = context().recordMetadata().orElseThrow();
                         for (int attempt = 0; ; attempt++) {
                             try {
-                                var event = mapper.readValue(record.value(), Activity.class);
+                                Activity event = mapper.readValue(record.value(), Activity.class);
                                 projection.accept(event, meta.offset(), false);
                                 return;
                             } catch (Exception error) {
                                 if (error instanceof java.io.IOException || attempt >= operations.getConsumerRetries()) {
-                                    var failed = new ConsumerRecord<>(meta.topic(), meta.partition(), meta.offset(),
+                                    ConsumerRecord<String, byte[]> failed = new ConsumerRecord<>(meta.topic(),
+                                            meta.partition(), meta.offset(),
                                             record.timestamp(),org.apache.kafka.common.record.TimestampType.CREATE_TIME,
                                             -1,-1,record.key(),record.value(),new org.apache.kafka.common.header.internals.RecordHeaders(),
                                             java.util.Optional.empty());
@@ -83,7 +85,7 @@ class ActivityStream implements SmartLifecycle {
 
     @Override public synchronized void start() {
         if (streams != null) return;
-        var client = new KafkaStreams(topology(), config);
+        KafkaStreams client = new KafkaStreams(topology(), config);
         client.setStateListener((next, old) -> {
             if (next == KafkaStreams.State.ERROR) log.error("Activity stream stopped; check broker and restart");
         });

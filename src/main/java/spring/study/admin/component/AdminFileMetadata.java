@@ -24,7 +24,7 @@ public class AdminFileMetadata {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public String pin(String name, String id, String version) {
-        var current = files.findFirstByOriginalFilenameOrderByCreatedAtDescIdDesc(name).orElseThrow(this::conflict);
+        AdminFile current = files.findFirstByOriginalFilenameOrderByCreatedAtDescIdDesc(name).orElseThrow(this::conflict);
         if (!id.equals(current.getId())) throw conflict();
         if (current.getS3VersionId() == null) current.pinVersion(version);
         return current.getS3VersionId();
@@ -34,7 +34,7 @@ public class AdminFileMetadata {
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.SERIALIZABLE)
     public AdminFileResponseDto store(Target target, String newVersion, long size, Long uploader, Completion completion) {
         completion.watch();
-        var current = files.findFirstByOriginalFilenameOrderByCreatedAtDescIdDesc(target.name()).orElse(null);
+        AdminFile current = files.findFirstByOriginalFilenameOrderByCreatedAtDescIdDesc(target.name()).orElse(null);
         if (current == null) {
             if (target.version() != null) throw conflict();
             current = new AdminFile(target.id(), target.name(), size, uploader);

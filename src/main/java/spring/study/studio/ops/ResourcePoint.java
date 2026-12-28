@@ -5,6 +5,7 @@ import lombok.Getter;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalDouble;
 import java.util.function.Function;
 
 @Entity
@@ -29,7 +30,7 @@ public class ResourcePoint {
     long gcMillis;
 
     static ResourcePoint hourly(List<ResourcePoint> rows) {
-        var p = new ResourcePoint();
+        ResourcePoint p = new ResourcePoint();
         p.sampledAt = rows.get(0).sampledAt;
         p.deployment = rows.get(0).deployment;
         p.hourly = true;
@@ -54,7 +55,7 @@ public class ResourcePoint {
     }
 
     private static Double average(List<ResourcePoint> rows, Function<ResourcePoint, ? extends Number> value) {
-        var avg = rows.stream().map(value).filter(Objects::nonNull).mapToDouble(Number::doubleValue).average();
+        OptionalDouble avg = rows.stream().map(value).filter(Objects::nonNull).mapToDouble(Number::doubleValue).average();
         return avg.isPresent() ? avg.getAsDouble() : null;
     }
 }

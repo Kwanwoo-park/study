@@ -14,6 +14,7 @@ import spring.study.admin.dto.RedisStats;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
@@ -40,8 +41,8 @@ public class RedisMonitor {
 
     // The main dashboard must never wait for an additional Redis round trip.
     public Map<String, Object> memorySnapshot() {
-        var latest = sources.get(Target.SERVICE).latest;
-        var memory = latest.stats() == null ? null : latest.stats().memory();
+        RedisOverview latest = sources.get(Target.SERVICE).latest;
+        RedisStats.Memory memory = latest.stats() == null ? null : latest.stats().memory();
         if (memory == null || memory.usedBytes() == null || memory.rssBytes() == null) return Map.of("available", false);
         return Map.of("available", true, "usedBytes", memory.usedBytes(), "rssBytes", memory.rssBytes(),
                 "sampledAt", latest.sampledAt(), "history", latest.history());
@@ -58,7 +59,7 @@ public class RedisMonitor {
             // PING and INFO can have different ACLs.
         }
         try {
-            var info = connection.serverCommands().info();
+            Properties info = connection.serverCommands().info();
             return new Reading(ping, info == null || info.isEmpty() ? null : RedisStats.from(info));
         } catch (RuntimeException unavailable) {
             return new Reading(ping, null);
@@ -85,8 +86,8 @@ public class RedisMonitor {
                     reading = null;
                 }
                 long now = System.currentTimeMillis();
-                var stats = reading == null ? null : reading.stats();
-                var point = new Point(now, stats == null ? null : stats.memory().usedBytes(),
+                RedisStats stats = reading == null ? null : reading.stats();
+                Point point = new Point(now, stats == null ? null : stats.memory().usedBytes(),
                         stats == null ? null : stats.activity().opsPerSecond());
                 latest = new RedisOverview(now, reading == null ? null : reading.pingMillis(), stats,
                         append(latest.history(), point));
@@ -98,7 +99,7 @@ public class RedisMonitor {
     }
 
     static List<Point> append(List<Point> history, Point point) {
-        var points = new ArrayDeque<>(history);
+        ArrayDeque<Point> points = new ArrayDeque<>(history);
         while (!points.isEmpty() && points.getFirst().sampledAt() < point.sampledAt() - WINDOW) points.removeFirst();
         // Manual refreshes replace the current 30-second bucket.
         if (!points.isEmpty() && points.getLast().sampledAt() / INTERVAL == point.sampledAt() / INTERVAL) {

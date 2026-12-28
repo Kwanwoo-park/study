@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -159,7 +160,8 @@ public class IntegrationEventLogService {
         }
 
         LocalDateTime since = LocalDateTime.now().minusHours(Math.min(hours, retentionDays * 24L));
-        var page = integrationEventLogRepository.search(since, broker, operation, outcome, beforeId, PageRequest.of(0, 50))
+        Slice<IntegrationEventLogItem> page = integrationEventLogRepository.search(since,
+                broker, operation, outcome, beforeId, PageRequest.of(0, 50))
                 .map(IntegrationEventLogItem::new);
         return new IntegrationEventLogResponse(page.getContent(), PageView.nextBeforeId(page, IntegrationEventLogItem::id),
                 retentionDays, diagnostics());

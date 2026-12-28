@@ -2,6 +2,7 @@ package spring.study.admin.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -13,6 +14,7 @@ import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.service.IpLocationService;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
+import spring.study.forbidden.entity.Forbidden;
 import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
 import spring.study.member.dto.MemberRequestDto;
@@ -22,6 +24,7 @@ import spring.study.member.service.MemberService;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.function.Function;
 
 @Service
@@ -61,15 +64,15 @@ public class AdminViewFacade {
     }
 
     public String systemIncidentHistory(Model model, int page, String status) {
-        var series = SystemIncidentService.statusSeries(status);
+        HttpStatus.Series series = SystemIncidentService.statusSeries(status);
         return incidentPage(model, series == null ? "all" : status, incidents.findHistory(page, series));
     }
 
     private String incidentPage(Model model, String status, Page<SystemIncident> page) {
         model.addAttribute("incidentStatus", status);
         model.addAttribute("incidents", page);
-        var groups = new LinkedHashMap<String, Integer>();
-        for (var incident : page) {
+        LinkedHashMap<String, Integer> groups = new LinkedHashMap<>();
+        for (SystemIncident incident : page) {
             String ip = incident.getRequestIp();
             if (ip == null) continue;
             groups.putIfAbsent(ip, groups.size());
@@ -98,7 +101,7 @@ public class AdminViewFacade {
 
     public String forbiddenWordList(Model model) {
         return asAdmin("/admin/forbidden/word/list", ignored -> {
-            var words = forbiddenService.findAll();
+            List<Forbidden> words = forbiddenService.findAll();
             model.addAttribute("list", words);
             model.addAttribute("hasPreviousRequests", words.stream().anyMatch(word -> word.getStatus() != Status.APPROVAL));
             return "admin/forbidden_word_list";

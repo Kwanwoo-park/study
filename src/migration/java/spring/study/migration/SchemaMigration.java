@@ -1,13 +1,19 @@
 package spring.study.migration;
 
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationVersion;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Explicit release step for existing MySQL installations. No Spring configuration or default database. */
 public final class SchemaMigration {
@@ -24,7 +30,7 @@ public final class SchemaMigration {
             throw new IllegalArgumentException("Use jdbc:mysql://host[:port]/database without credentials or options");
         }
         if (!Files.isDirectory(SQL)) throw new IllegalStateException("Missing migration directory");
-        var config = Flyway.configure()
+        FluentConfiguration config = Flyway.configure()
                 .dataSource(url, user, password)
                 .locations("filesystem:" + SQL.toAbsolutePath())
                 .baselineOnMigrate(false)
@@ -36,7 +42,7 @@ public final class SchemaMigration {
         if ("migrationBaseline".equals(operation)) {
             String version = required("STUDY_BASELINE_VERSION");
             if (!version.matches("[0-9]{8}_[0-9]{2}")) throw new IllegalArgumentException("Use yyyyMMdd_NN");
-            try (var files = Files.list(SQL)) {
+            try (Stream<Path> files = Files.list(SQL)) {
                 if (files.noneMatch(file -> file.getFileName().toString().startsWith("V" + version + "__"))) {
                     throw new IllegalArgumentException("No script matches the confirmed baseline version");
                 }
@@ -44,19 +50,19 @@ public final class SchemaMigration {
             config.baselineVersion(MigrationVersion.fromVersion(version));
         }
 
-        var flyway = config.load();
+        Flyway flyway = config.load();
         if ("migrationInfo".equals(operation)) {
-            for (var item : flyway.info().all()) {
+            for (MigrationInfo item : flyway.info().all()) {
                 System.out.printf("%s  %s  %s%n", item.getVersion(), item.getState(), item.getDescription());
             }
             return;
         }
 
         // The SQL directory contains incremental changes, not a complete schema for an empty database.
-        var tables = new HashSet<String>();
-        try (var connection = DriverManager.getConnection(url, user, password);
-             var statement = connection.createStatement();
-             var rows = statement.executeQuery("SHOW TABLES")) {
+        HashSet<String> tables = new HashSet<>();
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+             Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SHOW TABLES")) {
             while (rows.next()) tables.add(rows.getString(1));
         }
         if (!tables.containsAll(Set.of("member", "board", "room", "todo"))) {

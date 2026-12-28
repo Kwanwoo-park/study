@@ -11,6 +11,7 @@ import spring.study.admin.dto.IpBlockedEvent;
 import spring.study.admin.repository.BlockedIpRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -32,7 +33,7 @@ public class IpBlockService {
 
     @Transactional
     public void block(String canonicalAddress, Long administratorId) {
-        var existing = repository.findById(canonicalAddress);
+        Optional<BlockedIp> existing = repository.findById(canonicalAddress);
         if (existing.isPresent()) {
             if (!existing.get().historical()) return;
             existing.get().confirmManualBlock(administratorId);

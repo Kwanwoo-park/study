@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public record VideoLink(String url, String frame, String provider, String defaultTitle, String thumbnail) {
@@ -48,7 +49,7 @@ public record VideoLink(String url, String frame, String provider, String defaul
             case "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
                  "youtube-nocookie.com", "www.youtube-nocookie.com" -> {
                 if (path.equals("/watch")) yield youtube(parameter(uri, "v"));
-                var match = YOUTUBE_PATH.matcher(path);
+                Matcher match = YOUTUBE_PATH.matcher(path);
                 yield match.matches() ? youtube(match.group(1)) : Optional.empty();
             }
             case "vimeo.com", "www.vimeo.com", "player.vimeo.com" -> vimeo(uri);
@@ -68,7 +69,7 @@ public record VideoLink(String url, String frame, String provider, String defaul
     }
 
     private static Optional<VideoLink> vimeo(URI uri) {
-        var match = VIMEO_PATH.matcher(uri.getRawPath());
+        Matcher match = VIMEO_PATH.matcher(uri.getRawPath());
         if (!match.matches()) return Optional.empty();
         String id = match.group(1);
         String hash = match.group(2) != null ? match.group(2) : parameter(uri, "h");

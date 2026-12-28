@@ -9,6 +9,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.component.BoardDetailReader;
 import spring.study.board.dto.BoardRequestDto;
+import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.service.BoardService;
 import spring.study.common.service.JwtManager;
@@ -16,6 +17,9 @@ import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.playground.component.RooftopRoom;
+
+import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional(readOnly = true)
@@ -50,7 +54,7 @@ public class BoardViewFacade {
             model.addAttribute("searchMessage", "본문, 작성자, 댓글 또는 답글의 검색어를 입력해 주세요.");
             return;
         }
-        var cards = boardService.searchCards(viewer, query, savedOnly, group, index);
+        List<BoardSearchCard> cards = boardService.searchCards(viewer, query, savedOnly, group, index);
         model.addAttribute("cards", cards);
         if (cards.isEmpty()) model.addAttribute("searchMessage", "검색 결과가 없습니다.");
     }
@@ -85,7 +89,7 @@ public class BoardViewFacade {
 
         BoardDetailReader.Detail detail;
         try {
-            var found = details.find(boardRequestDto.getId(), member);
+            Optional<BoardDetailReader.Detail> found = details.find(boardRequestDto.getId(), member);
             if (found.isEmpty()) return "redirect:/member/detail?email=" + member.getEmail();
             detail = found.get();
         } catch (AccessDeniedException denied) {

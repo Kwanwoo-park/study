@@ -72,8 +72,8 @@ public class ChatPoll {
 
     private void planResponse(LocalDateTime at) {
         // Do not ask twice at confirmation or overlap the final 30-minute reminder.
-        var earliest=spring.study.common.time.ServiceTime.now().plusHours(1);
-        var next=at.minusDays(1);
+        LocalDateTime earliest = spring.study.common.time.ServiceTime.now().plusHours(1);
+        LocalDateTime next = at.minusDays(1);
         if(next.isBefore(earliest)) next=earliest;
         responseDueAt=next.isBefore(at.minusMinutes(30)) ? next : null;
     }

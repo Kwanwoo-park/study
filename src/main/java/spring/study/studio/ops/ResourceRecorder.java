@@ -5,10 +5,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import spring.study.admin.component.*;
+import spring.study.admin.dto.DeploymentInfo;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
@@ -26,11 +30,11 @@ public class ResourceRecorder {
 
     @Scheduled(initialDelay = 45000, fixedDelay = 300000)
     public synchronized void sample() {
-        var data = system.status();
-        var memory = (SystemResourceMonitor.Memory) data.get("memory");
-        var jvm = (SystemResourceMonitor.Jvm) data.get("jvm");
-        var info = deployment.snapshot();
-        var point = new ResourcePoint();
+        Map<String, Object> data = system.status();
+        SystemResourceMonitor.Memory memory = (SystemResourceMonitor.Memory) data.get("memory");
+        SystemResourceMonitor.Jvm jvm = (SystemResourceMonitor.Jvm) data.get("jvm");
+        DeploymentInfo info = deployment.snapshot();
+        ResourcePoint point = new ResourcePoint();
         point.sampledAt = (long) data.get("sampledAt");
         if (point.sampledAt <= previousSample) return;
         point.samples = 1;
@@ -60,7 +64,7 @@ public class ResourceRecorder {
 
     private Long kafkaRss() {
         if (kafkaPidFile.isBlank()) return null;
-        try (var reader = Files.newBufferedReader(Path.of(kafkaPidFile))) {
+        try (BufferedReader reader = Files.newBufferedReader(Path.of(kafkaPidFile))) {
             long pid = Long.parseLong(reader.readLine().strip());
             return pid > 0 ? rss(pid) : null;
         } catch (IOException | RuntimeException ignored) {
@@ -69,7 +73,7 @@ public class ResourceRecorder {
     }
 
     private static Long rss(long pid) {
-        try (var lines = Files.lines(Path.of("/proc", Long.toString(pid), "status"))) {
+        try (Stream<String> lines = Files.lines(Path.of("/proc", Long.toString(pid), "status"))) {
             return lines.filter(line -> line.startsWith("VmRSS:")).findFirst()
                     .map(line -> Long.parseLong(line.split("\\s+")[1]) * 1024L).orElse(null);
         } catch (IOException | RuntimeException unavailable) {

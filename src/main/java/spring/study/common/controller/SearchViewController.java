@@ -13,6 +13,7 @@ import spring.study.board.facade.BoardViewFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.member.dto.SearchScope;
+import spring.study.member.entity.Member;
 
 @Controller
 @RequiredArgsConstructor
@@ -29,7 +30,7 @@ public class SearchViewController {
                          @RequestParam(defaultValue = "0") int page,
                          HttpServletRequest request, HttpServletResponse response,
                          Model model, RedirectAttributes redirect) {
-        var viewer = auth.getLoginMember();
+        Member viewer = auth.getLoginMember();
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if (viewer == null) {
             String params = request.getQueryString();

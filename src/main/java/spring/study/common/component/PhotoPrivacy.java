@@ -21,7 +21,7 @@ public final class PhotoPrivacy {
         if (file.getSize() > ImageFiles.MAX_BYTES) throw invalid();
         byte[] data = file.getBytes();
         if (data.length < 13 || data.length > ImageFiles.MAX_BYTES) throw invalid();
-        var out = new ByteArrayOutputStream(data.length);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(data.length);
         try {
             if (u(data,0)==255 && u(data,1)==216) jpeg(data, out);
             else if (Arrays.equals(data,0,8,SIGNATURE,0,8)) png(data, out);
@@ -76,7 +76,7 @@ public final class PhotoPrivacy {
     // Rebuild only the TIFF orientation tag. No thumbnails, pointers, device IDs, XMP or GPS survive.
     private static byte[] orientation(byte[] b, int start, int length) {
         if (length < 10) return null;
-        var t = ByteBuffer.wrap(b,start,length).slice();
+        ByteBuffer t = ByteBuffer.wrap(b,start,length).slice();
         if (t.getShort(0) == 0x4949) t.order(ByteOrder.LITTLE_ENDIAN);
         else if (t.getShort(0) != 0x4d4d) return null;
         if (t.getShort(2) != 42) return null;
@@ -97,7 +97,7 @@ public final class PhotoPrivacy {
 
     private static void png(byte[] b, ByteArrayOutputStream out) throws IOException {
         out.writeBytes(SIGNATURE);
-        var data = ByteBuffer.wrap(b);
+        ByteBuffer data = ByteBuffer.wrap(b);
         for (int p=8; p<=b.length-12;) {
             int n=data.getInt(p);
             if (n<0 || n>b.length-p-12) throw invalid();
@@ -106,7 +106,7 @@ public final class PhotoPrivacy {
             if (type.equals("eXIf")) {
                 byte[] safe=orientation(b,p+8,n);
                 if (safe!=null) {
-                    var crc=new CRC32();
+                    CRC32 crc = new CRC32();
                     crc.update(b,p+4,4);
                     crc.update(safe);
                     out.writeBytes(ByteBuffer.allocate(safe.length+12).putInt(safe.length).put(b,p+4,4)

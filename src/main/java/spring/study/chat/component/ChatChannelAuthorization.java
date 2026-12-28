@@ -148,7 +148,7 @@ public class ChatChannelAuthorization {
     }
 
     private void notifySender(ClientSession session, String id, String destination, String message, String retryAfter) {
-        var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
         headers.setSessionId(id);
         headers.setLeaveMutable(true);
         broker.getObject().convertAndSendToUser(session.email(), LIMIT_QUEUE,

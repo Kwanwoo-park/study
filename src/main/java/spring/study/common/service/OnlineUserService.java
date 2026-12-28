@@ -2,6 +2,7 @@ package spring.study.common.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -63,9 +64,9 @@ public class OnlineUserService {
 
         long now = System.currentTimeMillis();
         for (String key : java.util.List.of(WEB, MOBILE)) {
-            var active = redisTemplate.opsForZSet();
+            ZSetOperations<String, String> active = redisTemplate.opsForZSet();
             active.removeRangeByScore(key, 0, now);
-            var ids = active.rangeByScore(key, now + 1, Double.POSITIVE_INFINITY);
+            Set<String> ids = active.rangeByScore(key, now + 1, Double.POSITIVE_INFINITY);
             if (ids != null) ids.forEach(id -> memberIds.add(Long.valueOf(id)));
         }
         return Set.copyOf(memberIds);

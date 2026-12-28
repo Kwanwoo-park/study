@@ -1,5 +1,6 @@
 package spring.study.recommendation.component;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,10 +43,10 @@ public class YouTubeDurations {
 
     public Page<VideoItem> fill(Page<VideoItem> videos) {
         if (apiKey.isEmpty()) return videos;
-        var ids = videos.stream().filter(item -> item.durationSeconds() == null && item.link() != null)
+        List<String> ids = videos.stream().filter(item -> item.durationSeconds() == null && item.link() != null)
                 .map(item -> item.link().youtubeId()).filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) return videos;
-        var durations = resolve(ids);
+        Map<String, Integer> durations = resolve(ids);
         return videos.map(item -> {
             if (item.durationSeconds() != null || item.link() == null) return item;
             Integer seconds = durations.get(item.link().youtubeId());
@@ -54,12 +55,12 @@ public class YouTubeDurations {
     }
 
     private Map<String, Integer> resolve(List<String> ids) {
-        var now = Instant.now();
-        var result = new HashMap<String, Integer>();
-        var missing = new ArrayList<String>();
+        Instant now = Instant.now();
+        HashMap<String, Integer> result = new HashMap<>();
+        ArrayList<String> missing = new ArrayList<>();
         synchronized (cache) {
             for (String id : ids) {
-                var entry = cache.get(id);
+                Entry entry = cache.get(id);
                 if (entry == null || !entry.expires().isAfter(now)) {
                     // Reserve the lookup and briefly cache unavailable videos.
                     cache.put(id, new Entry(null, now.plus(Duration.ofMinutes(10))));
@@ -70,7 +71,7 @@ public class YouTubeDurations {
             }
         }
         if (missing.isEmpty()) return result;
-        var found = fetch(missing);
+        Map<String, Integer> found = fetch(missing);
         synchronized (cache) {
             found.forEach((id, seconds) -> cache.put(id, new Entry(seconds, now.plus(Duration.ofHours(12)))));
             while (cache.size() > 1024) cache.remove(cache.keySet().iterator().next());
@@ -81,9 +82,9 @@ public class YouTubeDurations {
 
     Map<String, Integer> fetch(List<String> ids) {
         try {
-            var request = HttpRequest.newBuilder(URI.create(ENDPOINT + String.join(",", ids)))
+            HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT + String.join(",", ids)))
                     .timeout(Duration.ofMillis(1500)).header("X-Goog-Api-Key", apiKey).build();
-            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) return parse(response.body());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -94,10 +95,10 @@ public class YouTubeDurations {
     }
 
     Map<String, Integer> parse(String body) throws IOException {
-        var durations = new HashMap<String, Integer>();
-        var root = json.readTree(body);
+        HashMap<String, Integer> durations = new HashMap<>();
+        JsonNode root = json.readTree(body);
         if (root == null) return durations;
-        for (var item : root.path("items")) {
+        for (JsonNode item : root.path("items")) {
             if (!"none".equals(item.path("snippet").path("liveBroadcastContent").asText())) continue;
             try {
                 long seconds = Duration.parse(item.path("contentDetails").path("duration").asText()).getSeconds();

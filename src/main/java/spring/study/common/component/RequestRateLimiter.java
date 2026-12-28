@@ -32,10 +32,10 @@ public class RequestRateLimiter {
     }
 
     private void check(List<RateLimit.Bucket> buckets, boolean record) {
-        var keys = new ArrayList<String>(buckets.size());
-        var arguments = new ArrayList<String>(buckets.size() * 3);
-        for (var bucket : buckets) {
-            var rule = bucket.limit();
+        ArrayList<String> keys = new ArrayList<>(buckets.size());
+        ArrayList<String> arguments = new ArrayList<>(buckets.size() * 3);
+        for (RateLimit.Bucket bucket : buckets) {
+            RateLimit rule = bucket.limit();
             keys.add(bucket.key());
             arguments.add(Integer.toString(rule.perSecond));
             arguments.add(Integer.toString(rule.perPeriod));

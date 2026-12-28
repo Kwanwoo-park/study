@@ -12,6 +12,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import spring.study.common.component.ClientIpResolver;
 import spring.study.common.exception.JwtValidationException;
 import spring.study.common.service.OnlineUserService;
+import spring.study.jwt.dto.AuthenticationTokens;
 import spring.study.jwt.dto.TokenClaims;
 import spring.study.jwt.entity.TokenName;
 import spring.study.jwt.service.JwtCookieService;
@@ -20,6 +21,7 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
 import java.io.IOException;
+import java.util.Optional;
 import java.util.Set;
 
 @Component
@@ -122,11 +124,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (TOKEN_MANAGEMENT_PATHS.contains(path) || path.startsWith("/login/oauth2/code/"))
                 return member;
 
-            var renewed = renewal.renew(member, claims, token, ClientIpResolver.resolve(request));
+            Optional<AuthenticationTokens> renewed = renewal.renew(member, claims, token, ClientIpResolver.resolve(request));
             // Another request may already have installed the replacement cookies.
             if (renewed.isEmpty()) return null;
 
-            var tokens = renewed.get();
+            AuthenticationTokens tokens = renewed.get();
             if (!token.equals(tokens.refreshToken())) {
                 cookieService.writeRefreshToken(response, tokens.refreshToken(), tokenProvider.refreshTokenDuration());
                 cookieService.rememberRefreshToken(request, tokens.refreshToken());

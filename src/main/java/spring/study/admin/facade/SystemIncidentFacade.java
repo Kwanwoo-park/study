@@ -43,7 +43,7 @@ public class SystemIncidentFacade {
 
     private IncidentRequestContext context(HttpServletRequest request, int status) {
         if (request == null) return new IncidentRequestContext(null, null, null);
-        var origin = clientAddress.origin(request);
+        IpBlockClientAddress.Origin origin = clientAddress.origin(request);
         String path = request.getRequestURI();
         String decision = null;
         if (status >= 400 && status < 500) {

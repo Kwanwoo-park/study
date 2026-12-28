@@ -7,10 +7,12 @@ import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.messaging.*;
 import org.springframework.messaging.simp.*;
+import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.support.*;
 import org.springframework.util.MimeTypeUtils;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Fan out the serialized application message before the local broker resolves user destinations.
@@ -36,15 +38,15 @@ public class ChatClusterRelay implements ChannelInterceptor, MessageListener {
 
     // With several devices signed in, never let a session-specific signal fall back to every device.
     private boolean local(String destination,String session) {
-        var matcher=AUDIO.matcher(destination);
+        Matcher matcher = AUDIO.matcher(destination);
         if (!matcher.matches() || session==null) return true;
-        var user=users.getUser(matcher.group(1).replace("%2F","/"));
+        SimpUser user = users.getUser(matcher.group(1).replace("%2F","/"));
         return user!=null && user.getSession(session)!=null;
     }
 
     @Override
     public Message<?> preSend(Message<?> message,MessageChannel channel) {
-        var headers=message.getHeaders();
+        MessageHeaders headers = message.getHeaders();
         String destination=SimpMessageHeaderAccessor.getDestination(headers);
         if (!target(destination) || headers.containsKey(RELAYED)
                 || SimpMessageHeaderAccessor.getMessageType(headers)!=SimpMessageType.MESSAGE) return message;
@@ -61,9 +63,9 @@ public class ChatClusterRelay implements ChannelInterceptor, MessageListener {
     @Override
     public void onMessage(org.springframework.data.redis.connection.Message raw,byte[] pattern) {
         try {
-            var event=json.readValue(raw.getBody(),Delivery.class);
+            Delivery event = json.readValue(raw.getBody(),Delivery.class);
             if (instance.equals(event.source()) || !target(event.destination()) || !local(event.destination(),event.session())) return;
-            var headers=SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+            SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
             headers.setDestination(event.destination());
             headers.setContentType(MimeTypeUtils.APPLICATION_JSON);
             if (event.session()!=null) headers.setSessionId(event.session());

@@ -31,7 +31,7 @@ public class PasswordAttemptLimiter {
     public Attempt reserve(String address, String email) {
         String account = RateLimit.email(email);
         String source = RateLimit.ip(address);
-        var attempt = new Attempt(UUID.randomUUID().toString(), List.of(
+        Attempt attempt = new Attempt(UUID.randomUUID().toString(), List.of(
                 PREFIX + "fail:" + account, PREFIX + "pending:" + account,
                 PREFIX + "fail:" + source, PREFIX + "total:" + source,
                 PREFIX + "lock:" + account), LoginMonitor.account(email), LoginMonitor.source(address));

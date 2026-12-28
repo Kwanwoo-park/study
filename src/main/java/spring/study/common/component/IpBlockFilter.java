@@ -37,7 +37,7 @@ public class IpBlockFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        var origin = clientAddress.origin(request);
+        IpBlockClientAddress.Origin origin = clientAddress.origin(request);
         request.setAttribute(ClientIpResolver.RESOLVED_ADDRESS, origin);
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if (path.equals("/api/member/login") || path.equals("/api/mobile/auth/login"))

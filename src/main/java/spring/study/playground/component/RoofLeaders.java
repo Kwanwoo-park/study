@@ -8,6 +8,7 @@ import spring.study.playground.repository.RoofRecordRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Component
@@ -19,10 +20,10 @@ class RoofLeaders {
     record Result(long id, String name, long wins) {}
 
     List<Result> top(String name, LocalDateTime start, LocalDateTime end, int limit) {
-        var scores = ranks.top(name,30,() -> records.weekly(start,end,PageRequest.of(0,10)).stream()
+        List<Rankings.Score> scores = ranks.top(name,30,() -> records.weekly(start,end,PageRequest.of(0,10)).stream()
                 .map(r -> new Rankings.Score(r.getPlayer(),r.getWins())).toList());
         if (scores.isEmpty()) return List.of();
-        var names = records.names(scores.stream().map(Rankings.Score::id).toList()).stream()
+        Map<Long, String> names = records.names(scores.stream().map(Rankings.Score::id).toList()).stream()
                 .collect(Collectors.toMap(RoofRecordRepository.Player::getPlayer,RoofRecordRepository.Player::getName));
         return scores.stream().filter(r -> names.containsKey(r.id())).limit(limit)
                 .map(r -> new Result(r.id(),names.get(r.id()),r.points())).toList();

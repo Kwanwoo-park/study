@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,7 +69,7 @@ public class KafkaOutboxEventService {
 
     @Transactional(readOnly = true)
     public KafkaOutboxFailure.Listing failures(Long beforeId) {
-        var page = outboxEventRepository.findFailures(beforeId, PageRequest.of(0, FAILURE_PAGE_SIZE));
+        Slice<KafkaOutboxFailure> page = outboxEventRepository.findFailures(beforeId, PageRequest.of(0, FAILURE_PAGE_SIZE));
         return new KafkaOutboxFailure.Listing(page.getContent(), PageView.nextBeforeId(page, KafkaOutboxFailure::id));
     }
 

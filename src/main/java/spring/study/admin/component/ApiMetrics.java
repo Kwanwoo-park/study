@@ -35,7 +35,7 @@ public class ApiMetrics extends OncePerRequestFilter {
         }
         long percentile(int percent) {
             long rank = (calls * percent + 99) / 100;
-            for (var entry : times.entrySet()) {
+            for (Map.Entry<Long, Long> entry : times.entrySet()) {
                 rank -= entry.getValue();
                 if (rank <= 0) return entry.getKey();
             }
@@ -66,7 +66,7 @@ public class ApiMetrics extends OncePerRequestFilter {
         long at = System.currentTimeMillis();
         long start = System.nanoTime();
         boolean failed = true;
-        var scope = traces.open(id);
+        TraceFlow.Scope scope = traces.open(id);
         try (scope) {
             chain.doFilter(request, response);
             failed = false;
@@ -85,8 +85,8 @@ public class ApiMetrics extends OncePerRequestFilter {
     synchronized void record(String route, int status, long elapsed) {
         long now = Instant.now().getEpochSecond() / 60;
         minutes.headMap(now - WINDOW + 1).clear();
-        var routes = minutes.computeIfAbsent(now, minute -> new HashMap<>());
-        var sample = routes.computeIfAbsent(route, key -> new Sample());
+        Map<String, Sample> routes = minutes.computeIfAbsent(now, minute -> new HashMap<>());
+        Sample sample = routes.computeIfAbsent(route, key -> new Sample());
         sample.add(1, elapsed, status == 429 ? 1 : 0, status >= 500 ? 1 : 0);
         sample.observe(elapsed);
         lifetime.add(1, elapsed, 0, status >= 500 ? 1 : 0);
@@ -104,15 +104,15 @@ public class ApiMetrics extends OncePerRequestFilter {
     }
 
     public synchronized Summary snapshot() {
-        var totals = new HashMap<String, Sample>();
-        var trend = new ArrayList<Minute>();
+        HashMap<String, Sample> totals = new HashMap<>();
+        ArrayList<Minute> trend = new ArrayList<>();
         long now = Instant.now().getEpochSecond() / 60;
         for (long at = now - WINDOW + 1; at <= now; at++) {
-            var routes = minutes.getOrDefault(at, Map.of());
+            Map<String, Sample> routes = minutes.getOrDefault(at, Map.of());
             long calls = 0, limited = 0;
-            for (var entry : routes.entrySet()) {
+            for (Map.Entry<String, Sample> entry : routes.entrySet()) {
                 Sample s = entry.getValue();
-                var total = totals.computeIfAbsent(entry.getKey(), key -> new Sample());
+                Sample total = totals.computeIfAbsent(entry.getKey(), key -> new Sample());
                 total.add(s.calls, s.millis, s.limited, s.failed);
                 s.times.forEach((ms,count) -> total.times.merge(ms,count,Long::sum));
                 calls += s.calls;
@@ -120,8 +120,8 @@ public class ApiMetrics extends OncePerRequestFilter {
             }
             trend.add(new Minute(at * 60000, calls, limited));
         }
-        var rows = totals.entrySet().stream().map(e -> {
-            var s = e.getValue();
+        List<Row> rows = totals.entrySet().stream().map(e -> {
+            Sample s = e.getValue();
             return new Row(e.getKey(), s.calls, s.millis / s.calls, s.limited, s.failed, s.percentile(95), s.percentile(99));
         }).sorted(Comparator.comparingLong(Row::calls).reversed()).toList();
         return new Summary(rows, trend);

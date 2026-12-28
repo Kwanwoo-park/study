@@ -25,6 +25,7 @@ import spring.study.notification.entity.Notification;
 
 import java.io.Serial;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.*;
 
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -366,8 +367,8 @@ public class Member extends BasetimeEntity implements UserDetails {
 
     public boolean quietAt(java.time.LocalTime time) {
         if (quietStart == null || quietEnd == null) return false;
-        var start = java.time.LocalTime.parse(quietStart);
-        var end = java.time.LocalTime.parse(quietEnd);
+        LocalTime start = LocalTime.parse(quietStart);
+        LocalTime end = LocalTime.parse(quietEnd);
         return start.isBefore(end) ? !time.isBefore(start) && time.isBefore(end)
                 : !time.isBefore(start) || time.isBefore(end);
     }

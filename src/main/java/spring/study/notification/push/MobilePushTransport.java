@@ -1,5 +1,6 @@
 package spring.study.notification.push;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,7 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 
 @Component
@@ -67,7 +69,7 @@ public class MobilePushTransport {
         HttpRequest request = device.getPlatform() == PushDevice.Platform.ANDROID
                 ? fcm(device.getToken(), notificationId, title, body, category, badge)
                 : apns(device, notificationId, title, body, category, badge);
-        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
         int status = response.statusCode();
         if (status >= 200 && status < 300) return Outcome.SENT;
         if (status == 410 || status == 404 && response.body().contains("UNREGISTERED")) return Outcome.INVALID_DEVICE;
@@ -81,9 +83,10 @@ public class MobilePushTransport {
         if (!project.matches("[a-zA-Z0-9-]+")) throw new GeneralSecurityException("Invalid Firebase project ID");
         URI uri = URI.create("https://fcm.googleapis.com/v1/projects/" + project + "/messages:send");
         if (!category.isBlank()) {
-            var data = new java.util.HashMap<>(Map.of("studyNotificationId", Long.toString(id), "category", category, "title", title, "body", body));
+            HashMap<String, String> data = new HashMap<>(
+                    Map.of("studyNotificationId", Long.toString(id), "category", category, "title", title, "body", body));
             if (badge != null) data.put("badge",badge.toString());
-            var message = Map.of("token", device, "data", data, "android", Map.of("priority", "HIGH",
+            Map<String, Object> message = Map.of("token", device, "data", data, "android", Map.of("priority", "HIGH",
                     "ttl", category.equals("STUDY_CALL") ? "0s" : "3600s"));
             return builder(uri, firebaseToken()).POST(HttpRequest.BodyPublishers.ofString(
                     json.writeValueAsString(Map.of("message", message)))).build();
@@ -123,19 +126,19 @@ public class MobilePushTransport {
     private synchronized String firebaseToken() throws IOException, InterruptedException, GeneralSecurityException {
         Instant now = Instant.now();
         if (fcm != null && fcm.reusable(now)) return fcm.value();
-        var service = json.readTree(Files.readString(Path.of(property("push.fcm.credentials-file"))));
+        JsonNode service = json.readTree(Files.readString(Path.of(property("push.fcm.credentials-file"))));
         String assertion = sign(Map.of("alg", "RS256", "typ", "JWT"), Map.of(
                 "iss", service.path("client_email").asText(), "aud", GOOGLE_TOKEN.toString(),
                 "scope", "https://www.googleapis.com/auth/firebase.messaging",
                 "iat", now.getEpochSecond(), "exp", now.plusSeconds(3600).getEpochSecond()),
                 privateKey(service.path("private_key").asText(), "RSA"), "SHA256withRSA");
-        var request = HttpRequest.newBuilder(GOOGLE_TOKEN).timeout(Duration.ofSeconds(8))
+        HttpRequest request = HttpRequest.newBuilder(GOOGLE_TOKEN).timeout(Duration.ofSeconds(8))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion="
                         + URLEncoder.encode(assertion, StandardCharsets.UTF_8))).build();
-        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) throw new IOException("Firebase token endpoint returned " + response.statusCode());
-        var issued = json.readTree(response.body());
+        JsonNode issued = json.readTree(response.body());
         String token = issued.path("access_token").asText();
         if (token.isBlank()) throw new IOException("Firebase token response was incomplete");
         fcm = new Token(token, now.plusSeconds(issued.path("expires_in").asLong(3600)));

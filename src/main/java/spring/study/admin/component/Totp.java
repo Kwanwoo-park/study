@@ -60,7 +60,7 @@ public class Totp {
 
     private Cipher cipher(int mode, long memberId, byte[] nonce) throws GeneralSecurityException {
         if (key == null) throw unavailable();
-        var cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(mode, key, new GCMParameterSpec(128, nonce));
         cipher.updateAAD(("admin-totp:v1:" + memberId).getBytes(StandardCharsets.UTF_8));
         return cipher;

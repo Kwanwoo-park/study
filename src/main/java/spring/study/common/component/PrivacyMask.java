@@ -18,7 +18,7 @@ public final class PrivacyMask {
         }
         if (address.contains(":") && address.matches("[0-9a-fA-F:.]{2,45}")) {
             try {
-                var parsed = InetAddress.getByName(address);
+                InetAddress parsed = InetAddress.getByName(address);
                 if (parsed.getAddress().length == 4) return ip(parsed.getHostAddress());
                 String[] parts = parsed.getHostAddress().split(":");
                 return String.join(":", parts[0], parts[1], parts[2], parts[3]) + ":*";

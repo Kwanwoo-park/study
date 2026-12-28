@@ -1,5 +1,6 @@
 package spring.study.common.component;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
@@ -24,7 +25,7 @@ public class SocketConnectionLimit implements HandshakeInterceptor {
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response, WebSocketHandler handler,
                                    Map<String, Object> attributes) {
         if (!(request instanceof ServletServerHttpRequest servlet)) return false;
-        var http = servlet.getServletRequest();
+        HttpServletRequest http = servlet.getServletRequest();
         String subject = HttpRatePolicy.identity(request.getPrincipal(), addresses.resolve(http)).subject();
         try {
             limits.check(RateLimit.WS_CONNECT, subject);

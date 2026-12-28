@@ -37,7 +37,7 @@ public class AdminTotp {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Enrollment begin(Long id, String session) {
-        var setup = totp.generate(id);
+        Totp.Setup setup = totp.generate(id);
         redis.opsForValue().set(pending(id), RateLimit.digest(session) + ":" + setup.encrypted(), Duration.ofMinutes(5));
         return new Enrollment(setup.manualKey());
     }
@@ -67,7 +67,7 @@ public class AdminTotp {
     // The caller holds the member lock. A failed login rolls the counter back with the session.
     @Transactional(propagation = Propagation.MANDATORY)
     public Verification verify(Long id, String input) {
-        var device = devices.findById(id).orElse(null);
+        AdminAuthenticator device = devices.findById(id).orElse(null);
         if (device == null) return Verification.INVALID;
         String encrypted = device.getCiphertext();
         long step = totp.match(id, encrypted, input, Instant.now());

@@ -42,8 +42,8 @@ public class Discovery {
     }
 
     public List<HubSection> today(Member viewer) {
-        var groups = new ArrayList<HubSection>();
-        var now = ServiceTime.now();
+        ArrayList<HubSection> groups = new ArrayList<>();
+        LocalDateTime now = ServiceTime.now();
         add(groups, "다가오는 약속", em.createQuery("""
                 select p.id, p.room.roomId, p.title, p.meetingAt from ChatPoll p where p.meetingAt >= :now
                 and exists (select c.room.id from ChatRoomMember c where c.room = p.room and c.member = :viewer)

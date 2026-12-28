@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -34,12 +35,12 @@ public class RooftopJournal {
     }
 
     List<List<RooftopRoom.Outcome>> recover() {
-        var pending = new ArrayList<List<RooftopRoom.Outcome>>();
+        ArrayList<List<RooftopRoom.Outcome>> pending = new ArrayList<>();
         if (Files.notExists(directory)) return pending;
-        try (var files = Files.newDirectoryStream(directory, "*.json")) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, "*.json")) {
             for (Path file : files) {
                 try {
-                    var match = List.of(json.readValue(file.toFile(), RooftopRoom.Outcome[].class));
+                    List<RooftopRoom.Outcome> match = List.of(json.readValue(file.toFile(), RooftopRoom.Outcome[].class));
                     if (match.isEmpty() || match.size() > 2 || match.stream().anyMatch(o -> !file.equals(path(o.id())))) {
                         throw new IOException("Unexpected match identifiers");
                     }
@@ -59,8 +60,8 @@ public class RooftopJournal {
         Files.createDirectories(directory);
         Path temp = Files.createTempFile(directory, "match-", ".tmp");
         try {
-            try (var channel = FileChannel.open(temp, WRITE)) {
-                var bytes = ByteBuffer.wrap(json.writeValueAsBytes(match));
+            try (FileChannel channel = FileChannel.open(temp, WRITE)) {
+                ByteBuffer bytes = ByteBuffer.wrap(json.writeValueAsBytes(match));
                 while (bytes.hasRemaining()) channel.write(bytes);
                 channel.force(true);
             }

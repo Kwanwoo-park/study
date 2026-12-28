@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -60,7 +61,7 @@ public class IpBlockClientAddress {
         }
 
         // Only the configured header is authoritative. Never skip an invalid hop or fall back to another header.
-        var headers = Collections.list(request.getHeaders(header));
+        ArrayList<String> headers = Collections.list(request.getHeaders(header));
         if (!FORWARDED_FOR.equals(header)) {
             String client = headers.size() == 1 ? ClientIpResolver.canonicalAddress(headers.get(0)) : null;
             if (client != null && !isTrustedProxy(client)) return new Origin(client, Route.PROXY);

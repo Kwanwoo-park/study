@@ -42,7 +42,7 @@ public class OAuthAttributes {
             throw new IllegalArgumentException("네이버 회원 정보가 없습니다.");
         }
         Map<String, Object> profile = new LinkedHashMap<>();
-        for (var field : response.entrySet()) {
+        for (Map.Entry<?, ?> field : response.entrySet()) {
             if (field.getKey() instanceof String key) profile.put(key, field.getValue());
         }
         return profile;

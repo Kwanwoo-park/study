@@ -30,11 +30,11 @@ class RooftopResultWriter {
         int count = room.pendingCount();
         if (count == 0 || (count == deferredCount && now < earliestRetry)) return Set.of();
 
-        var updated = new HashSet<Long>();
-        var blocked = new HashSet<Long>();
+        HashSet<Long> updated = new HashSet<>();
+        HashSet<Long> blocked = new HashSet<>();
         deferredCount = 0;
         earliestRetry = Long.MAX_VALUE;
-        for (var match : room.pendingResults()) {
+        for (List<RooftopRoom.Outcome> match : room.pendingResults()) {
             String id = match.get(0).id();
             Retry retry = retries.get(id);
             // Preserve the daily bonus order, including matches involving both players.

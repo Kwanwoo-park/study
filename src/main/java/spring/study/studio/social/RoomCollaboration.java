@@ -5,10 +5,12 @@ import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.chat.entity.ChatRoom;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.studio.Marks;
+import spring.study.studio.MemberMark;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -46,8 +48,9 @@ public class RoomCollaboration {
 
     @Transactional(readOnly = true)
     public Details detail(Member viewer, String code) {
-        var room = access.room(viewer, code);
-        var tasks = em.createQuery("from RoomTask t join fetch t.assignee where t.room = :room order by t.done, t.id desc", RoomTask.class)
+        ChatRoom room = access.room(viewer, code);
+        List<Task> tasks = em.createQuery(
+                "from RoomTask t join fetch t.assignee where t.room = :room order by t.done, t.id desc", RoomTask.class)
                 .setParameter("room", room).getResultList().stream().map(task -> Task.of(task, viewer)).toList();
         return new Details(room.getAnnouncement(), room.canManage(viewer), access.people(room), tasks, access.pins(viewer, room),
                 room.getHostId(), room.getDeputyId(), room.groupName()!=null && (viewer.getRole()==spring.study.member.entity.Role.ADMIN || viewer.getId().equals(room.getHostId())));
@@ -63,27 +66,27 @@ public class RoomCollaboration {
     public List<RoomAccess.Saved> saved(Member me,String query,int page) { return access.saved(me,query,page); }
 
     public void notice(Member viewer, String code, String body) {
-        var room = access.room(viewer, code);
+        ChatRoom room = access.room(viewer, code);
         allowed(room.canManage(viewer));
         room.setAnnouncement(body == null || body.isBlank() ? null : text(body, 500));
     }
 
     public void pin(Member viewer, String id, boolean pinned) {
-        var room = access.messageRoom(viewer, id);
+        ChatRoom room = access.messageRoom(viewer, id);
         em.lock(room, LockModeType.PESSIMISTIC_WRITE);
-        var existing = marks.forTarget(ROOM_PIN, id);
+        List<MemberMark> existing = marks.forTarget(ROOM_PIN, id);
         if (pinned) {
             if (existing.isEmpty()) marks.set(viewer, ROOM_PIN, id, room.getRoomId());
             return;
         }
-        for (var pin : existing) {
+        for (MemberMark pin : existing) {
             allowed(room.canManage(viewer) || pin.getOwner().getId().equals(viewer.getId()));
             em.remove(pin);
         }
     }
 
     public void delegate(Member me, String code, String role, Long id) {
-        var room = access.lock(me, code);
+        ChatRoom room = access.lock(me, code);
         allowed(room.groupName()!=null && (me.getRole()==spring.study.member.entity.Role.ADMIN || me.getId().equals(room.getHostId())));
         require("HOST".equals(role) || "DEPUTY".equals(role), "역할을 확인해 주세요.");
         if (id != null) access.assignee(room, id);
@@ -104,10 +107,10 @@ public class RoomCollaboration {
     }
 
     public CreatedTask createTask(Member owner, String code, TaskEdit edit) {
-        var room = access.lock(owner, code);
-        var key = edit.key()==null ? null : edit.key().toString();
+        ChatRoom room = access.lock(owner, code);
+        String key = edit.key()==null ? null : edit.key().toString();
         if (key != null) {
-            var saved = em.createQuery("from RoomTask t where t.room=:room and t.requestKey=:key",RoomTask.class)
+            RoomTask saved = em.createQuery("from RoomTask t where t.room=:room and t.requestKey=:key",RoomTask.class)
                     .setParameter("room",room).setParameter("key",key).getSingleResultOrNull();
             if (saved!=null) {
                 allowed(saved.owner.getId().equals(owner.getId()));
@@ -117,7 +120,7 @@ public class RoomCollaboration {
         if (edit.meetingId()!=null) found(em.createQuery("""
                 select p.id from ChatPoll p where p.id=:id and p.room=:room and p.meetingAt is not null
                 """,Long.class).setParameter("id",edit.meetingId()).setParameter("room",room).getSingleResultOrNull());
-        var task = new RoomTask();
+        RoomTask task = new RoomTask();
         task.room = room;
         task.owner = owner;
         task.meetingId = edit.meetingId();
@@ -139,7 +142,7 @@ public class RoomCollaboration {
     }
 
     public Optional<RoomNotice> edit(Member me, long id, TaskChange edit) {
-        var task = participantTask(me, id);
+        RoomTask task = participantTask(me, id);
         allowed(task.canEdit(me));
         if (edit.revision()!=task.revision) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "다른 참여자가 변경했습니다. 다시 열어 주세요.");
@@ -157,14 +160,14 @@ public class RoomCollaboration {
     }
 
     public void update(Member viewer, long id, boolean done) {
-        var task = participantTask(viewer, id);
+        RoomTask task = participantTask(viewer, id);
         allowed(task.canEdit(viewer));
         if (!done && task.done) task.remindedAt=null;
         task.state(done?"DONE":"OPEN");
     }
 
     public Optional<RoomNotice> remind(long id) {
-        var task = em.find(RoomTask.class, id, LockModeType.PESSIMISTIC_WRITE);
+        RoomTask task = em.find(RoomTask.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (task == null || task.done || task.due == null || !task.due.isBefore(ServiceTime.today())
                 || task.remindedAt != null) return Optional.empty();
         boolean participating = access.people(task.room).stream().anyMatch(p -> p.id() == task.assignee.getId());
@@ -173,13 +176,13 @@ public class RoomCollaboration {
     }
 
     public void remove(Member viewer, long id) {
-        var task = participantTask(viewer, id);
+        RoomTask task = participantTask(viewer, id);
         allowed(task.canRemove(viewer));
         em.remove(task);
     }
 
     private RoomTask participantTask(Member viewer, long id) {
-        var task = found(em.find(RoomTask.class, id, LockModeType.PESSIMISTIC_WRITE));
+        RoomTask task = found(em.find(RoomTask.class, id, LockModeType.PESSIMISTIC_WRITE));
         access.room(viewer, task.room.getRoomId());
         return task;
     }

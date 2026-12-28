@@ -12,6 +12,7 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 
 import java.time.Duration;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -35,7 +36,7 @@ public class ActivityProjection {
         if (!fresh && !replay) return false;
         boolean check = fresh && !replay && (event.kind() == Activity.Kind.REPORT || event.kind() == Activity.Kind.TRANSFER)
                 && event.occurredAt() >= now - ActivityQueries.HOUR;
-        var previous = check ? queries.alerts(now) : java.util.List.<ActivityQueries.Alert>of();
+        List<ActivityQueries.Alert> previous = check ? queries.alerts(now) : List.<ActivityQueries.Alert>of();
         if (fresh) em.persist(new ActivityRow(event, offset));
         switch (event.kind()) {
             case BOARD, EDIT -> {
@@ -44,7 +45,7 @@ public class ActivityProjection {
             case REPORT, TRANSFER -> {
                 if (check) {
                     em.flush();
-                    for (var alert : queries.alerts(now)) {
+                    for (ActivityQueries.Alert alert : queries.alerts(now)) {
                         if (alert.triggeredBy(event) && previous.stream().noneMatch(alert::sameSignal)) {
                             members.findAdministrators().forEach(admin -> notifications.createNotification(admin,
                                     alert.label() + " · " + alert.total() + "건", Group.ADMIN, alert.link()));

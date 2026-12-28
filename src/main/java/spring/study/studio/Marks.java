@@ -30,7 +30,7 @@ public class Marks {
 
     public void set(Member owner, Kind kind, String key, String value) {
         lock(owner);
-        var mark = get(owner, kind, key);
+        MemberMark mark = get(owner, kind, key);
         if (value == null) {
             if (mark != null) em.remove(mark);
             return;

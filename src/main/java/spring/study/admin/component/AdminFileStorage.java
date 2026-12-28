@@ -48,7 +48,7 @@ public class AdminFileStorage {
     }
 
     public String put(String id, String filename, MultipartFile file) {
-        var request = PutObjectRequest.builder().bucket(bucket).key(objectKey(id))
+        PutObjectRequest request = PutObjectRequest.builder().bucket(bucket).key(objectKey(id))
                 .contentType(MediaType.APPLICATION_OCTET_STREAM_VALUE).cacheControl("no-store")
                 .contentDisposition(ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString())
                 .build();
@@ -69,7 +69,7 @@ public class AdminFileStorage {
 
     public InputStreamResource open(String id, String version) {
         requirePrivateBucket();
-        var request = GetObjectRequest.builder().bucket(bucket).key(objectKey(id)).versionId(version).build();
+        GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(objectKey(id)).versionId(version).build();
         try {
             return new InputStreamResource(s3.getObject(request));
         } catch (S3Exception error) {
@@ -93,7 +93,8 @@ public class AdminFileStorage {
             throw unavailable("관리자 파일용 비공개 S3 버킷(admin.files.s3.bucket)을 설정해 주세요");
 
         try {
-            var config = s3.getPublicAccessBlock(GetPublicAccessBlockRequest.builder().bucket(bucket).build())
+            PublicAccessBlockConfiguration config = s3.getPublicAccessBlock(
+                    GetPublicAccessBlockRequest.builder().bucket(bucket).build())
                     .publicAccessBlockConfiguration();
             if (config == null || !Boolean.TRUE.equals(config.blockPublicAcls()) || !Boolean.TRUE.equals(config.ignorePublicAcls())
                     || !Boolean.TRUE.equals(config.blockPublicPolicy()) || !Boolean.TRUE.equals(config.restrictPublicBuckets())) {

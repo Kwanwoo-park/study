@@ -39,20 +39,22 @@ public class PersonalOrganizer {
 
     @Transactional(readOnly = true)
     public Summary summary(Member me) {
-        var owner = em.find(Member.class, me.getId());
-        var reports = em.createQuery("select b from BugReport b where b.reporter=:owner order by b.id desc", BugReport.class)
+        Member owner = em.find(Member.class, me.getId());
+        List<Report> reports = em.createQuery("select b from BugReport b where b.reporter=:owner order by b.id desc",
+                BugReport.class)
                 .setParameter("owner", owner).setMaxResults(100).getResultList().stream().map(b -> {
-            var history = b.getHistory();
+            List<BugProgress> history = b.getHistory();
             if (history.isEmpty()) return new Report(b.getTitle(), "접수", "", b.getRegisterTime());
-            var step = history.get(history.size() - 1);
+            BugProgress step = history.get(history.size() - 1);
             return new Report(b.getTitle(), step.getState().getLabel(),
                     step.getState() == BugProgress.State.FIXED ? step.getBuildId() : "", step.getChangedAt());
         }).toList();
-        var trash = em.createQuery("""
+        List<Trash> trash = em.createQuery("""
                 select t.id,t.title,substring(t.content,1,100),t.expiresAt from TrashedMemo t
                 where t.owner=:owner and t.expiresAt>:now order by t.expiresAt desc
                 """, Trash.class).setParameter("owner", owner).setParameter("now", ServiceTime.now()).getResultList();
-        var pending = em.createQuery("select s from ScheduledChat s where s.owner=:owner order by s.sendAt", ScheduledChat.class)
+        List<Pending> pending = em.createQuery(
+                "select s from ScheduledChat s where s.owner=:owner order by s.sendAt", ScheduledChat.class)
                 .setParameter("owner", owner).getResultList().stream()
                 .map(s -> new Pending(s.getId(), s.getRoom(), s.getBody(), s.getSendAt(), s.isFailed())).toList();
         return new Summary(new Quiet(owner.getQuietStart(), owner.getQuietEnd()), reports, trash, pending, ServiceTime.today());
@@ -73,14 +75,15 @@ public class PersonalOrganizer {
     }
 
     public void folder(Member me, long boardId, String folder) {
-        var item = em.createQuery("select b from BoardBookmark b where b.member=:me and b.board.id=:id", BoardBookmark.class)
+        BoardBookmark item = em.createQuery("select b from BoardBookmark b where b.member=:me and b.board.id=:id",
+                BoardBookmark.class)
                 .setParameter("me", me).setParameter("id", boardId).getSingleResultOrNull();
         if (item == null) throw missing();
         item.moveTo(Objects.requireNonNullElse(folder, ""));
     }
 
     public void trash(Member me, long id, boolean restore) {
-        var item = em.find(TrashedMemo.class, id, LockModeType.PESSIMISTIC_WRITE);
+        TrashedMemo item = em.find(TrashedMemo.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (item == null || !item.getOwner().getId().equals(me.getId()) || !item.getExpiresAt().isAfter(ServiceTime.now()))
             throw missing();
         if (restore) em.persist(item.restore());
@@ -88,7 +91,7 @@ public class PersonalOrganizer {
     }
 
     public void quiet(Member me, Quiet hours) {
-        var owner = em.find(Member.class, me.getId());
+        Member owner = em.find(Member.class, me.getId());
         if (hours.start() == null && hours.end() == null) {
             owner.quietHours(null, null);
             return;
@@ -103,13 +106,13 @@ public class PersonalOrganizer {
     }
 
     public void cancel(Member me, String id) {
-        var item = em.find(ScheduledChat.class, id, LockModeType.PESSIMISTIC_WRITE);
+        ScheduledChat item = em.find(ScheduledChat.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (item == null || !item.getOwner().getId().equals(me.getId())) throw missing();
         em.remove(item);
     }
 
     public void applyReminder(Member owner, long todoId, String action) {
-        var todo = em.find(Todo.class, todoId, LockModeType.PESSIMISTIC_WRITE);
+        Todo todo = em.find(Todo.class, todoId, LockModeType.PESSIMISTIC_WRITE);
         if (todo == null || !todo.getMember().getId().equals(owner.getId())) throw missing();
         if (todo.isCompleted()) return;
         switch (Objects.requireNonNullElse(action, "")) {

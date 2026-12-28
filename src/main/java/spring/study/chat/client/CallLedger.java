@@ -30,7 +30,7 @@ public class CallLedger {
         long now = System.currentTimeMillis();
         // The Redis key expires before the history. A later group cannot reuse it.
         db.update("insert into chat_call_identity(call_key,started_at) values(?,?)",call.callId(),now);
-        var all = new ArrayList<>(to);
+        ArrayList<Member> all = new ArrayList<>(to);
         all.add(from);
         for (Member m : all) {
             boolean outgoing = m == from;

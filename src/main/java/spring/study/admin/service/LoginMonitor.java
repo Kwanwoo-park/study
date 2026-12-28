@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import spring.study.common.component.PrivacyMask;
@@ -47,7 +49,7 @@ public class LoginMonitor {
     public void record(String action, String account, String source) {
         try {
             long hour = Instant.now().getEpochSecond() / 3600;
-            var keys = List.of(KEY + hour, KEY + "locks", KEY + "failures", KEY + "notified", PENDING);
+            List<String> keys = List.of(KEY + hour, KEY + "locks", KEY + "failures", KEY + "notified", PENDING);
             Long alert = redis.execute(COUNT, keys, action, account, source, Integer.toString(threshold), UUID.randomUUID().toString());
             if (Long.valueOf(1).equals(alert)) {
                 log.warn("Password failure threshold reached in five minutes, threshold={}", threshold);
@@ -61,7 +63,7 @@ public class LoginMonitor {
     public record Spike() {}
 
     public Optional<String> claimSpike() {
-        var values = redis.opsForValue();
+        ValueOperations<String, String> values = redis.opsForValue();
         String alert = values.get(PENDING);
         if (alert == null || !Boolean.TRUE.equals(values.setIfAbsent(
                 KEY + "alert-lease", alert, Duration.ofSeconds(30)))) return Optional.empty();
@@ -89,15 +91,15 @@ public class LoginMonitor {
         Map<String, Long> totals = new HashMap<>();
         Map<String, Counts> accounts = new HashMap<>(), sources = new HashMap<>();
         for (int i = 0; i < 24; i++) {
-            var fields = redis.<String, String>opsForHash().entries(KEY + (now / 3600 - i));
+            Map<String, String> fields = redis.<String, String>opsForHash().entries(KEY + (now / 3600 - i));
             fields.forEach((key, value) -> {
                 long n = Long.parseLong(value);
-                var parts = key.split("\\|", 3);
+                String[] parts = key.split("\\|", 3);
                 if (parts.length == 1) totals.merge(key, n, Long::sum);
                 else if (parts.length == 3) {
                     String account = parts[1], ip = parts[2];
-                    var a = accounts.computeIfAbsent(account, k -> new Counts());
-                    var s = sources.computeIfAbsent(ip, k -> new Counts());
+                    Counts a = accounts.computeIfAbsent(account, k -> new Counts());
+                    Counts s = sources.computeIfAbsent(ip, k -> new Counts());
                     switch (parts[0]) {
                         case "failure", "locked" -> {
                             a.failures += n;
@@ -111,8 +113,9 @@ public class LoginMonitor {
                 }
             });
         }
-        var locks = redis.opsForZSet().reverseRangeByScoreWithScores(KEY + "locks", now + 1, Double.POSITIVE_INFINITY, 0, 100);
-        var active = locks.stream().map(row -> new Lock(row.getValue(), row.getScore().longValue() - now)).toList();
+        Set<ZSetOperations.TypedTuple<String>> locks = redis.opsForZSet()
+                .reverseRangeByScoreWithScores(KEY + "locks", now + 1, Double.POSITIVE_INFINITY, 0, 100);
+        List<Lock> active = locks.stream().map(row -> new Lock(row.getValue(), row.getScore().longValue() - now)).toList();
         totals.merge("failure", totals.getOrDefault("locked", 0L), Long::sum);
         return new Snapshot(totals, top(accounts), top(sources), active, threshold);
     }

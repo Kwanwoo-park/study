@@ -13,6 +13,7 @@ import spring.study.member.entity.Member;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RequiredArgsConstructor
 @Service
@@ -53,8 +54,8 @@ public class FollowService {
     @Transactional(readOnly = true)
     public Map<Long, Boolean> followingByRow(Member viewer, Map<Long, Long> profileIds) {
         if (profileIds.isEmpty()) return Map.of();
-        var followed = followRepository.findFollowedIds(viewer, profileIds.values());
-        var flags = new HashMap<Long, Boolean>();
+        Set<Long> followed = followRepository.findFollowedIds(viewer, profileIds.values());
+        HashMap<Long, Boolean> flags = new HashMap<>();
         profileIds.forEach((rowId, profileId) -> flags.put(rowId, followed.contains(profileId)));
         return flags;
     }

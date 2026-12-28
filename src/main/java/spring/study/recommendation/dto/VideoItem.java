@@ -16,7 +16,7 @@ public record VideoItem(Integer id, String title, VideoLink link, String thumbna
     }
 
     public static VideoItem from(RecommendedVideo video) {
-        var link = VideoLink.parse(video.getUrl()).orElse(null);
+        VideoLink link = VideoLink.parse(video.getUrl()).orElse(null);
         String thumbnail = VideoLink.imageUrl(video.getThumbnail()).orElse(null);
         return new VideoItem(video.getId(), video.getTitle(), link, thumbnail, video.getViewCount(), video.getDurationSeconds(), video.getCategory());
     }

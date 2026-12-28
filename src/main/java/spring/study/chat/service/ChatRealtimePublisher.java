@@ -23,7 +23,8 @@ public class ChatRealtimePublisher {
     public void publish(ChatMessageRequestDto message) {
         String key = "chat:realtime:delivered:" + message.getId();
 
-        var check = traces.measure(Stage.REDIS_CHECK, () -> Boolean.TRUE.equals(redis.hasKey(key)) ? Result.DUPLICATE : Result.OK);
+        Result check = traces.measure(Stage.REDIS_CHECK, () -> Boolean.TRUE.equals(redis.hasKey(key))
+                ? Result.DUPLICATE : Result.OK);
         if (check == Result.DUPLICATE) return;
 
         traces.run(Stage.WEBSOCKET, () -> messaging.convertAndSend("/sub/chat/room/" + message.getRoomId(), message));

@@ -24,11 +24,11 @@ public class SharedNotes {
 
     @Transactional(readOnly=true)
     public List<Note> notes(Member me) {
-        var folders = new HashMap<String,String>();
+        HashMap<String, String> folders = new HashMap<>();
         marks.mine(me,MEMO_FOLDER).forEach(f->folders.put(f.getTarget(),f.getLabel()));
-        var outgoing = new HashMap<Long,List<Share>>();
-        var incoming = new HashMap<Long,String>();
-        for (var grant:em.createQuery("""
+        HashMap<Long, List<Share>> outgoing = new HashMap<>();
+        HashMap<Long, String> incoming = new HashMap<>();
+        for (MemoGrant grant : em.createQuery("""
                 select g from MemoGrant g join fetch g.recipient where g.memo.owner=:me or g.recipient=:me
                 """,MemoGrant.class).setParameter("me",me).getResultList()) {
             String role=grant.editable?"EDIT":"READ";
@@ -48,7 +48,7 @@ public class SharedNotes {
     private Memo access(Member me,long id,boolean edit) {
         Memo note=found(em.find(Memo.class,id,edit ? LockModeType.PESSIMISTIC_WRITE : LockModeType.PESSIMISTIC_READ));
         if(!note.getOwner().getId().equals(me.getId())) {
-            var grant=grant(note,me);
+            MemoGrant grant = grant(note,me);
             allowed(grant!=null && (!edit || grant.editable));
         }
         return note;
@@ -71,7 +71,7 @@ public class SharedNotes {
                          java.time.LocalDateTime savedAt) {}
 
     public List<Change> history(Member me,long id) {
-        var note=access(me,id,false);
+        Memo note = access(me,id,false);
         // A new recipient must never see text removed before the invitation.
         allowed(note.getOwner().getId().equals(me.getId()));
         return em.createQuery("""
@@ -82,7 +82,7 @@ public class SharedNotes {
 
     public void recordChange(Memo note, Member editor, MemoResponseDto before, MemoResponseDto after) {
         if (after.version() <= before.version()) return;
-        var edit = new SharedEdit();
+        SharedEdit edit = new SharedEdit();
         edit.memo = note;
         edit.editor = editor.getName();
         edit.savedAt = spring.study.common.time.ServiceTime.now();
@@ -91,7 +91,7 @@ public class SharedNotes {
         edit.afterTitle = after.title();
         edit.afterContent = after.content();
         em.persist(edit);
-        var old = em.createQuery("select e.id from SharedEdit e where e.memo=:memo order by e.id desc", Long.class)
+        List<Long> old = em.createQuery("select e.id from SharedEdit e where e.memo=:memo order by e.id desc", Long.class)
                 .setParameter("memo", note).setFirstResult(10).getResultList();
         if (!old.isEmpty()) em.createQuery("delete from SharedEdit e where e.id in :ids").setParameter("ids", old).executeUpdate();
     }
@@ -109,7 +109,7 @@ public class SharedNotes {
         Member recipient=found(em.createQuery("from member where email=:email",Member.class)
                 .setParameter("email",text(request.email,255)).getResultList().stream().findFirst().orElse(null));
         require(!recipient.getId().equals(me.getId()),"다른 회원을 선택해 주세요.");
-        var grant=grant(note,recipient);
+        MemoGrant grant = grant(note,recipient);
         if("REMOVE".equals(request.role)) {
             if(grant!=null) em.remove(grant);
             return;

@@ -62,7 +62,7 @@ public class MemberService implements UserDetailsService {
     @Transactional
     public Member save(Member member) {
         boolean created = member.getId() == null;
-        var saved = memberRepository.save(member);
+        Member saved = memberRepository.save(member);
         if (created) eventPublisher.publishEvent(spring.study.activity.Activity.personal(
                 spring.study.activity.Activity.Kind.SIGNUP, saved.getId()));
         return saved;

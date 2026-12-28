@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -58,8 +60,8 @@ public class ActivityInsightsController {
 
     @GetMapping("/api/activity/me")
     public ResponseEntity<?> mine(@AuthenticationPrincipal Member me, @RequestParam(defaultValue = "false") boolean week) {
-        var date = ServiceTime.today();
-        var start = week ? date.with(java.time.DayOfWeek.MONDAY) : date.withDayOfMonth(1);
+        LocalDate date = ServiceTime.today();
+        LocalDate start = week ? date.with(java.time.DayOfWeek.MONDAY) : date.withDayOfMonth(1);
         return response(activity.counts(ActivityQueries.start(start),System.currentTimeMillis(),me.getId()));
     }
 
@@ -71,7 +73,7 @@ public class ActivityInsightsController {
     @GetMapping("/api/admin/kafka/activity")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> overview() {
-        var result = new java.util.LinkedHashMap<String,Object>();
+        LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         result.put("summary",activity.summary(System.currentTimeMillis()));
         result.put("replay",replay.status());
         signals.estimates().ifPresent(value -> result.put("estimates",value));

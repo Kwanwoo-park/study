@@ -19,7 +19,7 @@ class PostIndex {
 
     @Transactional
     public void refresh(long id) {
-        var board = em.find(Board.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_READ);
+        Board board = em.find(Board.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_READ);
         em.createQuery("delete from SearchTerm t where t.boardId=:id").setParameter("id", id).executeUpdate();
         if (board == null || !"LIVE".equals(board.getPublication()) || board.isPaid()
                 || board.getVisibility() != CommonVisibility.PUBLIC) return;

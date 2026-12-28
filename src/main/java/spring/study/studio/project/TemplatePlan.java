@@ -4,6 +4,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static spring.study.studio.Checks.require;
@@ -16,23 +17,23 @@ record TemplatePlan(String notes, List<Step> steps) {
     private static final Pattern DUE = Pattern.compile("\\s+@(\\+\\d{1,4}|\\d{4}-\\d{2}-\\d{2})$");
 
     static TemplatePlan read(String body, LocalDate start) {
-        var notes = new ArrayList<String>();
-        var tasks = new ArrayList<Step>();
+        ArrayList<String> notes = new ArrayList<>();
+        ArrayList<Step> tasks = new ArrayList<>();
         boolean code = false;
-        for (var line : body.split("\\R", -1)) {
+        for (String line : body.split("\\R", -1)) {
             if (line.stripLeading().startsWith("```")) code = !code;
-            var check = CHECK.matcher(line.strip());
+            Matcher check = CHECK.matcher(line.strip());
             if (code || !check.matches()) {
                 notes.add(line);
                 continue;
             }
             require(tasks.size() < 50, "템플릿당 할 일은 50개까지 만들 수 있어요.");
-            var value = check.group(1);
+            String value = check.group(1);
             require(value.length() <= 267, "할 일은 마감일을 제외하고 255자까지 입력해 주세요.");
-            var suffix = DUE.matcher(value);
+            Matcher suffix = DUE.matcher(value);
             LocalDate due = null;
             if (suffix.find()) {
-                var date = suffix.group(1);
+                String date = suffix.group(1);
                 try {
                     due = date.startsWith("+") ? start.plusDays(Integer.parseInt(date.substring(1))) : LocalDate.parse(date);
                     require(due.getYear() >= 1000 && due.getYear() <= 9999, "마감일을 확인해 주세요.");

@@ -38,7 +38,7 @@ public class RooftopAccess implements HandshakeInterceptor {
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }
-        var login = new Login(member.getId(), device, addresses.resolve(servlet.getServletRequest()));
+        Login login = new Login(member.getId(), device, addresses.resolve(servlet.getServletRequest()));
         if (current(login) == null) {
             response.setStatusCode(HttpStatus.FORBIDDEN);
             return false;

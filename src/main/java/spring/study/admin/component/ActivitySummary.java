@@ -2,6 +2,7 @@ package spring.study.admin.component;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -27,9 +28,9 @@ public class ActivitySummary implements HandlerInterceptor, WebMvcConfigurer {
     }
 
     @Override public void afterCompletion(HttpServletRequest req, HttpServletResponse res, Object handler, Exception ex) {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (ex != null || res.getStatus() >= 300 || auth == null || !(auth.getPrincipal() instanceof Member me)) return;
-        var route = String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        String route = String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
         if (NON_ACTIVITY_ROUTES.contains(route)
                 || route.contains("/presence/") || route.contains("/audio/incoming")) return;
         String area = route.replaceFirst("^/(api/)?", "").split("/", 2)[0];
@@ -38,7 +39,7 @@ public class ActivitySummary implements HandlerInterceptor, WebMvcConfigurer {
 
     synchronized void visit(LocalDate day, long member, String area) {
         days.headMap(day.minusDays(13)).clear();
-        var counts = days.computeIfAbsent(day, ignored -> new TreeMap<>());
+        Map<String, Set<Long>> counts = days.computeIfAbsent(day, ignored -> new TreeMap<>());
         counts.computeIfAbsent("all", ignored -> new HashSet<>()).add(member);
         counts.computeIfAbsent(area, ignored -> new HashSet<>()).add(member);
     }
@@ -50,13 +51,13 @@ public class ActivitySummary implements HandlerInterceptor, WebMvcConfigurer {
     public record Day(LocalDate date, int members, int returning, long returnPercent, Map<String, Long> usage) {}
 
     public synchronized List<Day> snapshot() {
-        var result = new ArrayList<Day>();
-        for (var date : days.descendingKeySet()) {
-            var counts = days.get(date);
-            var all = counts.get("all");
-            var yesterday = days.getOrDefault(date.minusDays(1), Map.of()).getOrDefault("all", Set.of());
+        ArrayList<Day> result = new ArrayList<>();
+        for (LocalDate date : days.descendingKeySet()) {
+            Map<String, Set<Long>> counts = days.get(date);
+            Set<Long> all = counts.get("all");
+            Set<Long> yesterday = days.getOrDefault(date.minusDays(1), Map.of()).getOrDefault("all", Set.of());
             int returning = (int) all.stream().filter(yesterday::contains).count();
-            var usage = new TreeMap<String, Long>();
+            TreeMap<String, Long> usage = new TreeMap<>();
             counts.forEach((key, members) -> {
                 if (!key.equals("all")) usage.put(key, Math.round(100.0 * members.size() / all.size()));
             });

@@ -1,6 +1,7 @@
 package spring.study.studio.video;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +39,7 @@ public class VideoCatalog {
 
     private record ViewingStats(RecommendedVideo video, long viewers, Double average, long finished) {
         Analytics report() {
-            var item = VideoItem.from(video);
+            VideoItem item = VideoItem.from(video);
             return new Analytics(item.id(), item.displayTitle(), viewers, average == null ? 0 : Math.round(average),
                     viewers == 0 ? 0 : Math.round(100.0 * finished / viewers));
         }
@@ -65,13 +66,13 @@ public class VideoCatalog {
             where (:category='' or v.category=:category)
             and (:q='' or locate(lower(:q),lower(coalesce(v.title,v.url)))>0)
             """ + filter + (ids.isEmpty() ? "" : " and v.id in :ids") + " group by v,w order by " + order;
-        var data = em.createQuery(jpql, Listing.class).setParameter("kind", VIDEO_LIKE).setParameter("me", viewer)
+        TypedQuery<Listing> data = em.createQuery(jpql, Listing.class).setParameter("kind", VIDEO_LIKE).setParameter("me", viewer)
                 .setParameter("q", query.strip()).setParameter("category", category);
         if (!ids.isEmpty()) data.setParameter("ids", ids);
         int limit = ids.isEmpty() ? PAGE_SIZE : VideoPlaylist.MAX_TRACKS;
-        var cards = new LinkedHashMap<Integer, Card>();
-        for (var listing : data.setFirstResult(page * limit).setMaxResults(limit).getResultList()) {
-            var item = VideoItem.from(listing.video());
+        LinkedHashMap<Integer, Card> cards = new LinkedHashMap<>();
+        for (Listing listing : data.setFirstResult(page * limit).setMaxResults(limit).getResultList()) {
+            VideoItem item = VideoItem.from(listing.video());
             if (item.link() != null) cards.put(item.id(), listing.card(item));
         }
         if (ids.isEmpty()) return List.copyOf(cards.values());

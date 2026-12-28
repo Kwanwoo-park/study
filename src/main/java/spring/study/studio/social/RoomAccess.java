@@ -43,14 +43,15 @@ public class RoomAccess {
     }
 
     public ChatRoom room(Member viewer, String code) {
-        var room = em.createQuery("select c.room from ChatRoomMember c where c.room.roomId = :code and c.member = :viewer", ChatRoom.class)
+        ChatRoom room = em.createQuery(
+                "select c.room from ChatRoomMember c where c.room.roomId = :code and c.member = :viewer", ChatRoom.class)
                 .setParameter("code", code).setParameter("viewer", viewer).getSingleResultOrNull();
         allowed(room != null);
         return room;
     }
 
     public ChatRoom lock(Member viewer, String code) {
-        var room = found(em.createQuery("from room r where r.roomId=:code", ChatRoom.class)
+        ChatRoom room = found(em.createQuery("from room r where r.roomId=:code", ChatRoom.class)
                 .setParameter("code",code).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull());
         allowed(em.createQuery("select count(c) from ChatRoomMember c where c.room=:room and c.member=:me", Long.class)
                 .setParameter("room",room).setParameter("me",viewer).getSingleResult() == 1);
@@ -98,7 +99,7 @@ public class RoomAccess {
 
     public List<Resource> resources(Member viewer, String code, int page) {
         spring.study.studio.Checks.require(page >= 0 && page < 10000, "페이지를 확인해 주세요.");
-        var room = room(viewer, code);
+        ChatRoom room = room(viewer, code);
         return visibleMessages(viewer, "select m.id, m.message " + VISIBLE_TEXT + """
                 and m.room = :room and (lower(m.message) like '%https://%' or lower(m.message) like '%http://%'
                     or lower(m.message) like '%www.%')

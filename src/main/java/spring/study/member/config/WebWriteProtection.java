@@ -1,5 +1,6 @@
 package spring.study.member.config;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
@@ -19,7 +20,7 @@ final class WebWriteProtection {
     }
 
     static CookieCsrfTokenRepository repository(boolean secure) {
-        var tokens = new CookieCsrfTokenRepository();
+        CookieCsrfTokenRepository tokens = new CookieCsrfTokenRepository();
         tokens.setCookieName(secure ? "__Host-STUDY-CSRF" : "STUDY-CSRF");
         tokens.setHeaderName("X-Study-CSRF");
         tokens.setCookieCustomizer(c -> c.path("/").httpOnly(true).secure(secure).sameSite("Lax"));
@@ -33,7 +34,7 @@ final class WebWriteProtection {
         if (JwtAuthenticationFilter.verifiedBearer(request)) return false;
         if (!path.startsWith("/api/") && !path.startsWith("/admin/")) return false;
         if (request.getCookies() == null) return false;
-        for (var cookie : request.getCookies()) {
+        for (Cookie cookie : request.getCookies()) {
             if (JwtCookieService.ACCESS_COOKIE.equals(cookie.getName()) ||
                     JwtCookieService.REFRESH_COOKIE.equals(cookie.getName())) return true;
         }

@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -53,7 +54,7 @@ public class RequestRateLimitFilter extends OncePerRequestFilter implements Hand
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (!(handler instanceof ResourceHttpRequestHandler) || shouldNotFilter(request)) return true;
-        var identity = HttpRatePolicy.identity(SecurityContextHolder.getContext().getAuthentication(),
+        RateLimit.Bucket identity = HttpRatePolicy.identity(SecurityContextHolder.getContext().getAuthentication(),
                 clientAddress.resolve(request));
         if (identity.limit() == RateLimit.GUEST) limiter.check(RateLimit.UNKNOWN_ROUTE, identity.subject());
         return true;
@@ -63,7 +64,7 @@ public class RequestRateLimitFilter extends OncePerRequestFilter implements Hand
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         try {
-            var authentication = SecurityContextHolder.getContext().getAuthentication();
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             limiter.check(HttpRatePolicy.buckets(request, authentication, clientAddress.resolve(request)));
             // OAuth callbacks run in the security chain, outside MVC's exception handlers.
             chain.doFilter(request, response);

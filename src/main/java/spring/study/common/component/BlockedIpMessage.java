@@ -4,8 +4,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
 
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +46,7 @@ public class BlockedIpMessage {
     private final IpLocationService locations;
 
     public Text resolve(String address, HttpServletRequest request) {
-        var location = locations.findForBlockedClient(address);
+        IpLocationResponse location = locations.findForBlockedClient(address);
         String countryCode = location.countryCode();
         if (countryCode == null && location.country() != null) {
             countryCode = COUNTRY_CODES_BY_NAME.get(location.country());
@@ -87,7 +89,7 @@ public class BlockedIpMessage {
 
     private String browserLanguage(HttpServletRequest request) {
         if (request.getHeader(HttpHeaders.ACCEPT_LANGUAGE) != null) {
-            var locales = request.getLocales();
+            Enumeration<Locale> locales = request.getLocales();
             while (locales.hasMoreElements()) {
                 Locale locale = locales.nextElement();
                 String language = locale.getLanguage();

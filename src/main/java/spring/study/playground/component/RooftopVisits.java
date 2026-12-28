@@ -25,7 +25,7 @@ class RooftopVisits {
     }
 
     private synchronized void saveDeparture(long member) {
-        var position = room.pendingPosition(member);
+        AvatarPosition position = room.pendingPosition(member);
         if (position != null) save(member, position);
     }
 

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.mail.entity.SecurityMail;
 import spring.study.mail.repository.SecurityMailRepository;
+import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
 import java.time.Duration;
@@ -31,7 +32,7 @@ public class SecurityMailQueue {
     private final JavaMailSender sender;
     private final AtomicBoolean active = new AtomicBoolean();
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
-        var thread = new Thread(task, "security-mail");
+        Thread thread = new Thread(task, "security-mail");
         thread.setDaemon(true);
         return thread;
     });
@@ -60,7 +61,7 @@ public class SecurityMailQueue {
         if (!active.compareAndSet(false, true)) return;
         worker.execute(() -> {
             try {
-                for (var job : jobs.findFirst25ByDueAtLessThanEqualOrderByDueAtAscIdAsc(Instant.now())) deliver(job);
+                for (SecurityMail job : jobs.findFirst25ByDueAtLessThanEqualOrderByDueAtAscIdAsc(Instant.now())) deliver(job);
             } catch (RuntimeException error) {
                 log.warn("Security mail queue temporarily unavailable");
             } finally {
@@ -70,7 +71,7 @@ public class SecurityMailQueue {
     }
 
     void deliver(SecurityMail job) {
-        var now = Instant.now();
+        Instant now = Instant.now();
         String lease = UUID.randomUUID().toString();
         if (jobs.claim(job.getId(), job.getAttempts(), now, lease, now.plusSeconds(180)) != 1) return;
         if (job.getAttempts() > BACKOFF.length || job.getCreatedAt().isBefore(now.minus(Duration.ofDays(1)))) {
@@ -78,10 +79,10 @@ public class SecurityMailQueue {
             return;
         }
         try {
-            var member = jobs.findRecipient(job.getId(), lease).orElse(null);
+            Member member = jobs.findRecipient(job.getId(), lease).orElse(null);
             boolean alert = job.getKind() == SecurityMail.Kind.SPIKE;
             if (member != null && (!alert || member.getRole() == Role.ADMIN && !member.isAccessBlocked())) {
-                var message = new SimpleMailMessage();
+                SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(from.contains("@") ? from : from + "@naver.com");
                 message.setTo(member.getEmail());
                 message.setSubject("Kwanwoo Study 보안 알림");

@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import spring.study.member.entity.Member;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.recommendation.dto.VideoItem;
+import spring.study.recommendation.dto.VideoLink;
 import spring.study.recommendation.entity.RecommendedVideo;
 import java.util.*;
 import static spring.study.studio.Checks.*;
@@ -26,8 +27,8 @@ public class Cinema {
     private double position;
 
     private Film film(int id) {
-        var item=VideoItem.from(found(em.find(RecommendedVideo.class,id)));
-        var link=found(item.link());
+        VideoItem item = VideoItem.from(found(em.find(RecommendedVideo.class,id)));
+        VideoLink link = found(item.link());
         return new Film(id,item.displayTitle(),link.provider(),link.playerUrl(false),link.frame()==null?link.url():null);
     }
 
@@ -42,7 +43,7 @@ public class Cinema {
     }
 
     private List<Vote> results() {
-        var counts=new LinkedHashMap<Integer,Vote>();
+        LinkedHashMap<Integer, Vote> counts = new LinkedHashMap<>();
         votes.forEach((user,f)->counts.compute(f.id,(key,prev)->new Vote(f.id,f.name,prev==null?1:prev.count+1)));
         return counts.values().stream().sorted(Comparator.comparingLong(Vote::count).reversed().thenComparing(Vote::id)).toList();
     }
@@ -57,7 +58,7 @@ public class Cinema {
 
     public State change(Member me,Command cmd) {
         allowed(room.onlineId(me.getId())!=null);
-        var action=text(cmd.action,12);
+        String action = text(cmd.action,12);
         Film selected=Set.of("select","vote").contains(action)?film(cmd.video):null;
         return apply(me,cmd,selected);
     }

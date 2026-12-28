@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,7 @@ import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.service.OnlineUserService;
+import spring.study.jwt.dto.AuthenticationTokens;
 import spring.study.jwt.dto.MobileAuthResponse;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.mail.entity.EmailVerificationPurpose;
@@ -63,7 +65,7 @@ public class AdminLogin {
     }
 
     public ResponseEntity<?> mobile(Member member) {
-        var ticket = begin(member, "mobile");
+        Ticket ticket = begin(member, "mobile");
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(Map.of(
                 "result", 0, "verificationRequired", true, "challenge", ticket.id(),
                 "authenticator", ticket.options().authenticator(),
@@ -80,7 +82,7 @@ public class AdminLogin {
                 ? (available ? Options.AUTHENTICATOR_BACKUP : Options.AUTHENTICATOR)
                 : emailOptions(member, subject, id, available);
         // Only the latest first-factor login can finish, even when no email was delivered.
-        var values = redis.opsForValue();
+        ValueOperations<String, String> values = redis.opsForValue();
         values.set(key(channel, id), subject + ":" + options, EmailVerificationService.CODE_TTL);
         values.set(key("current", subject), binding(id, member), EmailVerificationService.CODE_TTL);
         return new Ticket(id, options);
@@ -128,7 +130,7 @@ public class AdminLogin {
     @Transactional
     public ResponseEntity<?> finishMobile(Proof proof, HttpServletRequest request) {
         Member member = verify("mobile", proof.challenge(), proof.code()).member();
-        var tokens = sessions.completeMobile(member, ClientIpResolver.resolve(request));
+        AuthenticationTokens tokens = sessions.completeMobile(member, ClientIpResolver.resolve(request));
         online.markMobileActive(member.getId());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new MobileAuthResponse(member, tokens));
     }
@@ -136,7 +138,7 @@ public class AdminLogin {
     private Verified verify(String channel, String id, String code) {
         if (id == null || !id.matches("[a-f0-9-]{36}") || code == null || code.length() > 64) throw invalid();
         String key = key(channel, id);
-        var values = redis.opsForValue();
+        ValueOperations<String, String> values = redis.opsForValue();
         String saved = values.get(key);
         if (saved == null || !saved.contains(":")) throw invalid();
         String subject = saved.substring(0, saved.indexOf(':'));
@@ -165,7 +167,7 @@ public class AdminLogin {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사용하지 않은 복구 코드를 확인해 주세요.");
             }
         } else if (options.authenticator()) {
-            var result = totp.verify(member.getId(), code);
+            AdminTotp.Verification result = totp.verify(member.getId(), code);
             if (result == AdminTotp.Verification.ALREADY_USED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "이미 사용했거나 지난 번호입니다. 이 화면에서 인증 앱의 번호가 바뀌면 새 6자리를 입력해 주세요.");

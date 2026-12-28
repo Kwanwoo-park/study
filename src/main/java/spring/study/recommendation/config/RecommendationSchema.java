@@ -10,7 +10,9 @@ import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 @Component
 @RequiredArgsConstructor
@@ -21,7 +23,7 @@ public class RecommendationSchema implements ApplicationRunner {
     // Hibernate adds columns on update, but leaves an existing non-generated primary key as is.
     @Override
     public void run(ApplicationArguments args) throws SQLException {
-        try (var connection = dataSource.getConnection()) {
+        try (Connection connection = dataSource.getConnection()) {
             if (!"MySQL".equals(connection.getMetaData().getDatabaseProductName())) return;
             if (usesFixedId(connection)) {
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(
@@ -31,8 +33,8 @@ public class RecommendationSchema implements ApplicationRunner {
     }
 
     private boolean usesFixedId(Connection connection) throws SQLException {
-        try (var query = connection.createStatement();
-             var rows = query.executeQuery("SELECT id FROM recommended_video WHERE 1 = 0")) {
+        try (Statement query = connection.createStatement();
+             ResultSet rows = query.executeQuery("SELECT id FROM recommended_video WHERE 1 = 0")) {
             return !rows.getMetaData().isAutoIncrement(1);
         }
     }

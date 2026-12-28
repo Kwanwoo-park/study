@@ -45,7 +45,7 @@ public class ActivitySignals {
             }
             switch (event.kind()) {
                 case SIGNUP, LOGIN, BOARD, VIEW, LIKE, COMMENT, SAVE, SHARE, TALK, IMAGE, TODO, DIARY, MEMO, REPORT, TRANSFER -> {
-                    var day = Instant.ofEpochMilli(event.occurredAt()).atZone(ServiceTime.ZONE).toLocalDate();
+                    LocalDate day = Instant.ofEpochMilli(event.occurredAt()).atZone(ServiceTime.ZONE).toLocalDate();
                     if (day.isBefore(ServiceTime.today().minusDays(29))) return;
                     redis.execute(TRACK,List.of("study:active:" + day,bitmap(event.actor(),day)),
                             Long.toString(event.actor()),Integer.toString(day.getDayOfMonth()-1));
@@ -71,7 +71,7 @@ public class ActivitySignals {
     }
 
     public List<Integer> days(long member) {
-        var now = ServiceTime.today();
+        LocalDate now = ServiceTime.today();
         try {
             String bits = redis.execute(new DefaultRedisScript<>("""
                     local value = ''
@@ -86,7 +86,7 @@ public class ActivitySignals {
     }
 
     private long count(int days) {
-        var today = ServiceTime.today();
+        LocalDate today = ServiceTime.today();
         String[] keys = IntStream.range(0,days).mapToObj(i -> "study:active:" + today.minusDays(i)).toArray(String[]::new);
         return redis.opsForHyperLogLog().size(keys);
     }
@@ -138,7 +138,7 @@ public class ActivitySignals {
         if (e.occurredAt() < now - ActivityQueries.HOUR || (!report && e.occurredAt() < now-5*ActivityQueries.MINUTE)) return;
         record Window(String key,String party,int minutes,int threshold) {}
         String actor = String.valueOf(e.actor()), other = String.valueOf(e.related());
-        var rules = new ArrayList<Window>();
+        ArrayList<Window> rules = new ArrayList<>();
         if (report) {
             rules.add(new Window("target:" + e.subject(),actor,10,5));
             rules.add(new Window("from:" + actor,id,5,20));
@@ -148,7 +148,7 @@ public class ActivitySignals {
             rules.add(new Window("spread:" + actor,other,5,5));
             rules.add(new Window("in:" + other,actor,5,5));
         }
-        for (var rule : rules) {
+        for (Window rule : rules) {
             String key = group + ":" + rule.key();
             redis.execute(WINDOW,List.of(key,group,key+":closed:"+id),Long.toString(now),
                     Long.toString(rule.minutes()*60000L),Long.toString(e.occurredAt()),rule.party()+":"+id,

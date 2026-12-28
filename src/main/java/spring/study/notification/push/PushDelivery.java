@@ -4,8 +4,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.util.MultiValueMap;
+import spring.study.chat.entity.ChatRoom;
+import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
+import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.PushDevice;
@@ -17,6 +21,7 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.concurrent.atomic.LongAdder;
 
 @Component
 @RequiredArgsConstructor
@@ -47,7 +52,7 @@ public class PushDelivery {
     }
 
     private long count(PushDevice.Platform platform, MobilePushTransport.Outcome outcome) {
-        var counter = attempts.get(platform + "/" + outcome);
+        LongAdder counter = attempts.get(platform + "/" + outcome);
         return counter == null ? 0L : counter.sum();
     }
 
@@ -64,29 +69,30 @@ public class PushDelivery {
                 && notification.getUrl().matches("/studio#challenges/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}");
         if ((!inRoom && !todo && !challenge) || notification.getReadStatus() != Status.UNREAD
                 || notification.getUpdateTime() == null || notification.getUpdateTime().isBefore(LocalDateTime.now().minusHours(1))) return;
-        var member = notification.getMember();
+        Member member = notification.getMember();
         if (member == null || member.isAccessBlocked()) return;
 
         String roomId = notification.getUrl();
         if (call) {
             if (!member.isAudioCallEnabled() || roomId == null || !roomId.startsWith("/chat/chatRoom?")
                     || notification.getUpdateTime().isBefore(LocalDateTime.now().minusSeconds(30))) return;
-            var params = org.springframework.web.util.UriComponentsBuilder.fromUriString(roomId).build().getQueryParams();
+            MultiValueMap<String, String> params = org.springframework.web.util.UriComponentsBuilder.fromUriString(
+                    roomId).build().getQueryParams();
             roomId = params.getFirst("roomId");
             if (roomId == null || roomId.isBlank() || params.getFirst("callId") == null) return;
         }
 
         boolean quiet = member.quietAt(spring.study.common.time.ServiceTime.now().toLocalTime());
         if (inRoom) {
-            var room = rooms.find(roomId);
-            var participant = room == null ? null : participants.find(member, room);
+            ChatRoom room = rooms.find(roomId);
+            ChatRoomMember participant = room == null ? null : participants.find(member, room);
             if (participant == null || participant.isPushMuted() || (quiet && !participant.isBypassQuiet())) return;
         } else if (quiet) return;
         String title = meeting ? "모임 일정" : assignment ? "그룹 할 일" : chat ? "새 채팅" :
                 challenge ? "챌린지 인증" : "오늘 마감하는 할 일";
         String body = member.isPushPreview() ? notification.getMessage() : "앱에서 내용을 확인하세요.";
         Long badge=null;
-        for (var device : devices.find(member.getId())) {
+        for (PushDevice device : devices.find(member.getId())) {
             // Desktop uses its own APNs topic and only subscribes to calls and chats.
             boolean mac = device.getPlatform() == PushDevice.Platform.MACOS;
             if (mac && !call && !chat) continue;

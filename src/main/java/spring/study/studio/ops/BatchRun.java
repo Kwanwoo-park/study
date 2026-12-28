@@ -19,7 +19,7 @@ public final class BatchRun {
 
     public static <T> void process(List<T> ids,Consumer<T> action) {
         int[] counter=counts.get();
-        for (var id:ids) {
+        for (T id : ids) {
             if (counter!=null) counter[0]++;
             try { action.accept(id); }
             catch (RuntimeException failure) {

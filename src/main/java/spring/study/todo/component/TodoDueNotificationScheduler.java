@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import spring.study.common.component.TransactionRunner;
 import spring.study.notification.entity.Group;
+import spring.study.notification.entity.Notification;
 import spring.study.notification.service.NotificationService;
 import spring.study.todo.entity.Todo;
 import spring.study.todo.entity.TodoSeries;
@@ -88,7 +89,8 @@ public class TodoDueNotificationScheduler {
                 if (todoRepository.markDueDateNotified(id, date) == 0) return null;
 
                 Todo todo = todoRepository.findById(id).orElseThrow();
-                var reminder = notificationService.createUngrouped(todo.getMember(), reminderMessage(todo), Group.ADMIN, "/todo");
+                Notification reminder = notificationService.createUngrouped(todo.getMember(),
+                        reminderMessage(todo), Group.ADMIN, "/todo");
                 reminder.setTargetId(todo.getId().toString());
                 return reminder;
             });

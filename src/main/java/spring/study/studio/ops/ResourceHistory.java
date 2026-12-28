@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static spring.study.studio.Checks.require;
@@ -34,11 +35,13 @@ public class ResourceHistory {
     public void compact(long now) {
         em.createQuery("delete from ResourcePoint p where p.sampledAt < :cutoff").setParameter("cutoff", now - 720 * HOUR).executeUpdate();
         long until = (now / HOUR - 24) * HOUR;
-        var rows = em.createQuery("from ResourcePoint p where p.hourly = false and p.sampledAt < :until order by p.sampledAt", ResourcePoint.class)
+        List<ResourcePoint> rows = em.createQuery(
+                "from ResourcePoint p where p.hourly = false and p.sampledAt < :until order by p.sampledAt", ResourcePoint.class)
                 .setParameter("until", until).setMaxResults(360).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         if (rows.isEmpty()) return;
         record Bucket(long hour, String deployment) {}
-        var buckets = rows.stream().collect(Collectors.groupingBy(p -> new Bucket(p.sampledAt / HOUR, p.deployment)));
+        Map<Bucket, List<ResourcePoint>> buckets = rows.stream()
+                .collect(Collectors.groupingBy(p -> new Bucket(p.sampledAt / HOUR, p.deployment)));
         buckets.values().forEach(bucket -> em.persist(ResourcePoint.hourly(bucket)));
         em.createQuery("delete from ResourcePoint p where p.id in :ids")
                 .setParameter("ids", rows.stream().map(ResourcePoint::getId).toList()).executeUpdate();

@@ -22,7 +22,7 @@ public class BugReportService {
 
     @Transactional
     public void update(Long id, BugProgress entry) {
-        var report = reports.findForUpdateById(id).orElseThrow(() ->
+        BugReport report = reports.findForUpdateById(id).orElseThrow(() ->
                 new spring.study.common.exception.ResourceNotFoundException("신고 내역이 없습니다"));
         report.getHistory().add(entry);
     }

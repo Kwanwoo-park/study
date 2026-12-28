@@ -17,7 +17,7 @@ import spring.study.chat.component.SessionRevocationRelay;
 public class ChatClusterConfig {
     @Bean
     ThreadPoolTaskExecutor chatRelayExecutor() {
-        var executor=new ThreadPoolTaskExecutor();
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setThreadNamePrefix("chat-relay-");
         executor.setCorePoolSize(1);
         executor.setMaxPoolSize(1);
@@ -31,9 +31,9 @@ public class ChatClusterConfig {
             @Qualifier("brokerChannel") AbstractMessageChannel broker,SimpUserRegistry users,
             @Qualifier("chatRelayExecutor") ThreadPoolTaskExecutor executor,
             @Value("${study.chat.cluster.topic:study:chat:cluster:v1}") String topic) {
-        var relay=new ChatClusterRelay(redis,broker,users,topic);
+        ChatClusterRelay relay = new ChatClusterRelay(redis,broker,users,topic);
         broker.addInterceptor(relay);
-        var listener=new RedisMessageListenerContainer();
+        RedisMessageListenerContainer listener = new RedisMessageListenerContainer();
         listener.setConnectionFactory(connection);
         listener.setTaskExecutor(executor);
         listener.setSubscriptionExecutor(new org.springframework.core.task.SimpleAsyncTaskExecutor("chat-subscription-"));

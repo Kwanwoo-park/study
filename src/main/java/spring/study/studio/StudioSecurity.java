@@ -17,7 +17,7 @@ import spring.study.common.config.MemberRequestFilters;
 public class StudioSecurity {
     @Bean @Order(11)
     SecurityFilterChain studioChain(HttpSecurity http, MemberRequestFilters filters) throws Exception {
-        var csrf = new CookieCsrfTokenRepository();
+        CookieCsrfTokenRepository csrf = new CookieCsrfTokenRepository();
         csrf.setCookieName("STUDIO-CSRF");
         csrf.setCookiePath("/api/studio");
         return filters.apply(http)

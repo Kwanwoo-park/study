@@ -16,7 +16,9 @@ import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.jwt.dto.DeviceSessionRevoked;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
@@ -57,12 +59,12 @@ public class DeviceChatSessions {
     // Reconcile a snapshot, never connections established after the query started.
     @Scheduled(fixedDelay = 30000)
     public void reconcile() {
-        var snapshot = java.util.List.copyOf(connections.values());
+        List<WebSocketSession> snapshot = List.copyOf(connections.values());
         for (int start = 0; start < snapshot.size(); start += 256) {
-            var batch = snapshot.subList(start, Math.min(start + 256, snapshot.size()));
-            var ids = batch.stream().map(this::sessionId).distinct().toList();
-            var active = tokens.liveSessions(ids, Instant.now());
-            for (var session : batch) if (!active.contains(sessionId(session))) disconnect(session);
+            List<WebSocketSession> batch = snapshot.subList(start, Math.min(start + 256, snapshot.size()));
+            List<String> ids = batch.stream().map(this::sessionId).distinct().toList();
+            Set<String> active = tokens.liveSessions(ids, Instant.now());
+            for (WebSocketSession session : batch) if (!active.contains(sessionId(session))) disconnect(session);
         }
     }
 
@@ -72,7 +74,7 @@ public class DeviceChatSessions {
 
     @TransactionalEventListener
     public void close(DeviceSessionRevoked revoked) {
-        for (var session : connections.values()) {
+        for (WebSocketSession session : connections.values()) {
             if (revoked.sessionId().equals(sessionId(session))) disconnect(session);
         }
     }

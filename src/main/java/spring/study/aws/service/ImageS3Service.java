@@ -55,7 +55,8 @@ public class ImageS3Service {
         String ext = StringUtils.getFilenameExtension(objectKey);
         if (ext == null || ext.isBlank()) throw new IOException("image extension is empty");
         String type = "jpg".equalsIgnoreCase(ext) ? "jpeg" : ext.toLowerCase(Locale.ROOT);
-        var request = PutObjectRequest.builder().bucket(bucketName).key(objectKey).contentType("image/" + type).build();
+        PutObjectRequest request = PutObjectRequest.builder().bucket(bucketName)
+                .key(objectKey).contentType("image/" + type).build();
         s3.putObject(request, RequestBody.fromBytes(PhotoPrivacy.clean(image)));
         return imageUrl(objectKey);
     }
@@ -112,7 +113,7 @@ public class ImageS3Service {
         String key = objectKey(location);
         if (key.isBlank()) return;
         // Upload cleanup queues keys, while existing rows and older jobs can contain full URLs.
-        var locations = new HashSet<String>();
+        HashSet<String> locations = new HashSet<>();
         locations.add(location);
         locations.add(key);
         locations.add(imageUrl(key));

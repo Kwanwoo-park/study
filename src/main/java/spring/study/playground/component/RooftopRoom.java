@@ -32,7 +32,7 @@ public class RooftopRoom {
 
     public RooftopRoom(RooftopJournal journal) {
         this.journal = journal;
-        for (var match : journal.recover()) results.put(match.get(0).id(), match);
+        for (List<Outcome> match : journal.recover()) results.put(match.get(0).id(), match);
     }
 
     public record Pose(String id, String name, AvatarLook look, double x, double z, double angle,
@@ -69,7 +69,7 @@ public class RooftopRoom {
         double x = position.x();
         double z = position.z();
         // A bench centre can only be reached by sitting. Reclaim it if it is still free.
-        for (var bench : GARDEN.benches()) {
+        for (RooftopMap.Point bench : GARDEN.benches()) {
             if (bench.x() == x && bench.z() == z) {
                 if (seatTaken(bench)) z += BENCH_EXIT;
                 else player.seat = bench;
@@ -124,7 +124,7 @@ public class RooftopRoom {
 
     synchronized Map<Long, AvatarPosition> positionsToSave() {
         for (Player player : players.values()) {
-            var current = player.position();
+            AvatarPosition current = player.position();
             if (!current.equals(player.lastCaptured)) {
                 player.lastCaptured = current;
                 pendingPositions.put(player.member, current);
@@ -159,7 +159,7 @@ public class RooftopRoom {
             stand(p);
             return;
         }
-        for (var bench : GARDEN.benches()) {
+        for (RooftopMap.Point bench : GARDEN.benches()) {
             if (!bench.near(p.x, p.z, 2.3)) continue;
             if (seatTaken(bench)) {
                 throw new IllegalArgumentException("이미 다른 회원이 앉아 있어요.");
@@ -259,13 +259,13 @@ public class RooftopRoom {
     private List<Outcome> finish(RooftopBattle battle) {
         if (!battle.claimResult()) return List.of();
         long at = System.currentTimeMillis();
-        var sides = new ArrayList<Outcome>();
+        ArrayList<Outcome> sides = new ArrayList<>();
         for (Player player : players.values()) {
             if (player.battle != battle) continue;
-            var view = battle.view(player.id, 0);
+            RooftopBattle.View view = battle.view(player.id, 0);
             Long opponent = players.values().stream()
                     .filter(p -> p.id.equals(view.rival().avatar().id())).map(p -> p.member).findFirst().orElse(null);
-            var rival = view.rival().avatar();
+            RooftopBattle.Avatar rival = view.rival().avatar();
             sides.add(new Outcome(view.id(), player.member, opponent, at, view.resolved(), view.result(),
                     "cloud".equals(rival.id()), rival.name(), view.me().avatar().element(), rival.element()));
         }
@@ -330,12 +330,12 @@ public class RooftopRoom {
     }
 
     List<BattleUpdate> battleUpdates(long now) {
-        var expired = new ArrayList<List<Outcome>>();
+        ArrayList<List<Outcome>> expired = new ArrayList<>();
         synchronized (this) {
             for (Player player : players.values()) {
                 if (player.battle == null) continue;
                 player.battle.expire(now);
-                var match = finish(player.battle);
+                List<Outcome> match = finish(player.battle);
                 if (!match.isEmpty()) expired.add(match);
             }
         }
@@ -345,13 +345,13 @@ public class RooftopRoom {
 
     // Keep each player's choice out of the public rooftop frame.
     private synchronized List<BattleUpdate> collectUpdates(long now) {
-        var updates = new ArrayList<BattleUpdate>();
-        for (var entry : players.entrySet()) {
+        ArrayList<BattleUpdate> updates = new ArrayList<>();
+        for (Map.Entry<String, Player> entry : players.entrySet()) {
             Player player = entry.getValue();
             RooftopBattle battle = player.battle;
             if (battle == null) continue;
             if (player.battleRevision == battle.revision()) continue;
-            var view = battle.view(player.id, now);
+            RooftopBattle.View view = battle.view(player.id, now);
             if (awaitingStorage.contains(view.id())) continue;
             updates.add(new BattleUpdate(entry.getKey(), view));
             player.battleRevision = battle.revision();
@@ -391,7 +391,7 @@ public class RooftopRoom {
     synchronized VoiceRoute voiceRoute(String connection, int round, String target) {
         Player sender = players.get(connection);
         if (sender == null || sender.voiceId == null || sender.voiceRound != round) return null;
-        for (var entry : players.entrySet()) {
+        for (Map.Entry<String, Player> entry : players.entrySet()) {
             Player peer = entry.getValue();
             if (peer != sender && target.equals(peer.voiceId)) return new VoiceRoute(entry.getKey(), sender.voiceId);
         }

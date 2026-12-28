@@ -48,7 +48,7 @@ public class MemoDraftService {
 
     public void removeForWithdrawal(Long id, long ownerId) {
         withLock(id, token -> {
-            var current = find(id);
+            Optional<MemoDraft> current = find(id);
             if (current.isEmpty() || current.get().ownerId() == ownerId) remove(id, token);
             return null;
         });

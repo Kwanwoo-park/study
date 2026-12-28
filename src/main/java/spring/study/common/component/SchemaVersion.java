@@ -5,7 +5,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 @Component
 public class SchemaVersion implements ApplicationRunner {
@@ -19,10 +21,11 @@ public class SchemaVersion implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         try (Connection db = dataSource.getConnection()) {
             if (!"MySQL".equals(db.getMetaData().getDatabaseProductName())) return;
-            try (var tables = db.getMetaData().getTables(db.getCatalog(), null, "flyway_schema_history", null)) {
+            try (ResultSet tables = db.getMetaData().getTables(db.getCatalog(), null, "flyway_schema_history", null)) {
                 if (!tables.next()) return;
             }
-            try (var st = db.createStatement(); var rows = st.executeQuery(
+            try (Statement st = db.createStatement();
+                 ResultSet rows = st.executeQuery(
                     "select version from flyway_schema_history where success = 1 and version is not null order by installed_rank desc limit 1")) {
                 if (rows.next()) current = rows.getString(1);
             }

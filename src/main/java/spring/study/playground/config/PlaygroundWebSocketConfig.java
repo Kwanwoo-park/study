@@ -28,7 +28,7 @@ public class PlaygroundWebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        var endpoint = registry.addHandler(socket, "/ws/playground").addInterceptors(connections, access);
+        WebSocketHandlerRegistration endpoint = registry.addHandler(socket, "/ws/playground").addInterceptors(connections, access);
         if (origins.length > 0) endpoint.setAllowedOrigins(origins);
     }
 }

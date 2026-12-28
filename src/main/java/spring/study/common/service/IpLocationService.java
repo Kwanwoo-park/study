@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -82,8 +83,8 @@ public class IpLocationService {
 
     // List views use only local results and one Redis read. A missing key can be looked up on demand.
     public Map<String, IpLocationResponse> cachedLocations(Collection<String> addresses) {
-        var locations = new HashMap<String, IpLocationResponse>();
-        var byKey = new LinkedHashMap<String, List<String>>();
+        HashMap<String, IpLocationResponse> locations = new HashMap<>();
+        LinkedHashMap<String, List<String>> byKey = new LinkedHashMap<>();
         for (String address : new LinkedHashSet<>(addresses)) {
             String ip = normalize(address);
             if (ip == null) locations.put(address, UNKNOWN);
@@ -100,9 +101,9 @@ public class IpLocationService {
         }
         if (values == null || values.size() != byKey.size()) return locations;
 
-        var entries = values.iterator();
-        for (var aliases : byKey.values()) {
-            var cached = decodeCache(entries.next());
+        Iterator<String> entries = values.iterator();
+        for (List<String> aliases : byKey.values()) {
+            IpLocationResponse cached = decodeCache(entries.next());
             if (cached != null) aliases.forEach(address -> locations.put(address, cached));
         }
         return locations;
@@ -227,7 +228,7 @@ public class IpLocationService {
     private IpLocationResponse decodeCache(String json) {
         if (json == null) return null;
         try {
-            var cached = objectMapper.readValue(json, IpLocationResponse.class);
+            IpLocationResponse cached = objectMapper.readValue(json, IpLocationResponse.class);
             if (cached == null || cached.displayName() == null || cached.displayName().isBlank()) return null;
             return UNKNOWN.equals(cached) ? null : cached;
         } catch (JsonProcessingException malformed) {

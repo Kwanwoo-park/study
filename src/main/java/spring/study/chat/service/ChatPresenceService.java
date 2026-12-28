@@ -2,6 +2,7 @@ package spring.study.chat.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
 import spring.study.member.entity.Member;
 
@@ -20,7 +21,7 @@ public class ChatPresenceService {
     @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 120000)
     public void evictExpired() {
         long now = System.currentTimeMillis();
-        var rooms = redisTemplate.opsForZSet();
+        ZSetOperations<String, String> rooms = redisTemplate.opsForZSet();
         rooms.removeRangeByScore(ACTIVE, 0, now);
 
     }
@@ -33,7 +34,7 @@ public class ChatPresenceService {
     public void active(String roomId, Member member, boolean atLatest) {
         String key = createKey(roomId, member);
         long expires = System.currentTimeMillis() + ACTIVE_TTL.toMillis();
-        var rooms = redisTemplate.opsForZSet();
+        ZSetOperations<String, String> rooms = redisTemplate.opsForZSet();
         String device = session();
         rooms.add(ACTIVE, key + ":" + device, expires);
         if (atLatest) {
@@ -43,7 +44,7 @@ public class ChatPresenceService {
     }
 
     public void inactive(String roomId, Member member) {
-        var rooms = redisTemplate.opsForZSet();
+        ZSetOperations<String, String> rooms = redisTemplate.opsForZSet();
         String key = createKey(roomId, member);
         String device = session();
         rooms.remove(ACTIVE, key + ":" + device);
@@ -51,7 +52,7 @@ public class ChatPresenceService {
     }
 
     public boolean watching(String roomId, Member member) {
-        var count = redisTemplate.opsForZSet().count(WATCHING + ":" + createKey(roomId, member),
+        Long count = redisTemplate.opsForZSet().count(WATCHING + ":" + createKey(roomId, member),
                 System.currentTimeMillis()+1, Double.POSITIVE_INFINITY);
         return count != null && count > 0;
     }

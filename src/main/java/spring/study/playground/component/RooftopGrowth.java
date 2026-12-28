@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.member.entity.Member;
 import spring.study.playground.entity.AvatarLook;
 import spring.study.playground.entity.RoofRecord;
 import spring.study.playground.repository.PlaygroundAvatarRepository;
@@ -16,6 +17,7 @@ import java.time.*;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -40,16 +42,16 @@ public class RooftopGrowth {
 
     @Transactional
     public Progress progress(long id) {
-        var now = ServiceTime.now();
-        var day = now.toLocalDate().atStartOfDay();
+        LocalDateTime now = ServiceTime.now();
+        LocalDateTime day = now.toLocalDate().atStartOfDay();
         String key = id + ":visit:" + day.toLocalDate();
-        var owner = owners.lockOwner(id).orElseThrow();
+        Member owner = owners.lockOwner(id).orElseThrow();
         if (!records.existsById(key)) records.save(new RoofRecord(key, owner, now, "visit", 10));
         long xp = records.experience(id);
-        var monday = day.with(DayOfWeek.MONDAY);
-        var mastery = records.mastery(id).stream()
+        LocalDateTime monday = day.with(DayOfWeek.MONDAY);
+        List<Mastery> mastery = records.mastery(id).stream()
                 .map(row -> new Mastery(row.getElement(), row.getMatches(), row.getWins(), row.getXp())).toList();
-        var leaders = leaderboard != null ? leaderboard.top("week:" + monday,monday,monday.plusWeeks(1),10).stream()
+        List<Leader> leaders = leaderboard != null ? leaderboard.top("week:" + monday,monday,monday.plusWeeks(1),10).stream()
                 .map(row -> new Leader(row.name(),row.wins())).toList()
                 : records.weekly(monday, monday.plusWeeks(1), PageRequest.of(0, 10)).stream()
                 .map(row -> new Leader(row.getName(), row.getWins())).toList();
@@ -86,12 +88,12 @@ public class RooftopGrowth {
     }
 
     private void reward(RooftopRoom.Outcome outcome) {
-        var id = outcome.member();
-        var owner = owners.lockOwner(id);
+        long id = outcome.member();
+        Optional<Member> owner = owners.lockOwner(id);
         String key = id + ":" + outcome.id();
         if (owner.isEmpty() || records.existsById(key)) return;
-        var time = LocalDateTime.ofInstant(Instant.ofEpochMilli(outcome.playedAt()), ServiceTime.ZONE);
-        var day = time.toLocalDate().atStartOfDay();
+        LocalDateTime time = LocalDateTime.ofInstant(Instant.ofEpochMilli(outcome.playedAt()), ServiceTime.ZONE);
+        LocalDateTime day = time.toLocalDate().atStartOfDay();
         int xp = 0;
         if (outcome.turns() > 0) {
             xp = switch (outcome.result()) {
@@ -101,7 +103,7 @@ public class RooftopGrowth {
             };
             if (!records.completed(id, day, day.plusDays(1))) xp += 25;
         }
-        var record = new RoofRecord(key, owner.get(), time, outcome.result(), xp);
+        RoofRecord record = new RoofRecord(key, owner.get(), time, outcome.result(), xp);
         record.match(outcome.turns(), outcome.practice(), outcome.opponent(), outcome.rival(),
                 outcome.element(), outcome.against());
         records.save(record);

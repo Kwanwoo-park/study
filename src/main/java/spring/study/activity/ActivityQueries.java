@@ -37,8 +37,8 @@ public class ActivityQueries {
                           long signedUp, long published, Map<String,Long> features) {}
 
     public Summary summary(long now) {
-        var totals = cache == null ? totals(now) : cache.read("active:" + ServiceTime.today(),45,Totals.class,() -> totals(now));
-        var chat = cache == null ? chat(now) : cache.read("chat",8,Chat.class,() -> chat(now));
+        Totals totals = cache == null ? totals(now) : cache.read("active:" + ServiceTime.today(),45,Totals.class,() -> totals(now));
+        Chat chat = cache == null ? chat(now) : cache.read("chat",8,Chat.class,() -> chat(now));
         return new Summary(totals.daily,totals.weekly,totals.monthly,totals.returning,totals.yesterday,
                 totals.signedUp,totals.published,totals.features.getOrDefault("NOTIFICATION",0L),
                 totals.features,chat,alerts(now));
@@ -46,7 +46,7 @@ public class ActivityQueries {
 
     private Totals totals(long now) {
         long today = start(ServiceTime.today());
-        var active = db.queryForObject("""
+        long[] active = db.queryForObject("""
                 select count(distinct case when occurred_at>=? then actor end),
                        count(distinct case when occurred_at>=? then actor end),
                        count(distinct actor),
@@ -59,17 +59,17 @@ public class ActivityQueries {
                 select count(*) from (select actor from activity_event where occurred_at>=? and
                 """ + ACTIONS + " group by actor having min(occurred_at)<? and max(occurred_at)>=?) retained",
                 Long.class, today-DAY, today, today);
-        var funnel = db.queryForObject("""
+        long[] funnel = db.queryForObject("""
                 select count(distinct s.actor),count(distinct b.actor) from activity_event s
                 left join activity_event b on b.actor=s.actor and b.kind='BOARD' and b.occurred_at>=s.occurred_at
                 where s.kind='SIGNUP' and s.occurred_at>=?
                 """, (rs,n) -> new long[]{rs.getLong(1),rs.getLong(2)}, today-29*DAY);
-        var features = counts(today, now, null);
+        Map<String, Long> features = counts(today, now, null);
         return new Totals(active[0],active[1],active[2],returning,active[3],funnel[0],funnel[1],features);
     }
 
     public Map<String,Long> counts(long from, long through, Long actor) {
-        var result = new LinkedHashMap<String,Long>();
+        LinkedHashMap<String, Long> result = new LinkedHashMap<>();
         String filter = actor == null ? "" : " and actor=? and " + ACTIONS;
         db.query("select kind,count(*) from activity_event where occurred_at between ? and ?" + filter
                         + " group by kind order by count(*) desc",
@@ -79,7 +79,7 @@ public class ActivityQueries {
     }
 
     private Chat chat(long now) {
-        var series = new ArrayList<>(Collections.nCopies(24,0L));
+        ArrayList<Long> series = new ArrayList<>(Collections.nCopies(24,0L));
         long first = now - DAY;
         db.query("""
                 select bucket,count(*) from (

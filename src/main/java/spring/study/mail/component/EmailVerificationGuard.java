@@ -16,7 +16,7 @@ public class EmailVerificationGuard {
     private final EmailVerificationAttemptRepository attempts;
 
     public void requireAllowedForSend(String emailDigest, String emailAddress) {
-        var attempt = attempts.findById(emailDigest).orElse(null);
+        EmailVerificationAttempt attempt = attempts.findById(emailDigest).orElse(null);
         if (attempt == null || attempt.getBlockedAt() == null) return;
         if (attempt.getBlockedEmail() == null) block(emailDigest, emailAddress);
         throw blockedEmail();

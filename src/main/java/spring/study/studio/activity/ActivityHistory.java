@@ -23,7 +23,7 @@ public class ActivityHistory {
     static Streak streak(Collection<LocalDate> days, LocalDate today) {
         LocalDate previous = null;
         int run = 0, longest = 0;
-        for (var day : new TreeSet<>(days)) {
+        for (LocalDate day : new TreeSet<>(days)) {
             run = day.minusDays(1).equals(previous) ? run + 1 : 1;
             longest = Math.max(longest, run);
             previous = day;
@@ -38,12 +38,12 @@ public class ActivityHistory {
     public History read(Member owner, boolean personal, boolean includePrivate, boolean includeRoom, String filter) {
         validateFilter(filter);
         boolean all = filter.equals("all");
-        var now = ServiceTime.now();
-        var today = now.toLocalDate();
-        var start = today.minusDays(364);
-        var counts = new TreeMap<LocalDate, int[]>();
+        LocalDateTime now = ServiceTime.now();
+        LocalDate today = now.toLocalDate();
+        LocalDate start = today.minusDays(364);
+        TreeMap<LocalDate, int[]> counts = new TreeMap<>();
         if (all || filter.equals("checks")) {
-            var checks = em.createQuery("""
+            List<Object[]> checks = em.createQuery("""
                     select c.checkedOn, count(c) from ChallengeCheck c
                     where c.participant.member=:owner and c.checkedOn between :start and :end
                     and (c.participant.challenge.linkOpen=true
@@ -69,9 +69,9 @@ public class ActivityHistory {
         if (personal && (all || filter.equals("focus"))) {
             aggregate(counts, owner, start, now, 3, "t.endsAt", "FocusSession t where t.owner=:owner");
         }
-        var days = new ArrayList<Day>();
+        ArrayList<Day> days = new ArrayList<>();
         int total = 0;
-        for (var entry : counts.entrySet()) {
+        for (Map.Entry<LocalDate, int[]> entry : counts.entrySet()) {
             int[] c = entry.getValue();
             int value = Arrays.stream(c).sum();
             if (value == 0) continue;
@@ -90,11 +90,11 @@ public class ActivityHistory {
 
     public List<Event> details(Member me, LocalDate date, String filter) {
         validateFilter(filter);
-        var today = ServiceTime.today();
+        LocalDate today = ServiceTime.today();
         spring.study.studio.Checks.require(!date.isAfter(today) && date.isAfter(today.minusDays(365)), "날짜를 확인해 주세요.");
-        var result = new ArrayList<Event>();
+        ArrayList<Event> result = new ArrayList<>();
         if (filter.equals("all") || filter.equals("checks")) {
-            for (var row : em.createQuery("""
+            for (String row : em.createQuery("""
                     select x.participant.challenge.title from ChallengeCheck x
                     where x.participant.member=:me and x.checkedOn=:date
                     """,String.class).setParameter("me",me).setParameter("date",date).getResultList())
@@ -114,8 +114,8 @@ public class ActivityHistory {
     }
 
     private void events(List<Event> result, Member me, LocalDate day, String type, String link, String query) {
-        var end = day.equals(ServiceTime.today()) ? ServiceTime.now() : day.atTime(java.time.LocalTime.MAX);
-        for (var row : em.createQuery(query+" between :start and :end",Object[].class).setParameter("me",me)
+        LocalDateTime end = day.equals(ServiceTime.today()) ? ServiceTime.now() : day.atTime(java.time.LocalTime.MAX);
+        for (Object[] row : em.createQuery(query+" between :start and :end",Object[].class).setParameter("me",me)
                 .setParameter("start",day.atStartOfDay()).setParameter("end",end).getResultList()) {
             String title = Objects.toString(row[1],"");
             if ("집중".equals(type)) title += "분";
@@ -126,7 +126,7 @@ public class ActivityHistory {
     private void aggregate(Map<LocalDate, int[]> counts, Member member, LocalDate start, LocalDateTime now,
                            int column, String field, String source) {
         String date = "cast(" + field + " as LocalDate)";
-        var rows = em.createQuery("select " + date + ", count(t) from " + source +
+        List<Object[]> rows = em.createQuery("select " + date + ", count(t) from " + source +
                         " and " + field + " between :start and :now group by " + date, Object[].class)
                 .setParameter("owner", member).setParameter("start", start.atStartOfDay())
                 .setParameter("now", now).getResultList();
@@ -134,6 +134,6 @@ public class ActivityHistory {
     }
 
     private void add(Map<LocalDate, int[]> counts, List<Object[]> rows, int column) {
-        for (var row : rows) counts.computeIfAbsent((LocalDate)row[0], ignored -> new int[4])[column] += ((Number)row[1]).intValue();
+        for (Object[] row : rows) counts.computeIfAbsent((LocalDate)row[0], ignored -> new int[4])[column] += ((Number)row[1]).intValue();
     }
 }

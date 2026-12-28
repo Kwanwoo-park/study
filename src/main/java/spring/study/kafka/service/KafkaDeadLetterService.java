@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,7 +67,8 @@ public class KafkaDeadLetterService {
         if (before != null && before < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 
-        var page = repository.findRecent(status, before, PageRequest.of(0, 30)).map(KafkaDeadLetterEntry::from);
+        Slice<KafkaDeadLetterEntry> page = repository.findRecent(status, before, PageRequest.of(0, 30))
+                .map(KafkaDeadLetterEntry::from);
         return new KafkaDeadLetterListing(page.getContent(), PageView.nextBeforeId(page, KafkaDeadLetterEntry::id));
     }
 

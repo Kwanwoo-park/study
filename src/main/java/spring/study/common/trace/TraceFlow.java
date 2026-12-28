@@ -51,7 +51,7 @@ public final class TraceFlow {
     }
 
     public String link() {
-        var scope = current.get();
+        Scope scope = current.get();
         if (scope == null || scope.id == null) return UUID.randomUUID().toString();
         scope.linked = true;
         return scope.id;
@@ -86,7 +86,7 @@ public final class TraceFlow {
     }
 
     public void add(long started, Stage stage, Result result) {
-        var scope = current.get();
+        Scope scope = current.get();
         if (scope != null) add(scope.id, started, stage, result);
     }
 
@@ -96,7 +96,7 @@ public final class TraceFlow {
     }
 
     public List<Step> drain() {
-        var steps = new ArrayList<Step>();
+        ArrayList<Step> steps = new ArrayList<>();
         pending.drainTo(steps, BATCH_SIZE);
         return steps;
     }

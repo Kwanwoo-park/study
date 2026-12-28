@@ -27,6 +27,7 @@ import spring.study.common.search.KeyboardSearch;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -72,7 +73,7 @@ public class MemoService {
         if (request.creationKey() != null)
             UUID.fromString(request.creationKey());
 
-        var result = new MemoResponseDto(memoRepository.saveAndFlush(Memo.builder()
+        MemoResponseDto result = new MemoResponseDto(memoRepository.saveAndFlush(Memo.builder()
                 .owner(member)
                 .creationKey(request.creationKey())
                 .title(memoTitle.isBlank() ? "제목 없는 메모" : memoTitle)
@@ -92,7 +93,7 @@ public class MemoService {
 
     @Transactional(timeout = 10)
     public void trash(MemoDraft draft) {
-        var saved = entityManager.find(spring.study.memo.entity.Memo.class, draft.memo().id(),
+        Memo saved = entityManager.find(Memo.class, draft.memo().id(),
                 jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         // A retry can follow a successful delete with a lost draft-store acknowledgement.
         if (saved == null || !saved.getOwner().getId().equals(draft.ownerId())) return;
@@ -128,7 +129,7 @@ public class MemoService {
         int changed = memoRepository.persistDraft(memo.id(), draft.ownerId(), draft.persistedVersion(), memo.version(), memo.title(), memo.content(), memo.color(), memo.pinned(), memo.updatedAt());
 
         if (changed == 1) {
-            var ids = memoRepository.revisionIds(memo.id(), PageRequest.of(0, 11));
+            List<Long> ids = memoRepository.revisionIds(memo.id(), PageRequest.of(0, 11));
             if (ids.size() > 10) memoRepository.prune(memo.id(), ids.get(9));
             return true;
         }

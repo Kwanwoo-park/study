@@ -26,6 +26,7 @@ import spring.study.kafka.service.KafkaOutboxEventService;
 import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -46,13 +47,13 @@ public class KafkaOutboxDispatcher {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public KafkaDispatchResult publishPendingEvents() {
-        var now = LocalDateTime.now();
-        var ids = outbox.readyIds(now, BATCH);
+        LocalDateTime now = LocalDateTime.now();
+        List<Long> ids = outbox.readyIds(now, BATCH);
         if (ids.isEmpty()) return KafkaDispatchResult.waiting(outbox.nextWakeup(now));
 
         int processed = 0;
         for (long id : ids) {
-            var claim = outbox.claim(id);
+            KafkaOutboxClaim claim = outbox.claim(id);
             if (claim == null) continue;
 
             long start = System.currentTimeMillis();
@@ -65,7 +66,7 @@ public class KafkaOutboxDispatcher {
                 Thread.currentThread().interrupt();
                 return KafkaDispatchResult.failed(processed, claim.expiresAt());
             } catch (Exception error) {
-                var failure = recordFailure(claim, error);
+                KafkaOutboxEventService.Failure failure = recordFailure(claim, error);
                 traces.add(claim.traceId(), start, TraceFlow.Stage.KAFKA_SEND, failureResult(failure));
                 if (failure != null && !isEventFailure(error))
                     return KafkaDispatchResult.failed(processed, failure.retryAt());
@@ -87,7 +88,7 @@ public class KafkaOutboxDispatcher {
         };
         if (payload == null) return false;
 
-        var record = new ProducerRecord<>(claim.topic(), claim.key(), payload);
+        ProducerRecord<String, Object> record = new ProducerRecord<>(claim.topic(), claim.key(), payload);
         if (KafkaTopics.NOTIFICATION.equals(claim.topic()))
             record.headers().add(KafkaTopics.SPLIT_DELIVERY, new byte[]{1});
         KafkaEventHeaders.write(record.headers(), claim.id(), claim.traceId());
@@ -96,7 +97,7 @@ public class KafkaOutboxDispatcher {
     }
 
     private boolean complete(KafkaOutboxClaim claim, boolean published) {
-        var route = IntegrationEventLogRoute.kafka(claim.topic());
+        IntegrationEventLogRoute route = IntegrationEventLogRoute.kafka(claim.topic());
         if (published) logs.record(route, IntegrationEventLogOperation.PUBLISH, IntegrationEventLogOutcome.SUCCESS, claim.id(), 1, claim.attempt(), null, null);
         boolean completed = outbox.complete(claim);
         if (completed && !published) logs.afterCommit(route, IntegrationEventLogOperation.PUBLISH, IntegrationEventLogOutcome.SKIPPED, claim.id(), 1, claim.attempt(), null);
@@ -104,9 +105,10 @@ public class KafkaOutboxDispatcher {
     }
 
     private KafkaOutboxEventService.Failure recordFailure(KafkaOutboxClaim claim, Exception error) {
-        var failure = outbox.fail(claim, error.getMessage(), LocalDateTime.now());
+        KafkaOutboxEventService.Failure failure = outbox.fail(claim, error.getMessage(), LocalDateTime.now());
         if (failure == null) return null;
-        var outcome = failure.deadLettered() ? IntegrationEventLogOutcome.DEAD_LETTER : IntegrationEventLogOutcome.RETRY_SCHEDULED;
+        IntegrationEventLogOutcome outcome = failure.deadLettered()
+                ? IntegrationEventLogOutcome.DEAD_LETTER : IntegrationEventLogOutcome.RETRY_SCHEDULED;
         logs.afterCommit(IntegrationEventLogRoute.kafka(claim.topic()), IntegrationEventLogOperation.PUBLISH, outcome, claim.id(), 1, claim.attempt(), error);
         log.warn("Kafka outbox publish failed. eventId={}, attempt={}, retryAt={}, type={}", claim.id(), claim.attempt(), failure.retryAt(), error.getClass().getSimpleName());
         return failure;

@@ -1,6 +1,7 @@
 package spring.study.studio.ops;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,7 +25,7 @@ public class TraceTimeline {
 
     @Scheduled(initialDelay = 15000, fixedDelay = 15000)
     public void flush() {
-        var batch = traces.drain();
+        List<TraceFlow.Step> batch = traces.drain();
         if (batch.isEmpty()) return;
         try {
             jdbc.batchUpdate("insert into trace_step(trace_id, started_at, stage, result, elapsed_ms) values(?,?,?,?,?)", batch, batch.size(), (statement, step) -> {
@@ -53,7 +54,7 @@ public class TraceTimeline {
     @Transactional(readOnly = true)
     public Timeline find(UUID trace) {
         String filter = trace == null ? "order by t.startedAt desc, t.id desc" : "and t.traceId = :trace order by t.startedAt, t.id";
-        var query = em.createQuery("from TraceStep t where t.startedAt >= :since " + filter, TraceStep.class)
+        TypedQuery<TraceStep> query = em.createQuery("from TraceStep t where t.startedAt >= :since " + filter, TraceStep.class)
                 .setParameter("since", System.currentTimeMillis() - DAY);
         if (trace != null) query.setParameter("trace", trace.toString());
         return new Timeline(query.setMaxResults(trace == null ? 50 : 250).getResultList(), traces.dropped(), unsaved.get());

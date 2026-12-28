@@ -27,7 +27,7 @@ final class HttpRatePolicy {
     static List<Bucket> buckets(HttpServletRequest request, Authentication authentication, String address) {
         Bucket total = identity(authentication, address);
         String subject = total.subject();
-        var buckets = new ArrayList<Bucket>();
+        ArrayList<Bucket> buckets = new ArrayList<>();
         buckets.add(total);
         String path = path(request);
         String method = request.getMethod();

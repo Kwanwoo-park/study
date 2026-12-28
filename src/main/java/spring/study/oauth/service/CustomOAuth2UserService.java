@@ -27,6 +27,7 @@ import spring.study.common.component.RequestRateLimiter;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional
@@ -60,8 +61,8 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
     }
 
     Member saveMember(OAuthAttributes attributes) {
-        var existing = memberRepository.findByEmail(attributes.getEmail());
-        var login = RateLimit.LOGIN.forSubject(RateLimit.email(attributes.getEmail()));
+        Optional<Member> existing = memberRepository.findByEmail(attributes.getEmail());
+        RateLimit.Bucket login = RateLimit.LOGIN.forSubject(RateLimit.email(attributes.getEmail()));
         if (existing.isEmpty()) {
             String address = addresses.resolve(currentRequest.getObject());
             limits.check(List.of(login, RateLimit.SIGNUP.forSubject(RateLimit.ip(address))));

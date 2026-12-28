@@ -45,14 +45,14 @@ public class MemberInteractions {
     }
 
     public Reactions summary(Member viewer, String key) {
-        var rows = em.createQuery("""
+        List<ReactionCount> rows = em.createQuery("""
                 select m.label, count(m), max(case when m.owner = :viewer then 1 else 0 end)
                 from MemberMark m where m.kind = :kind and m.target = :key group by m.label
                 """, ReactionCount.class).setParameter("viewer", viewer).setParameter("kind", CHAT_EMOJI)
                 .setParameter("key", key).getResultList();
-        var counts = new LinkedHashMap<String, Long>();
+        LinkedHashMap<String, Long> counts = new LinkedHashMap<>();
         String mine = null;
-        for (var row : rows) {
+        for (ReactionCount row : rows) {
             counts.put(row.label(), row.count());
             if (row.mine() == 1) mine = row.label();
         }

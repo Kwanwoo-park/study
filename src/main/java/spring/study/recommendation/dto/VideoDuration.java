@@ -1,6 +1,7 @@
 package spring.study.recommendation.dto;
 
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class VideoDuration {
@@ -11,7 +12,7 @@ public final class VideoDuration {
 
     public static Integer parse(String text) {
         if (text == null || text.isBlank()) return null;
-        var clock = CLOCK.matcher(text.strip());
+        Matcher clock = CLOCK.matcher(text.strip());
         if (!clock.matches()) throw new IllegalArgumentException();
         int hours = clock.group(1) == null ? 0 : Integer.parseInt(clock.group(1));
         int minutes = Integer.parseInt(clock.group(2));

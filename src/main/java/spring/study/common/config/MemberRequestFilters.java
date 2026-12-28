@@ -31,7 +31,7 @@ public class MemberRequestFilters implements WebMvcConfigurer {
 
     @Bean
     static FilterRegistrationBean<RequestRateLimitFilter> rateFilterRegistration(RequestRateLimitFilter filter) {
-        var registration = new FilterRegistrationBean<>(filter);
+        FilterRegistrationBean<RequestRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
     }

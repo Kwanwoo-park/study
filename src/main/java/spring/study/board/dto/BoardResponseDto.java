@@ -3,6 +3,7 @@ package spring.study.board.dto;
 import lombok.Getter;
 import spring.study.board.entity.Board;
 import spring.study.common.entity.CommonVisibility;
+import spring.study.member.entity.Member;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,7 +35,7 @@ public final class BoardResponseDto {
         this.locked = locked;
         this.photoCount = entity.getImg().size();
         this.content = locked ? "" : entity.getContent();
-        var author = entity.getMember();
+        Member author = entity.getMember();
         this.member = new Author(author.getId(), author.getEmail(), author.getName(), author.getProfile(), author.acceptsSupport());
         this.visibility = entity.getVisibility();
         this.img = locked ? List.of() : entity.getImg().stream()

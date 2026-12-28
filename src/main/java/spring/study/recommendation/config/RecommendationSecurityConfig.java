@@ -39,7 +39,7 @@ public class RecommendationSecurityConfig {
     }
 
     private HttpSecurity protect(HttpSecurity http, String name, String path) throws Exception {
-        var csrf = new CookieCsrfTokenRepository();
+        CookieCsrfTokenRepository csrf = new CookieCsrfTokenRepository();
         csrf.setCookieName(name);
         csrf.setCookiePath(path);
         return http.csrf(config -> config.csrfTokenRepository(csrf)

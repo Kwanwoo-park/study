@@ -20,7 +20,7 @@ public class AvatarService {
 
     @Transactional
     public AvatarProfile load(Long id) {
-        var avatar = lockForEdit(id);
+        PlaygroundAvatar avatar = lockForEdit(id);
         return avatars.save(avatar).profile();
     }
 
@@ -52,7 +52,7 @@ public class AvatarService {
     }
 
     private PlaygroundAvatar avatarOf(Member owner) {
-        var avatar = avatars.findById(owner.getId()).orElseGet(() -> new PlaygroundAvatar(owner));
+        PlaygroundAvatar avatar = avatars.findById(owner.getId()).orElseGet(() -> new PlaygroundAvatar(owner));
         avatar.assignElement();
         return avatar;
     }

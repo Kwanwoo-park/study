@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Only allow-listed counters and states may leave the Redis INFO response. */
@@ -21,9 +22,9 @@ public record RedisStats(Long uptimeSeconds, Long clients, Long blockedClients, 
             "volatile-lru", "volatile-lfu", "volatile-random", "volatile-ttl", "allkeys-lrm", "volatile-lrm");
 
     public static RedisStats from(Properties info) {
-        var memory = new Memory(number(info, "used_memory"), number(info, "used_memory_rss"),
+        Memory memory = new Memory(number(info, "used_memory"), number(info, "used_memory_rss"),
                 number(info, "used_memory_peak"), number(info, "maxmemory"), known(info, "maxmemory_policy", POLICIES));
-        var activity = new Activity(number(info, "instantaneous_ops_per_sec"), number(info, "keyspace_hits"),
+        Activity activity = new Activity(number(info, "instantaneous_ops_per_sec"), number(info, "keyspace_hits"),
                 number(info, "keyspace_misses"), number(info, "expired_keys"), number(info, "evicted_keys"),
                 number(info, "rejected_connections"));
         Boolean aof = switch (info.getProperty("aof_enabled", "")) {
@@ -31,18 +32,18 @@ public record RedisStats(Long uptimeSeconds, Long clients, Long blockedClients, 
             case "0" -> false;
             default -> null;
         };
-        var persistence = new Persistence(aof, known(info, "aof_last_write_status", Set.of("ok", "err")),
+        Persistence persistence = new Persistence(aof, known(info, "aof_last_write_status", Set.of("ok", "err")),
                 known(info, "rdb_last_bgsave_status", Set.of("ok", "err")), number(info, "rdb_last_save_time"));
         return new RedisStats(number(info, "uptime_in_seconds"), number(info, "connected_clients"),
                 number(info, "blocked_clients"), number(info, "pubsub_channels"), memory, activity, persistence, databases(info));
     }
 
     private static List<Database> databases(Properties info) {
-        var rows = new ArrayList<Database>();
+        ArrayList<Database> rows = new ArrayList<>();
         for (String key : info.stringPropertyNames()) {
-            var db = DB.matcher(key);
+            Matcher db = DB.matcher(key);
             if (!db.matches()) continue;
-            var counts = COUNTS.matcher(info.getProperty(key));
+            Matcher counts = COUNTS.matcher(info.getProperty(key));
             // A partial list would show a misleading total. Keep the other INFO sections available.
             if (!counts.matches()) return null;
             try {

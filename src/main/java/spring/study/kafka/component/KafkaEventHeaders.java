@@ -1,5 +1,6 @@
 package spring.study.kafka.component;
 
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.kafka.config.KafkaTopics;
@@ -19,22 +20,22 @@ final class KafkaEventHeaders {
     }
 
     static String eventId(Headers headers) {
-        var header = headers.lastHeader(KafkaTopics.EVENT_ID_HEADER);
+        Header header = headers.lastHeader(KafkaTopics.EVENT_ID_HEADER);
         return header == null || header.value() == null ? null : new String(header.value(), StandardCharsets.UTF_8);
     }
 
     static String traceId(Headers headers) {
-        var header = headers.lastHeader(KafkaTopics.TRACE_HEADER);
+        Header header = headers.lastHeader(KafkaTopics.TRACE_HEADER);
         return header == null ? null : parse(header.value());
     }
 
     // saveBatch filters records but keeps the original DTOs. Indices no longer match after filtering.
     static Map<ChatMessageRequestDto, String> chatTraces(List<ChatMessageRequestDto> messages, List<Map<String, Object>> headers) {
         if (messages == null || headers == null) return Map.of();
-        var result = new IdentityHashMap<ChatMessageRequestDto, String>();
+        IdentityHashMap<ChatMessageRequestDto, String> result = new IdentityHashMap<>();
         int count = Math.min(messages.size(), headers.size());
         for (int i = 0; i < count; i++) {
-            var record = headers.get(i);
+            Map<String, Object> record = headers.get(i);
             if (record == null) continue;
             String id = parse(record.get(KafkaTopics.TRACE_HEADER));
             if (id != null) result.put(messages.get(i), id);

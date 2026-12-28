@@ -116,7 +116,7 @@ public final class KeyboardSearch {
     }
 
     private static char combine(Map<Character, String> compounds, char first, char second) {
-        for (var entry : compounds.entrySet()) {
+        for (Map.Entry<Character, String> entry : compounds.entrySet()) {
             String pair = entry.getValue();
             if (pair.charAt(0) == first && pair.charAt(1) == second) return entry.getKey();
         }

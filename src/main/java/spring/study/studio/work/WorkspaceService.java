@@ -7,10 +7,13 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 import spring.study.studio.Marks;
+import spring.study.studio.MemberMark;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 import static spring.study.studio.Checks.require;
@@ -27,9 +30,9 @@ public class WorkspaceService {
     private static final spring.study.studio.MemberMark.Kind LAYOUT=spring.study.studio.MemberMark.Kind.HOME_LAYOUT;
 
     public Layout layout(Member owner) {
-        var entry=marks.get(owner,LAYOUT,"home");
+        MemberMark entry = marks.get(owner,LAYOUT,"home");
         if (entry==null) return new Layout(SECTIONS,List.of());
-        var items=java.util.Arrays.stream(entry.getLabel().split(",")).map(Integer::valueOf).toList();
+        List<Integer> items = java.util.Arrays.stream(entry.getLabel().split(",")).map(Integer::valueOf).toList();
         return new Layout(items.stream().map(i->Math.abs(i)-1).toList(),items.stream().filter(i->i<0).map(i->-i-1).toList());
     }
 
@@ -45,8 +48,8 @@ public class WorkspaceService {
     public record Focus(int minutes, long remaining, long today, long week) {}
 
     public Activity activity(Member owner, YearMonth month) {
-        var start = month.atDay(1).atStartOfDay();
-        var end = start.plusMonths(1);
+        LocalDateTime start = month.atDay(1).atStartOfDay();
+        LocalDateTime end = start.plusMonths(1);
         long completed = em.createQuery("""
                 select count(t) from todo t where t.member = :owner and t.completedAt >= :start and t.completedAt < :end
                 """, Long.class).setParameter("owner", owner).setParameter("start", start).setParameter("end", end).getSingleResult();
@@ -70,7 +73,7 @@ public class WorkspaceService {
     }
 
     private Focus focus(Member owner, LocalDateTime now) {
-        var today = now.toLocalDate().atStartOfDay();
+        LocalDateTime today = now.toLocalDate().atStartOfDay();
         // The member lock on writes ensures only one session can end in the future.
         return em.createQuery("""
                 select coalesce(max(case when f.endsAt > :now then f.minutes else 0 end), 0), max(f.endsAt),
@@ -92,8 +95,8 @@ public class WorkspaceService {
 
     public List<Breakdown> week(Member me,int weeksAgo) {
         require(weeksAgo>=0 && weeksAgo<=52,"회고 기간을 확인해 주세요.");
-        var now=ServiceTime.now();
-        var start=now.toLocalDate().with(java.time.DayOfWeek.MONDAY).minusWeeks(weeksAgo).atStartOfDay();
+        LocalDateTime now = ServiceTime.now();
+        LocalDateTime start = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).minusWeeks(weeksAgo).atStartOfDay();
         return em.createQuery("""
                 select f.sourceKind,coalesce(t.content,g.body),sum(f.minutes)
                 from FocusSession f
@@ -107,22 +110,22 @@ public class WorkspaceService {
     }
 
     public List<Target> targets(Member me) {
-        var totals = new java.util.HashMap<String,Long>();
-        var now = ServiceTime.now();
-        var monday = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).atStartOfDay();
-        for (var r:em.createQuery("""
+        HashMap<String, Long> totals = new HashMap<>();
+        LocalDateTime now = ServiceTime.now();
+        LocalDateTime monday = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).atStartOfDay();
+        for (Object[] r : em.createQuery("""
                 select f.sourceKind,f.sourceId,sum(f.minutes) from FocusSession f where f.owner=:me
                 and f.endsAt between :start and :now and f.sourceId is not null group by f.sourceKind,f.sourceId
                 """,Object[].class).setParameter("me",me).setParameter("start",monday).setParameter("now",now).getResultList())
             totals.put(r[0]+"-"+r[1],(Long)r[2]);
-        var result = new java.util.ArrayList<Target>();
-        for (var r:em.createQuery("""
+        ArrayList<Target> result = new ArrayList<>();
+        for (Object[] r : em.createQuery("""
                 select t.id,t.content,t.completed from todo t where t.member=:me and
                 (t.completed=false or exists (select f.id from FocusSession f where f.owner=:me and f.sourceKind='TODO'
                   and f.sourceId=t.id and f.endsAt>=:start)) order by t.completed,t.dueDate asc nulls last,t.id desc
                 """,Object[].class).setParameter("me",me).setParameter("start",monday).getResultList())
             result.add(new Target("TODO",(Long)r[0],(String)r[1],null,totals.getOrDefault("TODO-"+r[0],0L)));
-        for (var r:em.createQuery("""
+        for (Object[] r : em.createQuery("""
                 select t.id,t.body,t.room.roomId from RoomTask t where t.assignee=:me and
                 exists(select c.room.id from ChatRoomMember c where c.member=:me and c.room=t.room)
                 and (t.done=false or t.completedAt>=:start) order by t.done,t.due asc nulls last,t.id desc
@@ -135,13 +138,13 @@ public class WorkspaceService {
     public Focus start(Member owner, int minutes,String kind,Long id,boolean rooftop) {
         require(minutes >= 5 && minutes <= 90, "5~90분 사이로 설정해 주세요.");
         marks.lock(owner);
-        var now = ServiceTime.now();
-        var previous = focus(owner, now);
+        LocalDateTime now = ServiceTime.now();
+        Focus previous = focus(owner, now);
         require(previous.minutes() == 0, "이미 진행 중인 타이머가 있습니다.");
-        var session = new FocusSession();
+        FocusSession session = new FocusSession();
         if (kind!=null || id!=null) {
             require(id!=null && ("TODO".equals(kind) || "TASK".equals(kind)), "할 일을 선택해 주세요.");
-            var hql = "TODO".equals(kind) ? "select count(t) from todo t where t.member=:me and t.id=:id" :
+            String hql = "TODO".equals(kind) ? "select count(t) from todo t where t.member=:me and t.id=:id" :
                 "select count(t) from RoomTask t where t.assignee=:me and t.id=:id and exists(select c.room.id from ChatRoomMember c where c.room=t.room and c.member=:me)";
             require(em.createQuery(hql,Long.class).setParameter("me",owner).setParameter("id",id).getSingleResult()==1,"할 일을 찾을 수 없습니다.");
         }

@@ -111,22 +111,22 @@ public class DiscoverPosts {
         boolean acquired = false;
         Map<Long,Long> full = null;
         try {
-            var cached = redis.opsForZSet().reverseRange(key,0,299);
+            Set<String> cached = redis.opsForZSet().reverseRange(key,0,299);
             boolean cold = cached == null || cached.isEmpty();
             if (!cold && !Boolean.TRUE.equals(redis.hasKey(key+":dirty"))) return ids(cached);
             acquired = Boolean.TRUE.equals(cache.claim(key+":lock",token,Duration.ofSeconds(10)));
             if (!acquired && !cold) return ids(cached);
             if (acquired) {
                 String version = redis.opsForValue().get(key+":version");
-                var dirty = redis.opsForSet().members(key+":dirty");
-                var args = new ArrayList<>(List.of(version == null ? "0" : version,cold ? "full" : "partial",token));
+                Set<String> dirty = redis.opsForSet().members(key+":dirty");
+                ArrayList<String> args = new ArrayList<>(List.of(version == null ? "0" : version,cold ? "full" : "partial",token));
                 Map<Long,Long> rows = new LinkedHashMap<>();
                 if (cold) {
                     full = scores(since,now,null);
                     rows.putAll(full);
                 } else if (dirty != null && !dirty.isEmpty()) {
                     dirty.forEach(id -> rows.put(Long.parseLong(id),0L));
-                    var values = new ArrayList<Object>(List.of(since,now));
+                    ArrayList<Object> values = new ArrayList<>(List.of(since,now));
                     values.addAll(dirty);
                     db.query(SCORE + " and a.subject in (" + String.join(",",Collections.nCopies(dirty.size(),"?"))
                             + ") group by a.subject", rs -> { rows.put(rs.getLong(1),rs.getLong(2)); },values.toArray());
@@ -134,7 +134,7 @@ public class DiscoverPosts {
                 rows.forEach((id,score) -> { args.add(id.toString()); args.add(score.toString()); });
                 redis.execute(UPDATE,List.of(key,key+":version",key+":dirty",key+":lock"),args.toArray());
                 if (full != null) return List.copyOf(full.keySet());
-                var result = redis.opsForZSet().reverseRange(key,0,299);
+                Set<String> result = redis.opsForZSet().reverseRange(key,0,299);
                 if (result != null && !result.isEmpty()) return ids(result);
             }
         } catch (DataAccessException | NumberFormatException unavailable) {
@@ -165,12 +165,12 @@ public class DiscoverPosts {
                     cache.read("interests:" + viewer.getId(),300,Interests.class,
                             () -> new Interests(scores(now - 30*DAY,now,viewer.getId()))).points();
             if (!mine.isEmpty()) {
-                var authors = new HashMap<Long,Long>();
-                var history = em.createQuery("select b.id,b.member.id from board b where b.id in :ids" + ALLOWED,
+                HashMap<Long, Long> authors = new HashMap<>();
+                List<Object[]> history = em.createQuery("select b.id,b.member.id from board b where b.id in :ids" + ALLOWED,
                                 Object[].class).setParameter("ids",mine.keySet()).setParameter("viewer",viewer).getResultList();
-                for (var row : history) authors.merge((Long)row[1],mine.get((Long)row[0]),Long::sum);
+                for (Object[] row : history) authors.merge((Long)row[1],mine.get((Long)row[0]),Long::sum);
                 authors.remove(viewer.getId());
-                var favorites = authors.entrySet().stream().sorted(Map.Entry.<Long,Long>comparingByValue().reversed())
+                List<Long> favorites = authors.entrySet().stream().sorted(Map.Entry.<Long,Long>comparingByValue().reversed())
                         .limit(8).map(Map.Entry::getKey).toList();
                 if (!favorites.isEmpty()) candidates.addAll(em.createQuery("""
                         select b.id from board b where b.member.id in :authors
@@ -182,7 +182,7 @@ public class DiscoverPosts {
         candidates.removeAll(mine.keySet());
         if (candidates.isEmpty()) return List.of();
         // Cached IDs never authorize a read. Recheck publication, audience, price and mute on every response.
-        var visible = em.createQuery("""
+        Map<Long, BoardSearchHit> visible = em.createQuery("""
                 select new spring.study.board.dto.BoardSearchHit(b.id,b.member.name,substring(b.content,1,120))
                 from board b where b.id in :ids
                 """ + ALLOWED + (range == Range.PERSONAL ? " and b.member<>:viewer" : ""),BoardSearchHit.class)

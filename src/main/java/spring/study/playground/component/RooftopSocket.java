@@ -20,6 +20,7 @@ import spring.study.member.dto.MemberChangedEvent;
 import spring.study.member.dto.MemberDeletedEvent;
 import spring.study.member.entity.Member;
 import spring.study.playground.entity.AvatarLook;
+import spring.study.playground.entity.AvatarProfile;
 import spring.study.playground.facade.AvatarFacade;
 import spring.study.playground.service.RooftopHistoryService;
 import spring.study.common.component.RateLimit;
@@ -28,7 +29,9 @@ import spring.study.common.exception.RateLimitExceeded;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.*;
 
 @Component
@@ -77,7 +80,7 @@ public class RooftopSocket extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-        var login = (RooftopAccess.Login) session.getAttributes().get(RooftopAccess.LOGIN);
+        RooftopAccess.Login login = (RooftopAccess.Login) session.getAttributes().get(RooftopAccess.LOGIN);
         Member member = login == null ? null : access.current(login);
         if (member == null) {
             session.close(SIGN_IN);
@@ -87,7 +90,7 @@ public class RooftopSocket extends TextWebSocketHandler {
         Client client = new Client(session, login);
         clients.put(session.getId(), client);
         try {
-            var admission = visits.enter(session.getId(), member.getId(), RooftopAccess.publicName(member));
+            RooftopRoom.Admission admission = visits.enter(session.getId(), member.getId(), RooftopAccess.publicName(member));
             send(client, "welcome", admission);
             client.ready = true;
             room.refresh();
@@ -208,11 +211,11 @@ public class RooftopSocket extends TextWebSocketHandler {
 
     private void relayVoice(String connection, int round, JsonNode data) {
         String to = field(data, "to");
-        var route = room.voiceRoute(connection, round, to);
+        RooftopRoom.VoiceRoute route = room.voiceRoute(connection, round, to);
         if (route == null) return; // The peer may have left while ICE candidates were being gathered.
         String kind = field(data, "kind");
         String sdp = field(data, "sdp");
-        var media = sdp.lines().filter(line -> line.startsWith("m=")).toList();
+        List<String> media = sdp.lines().filter(line -> line.startsWith("m=")).toList();
         if (!(kind.equals("offer") || kind.equals("answer")) || sdp.length() > 24 * 1024
                 || !sdp.startsWith("v=0") || media.size() != 1 || !media.get(0).startsWith("m=audio ")) {
             throw new IllegalArgumentException("음성 연결 정보를 확인해 주세요.");
@@ -252,7 +255,7 @@ public class RooftopSocket extends TextWebSocketHandler {
                 AvatarLook outfit = OutfitReader.read(data.path("look"));
                 growth.checkReward(member.getId(), outfit);
                 String name = data.has("characterName") ? field(data, "characterName") : null;
-                var avatar = avatars.save(member.getId(), outfit, name);
+                AvatarProfile avatar = avatars.save(member.getId(), outfit, name);
                 room.customize(id, avatar);
                 if (name == null) send(client, "saved", avatar.look());
                 else send(client, "avatarSaved", avatar);
@@ -279,7 +282,7 @@ public class RooftopSocket extends TextWebSocketHandler {
 
     private void showProgress(Client client) {
         try {
-            var snapshot = growth.progress(client.login.memberId());
+            RooftopGrowth.Progress snapshot = growth.progress(client.login.memberId());
             if (snapshot != null) send(client, "progress", snapshot);
         } catch (IOException | RuntimeException failure) {
             log.warn("Unable to refresh rooftop progress", failure);
@@ -293,7 +296,7 @@ public class RooftopSocket extends TextWebSocketHandler {
 
     private void flushResults() {
         try {
-            var updated = results.flush(now());
+            Set<Long> updated = results.flush(now());
             if (!updated.isEmpty()) {
                 clients.values().stream().filter(c -> c.ready && updated.contains(c.login.memberId()))
                         .forEach(this::showProgress);
@@ -307,7 +310,7 @@ public class RooftopSocket extends TextWebSocketHandler {
     void broadcast() {
         try {
             long now = now();
-            for (var update : room.battleUpdates(now)) {
+            for (RooftopRoom.BattleUpdate update : room.battleUpdates(now)) {
                 Client client = clients.get(update.connection());
                 if (client == null || !client.ready) continue;
                 try {
@@ -316,9 +319,9 @@ public class RooftopSocket extends TextWebSocketHandler {
                     close(client, CloseStatus.SERVER_ERROR);
                 }
             }
-            var frame = room.tick(now);
+            RooftopRoom.Frame frame = room.tick(now);
             if (frame == null) return;
-            var message = packet("frame", frame);
+            TextMessage message = packet("frame", frame);
             for (Client client : clients.values()) {
                 if (!client.ready) continue;
                 try {

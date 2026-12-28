@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import spring.study.account.service.AccountService;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @lombok.extern.slf4j.Slf4j
 @Component
@@ -19,7 +20,7 @@ public class AccountMaturityScheduler {
         String after = "";
         int size = 100;
         while (true) {
-            var due = accountService.dueForMaturity(now, after, size);
+            List<String> due = accountService.dueForMaturity(now, after, size);
             for (String number : due) {
                 try {
                     accountService.markMatured(number, now);

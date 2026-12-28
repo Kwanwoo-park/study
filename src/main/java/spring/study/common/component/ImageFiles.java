@@ -1,6 +1,7 @@
 package spring.study.common.component;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.springframework.util.StringUtils;
@@ -8,6 +9,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -45,8 +47,9 @@ public final class ImageFiles {
     }
 
     private static boolean isPhoto(MultipartFile file) {
-        try (InputStream bytes = file.getInputStream(); var stream = new MemoryCacheImageInputStream(bytes)) {
-            var readers = ImageIO.getImageReaders(stream);
+        try (InputStream bytes = file.getInputStream();
+             MemoryCacheImageInputStream stream = new MemoryCacheImageInputStream(bytes)) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
             if (!readers.hasNext()) return false;
             ImageReader reader = readers.next();
             try {
@@ -69,7 +72,7 @@ public final class ImageFiles {
                     if (frame == MAX_FRAMES || width < 1 || height < 1 || width > 16384 || height > 16384
                             || area > MAX_PIXELS || pixels > MAX_ANIMATED_PIXELS) return false;
                     // Bound the decoded buffer while checking that a frame can actually be read.
-                    var params = reader.getDefaultReadParam();
+                    ImageReadParam params = reader.getDefaultReadParam();
                     int step = Math.max(width, height) / 1024 + 1;
                     params.setSourceSubsampling(step, step, 0, 0);
                     reader.read(frame, params).flush();

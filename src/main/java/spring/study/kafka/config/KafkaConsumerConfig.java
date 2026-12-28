@@ -145,7 +145,7 @@ public class KafkaConsumerConfig {
     @Bean("pushKafkaListenerContainerFactory")
     public ConcurrentKafkaListenerContainerFactory<String, Notification> pushListenerFactory(
             KafkaEventLogRetryListener logs, @Qualifier("kafkaRecoveryTemplate") KafkaTemplate<String, Object> template) {
-        var factory = notifications(logs, recoverer(template, true));
+        ConcurrentKafkaListenerContainerFactory<String, Notification> factory = notifications(logs, recoverer(template, true));
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         return factory;
     }

@@ -76,13 +76,13 @@ public class ChatChanges {
         long head = current(owner);
         if (after == null || after > head || after < 0) return new Page(head, false, after != null, List.of());
         if (after == head) return new Page(head, false, false, List.of());
-        var records = db.query("select * from chat_change where owner_id=? and revision>? order by revision limit 101",
+        List<Event> records = db.query("select * from chat_change where owner_id=? and revision>? order by revision limit 101",
                 (r,n) -> new Event(r.getLong("revision"), r.getString("room_key"), r.getString("kind"),
                         r.getString("message_key"), r.getString("actor"), r.getBoolean("own_event")), owner, after);
         if (records.isEmpty()) return new Page(head, false, true, List.of());
         for(int i=0;i<records.size();i++)
             if(records.get(i).cursor()!=after+i+1) return new Page(head,false,true,List.of());
-        var page = records.subList(0, Math.min(100, records.size()));
+        List<Event> page = records.subList(0, Math.min(100, records.size()));
         return new Page(page.get(page.size()-1).cursor(), records.size()>100, false, page);
     }
 

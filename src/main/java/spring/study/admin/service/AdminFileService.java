@@ -17,8 +17,10 @@ import spring.study.admin.component.AdminFileMetadata.Target;
 import spring.study.admin.component.AdminFileStorage;
 import spring.study.admin.dto.AdminFileResponseDto;
 import spring.study.admin.dto.Download;
+import spring.study.admin.entity.AdminFile;
 import spring.study.admin.repository.AdminFileRepository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -44,7 +46,7 @@ public class AdminFileService {
         String name = safeFilename(file.getOriginalFilename());
         storage.verifyUploadBucket();
         Target target = prepare(name);
-        var completion = new AdminFileMetadata.Completion();
+        AdminFileMetadata.Completion completion = new AdminFileMetadata.Completion();
         String version = storage.put(target.id(), name, file);
         try {
             return metadataStore.store(target, version, file.getSize(), uploadedBy, completion);
@@ -56,7 +58,8 @@ public class AdminFileService {
     }
 
     private Target prepare(String name) {
-        var head = adminFileRepository.findFirstProjectedByOriginalFilenameOrderByCreatedAtDescIdDesc(name);
+        Optional<AdminFileRepository.Head> head =
+                adminFileRepository.findFirstProjectedByOriginalFilenameOrderByCreatedAtDescIdDesc(name);
         if (head.isEmpty()) return new Target(name, UUID.randomUUID().toString(), null);
         String id = head.get().getId();
         String version = head.get().getS3VersionId();
@@ -67,7 +70,7 @@ public class AdminFileService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Download download(String id) {
         validateId(id);
-        var file = adminFileRepository.findById(id).orElseThrow(this::notFound);
+        AdminFile file = adminFileRepository.findById(id).orElseThrow(this::notFound);
         return new Download(AdminFileResponseDto.from(file), storage.open(id, file.getS3VersionId()));
     }
 

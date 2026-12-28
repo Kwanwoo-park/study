@@ -6,7 +6,7 @@ public enum BattleElement {
     WATER, FIRE, EARTH, AIR, ELECTRIC, GRASS;
 
     public static BattleElement random() {
-        var elements = values();
+        BattleElement[] elements = values();
         return elements[ThreadLocalRandom.current().nextInt(elements.length)];
     }
 

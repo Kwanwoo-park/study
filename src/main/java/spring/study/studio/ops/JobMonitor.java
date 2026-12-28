@@ -66,7 +66,7 @@ public class JobMonitor {
     public Object observe(ProceedingJoinPoint call) throws Throwable {
         String name = call.getTarget().getClass().getName();
         name = name.substring(name.lastIndexOf('.') + 1) + "." + call.getSignature().getName();
-        var state = states.computeIfAbsent(name, key -> new State());
+        State state = states.computeIfAbsent(name, key -> new State());
         if (!state.begin()) return null;
         Instant now = Instant.now();
         long start = System.nanoTime();
@@ -85,10 +85,10 @@ public class JobMonitor {
     }
 
     private Map<String, ScheduledTask> registered() {
-        var tasks = new TreeMap<String, ScheduledTask>();
-        var processor = scheduler.getIfAvailable();
+        TreeMap<String, ScheduledTask> tasks = new TreeMap<>();
+        ScheduledAnnotationBeanPostProcessor processor = scheduler.getIfAvailable();
         if (processor == null) return tasks;
-        for (var task : processor.getScheduledTasks()) {
+        for (ScheduledTask task : processor.getScheduledTasks()) {
             // Spring wraps the runnable to track outcomes; the task description retains the qualified method name.
             String method = task.getTask().toString();
             if (!method.startsWith("spring.study.")) continue;
@@ -99,14 +99,14 @@ public class JobMonitor {
     }
 
     public List<Job> snapshot() {
-        var result = new ArrayList<Job>();
+        ArrayList<Job> result = new ArrayList<>();
         registered().forEach((name, task) -> result.add(states.computeIfAbsent(name, key -> new State()).view(name, task.nextExecution())));
         return result;
     }
 
     public void trigger(String name) {
         if (!MANUAL.contains(name)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        var task = registered().get(name);
+        ScheduledTask task = registered().get(name);
         if (task == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         states.computeIfAbsent(name, key -> new State()).request();
         task.getTask().getRunnable().run();

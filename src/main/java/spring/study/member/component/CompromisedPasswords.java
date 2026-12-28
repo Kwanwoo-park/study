@@ -51,17 +51,17 @@ public class CompromisedPasswords {
     }
 
     String range(String prefix) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(URI.create("https://api.pwnedpasswords.com/range/" + prefix))
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.pwnedpasswords.com/range/" + prefix))
                 .header("Add-Padding", "true").header("User-Agent", "Study-Password-Check")
                 .timeout(Duration.ofSeconds(3)).GET().build();
-        var response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.US_ASCII));
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.US_ASCII));
         if (response.statusCode() != 200) throw new IOException();
         return response.body();
     }
 
     static boolean listed(String response, String suffix) throws IOException {
         if (response.isBlank() || response.length() > 256 * 1024) throw new IOException();
-        for (var line : response.lines().toList()) {
+        for (String line : response.lines().toList()) {
             if (!line.matches("[0-9a-fA-F]{35}:[0-9]{1,12}")) throw new IOException();
             if (suffix.equalsIgnoreCase(line.substring(0, 35)) && Long.parseLong(line.substring(36)) > 0) return true;
         }

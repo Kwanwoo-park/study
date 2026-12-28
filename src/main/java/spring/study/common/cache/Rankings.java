@@ -3,6 +3,7 @@ package spring.study.common.cache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -33,7 +34,7 @@ public class Rankings {
         String key = "study:rank:" + name;
         String token = UUID.randomUUID().toString();
         try {
-            var cached = redis.opsForZSet().reverseRangeWithScores(key,0,300);
+            Set<ZSetOperations.TypedTuple<String>> cached = redis.opsForZSet().reverseRangeWithScores(key,0,300);
             if (cached != null && !cached.isEmpty()) {
                 return cached.stream().filter(row -> !"empty".equals(row.getValue()))
                         .map(row -> new Score(Long.parseLong(row.getValue().substring(4)),row.getScore().longValue()))
@@ -44,11 +45,11 @@ public class Rankings {
         }
         if (!Boolean.TRUE.equals(cache.claim(key + ":lock", token, Duration.ofSeconds(10)))) return load.get();
         try {
-            var rows = load.get();
+            List<Score> rows = load.get();
             if (rows.size() > 300) return rows;
             List<String> args = new ArrayList<>(List.of(token,Integer.toString(seconds)));
             int order = 9999;
-            for (var row : rows) {
+            for (Score row : rows) {
                 args.add(Long.toString(row.points()));
                 args.add(Integer.toString(order--) + row.id());
             }

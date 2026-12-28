@@ -42,7 +42,7 @@ public class ForbiddenService {
         if (risk == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "금칙어 위험도를 선택해주세요");
         }
-        var approved = Forbidden.builder().word(checkRequestedWord(word)).risk(risk).status(Status.APPROVAL).build();
+        Forbidden approved = Forbidden.builder().word(checkRequestedWord(word)).risk(risk).status(Status.APPROVAL).build();
         try {
             return forbiddenRepository.saveAndFlush(approved);
         } catch (DataIntegrityViolationException duplicate) {

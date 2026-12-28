@@ -18,7 +18,7 @@ public class WorkReview {
     public record Summary(List<Waiting> waiting,List<Failure> failures,Map<String,Long> checks,Map<String,Long> usage) {}
 
     public Summary summary() {
-        var failures=em.createQuery("""
+        List<Failure> failures = em.createQuery("""
                 select i.requestMethod,i.requestPath,i.httpStatus,i.exceptionType,sum(i.occurrenceCount),
                        min(coalesce(i.firstAt,i.occurredAt)),max(i.occurredAt)
                 from SystemIncident i where i.acknowledged=false
@@ -29,30 +29,30 @@ public class WorkReview {
     }
 
     public List<Waiting> waiting() {
-        var now=ServiceTime.now();
-        var delays=new ArrayList<Waiting>();
-        var chats=em.createQuery("""
+        LocalDateTime now = ServiceTime.now();
+        ArrayList<Waiting> delays = new ArrayList<>();
+        List<Object[]> chats = em.createQuery("""
                 select s.id,s.sendAt,s.failed from ScheduledChat s where s.failed=true or s.sendAt<=:now order by s.sendAt
                 """,Object[].class).setParameter("now",now).setMaxResults(20).getResultList();
         chats.forEach(r->add(delays,"CHAT",r,(boolean)r[2],now));
-        var posts=em.unwrap(org.hibernate.Session.class).createNativeQuery("""
+        List<Object[]> posts = em.unwrap(org.hibernate.Session.class).createNativeQuery("""
                 select board_id,release_at from board where publication='SCHEDULED' and release_at<=?1 order by release_at
                 """,Object[].class).setParameter(1,now).setMaxResults(20).getResultList();
         posts.forEach(r->add(delays,"POST",r,false,now));
-        var alerts=em.createQuery("""
+        List<Object[]> alerts = em.createQuery("""
                 select t.id,t.remindAt from todo t where t.remindAt<=:now order by t.remindAt
                 """,Object[].class).setParameter("now",now).setMaxResults(20).getResultList();
         alerts.forEach(r->add(delays,"TODO",r,false,now));
-        var meetings=em.createQuery("""
+        List<Object[]> meetings = em.createQuery("""
                 select p.id,p.meetingAt from ChatPoll p where p.meetingRemindedAt is null and
                 p.meetingAt>:now and p.meetingAt<=:soon order by p.meetingAt
                 """,Object[].class).setParameter("now",now).setParameter("soon",now.plusMinutes(30)).setMaxResults(20).getResultList();
         meetings.forEach(r->add(delays,"MEETING",new Object[]{r[0],((LocalDateTime)r[1]).minusMinutes(30)},false,now));
-        var responses=em.createQuery("""
+        List<Object[]> responses = em.createQuery("""
                 select p.id,p.responseDueAt from ChatPoll p where p.responseDueAt<=:now order by p.responseDueAt
                 """,Object[].class).setParameter("now",now).setMaxResults(20).getResultList();
         responses.forEach(r->add(delays,"RSVP",r,false,now));
-        var tasks=em.createQuery("""
+        List<Object[]> tasks = em.createQuery("""
                 select t.id,t.due from RoomTask t where t.done=false and t.due<:today and t.remindedAt is null order by t.due
                 """,Object[].class).setParameter("today",now.toLocalDate()).setMaxResults(20).getResultList();
         tasks.forEach(r->add(delays,"TASK",new Object[]{r[0],((LocalDate)r[1]).plusDays(1).atStartOfDay()},false,now));
@@ -61,7 +61,7 @@ public class WorkReview {
     }
 
     private void add(List<Waiting> list,String kind,Object[] row,boolean failed,LocalDateTime now) {
-        var due=row[1] instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : (LocalDateTime)row[1];
+        LocalDateTime due = row[1] instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : (LocalDateTime)row[1];
         list.add(new Waiting(kind,row[0].toString(),due,failed,Math.max(0,Duration.between(due,now).toSeconds())));
     }
 
@@ -70,7 +70,7 @@ public class WorkReview {
     }
 
     private Map<String,Long> checks() {
-        var result=new LinkedHashMap<String,Long>();
+        LinkedHashMap<String, Long> result = new LinkedHashMap<>();
         result.put("참여자 수 불일치",count("from room r where r.count<>(select count(*) from ChatRoomMember c where c.room=r)"));
         result.put("방장 없는 그룹",count("""
                 from room r where (r.directRoom=false or (r.directRoom is null and r.name not like '%@% %@%'))
@@ -98,7 +98,7 @@ public class WorkReview {
     }
 
     private Map<String,Long> usage() {
-        var stats=new LinkedHashMap<String,Long>();
+        LinkedHashMap<String, Long> stats = new LinkedHashMap<>();
         stats.put("공유 중인 메모",em.createQuery("select count(distinct g.memo.id) from MemoGrant g",Long.class).getSingleResult());
         stats.put("편집 허용 공유",count("from MemoGrant g where g.editable=true"));
         stats.put("모임 응답",count("""
@@ -107,7 +107,7 @@ public class WorkReview {
         stats.put("모임 응답 대상",count("from ChatPoll p,ChatRoomMember c where c.room=p.room and p.meetingAt is not null"));
         stats.put("완료한 그룹 할 일",count("from RoomTask t where t.done=true"));
         stats.put("전체 그룹 할 일",count("from RoomTask"));
-        var totals=em.createQuery("""
+        Object[] totals = em.createQuery("""
                 select count(*),sum(case when t.done=true and cast(t.completedAt as LocalDate)<=t.due then 1 else 0 end)
                 from RoomTask t where t.meetingId is not null and t.due<:today
                 """,Object[].class).setParameter("today",ServiceTime.today()).getSingleResult();

@@ -33,11 +33,11 @@ enum BattleMove {
     }
 
     private static Map<BattleElement, Skill> skills() {
-        var skills = new EnumMap<BattleElement, Skill>(BattleElement.class);
+        EnumMap<BattleElement, Skill> skills = new EnumMap<>(BattleElement.class);
         for (BattleMove move : values()) {
             if (move.element == null) continue;
-            var vs = new EnumMap<BattleElement, Power>(BattleElement.class);
-            for (var rival : BattleElement.values()) {
+            EnumMap<BattleElement, Power> vs = new EnumMap<>(BattleElement.class);
+            for (BattleElement rival : BattleElement.values()) {
                 int percent = move.element.powerAgainst(rival);
                 int damage = Math.round(move.damage * percent / 100f);
                 int boosted = Math.round(move.boosted * percent / 100f);

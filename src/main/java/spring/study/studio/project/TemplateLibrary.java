@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,7 +36,7 @@ public class TemplateLibrary {
 
     static void checkPublication(EntityManager em, PlanTemplate t) {
         if (t.versionKey == null) return;
-        var blocked = em.createQuery("select t.id from PlanTemplate t where t.id=:id and "+RESTRICTED,Long.class)
+        Long blocked = em.createQuery("select t.id from PlanTemplate t where t.id=:id and "+RESTRICTED,Long.class)
                 .setParameter("id",t.id).getSingleResultOrNull();
         require(blocked == null, "관리자가 공유를 종료한 버전이에요. 본문을 수정해 주세요.");
     }
@@ -56,7 +57,7 @@ public class TemplateLibrary {
     }
 
     private PlanTemplate own(Member me, long id, LockModeType mode) {
-        var t = found(em.find(PlanTemplate.class, id, mode));
+        PlanTemplate t = found(em.find(PlanTemplate.class, id, mode));
         allowed(t.owner.getId().equals(me.getId()));
         return t;
     }
@@ -74,15 +75,15 @@ public class TemplateLibrary {
     }
 
     Offer offerForCopy(Member viewer, UUID key) {
-        var offer = offer(viewer,key,LockModeType.PESSIMISTIC_WRITE);
+        Offer offer = offer(viewer,key,LockModeType.PESSIMISTIC_WRITE);
         allowed(!offer.locked);
         return offer;
     }
 
     private Offer offer(Member viewer, UUID key, LockModeType lock) {
-        var purchased = receipt(viewer, key.toString(), false);
+        TemplatePurchase purchased = receipt(viewer, key.toString(), false);
         if (purchased != null && purchased.refundId == null) return copy(purchased);
-        var t = found(em.createQuery("from PlanTemplate t where t.shareKey=:key", PlanTemplate.class)
+        PlanTemplate t = found(em.createQuery("from PlanTemplate t where t.shareKey=:key", PlanTemplate.class)
                 .setParameter("key", key.toString()).setLockMode(lock).getSingleResultOrNull());
         boolean own = t.owner.getId().equals(viewer.getId());
         if (!own && t.price > 0 && t.versionKey != null && purchased == null) {
@@ -93,8 +94,8 @@ public class TemplateLibrary {
         boolean locked = !own && t.price > 0;
         boolean paused = locked && em.createQuery("select t.id from PlanTemplate t where t.id=:id and " + READY, Long.class)
                 .setParameter("id", t.id).getResultList().isEmpty();
-        var start = ServiceTime.today();
-        var plan = TemplatePlan.read(t.body, start);
+        LocalDate start = ServiceTime.today();
+        TemplatePlan plan = TemplatePlan.read(t.body, start);
         long days = plan.steps().stream().map(TemplatePlan.Step::due).filter(java.util.Objects::nonNull)
                 .mapToLong(date -> Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(start, date) + 1)).max().orElse(0);
         return new Offer(t.title, locked ? null : t.body, t.revision, t.preview, t.price,
@@ -108,7 +109,7 @@ public class TemplateLibrary {
     }
 
     public Document shared(Member viewer, UUID key) {
-        var offer = offer(viewer, key);
+        Offer offer = offer(viewer, key);
         allowed(!offer.locked);
         return new Document(offer.title, offer.body, offer.revision);
     }
@@ -125,13 +126,13 @@ public class TemplateLibrary {
 
     public List<TemplatePlan.Step> preview(Member me, Long templateId, UUID key, java.time.LocalDate start, Long templateRevision) {
         require((key == null) != (templateId == null), "템플릿을 선택해 주세요.");
-        var doc = key == null ? own(me, templateId) : shared(me, key);
+        Document doc = key == null ? own(me, templateId) : shared(me, key);
         if (key == null && templateRevision != null) checkRevision(doc.revision, templateRevision);
         return TemplatePlan.read(doc.body, start).steps();
     }
 
     public void settings(Member me, long id, Settings input) {
-        var t = own(me, id, LockModeType.PESSIMISTIC_WRITE);
+        PlanTemplate t = own(me, id, LockModeType.PESSIMISTIC_WRITE);
         checkRevision(t.revision, input.revision);
         t.starred = input.starred;
         t.tags = input.tags == null || input.tags.isBlank() ? null : text(input.tags, 120);
@@ -144,8 +145,8 @@ public class TemplateLibrary {
     }
 
     public Document snapshot(Member me, long id, long snapshot) {
-        var t = own(me, id, LockModeType.NONE);
-        var r = found(em.createQuery("from TemplateRevision r where r.template=:t and r.id=:id",TemplateRevision.class)
+        PlanTemplate t = own(me, id, LockModeType.NONE);
+        TemplateRevision r = found(em.createQuery("from TemplateRevision r where r.template=:t and r.id=:id",TemplateRevision.class)
                 .setParameter("t", t).setParameter("id",snapshot).getSingleResultOrNull());
         return new Document(r.title, r.body, t.revision);
     }
@@ -160,28 +161,28 @@ public class TemplateLibrary {
 
     private String earlierEdition(PlanTemplate t, String body) {
         // SQL collations can ignore case or accents. Reuse a key only for identical saved text.
-        var versions = em.createQuery("""
+        List<Object[]> versions = em.createQuery("""
                 select distinct r.versionKey,r.body from TemplateRevision r
                 where r.template=:template and r.versionKey is not null and r.body=:body
                 """,Object[].class).setParameter("template",t).setParameter("body",body).getResultList();
-        for (var row : versions) if (body.equals(row[1])) return (String)row[0];
+        for (Object[] row : versions) if (body.equals(row[1])) return (String)row[0];
         // Older snapshots did not retain the key. The original receipt still has the body.
-        var orders = em.createQuery("""
+        List<Object[]> orders = em.createQuery("""
                 select distinct p.versionKey,p.body from TemplatePurchase p
                 where p.sourceId=:id and p.versionKey is not null and p.body=:body
                 """,Object[].class).setParameter("id",t.id).setParameter("body",body).getResultList();
-        for (var row : orders) if (body.equals(row[1])) return (String)row[0];
+        for (Object[] row : orders) if (body.equals(row[1])) return (String)row[0];
         return null;
     }
 
     public long save(Member me, Long id, Document input) {
-        var template = id == null ? new PlanTemplate() : own(me, id, LockModeType.PESSIMISTIC_WRITE);
+        PlanTemplate template = id == null ? new PlanTemplate() : own(me, id, LockModeType.PESSIMISTIC_WRITE);
         checkRevision(template.revision, input.revision);
         String title = text(input.title, 120);
         String body = text(input.body, 20_000);
         TemplatePlan.read(body, ServiceTime.today());
         if (id != null && (!title.equals(template.title) || !body.equals(template.body))) {
-            var old = new TemplateRevision();
+            TemplateRevision old = new TemplateRevision();
             old.template = template;
             old.title = template.title;
             old.body = template.body;
@@ -202,7 +203,7 @@ public class TemplateLibrary {
     }
 
     public void share(Member me, long id, Share input) {
-        var template = own(me, id, LockModeType.PESSIMISTIC_WRITE);
+        PlanTemplate template = own(me, id, LockModeType.PESSIMISTIC_WRITE);
         checkRevision(template.revision, input.revision);
         if (!input.shared) template.unpublish();
         else if (template.shareKey == null) {

@@ -172,7 +172,7 @@ final class RooftopBattle {
 
         Fighter(Avatar avatar, BattleElement rival) {
             this.avatar = avatar;
-            var signature = BattleMove.SKILLS.get(avatar.element());
+            BattleMove.Skill signature = BattleMove.SKILLS.get(avatar.element());
             skill = signature.move();
             power = signature.vs().get(rival);
         }
@@ -239,7 +239,7 @@ final class RooftopBattle {
         }
 
         BattleMove practiceMove(Fighter rival) {
-            var random = ThreadLocalRandom.current();
+            ThreadLocalRandom random = ThreadLocalRandom.current();
             if (last != BattleMove.SHIELD && random.nextInt(100) < (rival.stars == MAX_STARS ? 50 : 16)) return BattleMove.SHIELD;
             if (stars == MAX_STARS && (rival.last == BattleMove.SHIELD || random.nextBoolean())) return BattleMove.METEOR;
             if (heals > 0 && hp <= 45 && random.nextBoolean()) return BattleMove.BLOOM;

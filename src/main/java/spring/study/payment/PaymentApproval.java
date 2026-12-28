@@ -67,7 +67,7 @@ public class PaymentApproval {
                 || !(context.getRequest().getAttribute(JwtAuthenticationFilter.SESSION_ID) instanceof String session)
                 || session.isBlank())
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
-        var binding = new StringBuilder().append(owner.getId()).append('/').append(session)
+        StringBuilder binding = new StringBuilder().append(owner.getId()).append('/').append(session)
                 .append('/').append(RateLimit.email(owner.getEmail()));
         for (Object field : fields) {
             String value = Objects.toString(field, "");

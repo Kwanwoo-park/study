@@ -1,6 +1,7 @@
 package spring.study.chat.service;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -44,11 +45,11 @@ public class ChatMessageImgService {
     public Map<String, List<ChatMessageImg>> imagesByMessage(List<ChatMessageResponseDto> messages) {
         // Preserve empty lists for image messages whose attachments are no longer available.
         Map<String, List<ChatMessageImg>> images = new LinkedHashMap<>();
-        for (var message : messages) {
+        for (ChatMessageResponseDto message : messages) {
             if (message.hasVisibleImages()) images.put(message.getId(), new ArrayList<>());
         }
         if (images.isEmpty()) return images;
-        for (var image : messageImgRepository.findByMessageIdInOrderByIdAsc(images.keySet())) {
+        for (ChatMessageImg image : messageImgRepository.findByMessageIdInOrderByIdAsc(images.keySet())) {
             images.get(image.getMessageId()).add(image);
         }
         return images;
@@ -60,7 +61,7 @@ public class ChatMessageImgService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "올바른 사진 조회 위치를 입력해 주세요");
         }
 
-        var page = messageImgRepository.findVisibleRoomImages(room, viewer, cursor, PageRequest.of(0, 24));
+        Slice<ChatRoomImageResponse> page = messageImgRepository.findVisibleRoomImages(room, viewer, cursor, PageRequest.of(0, 24));
         return new ChatRoomImagesResponse(page.getContent(), PageView.nextBeforeId(page, ChatRoomImageResponse::id));
     }
 
