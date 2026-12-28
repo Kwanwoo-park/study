@@ -200,6 +200,7 @@
         update.hidden = true;
         loadMembers();
         loadPhotos(true);
+        window.chatRoomTools?.refresh();
     }
 
     function open() {
@@ -220,6 +221,7 @@
     function close() {
         if (!opened) return;
         opened = false;
+        window.chatRoomTools?.close();
         generation++;
         closePreview();
         membersRequest?.abort();
@@ -254,7 +256,8 @@
             event.preventDefault();
             close();
         } else if (event.key === 'Tab') {
-            const focusable = Array.from(panel.querySelectorAll('button:not(:disabled), a[href]')).filter(item => !item.hidden);
+            const focusable = Array.from(panel.querySelectorAll('button:enabled, a[href], summary, input:enabled, textarea:enabled, select:enabled'))
+                .filter(item => !item.hidden && item.getClientRects().length);
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
             if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {

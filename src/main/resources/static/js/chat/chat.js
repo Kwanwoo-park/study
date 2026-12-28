@@ -120,6 +120,7 @@ function onConnected() {
     reconnectAttempt = 0;
     reconnectTimer = null;
     client.subscribe("/sub/chat/room/" + roomId, onMessageReceived);
+    window.chatRoomTools?.connect(client);
     client.subscribe('/user/queue/request-limit', frame => {
         const notice = JSON.parse(frame.body);
         socketBlockedUntil = Math.max(socketBlockedUntil, Date.now() + Number(notice.retryAfter) * 1000);
