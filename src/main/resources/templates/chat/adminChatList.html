@@ -10,10 +10,7 @@
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <div class="container admin-chat-list">
-  <div id="notification-banner" class="alert alert-info d-none position-fixed top-0 end-0 m-3" role="alert">
-    <span id="notification-message">새 알림</span>
-    <button type="button" class="btn-close" aria-label="Close">닫기</button>
-  </div>
+  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <h1 id="admin-chat-list-title" class="simple-page-title">채팅방 목록</h1>
   <form method="get" action="/chat/chatList" class="d-flex gap-2 mb-3">
     <input class="form-control" type="search" name="query" maxlength="100" aria-label="방 이름 또는 방 ID" placeholder="방 이름 또는 방 ID" th:value="${query}">
