@@ -13,13 +13,13 @@ public final class DeviceIdentity {
 
     // Client metadata is display-only. Session ownership always comes from the verified JWT.
     public static String platform() {
-        var request = current();
+        HttpServletRequest request = current();
         String value = request == null ? null : request.getHeader("X-Chat-Platform");
-        return value != null && value.matches("MACOS|IOS|ANDROID") ? value : "MOBILE";
+        return value != null && value.matches("MACOS|IOS|ANDROID|WINDOWS|WEB") ? value : "MOBILE";
     }
 
     public static String session() {
-        var request = current();
+        HttpServletRequest request = current();
         if (request == null) return null;
         Object value = request.getAttribute(JwtAuthenticationFilter.SESSION_ID);
         return value instanceof String id && !id.isBlank() ? id : null;

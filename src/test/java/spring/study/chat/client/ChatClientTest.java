@@ -81,6 +81,17 @@ class ChatClientTest {
         assertTrue(changes.page(1,0L).reset());
     }
 
+    @Test void desktopReleasesUseTheirOwnPlatformWithFallbackForUnknownClients() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        ChatDevices devices = new ChatDevices(db, new MockEnvironment().withProperty("chat.release.windows.latest", "2"));
+        request.addHeader("X-Chat-Platform", "WINDOWS");
+        assertEquals("2", devices.release(null).latest());
+        request.removeHeader("X-Chat-Platform");
+        request.addHeader("X-Chat-Platform", "UNKNOWN");
+        assertEquals("MOBILE", DeviceIdentity.platform());
+    }
+
     @Test void devicePreferencesAreSessionBoundAndRetainedOnHeartbeat() {
         ChatDevices devices = new ChatDevices(db,new MockEnvironment());
         MockHttpServletRequest request = new MockHttpServletRequest();
