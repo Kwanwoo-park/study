@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.*;
@@ -48,7 +49,7 @@ public class OpsControls implements HandlerInterceptor, WebMvcConfigurer {
         String route=String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
         if (!Set.of("GET","HEAD","OPTIONS").contains(req.getMethod()) && !route.contains("logout")
                 && maintenance.current().active()) {
-            var login=SecurityContextHolder.getContext().getAuthentication();
+            Authentication login = SecurityContextHolder.getContext().getAuthentication();
             if (login!=null && login.getPrincipal() instanceof Member m && m.getRole()!=Role.ADMIN) {
                 res.setStatus(503);
                 res.setContentType("application/json;charset=UTF-8");
@@ -58,9 +59,9 @@ public class OpsControls implements HandlerInterceptor, WebMvcConfigurer {
         }
         if(!route.startsWith("/api/studio/")) return true;
         res.setHeader("Cache-Control","no-store");
-        for(var group:GROUPS.entrySet()) {
+        for (Map.Entry<String, List<String>> group : GROUPS.entrySet()) {
             if(enabled.getOrDefault(group.getKey(),true)) continue;
-            for(var prefix:group.getValue()) {
+            for (String prefix : group.getValue()) {
                 if(!route.startsWith("/api/studio"+prefix)) continue;
                 spring.study.common.component.BusinessResponse.CONFLICT.expected(res);
                 res.setStatus(409);
@@ -72,9 +73,13 @@ public class OpsControls implements HandlerInterceptor, WebMvcConfigurer {
         return true;
     }
 
+    static boolean isAuditName(String name) {
+        return GROUPS.containsKey(name) || JobMonitor.MANUAL.contains(name);
+    }
+
     @Override public void afterCompletion(HttpServletRequest req,HttpServletResponse res,Object handler,Exception ex) {
         if(Set.of("GET","HEAD","OPTIONS").contains(req.getMethod())) return;
-        var auth=SecurityContextHolder.getContext().getAuthentication();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if(auth==null || !(auth.getPrincipal() instanceof Member member) || member.getRole()!=Role.ADMIN) return;
         String route=String.valueOf(req.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
         if(!(route.startsWith("/admin/") || route.startsWith("/api/admin/") || route.startsWith("/api/studio/admin/")
@@ -84,7 +89,7 @@ public class OpsControls implements HandlerInterceptor, WebMvcConfigurer {
         if(req.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?,?> ids) {
             ids.forEach((key,value)->{
                 String v=String.valueOf(value);
-                if(v.matches("[0-9]{1,18}") || ("name".equals(key) && (GROUPS.containsKey(v) || JobMonitor.MANUAL.contains(v)))) label.append(" ").append(key).append("=").append(v);
+                if(v.matches("[0-9]{1,18}") || ("name".equals(key) && isAuditName(v))) label.append(" ").append(key).append("=").append(v);
             });
         }
         if (route.equals("/api/studio/admin/flags/{name}")) {
