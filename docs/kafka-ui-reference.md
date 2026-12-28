@@ -27,7 +27,7 @@
 
 - `KafkaClusterRepository`: Kafka Admin API 호출, 8초 전체 대기 예산, 10초 메타데이터 캐시.
 - `KafkaClusterService`는 `KafkaClusterRepository`에서 브로커 상태를 조회합니다.
-- `KafkaOperationsFacade`는 브로커 상태와 DB 통계를 합쳐 설정 불일치·복제 지연·리더 부재·처리 지연 경고를 제공합니다. `KafkaOperationsController`는 관리자용 조회와 재발행 요청을 받습니다.
+- `KafkaOperationsApiFacade`는 브로커 상태와 DB 통계를 합쳐 설정 불일치·복제 지연·리더 부재·처리 지연 경고를 제공합니다. `KafkaOperationsController`는 관리자용 조회와 재발행 요청을 받습니다.
 
 한 토픽이나 그룹 조회가 실패해도 확인 가능한 다른 항목은 표시합니다. 예외 원문·접속 설정은 응답에 포함하지 않습니다. 토픽 설정도 보관/복제 관련 허용 목록만 노출하고 sensitive 설정은 제외합니다.
 

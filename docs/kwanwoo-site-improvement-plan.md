@@ -14,10 +14,10 @@
 
 | 우선순위 | 개선 항목 | 확인한 동작과 완료 기준 |
 | --- | --- | --- |
-| P0 | 채팅 구독 권한과 메시지 검증 | REST 조회와 메시지 전송의 방 참여 검사는 구현돼 있다. STOMP 방 구독에는 같은 권한 검사가 없고, 금칙어 검사는 HTTP 사전 검사에 있다. 방 입장·탈퇴에 맞춰 구독을 허용하고, 메시지 저장 경로에서 금칙어 정책을 적용한다. [WebSocket 설정](../src/main/java/spring/study/chat/config/WebSocketConfig.java) · [메시지 전송](../src/main/java/spring/study/chat/facade/ChatSendFacade.java) |
+| P0 | 채팅 구독 권한과 메시지 검증 | REST 조회와 메시지 전송의 방 참여 검사는 구현돼 있다. STOMP 방 구독에는 같은 권한 검사가 없고, 금칙어 검사는 HTTP 사전 검사에 있다. 방 입장·탈퇴에 맞춰 구독을 허용하고, 메시지 저장 경로에서 금칙어 정책을 적용한다. [WebSocket 설정](../src/main/java/spring/study/chat/config/WebSocketConfig.java) · [메시지 전송](../src/main/java/spring/study/chat/facade/ChatSendApiFacade.java) |
 | P0 | 빌드와 실행 설정 분리 | Docker 빌드는 로컬 설정 파일을 JAR에 포함할 수 있다. Compose의 Kafka·TURN 환경 변수와 앱 속성은 매핑이 필요하다. 런타임에 설정을 주입하고, 깨끗한 체크아웃에서 비밀값 없는 이미지 빌드와 기동을 검증한다. [Dockerfile](../Dockerfile) · [앱 설정](../README.md#애플리케이션-설정) |
 | P1 | Refresh Token 교체 원자화 | 웹의 기존 토큰 삭제와 새 토큰 저장은 각각 커밋된다. 저장 중 실패하면 기존 로그인이 끊길 수 있고, 만료 직전 여러 요청이 겹치면 실패한 응답이 성공한 응답의 인증 쿠키를 지울 수 있다. 교체를 한 트랜잭션으로 처리하고 동시 요청 시 성공한 세션이 유지되는지 확인한다. [JWT 필터](../src/main/java/spring/study/jwt/component/JwtAuthenticationFilter.java) · [토큰 저장 서비스](../src/main/java/spring/study/jwt/service/RefreshTokenService.java) |
-| P1 | 채팅 이미지 업로드 완료 처리 | S3 객체와 이미지 행을 저장한 뒤 브라우저가 별도로 STOMP 메시지를 전송한다. 두 요청 사이에 연결이 끊기면 메시지에 연결되지 않은 이미지가 남을 수 있다. 업로드를 회원·채팅방에 연결하고, 전송 확정과 만료 정리를 재시도할 수 있게 한다. [이미지 업로드 흐름](../src/main/java/spring/study/chat/facade/ChatFacade.java) |
+| P1 | 채팅 이미지 업로드 완료 처리 | S3 객체와 이미지 행을 저장한 뒤 브라우저가 별도로 STOMP 메시지를 전송한다. 두 요청 사이에 연결이 끊기면 메시지에 연결되지 않은 이미지가 남을 수 있다. 업로드를 회원·채팅방에 연결하고, 전송 확정과 만료 정리를 재시도할 수 있게 한다. [이미지 업로드 흐름](../src/main/java/spring/study/chat/facade/ChatApiFacade.java) |
 | P1 | Outbox 최종 실패 복구 | Outbox는 재시도 한도에 도달하면 발행 대기 조회에서 제외된다. 관리자 재발행은 소비 실패 기록을 대상으로 한다. 브로커가 복구된 뒤 발행 전 최종 실패도 재처리할 수 있게 하고, 같은 이벤트 ID를 유지한다. [Outbox 발행](../src/main/java/spring/study/kafka/component/KafkaOutboxDispatcher.java) · [Kafka 운영 문서](kafka-operations.md) |
 | P2 | 실제 인프라의 배포 검증 | 기본 테스트는 H2와 테스트 더블을 사용한다. MySQL 스키마 변경 이력을 관리하고 Redis 재시작 시 메모 보존, Kafka 장애 후 재발행, 두 브라우저 간 채팅 구독을 로컬 통합 테스트로 확인한다. [테스트 구성](testing.md) |
 

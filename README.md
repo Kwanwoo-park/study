@@ -1,191 +1,55 @@
 # Study Backend Project
 
-Spring Boot 4.0.10과 Java 17로 구현한 웹·모바일 커뮤니티 서비스입니다.
+사진 게시글을 공유하고, 채팅방에서 모임을 정한 뒤, 프로젝트와 할 일을 함께 관리하는 커뮤니티 서비스입니다. Spring Boot 4.0.10과 Java 17을 사용하며, 이 저장소에 Thymeleaf 웹 화면과 모바일 앱용 API가 함께 있습니다.
 
-소셜 피드, 개인 기록과 할 일, 실시간 채팅·알림, WebRTC 1:1·그룹 음성 통화, 계좌 상품, 신고·제재·상소와 관리자 운영 기능을 제공합니다. MySQL outbox, Kafka, Redis, WebSocket, SSE, Coturn, AWS S3를 사용합니다.
-
-[운영 서비스](https://www.kwanwoo.site)
-
-## 여러 기기의 채팅과 통화
-
-서버 배포 전에 [채팅 클라이언트 연동 절차](docs/chat-clients.md)를 확인합니다. 기기별 설정, 변경 이력 복구, 통화 이어받기, 분할 파일 전송, 알림 동작, 보관 기간과 운영 점검을 설명합니다.
-
-## 목차
-
-- [프로젝트 핵심](#프로젝트-핵심)
-- [시스템 아키텍처](#시스템-아키텍처)
-- [채팅 및 알림 처리 흐름](#채팅-및-알림-처리-흐름)
-- [음성 통화 흐름](#음성-통화-흐름)
-- [주요 기능](#주요-기능)
-- [웹과 모바일 인증](#웹과-모바일-인증)
-- [기술 스택](#기술-스택)
-- [실행 방법](#실행-방법)
-- [TURN 배포 설정](#turn-배포-설정)
-- [테스트](#테스트)
-- [주요 경로](#주요-경로)
-- [운영 및 장애 대응](#운영-및-장애-대응)
+[운영 서비스](https://www.kwanwoo.site) · [로컬 실행](#실행-방법) · [테스트](#테스트) · [모바일 OpenAPI](docs/mobile.openapi.json) · [배포 전 확인](#배포-전-확인)
 
 ## 프로젝트 핵심
 
-- Thymeleaf 웹과 iOS/Android 앱이 같은 도메인 API를 사용합니다.
-- 웹은 `HttpOnly` Cookie JWT, 모바일은 Bearer JWT와 Refresh Token 회전 방식을 사용합니다.
-- 채팅·알림 이벤트는 Kafka 발행 전에 MySQL outbox에 기록해 Kafka 장애 시에도 복구할 수 있습니다.
-- 텍스트 채팅은 메시지와 outbox를 같은 MySQL 트랜잭션에 저장합니다. Kafka의 `roomId` key와 배치 소비를 거쳐 WebSocket으로 전달하며, 재전송과 재접속 복구는 메시지 ID를 기준으로 처리합니다.
-- 알림은 Kafka Consumer가 Redis Pub/Sub에 전달하고 각 서버 인스턴스가 SSE 연결로 전송합니다.
-- 1:1·그룹 음성 통화는 STOMP로 시그널링하고 참여자 간 WebRTC 미디어는 P2P 또는 Coturn으로 전달합니다.
-- Redis Lua script로 통화 생성·상태 전이·종료를 원자적으로 처리합니다.
-- 관리자 화면에서 시스템 자원, outbox 대기/dead letter, 장애 IP와 반복 횟수, 통화 강제 종료를 관리합니다.
-
-## 시스템 아키텍처
-
-![Outbox 기반 채팅과 WebRTC 음성 통화 아키텍처](docs/chat-architecture.svg)
-
-```text
-Web / iOS / Android
-  ├─ REST / Thymeleaf
-  ├─ STOMP WebSocket
-  └─ SSE
-          │
-          ▼
-Spring Boot Application
-  ├─ MySQL : 도메인 데이터, JWT Refresh Token, Kafka outbox
-  ├─ Redis : 접속·통화 상태, 캐시, 메모 초안, 알림 Pub/Sub
-  ├─ Kafka : 채팅·알림 이벤트 전달 및 채팅 batch 소비
-  ├─ AWS S3 : 게시글·채팅·프로필·컬렉션·다이어리 이미지
-  └─ Coturn : WebRTC 직접 연결 실패 시 음성 미디어 중계
-```
-
-### 저장소별 책임
-
-| 구성 요소 | 책임 |
-| --- | --- |
-| MySQL | 회원, 콘텐츠, 개인 기록, 채팅, 알림, 신고·제재, 계좌와 outbox 영속화 |
-| Redis | 온라인·채팅방 접속 상태, 회원 캐시, 통화 상태/TTL, 메모 초안, 알림 Pub/Sub |
-| Kafka | 채팅·알림 이벤트 비동기 전달, `roomId` key로 같은 방의 이벤트를 같은 파티션에 배치 |
-| AWS S3 | 서비스 이미지 저장 |
-| Coturn | 서로 다른 NAT/방화벽 환경에서 WebRTC 미디어 relay |
-
-서버 코드는 `src/main/java/spring/study` 아래 도메인별 패키지에 있습니다. HTTP 요청은 대체로 Controller → Facade → Service → Repository 순서로 처리합니다. `src/main/resources` 아래의 `templates`와 `static/js`에 Thymeleaf 화면과 JavaScript가 있습니다.
-
-### 웹과 API의 공통 처리
-
-| 작업 | 재사용할 코드 | 동작 |
+| 하고 싶은 일 | 시작 위치 | 제공 기능 |
 | --- | --- | --- |
-| 로그인이 필요한 API | `JwtManager.requireMember()` | 로그인 정보가 없거나 차단된 회원이면 `GlobalExceptionHandler`가 HTTP 401과 `result=-10`을 반환합니다. |
-| 비로그인 화면과 별도 응답이 있는 경로 | `JwtManager.getLoginMember()` | 회원이 없으면 `null`을 반환합니다. 각 경로에서 로그인 후 돌아갈 주소나 응답을 결정합니다. |
-| 회원 메뉴 | `MemberNavigation.addTo(model, viewer)` | 현재 로그인한 회원의 이메일과 프로필을 메뉴에 전달합니다. 조회 대상은 별도 모델 속성으로 전달합니다. |
-| 게시글·댓글·답글·채팅 입력 | `ModerationFacade.validate`, `ModeratedContent` | 수정 권한을 먼저 확인하고, 금칙어 검사 결과를 각 API의 응답 코드와 문구로 변환합니다. |
-| 화면 리소스 | `fragments/common` | Bootstrap을 사용하는 화면은 `bootstrapStyles`, jQuery와 Bootstrap 스크립트가 모두 필요한 화면은 `bootstrapScripts`를 포함합니다. 공통 CSS만 필요하면 `commonStyles`를 씁니다. |
-| 게시글 피드·상세·프로필 | `fragments/board-feed`, `fragments/board-modal` | `styles`와 `interactions`에서 댓글·반응·공유에 필요한 리소스를 함께 관리합니다. 프로필만 `withFollow=true`로 팔로우 모달을 추가합니다. |
-| 모바일 로그인 | `MobileAuthFacade`, `LoginSessions` | 비밀번호와 OAuth 인증 후 같은 절차로 세션을 시작합니다. 관리자는 추가 인증을 마쳐야 로그인 시각과 접속 상태를 갱신합니다. |
-| 팔로워·팔로잉·게시글 반응 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
+| 글과 사람 찾기 | [게시글 홈](#피드와-통합-검색) · `/board/main` | 최신 글, 인기·개인 추천, 팔로우 추천, 통합 검색, 내 활동 |
+| 개인 기록 관리 | [내 기록과 할 일](#내-기록과-할-일) · `/todo` | 메모 자동 저장, 비공개 사진 일기, 반복 일정, 집중 타이머, 주간·월간 회고 |
+| 함께 작업하기 | [내 작업실](#내-작업실과-협업) · `/studio` | 개인·채팅방 프로젝트, 칸반, 모임과 회의록, 챌린지, 템플릿 복제 |
+| 대화와 통화 이어가기 | [채팅](#여러-기기의-채팅과-통화) · `/chat/chatList` | 여러 기기 동기화, 파일 전송, 음성·영상 통화, 화면 공유, 웹 알림과 앱 푸시 |
+| 콘텐츠 구매와 정산 | [모의 계좌](#계좌) · `/account` | 입출금·예적금, 유료 게시글, 후원, 더치페이, 템플릿 구매·환불 |
+| 서비스 운영 | [관리자 대시보드](#운영-및-장애-대응) · `/admin/administrator` | 신고·상소, 로그인 보안, 장애 이력, Kafka 재처리, Redis 지표 |
 
-## 채팅 및 알림 처리 흐름
+## 목차
 
-### 텍스트 메시지 저장과 전달
-
-```text
-STOMP /api/chat/message/send
-  └─ ChatSendFacade (TALK)
-       ├─ 방 참여 권한·메시지 길이·ID·금칙어 검증
-       ├─ 한 MySQL 트랜잭션에서 메시지, 방 요약, outbox와 알림 저장
-       └─ 커밋 후 디스패치 요청 → Kafka topic (key = roomId)
-            └─ MessageConsumer → ChatMessageService.saveBatch
-                 └─ 커밋된 메시지를 /sub/chat/room/{roomId}로 전달
-```
-
-- 브라우저는 텍스트와 이미지를 같은 UUID로 다시 보내고 `GET /api/chat/message/{id}/receipt`로 MySQL 저장 여부를 확인할 수 있습니다. 재접속 시 `GET /api/chat/missed`가 마지막 메시지 이후 기록을 시각·ID 순서로 반환합니다.
-- Producer는 `acks=all`과 멱등 발행을 사용합니다. 채팅 소비자는 새 메시지 한 건부터 즉시 가져오며, 준비된 메시지가 여러 건이면 `chat.kafka.batch.max-records` 범위에서 배치로 처리합니다.
-- Consumer는 저장된 텍스트·이미지 메시지를 재사용하고, DB에 없는 입퇴장 이벤트와 이전 버전의 메시지는 배치로 저장합니다. 같은 배치의 중복 ID와 수정·삭제된 메시지의 오래된 생성 이벤트는 걸러냅니다.
-- Consumer 실패는 재시도 후 Kafka DLT에 보관하며 관리자 `/admin/kafka`에서 지연 확인·실패 재발행을 지원합니다.
-- 채팅 ID와 알림 이벤트 ID로 실시간 중복 전달을 줄입니다. 알림 소비자는 DB에서 최신 상태를 확인한 뒤 전달합니다.
-
-토픽 생성 정책, 재발행 상태, 중복 방지의 범위와 배포 설정은 [Kafka 운영 문서](docs/kafka-operations.md)를 참고하세요.
-
-텍스트와 사진 메시지는 `/ws/chat`의 STOMP destination으로 전송합니다. 게시글 공유는 `POST /api/chat/message/share-board`로 접수해 같은 채팅 발행 경로로 전달합니다. REST API는 방·메시지 조회, 저장 확인, 이미지 업로드, 수정·삭제에도 사용합니다.
-
-### 채팅방 권한과 이미지 전송
-
-- 웹은 `PUT /api/chat/rooms/{roomId}/membership`으로 입장을 확인하고 구독을 시작합니다. `DELETE`는 해당 방에서 나갑니다. STOMP 연결은 인증이 필요하며, 방 구독과 전달 시점에 현재 참여 권한을 확인합니다.
-- 이미지 업로드는 `POST /api/chat/sendImage?roomId={roomId}`에서 로그인 회원과 방에 임시 첨부를 연결합니다. 이전 클라이언트가 방 ID를 생략하면 업로드한 회원만 자신이 참여 중인 방에서 사진을 사용할 수 있습니다.
-- STOMP 이미지 메시지는 업로드에서 받은 ID를 사용합니다. 서버가 저장된 이미지 URL을 사용해 메시지와 outbox를 함께 저장하므로 같은 ID를 다시 보내도 첨부가 한 번만 반영됩니다.
-- 미완료 업로드는 1시간 뒤에, 업로드 완료 후 전송하지 않은 첨부는 24시간 뒤에 정리 대상이 됩니다. S3 삭제가 실패하면 다시 시도합니다.
-- 게시글은 참여 중인 채팅방에 공유할 수 있습니다. 채팅에는 게시글 ID를 저장하고, 작성자·본문 미리보기·첫 사진은 조회하는 회원의 현재 열람 권한으로 불러옵니다. MySQL 스키마를 직접 관리하는 환경에서는 배포 전에 공유 게시글 열을 추가합니다. [게시글 공유 SQL](src/main/resources/db/mysql/V20261212_01__chat_shared_board.sql)
-
-### Kafka outbox 복구 정책
-
-```text
-이벤트 생성
-  └─ MySQL outbox 저장
-       ├─ commit 후 즉시 Kafka 발행
-       └─ 실패 시 nextAttemptAt 기록
-            ├─ 5초부터 최대 30분까지 지수 백오프
-            ├─ 10회 실패 시 dead letter
-            └─ 누락 복구용 안전 poll: 30초 → 1분 → 2분 → 4분 → 최대 5분
-```
-
-- Dispatcher는 토픽·키별로 가장 오래된 미처리 이벤트 ID를 한 번에 최대 100개 조회합니다. 한 건씩 짧은 트랜잭션으로 2분 동안 선점하고, DB 트랜잭션 밖에서 Kafka 응답을 기다립니다. 종료 시 같은 발행 토큰을 가진 작업자만 결과를 반영합니다.
-- 잘못된 JSON·직렬화 오류 등은 해당 키만 재시도합니다. 같은 방의 후속 메시지는 앞선 건이 성공하거나 dead letter로 분리될 때까지 대기합니다. 프로세스 중단 시 선점 만료 후 재시도하므로 소비자는 동일 이벤트 ID의 중복 전달을 허용해야 합니다.
-- 커밋 직후 발행, 실패 재시도, 안전 조회는 하나의 예약을 공유합니다. 새 이벤트가 들어오면 예약을 앞당기고, 이미 발행 중이면 완료 직후 한 번 더 확인합니다. Kafka 장애로 전체 발행을 멈춘 동안에는 새 이벤트가 들어와도 재시도 시각을 지킵니다.
-- 작업이 없을수록 안전 poll 간격을 늘리고, 작업이 발견되면 초기 간격으로 돌아갑니다.
-- 성공한 행은 이벤트 ID와 발행 토큰이 모두 일치할 때만 삭제합니다. dead letter는 관리자 대시보드의 queue 지표로 확인합니다.
-
-안전 조회 주기는 다음 설정으로 조정할 수 있습니다.
-
-```properties
-kafka.outbox.safety-poll-initial-ms=30000
-kafka.outbox.safety-poll-max-ms=300000
-```
-
-### 알림
-
-```text
-도메인 트랜잭션
-  └─ Notification + KafkaOutboxEvent 저장
-       └─ commit 후 Kafka topic2 발행
-            └─ Consumer → Redis Pub/Sub notification-events
-                 └─ 각 애플리케이션 인스턴스 → 사용자 SSE 연결
-```
-
-알림 저장과 outbox 저장을 같은 트랜잭션에 포함하며, 읽지 않은 개수·그룹별 조회·전체 읽음·개별 읽음 기능을 제공합니다. 채팅, 게시글 반응, 신고/관리자, 음성 통화 등의 알림 그룹을 지원합니다.
-
-## 음성 통화 흐름
-
-```text
-Caller / Invitees
-  ├─ STOMP /api/audio/signal
-  │    └─ Spring Boot → /user/queue/audio-call
-  │         └─ CALL / ACCEPT / REJECT / OFFER / ANSWER / ICE_CANDIDATE / HANGUP
-  ├─ Redis AudioCallStateStore
-  │    └─ 초대·수락·이탈 상태와 참여 세션 관리
-  └─ WebRTC media
-       ├─ 참여자 쌍별로 STUN을 통한 P2P 연결 시도
-       └─ 실패하면 Coturn UDP/TCP relay
-```
-
-- 참여자가 2명 이상인 채팅방에서 통화를 시작할 수 있습니다. 통화 수신을 허용하고 다른 통화에 참여 중이지 않은 방 멤버를 초대합니다.
-- `RINGING` 상태 TTL은 45초이며, 통화 중 상태 TTL은 12시간입니다.
-- Redis Lua가 참여자별 키와 통화 상태를 원자적으로 갱신해 한 회원이 한 통화에만 참여하도록 합니다.
-- 참여 세션에서 보낸 SDP·ICE는 지정된 상대 참여자에게 전달합니다.
-- 통화 중 `KEEP_ALIVE`로 TTL을 갱신합니다. 연결이 끊기면 남은 참여자에게 이탈 또는 통화 종료를 알립니다.
-- 수신자가 다른 화면에 있어도 실시간 알림과 `GET /api/chat/audio/incoming`으로 수신 통화를 복원할 수 있습니다.
-- 관리자는 `DELETE /api/admin/chat/audio-call/{callId}`로 비정상 통화를 강제 종료할 수 있습니다.
-- `GET /api/chat/audio/ice-servers`는 로그인 회원에게만 만료 시간이 있는 HMAC TURN 자격증명을 발급합니다.
-- 음성 데이터는 Spring Boot나 Kafka에 저장하지 않으며 WebRTC P2P 또는 TURN relay로만 흐릅니다.
+- [프로젝트 핵심](#프로젝트-핵심) · [주요 기능](#주요-기능) · [계좌](#계좌) · [거래 승인](#거래-승인) · [템플릿 스토어](#템플릿-스토어) · [옥상 놀이터](#옥상-놀이터)
+- [시스템 아키텍처](#시스템-아키텍처) · [채팅 및 알림 처리 흐름](#채팅-및-알림-처리-흐름) · [활동 분석과 검색](#활동-분석과-검색) · [음성 통화 흐름](#음성-통화-흐름)
+- [웹과 모바일 인증](#웹과-모바일-인증) · [관리자 인증과 복구](#관리자-인증과-복구) · [접속 경로와 로그인 보호](#접속-경로와-로그인-보호) · [주요 경로](#주요-경로)
+- [기술 스택](#기술-스택) · [실행 방법](#실행-방법) · [개발 전 검사](#개발-전-검사) · [테스트](#테스트)
+- [배포 전 확인](#배포-전-확인) · [TURN 배포 설정](#turn-배포-설정) · [운영 및 장애 대응](#운영-및-장애-대응)
 
 ## 주요 기능
 
-[내 작업실과 옥상 클럽](docs/member-studio.md)에서 웹·앱의 진입점, 권한, 추천 영상 시청 기록, 관리 지표와 배포 순서를 확인할 수 있습니다.
+### 피드와 통합 검색
 
-### 웹 개인 홈과 협업
+- `/board/main`의 **오늘 이어서 하기**에서 주요 일정과 최근 활동을 확인합니다. **내 활동**에서는 이번 주·이번 달 활동 횟수와 활동 달력을 봅니다.
+- **인기 · 추천 게시글**에서 최근 1시간·오늘·최근 7일의 인기 글을 비교합니다. **내 추천**은 관심 있는 작성자의 글과 주간 인기 글에서 이미 활동한 글과 본인 글을 제외합니다. **팔로우 추천**은 공통으로 팔로우하는 공개 계정을 참고합니다.
+- `/search`에서 게시글, 회원, 저장한 글, 대화, 할 일, 메모, 일기, 영상을 검색합니다. 게시글은 본문·작성자·댓글·답글별로 더 볼 수 있습니다. 두 글자부터 공개 무료 게시글에 있는 단어를 최대 8개 제안합니다.
+- **최근 검색 · 본 게시글**은 기본적으로 꺼져 있습니다. 켜면 공개 무료 글에서 확인한 검색어 최대 10개와 최근 본 공개 무료 글 최대 30개를 저장합니다. **전체 삭제**는 기록만 지우고, 저장을 끄면 두 목록과 설정을 함께 지웁니다.
+- **오늘 인기 검색어**는 개인 기록 저장 여부와 별도로 집계합니다. 세 명 이상이 검색한 공개 글의 단어를 최대 10개 표시합니다. 개인 메모·일기·대화·회원 검색과 입력 중인 자동완성은 집계에서 제외합니다. [집계 범위와 보관 정책](docs/redis-features.md#개인-기록과-추천)
 
-- 피드 상단에서 **이어서 하기**를 펼치면 주요 일정과 최근 활동을 확인할 수 있습니다.
-- **할 일**에서 개인 할 일과 담당 그룹 할 일을 확인하고 집중 타이머를 시작합니다.
-- **고객센터**에서 신고와 금칙어 신청 내역, 버그 신고와 처리 내역, 제재·상소 내역을 확인합니다.
-- 웹과 앱에서 **통합 검색**을 열면 같은 검색어로 전체, 게시글, 회원, 저장한 글, 대화, 할 일, 메모, 일기, 영상을 검색할 수 있습니다. 게시글과 저장한 글은 본문·작성자·댓글·답글별로 더 볼 수 있습니다.
-- 채팅방 상세의 자료함은 기존 사진과 대화 속 파일 링크·웹 링크를 모읍니다. 파일 링크는 외부 주소이며 관리자 전용 업로드와 별개입니다.
-- 영상 통화의 화면 공유는 지원하는 브라우저에서 공유할 창을 직접 선택합니다. 마이크는 그대로 두며 공유를 끝내면 카메라로 돌아갑니다.
-- 내 작업실 → 채팅방에서 확정된 모임의 참석 여부와 회의록을 관리합니다. [사용법·운영 지표·필수 스키마](docs/member-studio.md#웹-개인-홈과-모임)
+### 내 작업실과 협업
+
+`/studio`에서 개인 일정과 채팅방 활동을 관리합니다. 기존 `/organizer` 링크도 해당 작업실 탭으로 연결됩니다.
+
+| 메뉴 | 사용 방법 |
+| --- | --- |
+| 오늘·일정 | 오늘 할 일과 집중 시간을 확인하고 월간 달력에서 주간 일정과 회고를 엽니다. |
+| 프로젝트 | 개인 또는 참여 중인 채팅방에 프로젝트를 만듭니다. 기존 할 일을 연결하거나 새 카드를 만들고 예정·진행 중·완료로 옮기면 원래 할 일에도 반영됩니다. |
+| 모임 | 채팅방에서 약속을 확정하고 참석 여부, 회의록, 담당 할 일, 공지와 예약 발송을 관리합니다. 참석자를 바탕으로 더치페이를 요청할 수 있습니다. |
+| 보관함 | 폴더별 저장한 글, 소장본, 저장한 메시지, 내 게시글, 공유 메모와 메모 휴지통을 관리합니다. |
+| 챌린지·프로필 | 개인·초대·채팅방 챌린지에서 인증하고 활동을 돌아봅니다. 프로필에 표시할 목표, 대표 글, 프로젝트, 공유 템플릿과 챌린지를 선택합니다. |
+
+회의록에서 문장을 선택해 담당자와 마감일을 지정하면 회의록에 연결된 할 일이 만들어집니다. [모임과 회의록 사용법](docs/member-studio.md#웹-개인-홈과-모임)
+
+채팅방 프로젝트는 현재 참여자만 열 수 있습니다. 참여자가 함께 편집할 때는 열려 있는 탭을 표시하고 저장 시 버전을 확인합니다. 방을 나가면 작성자도 해당 프로젝트에 접근할 수 없습니다.
+
+메모와 사진 게시글에서 **＋ 블록** 또는 새 줄의 `/`로 제목·체크리스트·표·인용문 등을 넣습니다. 메모의 일부나 전체를 템플릿으로 저장한 뒤 시작일을 정해 프로젝트로 복제할 수 있습니다. 예를 들어 `- [ ] 모임 준비 @+3`은 시작일 3일 뒤가 마감인 할 일이 됩니다. [블록·템플릿과 협업 안내](docs/member-studio.md)
 
 ### 회원 및 인증
 
@@ -193,8 +57,7 @@ Caller / Invitees
 - 회원 검색은 255자 이내의 이름으로 한 번에 최대 20명을 조회합니다. 응답 항목은 회원 ID, 이름, 프로필 사진으로 제한합니다. 웹은 회원 ID로 프로필을 열고 **회원 더 보기**로 다음 결과를 불러옵니다. [검색 API와 페이지 이동](docs/repository-query-audit.md)
 - Google/Naver OAuth2 로그인
 - 웹 `HttpOnly` JWT Cookie와 모바일 Bearer JWT
-- Access Token 갱신 시 Refresh Token 회전 및 이전 token 폐기
-- 활성 Refresh Token의 `jti`와 만료 시각을 MySQL에 저장
+- 로그인 기기별 세션 조회·원격 로그아웃, Refresh Token 회전과 이전 토큰 폐기. [클라이언트별 갱신 조건](#웹과-모바일-인증)
 - 메일 인증을 거친 비밀번호 변경
 - 휴대폰 번호, 프로필 공개 범위 변경과 회원 탈퇴
 - 팔로우/언팔로우, 팔로잉·팔로워 조회
@@ -202,10 +65,10 @@ Caller / Invitees
 ### 게시글, 관계와 기록
 
 - 가입 전 첫 화면에서 피드·채팅·할 일의 예시를 볼 수 있는 체험
-- 게시글 작성·조회·수정·삭제와 조회수
+- 사진 1~10장(JPEG·PNG·GIF)과 최대 8,000자의 본문으로 게시글 작성, 임시 저장, 예약 발행, 수정·삭제. 같은 회원의 같은 글 조회는 10분 동안 중복 집계를 제한합니다.
 - 보관함에서 저장한 글의 미리보기 확인과 폴더 관리
 - AWS S3 이미지 업로드 및 정리 작업
-- 게시글마다 회원당 한 개의 반응과 반응한 회원 목록을 제공합니다. 하트는 좋아요를 남기며 화살표로 이모지를 고릅니다. 기존 서버는 [반응 통합 절차](docs/schema-migrations.md#20261222_01-게시글-반응-통합)를 확인하세요.
+- 게시글마다 회원당 한 개의 반응과 반응한 회원 목록을 제공합니다. 하트로 좋아요를 남기고 옆의 선택 버튼으로 이모지를 고릅니다. 반응 수를 누르면 **반응한 사람들**에서 회원 목록을 봅니다. 기존 서버는 [반응 통합 절차](docs/schema-migrations.md#20261222_01-게시글-반응-통합)를 확인하세요.
 - 댓글·대댓글 작성·수정·삭제와 전체 댓글 모달
 - 보관함에서 개인 소장본 등록과 검색
 - 작성자만 볼 수 있는 사진 일기 작성·검색·수정·삭제. 기존 일기는 [비공개 전환 절차](docs/schema-migrations.md#20261221_02-일기-비공개-전환)에 따라 이전합니다.
@@ -213,6 +76,8 @@ Caller / Invitees
 메인·프로필 피드는 첫 요청에 `cursor=0`을 사용합니다. 다음 요청에는 직전 응답의 `nextBefore`를 `before`로 전달하고, 기존 클라이언트와 호환되도록 `cursor=nextCursor-1`도 보냅니다. `nextCursor=0`이면 마지막 페이지입니다. `before`가 있으면 전체 건수를 다시 세지 않으므로 `totalCount`는 첫 응답의 값을 사용합니다.
 
 ### 관리자의 추천
+
+`/recommendation`에서 **나중에 보기**, 이어보기와 시청 기록 삭제를 지원합니다. 현재 재생 위치를 메모·개인 할 일에 남기거나 채팅방에 공유할 수 있습니다.
 
 관리자는 **관리 메뉴 → 회원·콘텐츠 → 추천 영상 설정**(`/admin/recommendation`)에서 영상을 추가하고 항목별로 수정하거나 추천을 해제할 수 있습니다. 미리 보기는 회원 목록에 공개되지 않습니다. 같은 YouTube 영상의 일반 링크와 단축 링크는 같은 영상으로 처리합니다.
 
@@ -228,7 +93,7 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 
 ### 개인 메모
 
-- 일반 회원과 관리자 모두 본인 메모만 작성·조회·수정·삭제 (`/memos`)
+- 일반 회원과 관리자 모두 `/memos`에서 본인 메모를 관리합니다. 작업실에서 공유 범위를 지정한 메모는 해당 권한에 따라 열람할 수 있습니다.
 - 1초 디바운스 Redis 임시 저장, 10초 유휴 또는 최대 60초 후 DB 반영 대상 처리
 - 고정·색상 즉시 반영, 수동 DB 저장, 버전 충돌·응답 유실·장애 재시도 처리
 - 배포 전 Redis 영속화/삭제 정책과 DB 변경 사항은 [개인 메모 운영 안내](docs/memo-service.md) 참고
@@ -236,9 +101,15 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 ### 내 기록과 할 일
 
 - PC의 **내 기록** 또는 모바일의 **더보기 → 내 기록**에서 메모, 일기, 주간 회고, 월간 회고를 엽니다. 일기는 본인만 볼 수 있습니다. 공유 메모·폴더·휴지통은 **내 작업실 → 보관함 → 메모 관리**에 있습니다.
-
-- 개인 할 일 작성·수정, 완료 처리, 마감일 설정과 기한 필터
+- 할 일의 시작일·마감일·반복 일정을 설정하고 기한별로 조회합니다. 담당 그룹 할 일과 집중 타이머도 같은 화면에서 사용할 수 있습니다.
 - 주간 회고에서 그 주에 완료한 할 일과 작성한 다이어리 조회. [할 일 화면과 API](docs/todo-service.md)
+
+### 여러 기기의 채팅과 통화
+
+- 웹과 앱은 같은 채팅방을 사용합니다. 기기별 알림·전화 수신 설정, 입력 중 표시, 초안 저장과 변경 이력 동기화를 지원합니다.
+- 채팅방 자료함에서 사진과 링크를 모아 봅니다. 첨부 파일은 1 MiB씩 나눠 보내고 전송이 끊기면 저장된 위치에서 이어 보냅니다. 파일당 최대 100 MiB이며 완료한 파일은 14일간 보관합니다.
+- 통화 중 다른 기기로 이어받거나 같은 방의 진행 중인 통화에 다시 참여할 수 있습니다. 지원하는 브라우저에서는 영상 통화 중 화면을 공유하고 종료하면 카메라로 돌아갑니다.
+- 앱 연동 전 `GET /api/mobile/capabilities`에서 `chatSync`, `chatFiles`, `callHistory` 등 서버 지원 기능을 확인합니다. [iOS·Android·Mac 연동 절차](docs/chat-clients.md) · [모바일 API 명세](docs/mobile.openapi.json)
 
 ### 채팅과 알림
 
@@ -247,11 +118,13 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 - 메시지 인용, 투표, 이미지, 수정, 나에게/모두에게 삭제
 - Redis 기반 채팅방 접속·읽음 상태
 - MySQL outbox, Kafka 배치 소비와 WebSocket 전달
-- SSE 실시간 알림, 읽지 않은 개수, 그룹별 조회와 읽음 처리
+- 웹 SSE와 앱 푸시 알림, 미확인 수와 그룹별 조회, 기기 간 읽음 동기화
+- `/api/notification/history`에서 하루·일주일·한 달·전체 이력을 한 번에 최대 30건씩 조회합니다. 읽은 알림은 내역에 남으며 개별 삭제할 수 있습니다.
 - 1:1·그룹 WebRTC 음성 통화, 수신 알림, 음소거·입출력 장치 선택과 강제 종료
 
 ### 신고, 제재, 상소와 관리자
 
+- **고객센터**에서 내 신고·금칙어 신청·버그 신고의 처리 내역과 제재·상소 내역 확인
 - 게시글·댓글·회원 등 대상 신고와 중복 신고 방지
 - 신고 처리 상태, 관리자 메모, 경고·일시정지·차단 제재 이력
 - 접수 대기 중인 본인 신고 취소
@@ -263,12 +136,23 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 
 ### 계좌
 
+거래에는 **서비스 내부 모의 잔액**을 사용합니다. 게시글, 후원, 더치페이와 템플릿 결제에 사용할 수 있는 계좌는 본인 명의의 활성 입출금 계좌입니다.
+
 - 입출금, 정기예금, 적금 계좌 생성
-- 계좌 입금·이체·이름 변경과 거래 내역
-- 거래 취소 시 소유자·상태·기간을 검증하고 반대 거래 생성
+- 입금·이체는 1만 원부터 가능합니다. 웹은 같은 요청을 재시도할 때 `operationKey`를 재사용해 중복 처리를 방지합니다.
+- 계좌 이름 변경과 거래 내역 조회를 지원합니다. 완료한 입금·이체는 거래 시각부터 24시간까지 취소할 수 있습니다. 이체는 보낸 사람만 취소할 수 있고 되돌릴 잔액이 필요합니다. 원거래를 취소 상태로 바꾸고 반대 거래를 별도로 남깁니다.
+- 결제, 이자, 예적금 개설·납입, 해지 정산과 이미 취소한 거래는 거래 내역에서 취소할 수 없습니다.
 - 예금·적금 금리, 만기, 누적 예상 이자 표시
 - 적금 월 자동이체와 잔액 부족 알림
 - 예금·적금 해지 금액 미리보기와 지정 계좌로 원금·이자 정산
+
+### 거래 승인
+
+기본 **10만 원 이상**의 이체·유료 글 구매·후원·더치페이 납부·템플릿 구매 및 환불 승인에는 이메일 확인이 필요합니다. 기준은 `security.payment.approval-amount`로 설정합니다. 후원 수신 계좌 등록·변경·해제와 템플릿 판매 정산 계좌 지정·변경도 승인 대상입니다.
+
+1. 서버가 `HTTP 428`과 `code=PAYMENT_APPROVAL`을 반환하면 아직 출금되지 않은 상태입니다.
+2. 가입 이메일에 표시된 거래 내용과 금액을 확인합니다.
+3. 5분 안에 같은 로그인 세션에서 같은 요청을 다시 보냅니다. 기존 CSRF 헤더와 요청 식별자를 유지하고 `X-Study-Payment-Code`에 6자리 승인번호를 추가합니다. [거래 승인 설정과 동작](docs/security-hardening.md#거래-승인)
 
 ### 유료 게시글
 
@@ -290,59 +174,299 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 - 후원과 정산 요청은 응답이 유실돼도 같은 브라우저에서 같은 내용으로 재시도하면 기존 결과를 확인합니다. 계좌번호, 금액, 메시지 원문은 재시도용 브라우저 저장소에 남기지 않습니다. 정산 납부는 한 사람당 한 번만 처리합니다.
 - 배포 전에 [후원·정산 스키마 변경](docs/schema-migrations.md#20261221_04-후원과-더치페이)을 확인하세요.
 
+### 템플릿 스토어
+
+- **내 작업실 → 프로젝트 → 템플릿**에서 소개, 판매가(1~1,000,000원), 정산 계좌를 지정합니다. **스토어**에서 이름·소개·판매자로 검색하고 복제할 할 일 수와 기간, 리뷰를 확인합니다.
+- 구매 내역에 구매 당시 본문을 보관합니다. 판매자가 원본을 수정하거나 삭제해도 구매한 버전을 다시 열어 프로젝트로 복제할 수 있습니다. 본문이 바뀐 새 버전은 별도 구매 대상입니다.
+- 구매자는 리뷰를 작성하거나 환불을 요청할 수 있습니다. 판매자가 승인하면 전액을 돌려주고 해당 버전의 열람·복제·재구매를 제한하며 리뷰를 삭제합니다. 이미 복제한 프로젝트는 유지됩니다. [판매·환불 및 신고 처리](docs/member-studio.md#템플릿-스토어)
+
+### 옥상 놀이터
+
+회원은 게시글 홈의 **옥상 놀이터** 또는 `/playground`에서 3D 캐릭터로 만나 대화할 수 있습니다. PC에서는 WASD·방향키, 모바일 웹에서는 조이스틱으로 이동합니다. 벤치, 옷장 거울, 함께 순서를 맞히는 색깔 발판이 있으며 대화 신고는 기존 관리자 신고함에 접수됩니다.
+
+**옥상 클럽**에서는 영상 상영회, 공동·개인 정원, 함께 집중하기와 친구 대전 관전을 이용할 수 있습니다. 단체 사진은 미리보기에서 저장하거나 게시글 작성 화면으로 가져올 수 있습니다. [옥상 운영 규칙](docs/member-studio.md#옥상-운영-규칙)
+
+<details>
+<summary>접속과 위치 저장, 음성 참여, 캐릭터 꾸미기</summary>
+
+옥상 한 곳의 정원은 8명이며 운영 서버 한 인스턴스가 실시간 이동을 처리합니다. 서버는 이동 중 바뀐 좌표와 방향을 약 3초마다 DB에 저장하고, 퇴장할 때 마지막 위치를 저장합니다. 다시 입장하면 같은 자리와 방향으로 돌아옵니다. 앉았던 벤치를 다른 회원이 사용 중이면 벤치 앞에 서고, 첫 방문이거나 저장된 위치에 들어갈 수 없으면 입구에서 시작합니다.
+
+옥상 텍스트 대화는 전송 당시 캐릭터 이름과 함께 DB에 저장합니다. 입장하면 최신 100건을 보여주고, 위로 스크롤해 목록 맨 위까지 약 10건이 남으면 그 이전 대화를 최대 100건 더 불러옵니다. 회원이 탈퇴하면 그 회원이 남긴 옥상 대화도 삭제됩니다. 로그인 쿠키와 기존 채팅 출처 설정을 사용하며 리버스 프록시에서 `/ws/playground`의 WebSocket 업그레이드를 전달해야 합니다.
+
+**음성 참여**를 누르고 마이크를 허용하면 같은 옥상에서 참여한 회원끼리 음성으로 대화합니다. 마이크를 음소거하거나 음성 채팅에서 나간 뒤에도 캐릭터를 움직이고 글을 쓸 수 있습니다. 연결 신호는 옥상 WebSocket으로 교환하고 음성은 기존 채팅방의 STUN·TURN 설정을 이용해 WebRTC로 전달합니다. 옥상을 떠나거나 연결이 끊기면 마이크와 상대방 연결을 정리합니다.
+
+내 옷장에서 외형과 캐릭터 이름을 회원별로 저장합니다. 야구 모자, 동그란 안경, 미니 백팩은 각각 선택하거나 해제할 수 있습니다. 체크한 액세서리는 미리보기와 옥상 캐릭터에 함께 표시됩니다. 이름을 비워 저장하면 프로필 공개 설정에 따른 기본 이름으로 돌아갑니다. 스키마를 직접 관리하는 환경에서는 배포 전에 옥상 관련 SQL을 순서대로 적용합니다. [아바타 테이블 생성](src/main/resources/db/mysql/V20261211_01__playground_avatar.sql) · [캐릭터 이름 추가](src/main/resources/db/mysql/V20261211_02__playground_character_name.sql) · [대화 테이블 생성](src/main/resources/db/mysql/V20261211_03__playground_message.sql) · [위치·방향 열 추가](src/main/resources/db/mysql/V20261211_04__playground_avatar_position.sql) · [액세서리 조합 열 추가](src/main/resources/db/mysql/V20261211_05__playground_accessories.sql)
+
+**내 옷장 → 색상표 · RGB**에서 피부, 머리, 상의, 하의, 운동화 색을 각각 바꿀 수 있습니다. 24개 색상표에서 고르거나 색상 코드를 눌러 기기의 색상 선택기를 열고, R·G·B에 0~255 사이의 정수를 직접 입력할 수도 있습니다. **기본색으로**를 누르면 선택한 부위만 원래 색으로 돌아갑니다. **캐릭터 저장**을 누르면 옥상과 별빛 배틀에 같은 색이 적용됩니다. MySQL 스키마를 직접 관리하면 배포 전에 [캐릭터 색상 열 추가 SQL](src/main/resources/db/mysql/V20261216_01__playground_avatar_colors.sql)을 적용합니다.
+
+</details>
+
+**별빛 배틀**에서 몽실이와 연습하거나 다른 회원에게 1대1 대전을 신청할 수 있습니다. 매 턴 30초 안에 기술을 고르면 서버가 양쪽의 행동을 동시에 처리합니다. 최대 12턴까지 진행하며, 체력이 같으면 무승부입니다. 배틀 진행 상황은 옥상에 접속한 동안만 유지됩니다.
+
+<details>
+<summary>별빛 배틀 속성·고유기와 상성표</summary>
+
+옥상에 처음 입장할 때 서버가 여섯 속성 중 하나를 무작위로 정해 `playground_avatar.battle_element`에 저장합니다. 기존 캐릭터도 다음 접속 때 한 번만 배정합니다. 옷이나 이름을 바꿔도 그대로 유지되며, 연습 상대 몽실이는 매 경기 새로 정합니다. MySQL 스키마를 직접 관리하면 배포 전에 [속성 열 추가 SQL](src/main/resources/db/mysql/V20261214_02__playground_battle_element.sql)을 적용합니다.
+
+| 속성 | 고유기 | 기본 효과 | 강한 상대 | 약한 상대 |
+| --- | --- | --- | --- | --- |
+| 물 | 치유의 파도 | 피해 18, 명중 시 체력 12 회복 | 불·흙 | 전기·풀 |
+| 불 | 불꽃 씨앗 | 명중한 턴부터 화상 피해 10씩 3회 | 공기·풀 | 물·흙 |
+| 흙 | 대지 울림 | 피해 24, 장막을 만나면 반사 없이 32 | 불·전기 | 물·공기 |
+| 공기 | 돌개바람 | 피해 22, 상대가 별을 쓰면 36 | 흙·풀 | 불·전기 |
+| 전기 | 별빛 번개 | 피해 24, 명중 시 상대가 행동한 뒤 남은 별 1개 차감 | 물·공기 | 흙·풀 |
+| 풀 | 가시덩굴 | 피해 22, 같은 턴의 상대 회복 차단 | 물·전기 | 불·공기 |
+
+고유기는 별 1개를 쓰며 연속으로 쓸 수 없습니다. 유리하면 피해가 20% 늘고 불리하면 20% 줄며, 매번 정수로 반올림합니다. 공통 기술과 회복량은 상성의 영향을 받지 않습니다. 달빛 장막은 새 화상을 막지만 이미 걸린 화상은 남습니다. 화상은 중첩되지 않습니다. 상성표를 열어도 턴 제한 시간은 계속 흐릅니다.
+
+**옥상 놀이터 → 배틀 → 상성표**를 열면 강한 속성에서 약한 속성으로 화살표가 이어집니다. 속성을 누르면 유리한 상대는 초록색 실선으로, 불리한 상대는 주황색 점선으로 표시됩니다. 가운데 **전체**를 누르면 여섯 속성의 관계가 다시 보입니다.
+
+</details>
+
+### 골목 끝
+
+`/alley`에서 로그인 없이 별도 3D 게임을 실행할 수 있습니다. Gradle의 `bundleAlley`가 [게임 소스](src/main/games/alley)의 화면·스크립트·소리를 단일 HTML로 묶고 `processResources`가 이를 포함합니다.
+
+## 시스템 아키텍처
+
+![Outbox 기반 채팅과 WebRTC 음성 통화 아키텍처](docs/chat-architecture.svg)
+
+```text
+Thymeleaf 웹 · iOS / Android 앱 · Mac 채팅 클라이언트
+  └─ HTTP API · STOMP / WebSocket · SSE
+      └─ Spring Boot
+          ├─ MySQL       회원, 게시글, 프로젝트, 계좌 원장, outbox
+          ├─ Kafka       채팅, 웹 알림·기기 푸시, 활동 이벤트
+          ├─ Redis       접속·통화 상태, 초안, 읽음 동기화, 추천·검색 캐시
+          ├─ S3          이미지, 별도 비공개 관리자 파일
+          └─ 파일 저장소  채팅방 분할 전송 파일
+
+통화 참여자 ↔ WebRTC 직접 연결 또는 Coturn 중계 ↔ 상대 참여자
+```
+
+### 저장소별 책임
+
+| 구성 요소 | 책임 |
+| --- | --- |
+| MySQL | 회원·콘텐츠·개인 기록·프로젝트와 권한, 채팅·알림, 신고·제재, 계좌·결제 원장, Refresh Token, outbox와 활동 집계 원본을 저장합니다. |
+| Redis | 로그인·요청 제한, 채팅방 접속 상태, 통화 상태와 TTL, 메모 초안, 알림 Pub/Sub, 검색 기록·순위와 공동 편집자 표시를 처리합니다. |
+| Kafka | 채팅은 `roomId`를 키로 같은 파티션에 보냅니다. 알림은 웹과 푸시 소비자 그룹으로 분리하고 활동 분석은 Kafka Streams로 처리합니다. |
+| AWS S3 | 게시글·프로필·채팅·일기 등의 이미지와 관리자 전용 파일을 서로 다른 버킷에 보관합니다. |
+| 채팅 파일 저장소 | 분할 전송한 첨부 파일을 `chat.files.root` 아래에 보관합니다. 여러 서버를 쓰면 같은 영구 볼륨을 연결합니다. |
+| Coturn | 참여자 간 WebRTC 직접 연결이 어려울 때 음성·영상·화면 공유 트래픽을 중계합니다. |
+
+서버 코드는 `src/main/java/spring/study` 아래 도메인별 패키지에 있습니다. HTTP 요청은 대체로 Controller → Facade → Service → Repository 순서로 처리합니다. `src/main/resources` 아래의 `templates`와 `static/js`에 Thymeleaf 화면과 JavaScript가 있습니다.
+
+Facade 이름으로 응답 용도를 구분합니다.
+
+| 용도 | 이름 | 책임 |
+| --- | --- | --- |
+| Thymeleaf 화면 | `*ViewFacade` | `Model`에 화면 데이터를 채우고 템플릿 이름이나 리다이렉트 경로를 반환합니다. |
+| 웹·모바일 API | `*ApiFacade` | `ResponseEntity`, 응답 DTO, 스트림 등 API가 사용할 결과를 만듭니다. |
+| 공통 업무·백그라운드 처리 | `*Facade` | 금칙어 검사, 정기 이체, 만료 세션 정리처럼 응답 형식과 무관한 작업을 조율합니다. |
+
+한 컨트롤러가 화면과 API를 모두 제공하면 핸들러별로 해당 Facade를 호출합니다. 양쪽이 같은 데이터를 쓸 때는 서비스나 컴포넌트에서 공유합니다. 예를 들어 `TodoViewFacade`와 `WeekReviewApiFacade`는 `WeekReview`에서 같은 기간의 할 일과 일기를 조회합니다. `DomainLayerArchitectureTest`는 Facade 간 호출과 화면·API 타입 혼용을 검사합니다.
+
+거래 취소 가능 여부는 `CancellationEligibility`가 내역 표시와 실행 시점에 같은 기준으로 판정합니다. 이체·결제·정산·취소는 계좌번호 순으로 잠그고 `LockedAccounts`의 `source`와 `target`으로 실제 자금 이동 방향을 구분합니다. 일기 화면과 API는 `DiaryService.findPage`를 공유합니다.
+
+### 웹과 API의 공통 처리
+
+공통 응답 형식을 사용하는 API Facade에서는 맵에 `ApiResponses.ok` 또는 `ApiResponses.status`를, DTO에 `ApiResponses.object`를 사용합니다. `AppealApiFacade.context()`처럼 `Cache-Control: no-store`를 설정하고 기존 필드와 같은 위치에 `result`를 둡니다. 기본값은 성공 시 `10`, HTTP 오류 시 `-10`입니다. 기존 `result`가 ID, 건수, 업무별 코드인 경우 그 값을 유지합니다. 배열, 숫자, 파일, 스트림, 본문 없는 응답은 그대로 반환합니다.
+
+| 작업 | 재사용할 코드 | 동작 |
+| --- | --- | --- |
+| 로그인이 필요한 API | `JwtManager.requireMember()` | 로그인 정보가 없거나 차단된 회원이면 `GlobalExceptionHandler`가 HTTP 401과 `result=-10`을 반환합니다. |
+| 비로그인 화면과 별도 응답이 있는 경로 | `JwtManager.getLoginMember()` | 회원이 없으면 `null`을 반환합니다. 각 경로에서 로그인 후 돌아갈 주소나 응답을 결정합니다. |
+| 회원 메뉴 | `MemberNavigation.addTo(model, viewer)` | 현재 로그인한 회원의 이메일과 프로필을 메뉴에 전달합니다. 조회 대상은 별도 모델 속성으로 전달합니다. |
+| 게시글·댓글·답글·채팅 입력 | `ModerationFacade.validate`, `ModeratedContent` | 수정 권한을 먼저 확인하고, 금칙어 검사 결과를 각 API의 응답 코드와 문구로 변환합니다. |
+| 화면 리소스 | `fragments/common` | Bootstrap을 사용하는 화면은 `bootstrapStyles`, jQuery와 Bootstrap 스크립트가 모두 필요한 화면은 `bootstrapScripts`를 포함합니다. 공통 CSS만 필요하면 `commonStyles`를 씁니다. |
+| 게시글 피드·상세·프로필 | `fragments/board-feed`, `fragments/board-modal` | `styles`와 `interactions`에서 댓글·반응·공유에 필요한 리소스를 함께 관리합니다. 프로필만 `withFollow=true`로 팔로우 모달을 추가합니다. |
+| 모바일 로그인 | `MobileAuthApiFacade`, `LoginSessions` | 비밀번호와 OAuth 인증 후 같은 절차로 세션을 시작합니다. 관리자는 추가 인증을 마쳐야 로그인 시각과 접속 상태를 갱신합니다. |
+| 팔로워·팔로잉·게시글 반응 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
+
+## 채팅 및 알림 처리 흐름
+
+### 텍스트 메시지 저장과 전달
+
+```text
+STOMP /api/chat/message/send
+  └─ ChatSendApiFacade (TALK)
+       ├─ 방 참여 권한·메시지 길이·ID·금칙어 검증
+       ├─ 한 MySQL 트랜잭션에서 메시지, 방 요약, outbox와 알림 저장
+       └─ 커밋 후 디스패치 요청 → Kafka topic (key = roomId)
+            └─ MessageConsumer → ChatMessageService.saveBatch
+                 └─ 커밋된 메시지를 /sub/chat/room/{roomId}로 전달
+```
+
+- 브라우저는 텍스트와 이미지를 같은 UUID로 다시 보내고 `GET /api/chat/message/{id}/receipt`로 MySQL 저장 여부를 확인할 수 있습니다. 재접속 시 `GET /api/chat/missed`가 마지막 메시지 이후 기록을 시각·ID 순서로 반환합니다.
+- Producer는 `acks=all`과 멱등 발행을 사용합니다. 채팅 소비자는 새 메시지 한 건부터 즉시 가져오며, 준비된 메시지가 여러 건이면 `chat.kafka.batch.max-records` 범위에서 배치로 처리합니다.
+- Consumer는 저장된 텍스트·이미지 메시지를 재사용하고, DB에 없는 입퇴장 이벤트와 이전 버전의 메시지는 배치로 저장합니다. 같은 배치의 중복 ID와 수정·삭제된 메시지의 오래된 생성 이벤트는 걸러냅니다.
+- Consumer 실패는 재시도 후 Kafka DLT에 보관하며 관리자 `/admin/kafka`에서 지연 확인·실패 재발행을 지원합니다.
+- 채팅 ID와 알림 이벤트 ID로 실시간 중복 전달을 줄입니다. 알림 소비자는 DB에서 최신 상태를 확인한 뒤 전달합니다.
+
+토픽 생성 정책, 재발행 상태, 중복 방지의 범위와 배포 설정은 [Kafka 운영 문서](docs/kafka-operations.md)를 참고하세요.
+
+`GET /api/chat/sync`는 로그인 계정의 여러 기기에서 발생한 변경을 커서 기준으로 최대 100건씩 반환합니다. 변경 이력은 14일간 보관합니다. `reset`을 받으면 해당 방의 로컬 캐시를 비우고 다시 조회합니다. 입력 중 표시처럼 복구가 필요 없는 신호는 커서 0을 사용합니다.
+
+텍스트와 사진 메시지는 `/ws/chat`의 STOMP destination으로 전송합니다. 게시글 공유는 `POST /api/chat/message/share-board`로 접수해 같은 채팅 발행 경로로 전달합니다. REST API는 방·메시지 조회, 저장 확인, 이미지 업로드, 수정·삭제에도 사용합니다.
+
+### 채팅방 권한과 이미지 전송
+
+- 웹은 `PUT /api/chat/rooms/{roomId}/membership`으로 입장을 확인하고 구독을 시작합니다. `DELETE`는 해당 방에서 나갑니다. STOMP 연결은 인증이 필요하며, 방 구독과 전달 시점에 현재 참여 권한을 확인합니다.
+- 이미지 업로드는 `POST /api/chat/sendImage?roomId={roomId}`에서 로그인 회원과 방에 임시 첨부를 연결합니다. 이전 클라이언트가 방 ID를 생략하면 업로드한 회원만 자신이 참여 중인 방에서 사진을 사용할 수 있습니다.
+- STOMP 이미지 메시지는 업로드에서 받은 ID를 사용합니다. 서버가 저장된 이미지 URL을 사용해 메시지와 outbox를 함께 저장하므로 같은 ID를 다시 보내도 첨부가 한 번만 반영됩니다.
+- 미완료 업로드는 1시간 뒤에, 업로드 완료 후 전송하지 않은 첨부는 24시간 뒤에 정리 대상이 됩니다. S3 삭제가 실패하면 다시 시도합니다.
+- 게시글은 참여 중인 채팅방에 공유할 수 있습니다. 채팅에는 게시글 ID를 저장하고, 작성자·본문 미리보기·첫 사진은 조회하는 회원의 현재 열람 권한으로 불러옵니다. MySQL 스키마를 직접 관리하는 환경에서는 배포 전에 공유 게시글 열을 추가합니다. [게시글 공유 SQL](src/main/resources/db/mysql/V20261212_01__chat_shared_board.sql)
+
+서버가 여러 대인 경우 방 메시지와 통화 신호를 중계하려면 각 서버에서 `STUDY_CHAT_CLUSTER_ENABLED=true`를 설정하고 같은 Redis와 `STUDY_CHAT_CLUSTER_TOPIC`을 사용합니다. 단일 서버의 기본값은 꺼짐입니다. [다중 서버 연결과 점검](docs/member-studio.md#대화방-전환과-다중-서버)
+
+### Kafka outbox 복구 정책
+
+```text
+이벤트 생성
+  └─ MySQL outbox 저장
+       ├─ commit 후 즉시 Kafka 발행
+       └─ 실패 시 nextAttemptAt 기록
+            ├─ 5초부터 최대 30분까지 지수 백오프
+            ├─ 10회 실패 시 dead letter
+            └─ 누락 복구용 안전 poll: 30초 → 1분 → 2분 → 4분 → 최대 5분
+```
+
+- Dispatcher는 토픽·키별로 가장 오래된 미처리 이벤트 ID를 한 번에 최대 100개 조회합니다. 한 건씩 짧은 트랜잭션으로 2분 동안 선점하고, DB 트랜잭션 밖에서 Kafka 응답을 기다립니다. 종료 시 같은 발행 토큰을 가진 작업자만 결과를 반영합니다.
+- 잘못된 JSON·직렬화 오류 등은 해당 키만 재시도합니다. 같은 방의 후속 메시지는 앞선 건이 성공하거나 dead letter로 분리될 때까지 대기합니다. 프로세스 중단 시 선점 만료 후 재시도하므로 소비자는 동일 이벤트 ID의 중복 전달을 허용해야 합니다.
+- 커밋 직후 발행, 실패 재시도, 안전 조회는 하나의 예약을 공유합니다. 새 이벤트가 들어오면 예약을 앞당기고, 이미 발행 중이면 완료 직후 한 번 더 확인합니다. Kafka 장애로 전체 발행을 멈춘 동안에는 새 이벤트가 들어와도 재시도 시각을 지킵니다.
+- 작업이 없을수록 안전 poll 간격을 늘리고, 작업이 발견되면 초기 간격으로 돌아갑니다.
+- 성공한 행은 이벤트 ID와 발행 토큰이 모두 일치할 때만 삭제합니다. `/admin/kafka`에서 **발행 전 실패**(MySQL outbox)와 **소비 실패**(Kafka DLT)를 구분합니다. 각각 `POST /api/admin/kafka/outbox-failures/{id}/replay`와 `POST /api/admin/kafka/dead-letters/{id}/replay`로 재처리합니다.
+
+안전 조회 주기는 다음 설정으로 조정할 수 있습니다.
+
+```properties
+kafka.outbox.safety-poll-initial-ms=30000
+kafka.outbox.safety-poll-max-ms=300000
+```
+
+### 알림
+
+```text
+MySQL 트랜잭션에서 Notification + KafkaOutboxEvent 저장
+  └─ 커밋 후 topic2 발행 → 소비자가 DB의 최신 알림 상태 확인
+      ├─ 웹   {group-id}      → Redis notification-events → 각 서버의 SSE 연결
+      └─ 푸시 {group-id}.push → PushDelivery → 등록된 기기
+```
+
+- 새 알림의 웹·푸시 전송은 독립적으로 재시도합니다. 웹 실패는 `topic2.DLT`, 푸시 실패는 `topic2.push.DLT`에서 해당 채널만 재처리합니다. 전환 전 메시지는 기존 그룹이 담당해 새 푸시 그룹의 과거 알림 재발송을 방지합니다.
+- `NotificationApiFacade`가 조회·읽음 API를, `NotificationRealtimeSubscriber`가 Redis 이벤트 수신을, `NotificationStreams`가 SSE 연결과 전송을 맡습니다. 읽음 변경은 `notification-read-events`로 전파합니다.
+- 서버는 회원별 최대 100건을 캐시하고, 재연결할 때 읽은 알림을 건너뜁니다. 읽음 처리 시각을 보관해 늦게 도착한 이전 알림이 다시 뜨지 않도록 합니다. [읽음 상태 동기화](docs/notification-read-cache.md) · [기기 푸시 설정](docs/mobile-features-and-recovery.md)
+
+### 활동 분석과 검색
+
+게시글 조회·반응·댓글·저장·공유 등의 활동을 outbox에서 `study.activity.v1`으로 발행합니다. Kafka Streams가 활동을 MySQL에 기록하고 공개 글 검색어 색인과 Redis 집계를 갱신합니다. 같은 이벤트 ID는 MySQL에 한 번만 반영합니다. 활동 이력 보관 기간은 90일이고 날짜는 서울 시간을 기준으로 구분합니다.
+
+- **인기 글** 점수는 조회 1점, 반응 3점, 댓글 5점, 저장 7점, 공유 10점입니다. 반응·저장 취소와 댓글 삭제도 반영합니다. 추천 결과를 반환하기 전에 공개 범위와 유료 여부, 숨긴 작성자를 다시 확인합니다.
+- **활동 복구**는 Kafka에 남아 있고 소비가 완료된 범위의 이벤트를 다시 읽습니다. 기존 공개 글 검색어를 재생성하고 복구 중 위험 알림은 다시 보내지 않습니다. [집계와 복구 범위](docs/kafka-operations.md#집계와-복구)
+- **관리자 검토** 화면에는 신고·이체·결제가 짧은 시간에 집중된 경우를 표시합니다. 거래 승인과 회원 제재는 별도 절차를 따릅니다. [Redis와 DB의 역할](docs/redis-features.md)
+
+## 음성 통화 흐름
+
+```text
+Caller / Invitees
+  ├─ STOMP /api/audio/signal
+  │    └─ Spring Boot → /user/queue/audio-call
+  │         └─ CALL / ACCEPT / REJECT / OFFER / ANSWER / ICE_CANDIDATE / MEDIA / HANGUP
+  ├─ Redis AudioCallStateStore
+  │    └─ 초대·수락·이탈 상태와 참여 세션 관리
+  └─ WebRTC media
+       ├─ 참여자 쌍별로 STUN을 통한 P2P 연결 시도
+       └─ 실패하면 Coturn UDP/TCP relay
+```
+
+- 참여자가 2명 이상인 채팅방에서 통화를 시작할 수 있습니다. 통화 수신을 허용하고 다른 통화에 참여 중이지 않은 방 멤버를 초대합니다.
+- `RINGING` 상태 TTL은 45초이며, 통화 중 상태 TTL은 12시간입니다.
+- Redis Lua가 참여자별 키와 통화 상태를 원자적으로 갱신해 한 회원이 한 통화에만 참여하도록 합니다.
+- 참여 세션에서 보낸 SDP·ICE는 지정된 상대 참여자에게 전달합니다. `MEDIA`로 마이크·카메라·화면 공유 상태를 알리고 `TAKEOVER`로 다른 기기에서 이어받거나 `JOIN`으로 다시 참여합니다.
+- 통화 중 `KEEP_ALIVE`로 TTL을 갱신합니다. 연결이 끊기면 남은 참여자에게 이탈 또는 통화 종료를 알립니다.
+- 수신자가 다른 화면에 있어도 실시간 알림과 `GET /api/chat/audio/incoming`으로 수신 통화를 복원할 수 있습니다.
+- 관리자는 `DELETE /api/admin/chat/audio-call/{callId}`로 비정상 통화를 강제 종료할 수 있습니다.
+- `GET /api/chat/audio/ice-servers`는 로그인 회원에게만 만료 시간이 있는 HMAC TURN 자격증명을 발급합니다.
+- 음성 데이터는 Spring Boot나 Kafka에 저장하지 않으며 WebRTC P2P 또는 TURN relay로만 흐릅니다.
+
 ## 웹과 모바일 인증
 
-서버를 웹용과 앱용으로 나누지 않습니다. 같은 Spring Security filter와 도메인 API를 사용하되 token 전달 방식만 구분합니다.
+웹과 앱은 같은 서버에서 로그인 세션과 권한을 확인합니다. MySQL에 기기별 Refresh Token의 `jti`와 만료 시각을 저장합니다.
 
-| 클라이언트 | Access Token | Refresh Token | 로그인 API |
+| 클라이언트 | Access Token | Refresh Token | 로그인 |
 | --- | --- | --- | --- |
-| Web | `HttpOnly` Cookie | `HttpOnly` Cookie + MySQL jti | `PATCH /api/member/login`, OAuth2 redirect |
-| Mobile | `Authorization: Bearer ...` | 응답 body + MySQL jti | `/api/mobile/auth/login`, `/refresh`, `/logout` |
+| 웹 | `HttpOnly` 쿠키 | `HttpOnly` 쿠키 | `PATCH /api/member/login` 또는 OAuth2 리다이렉트 |
+| 앱 | `Authorization: Bearer …` | 응답 본문 | `POST /api/mobile/auth/login` 또는 OAuth 교환 |
 
-웹 재로그인(일반 로그인·OAuth2)은 현재 브라우저가 보낸 Refresh Token만 새 토큰으로 교체하며 다른 기기의 토큰을 유지합니다. 로그인·로그아웃 요청 자체가 토큰 발급과 폐기를 처리합니다. 웹은 갱신 토큰 만료가 하루 이내일 때 교체하고 모바일은 갱신 시마다 교체합니다. 웹과 모바일 모두 기존 토큰 폐기와 교체 토큰 저장을 한 DB 트랜잭션으로 처리합니다.
+웹에서 다시 로그인하면 현재 브라우저의 Refresh Token만 교체합니다. 다른 기기의 세션은 유지됩니다. Access Token 갱신 시 웹에서는 Refresh Token의 남은 유효 기간이 하루 이내일 때, 앱에서는 매번 Refresh Token을 교체합니다. 웹과 모바일 모두 기존 토큰 폐기와 교체 토큰 저장을 한 DB 트랜잭션으로 처리합니다.
 
-공개 요청으로 지정한 경로와 HTTP 메서드를 제외한 `/api/**`에는 로그인이 필요합니다. `/api/admin/**`에는 관리자 권한이 필요합니다. 관리자는 비밀번호 또는 소셜 로그인 후 추가 인증을 마쳐야 세션을 받습니다. 회원 차단·강제 탈퇴, IP·이메일 영구 차단과 관리자 파일 다운로드는 관리자 로그인 후 10분 이내에만 가능합니다. 토큰 갱신으로는 이 시간이 연장되지 않습니다. [관리자 로그인과 배포 점검](docs/security-hardening.md)을 확인하세요.
+공개 요청으로 지정한 경로와 HTTP 메서드를 제외한 `/api/**`에는 로그인이 필요합니다. `/api/admin/**`에는 관리자 권한이 필요합니다. 로그인한 기기는 `/member/devices`에서 확인하고 개별 로그아웃할 수 있습니다.
 
-비밀번호를 복구하거나 변경하면 해당 회원의 모든 기기 세션을 폐기합니다. 웹 로그아웃은 `POST /api/member/logout`으로 요청합니다. 웹 공통 스크립트가 `GET /api/member/csrf`에서 받은 토큰을 변경 요청의 `X-Study-CSRF` 헤더에 포함합니다.
+비밀번호를 복구하거나 변경하면 해당 회원의 모든 기기 세션을 폐기합니다. 웹 로그아웃은 `POST /api/member/logout`으로 요청합니다. 웹 공통 스크립트가 `GET /api/member/csrf`에서 받은 토큰을 변경 요청의 `X-Study-CSRF` 헤더에 포함합니다. 유료 글 구매와 `/api/payments/**` 등 별도 CSRF 정책을 쓰는 API는 해당 기능에서 발급한 토큰과 헤더를 사용합니다.
 
-모바일 OAuth는 `/api/mobile/auth/oauth/{provider}`로 시작하고 성공 후 일회용 code를 `/api/mobile/auth/oauth/exchange`에서 앱 token으로 교환합니다. WebSocket도 별도 모바일 서버가 필요하지 않으며 인증된 연결에서 동일한 `/ws/chat` endpoint와 STOMP destination을 사용할 수 있습니다.
+앱에서 `GET /api/mobile/auth/oauth/{provider}`로 소셜 로그인을 시작하고, 성공 후 `POST /api/mobile/auth/oauth/exchange`로 일회용 코드를 토큰과 교환합니다. 토큰 갱신과 로그아웃은 각각 `POST /api/mobile/auth/refresh`, `POST /api/mobile/auth/logout`을 사용합니다. WebSocket은 웹과 같은 `/ws/chat`과 STOMP 경로를 사용합니다.
+
+### 관리자 인증과 복구
+
+1. 새 관리자 로그인은 비밀번호나 소셜 인증 후 **추가 인증**을 완료해야 세션이 발급됩니다. 웹은 `/member/login/verify`에서 `POST /api/member/admin-login`을, 앱은 `POST /api/mobile/auth/admin-login`을 사용합니다. 기존 세션 갱신 시에는 추가 인증을 반복하지 않습니다.
+2. 기본 수단은 가입 이메일입니다. `/admin/recovery-codes`에서 일회용 복구 코드 10개를 먼저 발급·보관하고 인증 앱(TOTP)을 등록할 수 있습니다. 등록 후에는 인증 앱 번호를 사용합니다. 복구 코드 원문은 발급 직후에만 표시됩니다.
+3. 이메일이나 인증 앱을 사용할 수 없으면 첫 인증을 마치고 최신 요청에서 5분 안에 복구 코드 하나를 입력합니다. 성공하면 사용한 코드와 해당 관리자의 기존 세션을 폐기하고 새 세션을 발급합니다.
+4. 회원 차단·강제 탈퇴, 신고를 통한 일시 정지·차단, IP·이메일 영구 차단, 관리자 파일 다운로드, 복구 수단 변경은 추가 인증 후 10분 이내에만 허용됩니다. `403 ADMIN_RELOGIN_REQUIRED` 응답을 받으면 다시 로그인합니다. 토큰 갱신은 이 시간을 연장하지 않습니다.
+
+인증 앱을 사용하려면 모든 서버에 같은 `STUDY_ADMIN_TOTP_KEY`를 주입하고 안전하게 백업합니다. 이미 등록한 계정은 키 설정을 잃어도 이메일 방식으로 자동 전환되지 않습니다. [관리자 계정 복구](docs/security-hardening.md#관리자-계정-복구) · [인증 앱 등록과 해제](docs/security-hardening.md#관리자-인증-앱-등록과-해제)
+
+### 접속 경로와 로그인 보호
+
+관리자 화면 `/admin/ip-blocks`에서 IPv4·IPv6 주소를 수동 차단하면 웹과 앱 전반에 즉시 적용됩니다. 과거의 반복 4xx·로그인 실패 자동 차단은 이력으로 보존합니다. 관리자가 등록했거나 이전 규칙을 확인할 수 없는 차단은 유지합니다. [프록시 설정과 오탐 확인 방법](docs/access-protection.md)에 운영 반영 순서를 정리했습니다.
+
+웹·모바일 요청은 Redis의 슬라이딩 윈도우로 제한합니다. 같은 회원이 여러 기기에서 접속해도 회원 ID 하나로 합산하며, 비회원 요청은 신뢰 프록시 설정으로 확인한 IP에 합산합니다. 다음 한도는 최근 1초와 최근 1분에 동시에 적용됩니다.
+
+| 대상 | 초당 | 분당 |
+| --- | ---: | ---: |
+| 비회원의 전체 HTTP 요청 | 10 | 120 |
+| 회원의 전체 HTTP 요청 | 20 | 300 |
+| 조회 API | 10 | 300 |
+| 변경 API (좋아요·취소 포함) | 5 | 60 |
+| WebSocket 메시지 (채팅·통화 신호·옥상 동작) | 5 | 120 |
+| 채팅 파일 조각 전송·조회 (일반 조회·변경 한도 대신 적용) | 12 | 220 |
+
+해당 요청은 전체 한도와 용도별 한도를 모두 충족해야 합니다. 검색은 초당 4회, 게시글 작성과 파일 업로드는 각각 분당 5회, 댓글·답글 작성은 합산 분당 10회, 계좌 이체·게시글 결제·후원 전송·더치페이 요청 및 납부·템플릿 구매와 환불은 합산 분당 3회입니다. 거래 승인번호 발송과 확인에는 각각 회원별 5분에 5회 한도를 적용하고, 승인이 필요한 거래는 번호 확인 후 이체 한도에 한 번 반영합니다. 사진을 첨부해 게시글을 작성하면 작성과 업로드 양쪽에 집계합니다.
+
+웹과 앱에서 같은 계정으로 15분 안에 비밀번호 로그인을 연속 5회 실패하면, 다섯 번째 실패 시점부터 15분간 해당 계정의 비밀번호 로그인을 제한합니다. IP가 바뀌어도 합산합니다. 올바른 비밀번호로 로그인하거나 비밀번호를 재설정하면 해당 계정의 실패 횟수를 초기화합니다. 같은 IP에서 여러 계정으로 시도하는 경우에 대비해 IP별로 5분간 실패 20회, 1분간 전체 요청 30회 제한을 유지합니다. 거절된 요청은 잠금 시간을 연장하지 않습니다.
+
+관리자 로그인에서 이메일 인증번호, 인증 앱 번호, 복구 코드의 오입력은 웹과 앱을 합쳐 계정별 5분에 5회로 제한합니다. 인증 앱을 등록하면 이메일 발송 한도와 관계없이 로그인할 수 있습니다. 등록에 쓴 번호가 아직 보인다면 인증 화면에서 새 번호를 기다렸다가 입력하세요. [관리자 인증 및 복구 절차](docs/security-hardening.md#관리자-인증-앱-등록과-해제)
+
+소셜 로그인은 비밀번호 로그인과 별도로 제공자의 콜백 IP와 확인된 이메일에 각각 분당 5회 한도를 둡니다. 회원가입 제출과 첫 소셜 로그인의 자동 가입은 IP별 시간당 5회를 공유합니다. 인증번호 발송은 IP별·이메일별 각각 5분에 3회, 인증번호 검증은 이메일별 5분에 5회입니다. 수신 이메일을 기준으로 가입·일반 인증·상소문·비밀번호 변경 요청을 합산합니다. 인증 한도 키에는 정규화한 이메일의 SHA-256 해시를 사용합니다.
+
+알림 SSE와 WebSocket은 각각 새 연결·재연결을 분당 10회까지 허용합니다. SSE 이벤트, WebSocket 하트비트와 서버에서 보내는 메시지는 전송 횟수에서 제외합니다. SockJS 폴링과 전송은 HTTP 요청으로 집계하고, 새 세션 생성 시에만 WebSocket 연결로 집계합니다. 앱에 포함된 정적 파일의 GET·HEAD 요청도 제외합니다.
+
+비회원이 컨트롤러나 배포된 정적 파일에 해당하지 않는 경로를 요청하면 별도로 IP당 분당 20회까지 허용합니다. 이 한도는 등록된 경로와 기존 회원 세션에 적용되지 않습니다. HTTP 요청 한도를 넘으면 `429`와 남은 초를 나타내는 `Retry-After` 헤더를 반환합니다. Redis에서 한도를 확인할 수 없으면 `503`으로 응답합니다.
 
 ## 기술 스택
 
-### Backend
+| 영역 | 구성 |
+| --- | --- |
+| 실행·빌드 | Java 17, Spring Boot 4.0.10, Tomcat 11.0.29, Gradle Wrapper 9.6.1 |
+| 웹·인증 | Spring MVC, Thymeleaf, JavaScript, Validation, AOP, Spring Security, OAuth2 Client, JWT, BCrypt |
+| 데이터 | Spring Data JPA, Hibernate JDBC 배치, MySQL 8.0, Redis 7.2, 별도 배포 도구 Flyway 11.14.1 |
+| 이벤트·실시간 | Spring Kafka, Kafka Streams, Kafka·ZooKeeper, WebSocket, STOMP, SockJS, SSE, WebRTC, Coturn |
+| 인프라 | Docker Compose, AWS EC2·ALB, AWS SDK for Java 2.x와 S3 |
+| 검증 | JUnit, Spring Boot Test, Spring Security Test, Spring Kafka Test, H2, Node.js 테스트 러너, Chrome |
 
-- Java 17
-- Spring Boot 4.0.10, Spring Framework 7.0.11, Spring Security 7.0.9
-- Spring MVC, Validation, AOP, Thymeleaf
-- Spring Security, OAuth2 Client, JWT, BCrypt
-- Spring Data JPA, Hibernate JDBC batch
-- Spring WebSocket/STOMP, SockJS, SSE
-- Spring Kafka 4.0.9
-
-### Data, realtime 및 storage
-
-- MySQL 8.0
-- Redis 7.2
-- Kafka, Zookeeper
-- WebRTC, STUN, Coturn
-- AWS S3
-- H2 test runtime
-
-### Infra 및 test
-
-- Docker, Docker Compose
-- Gradle 9.6.1
-- AWS EC2, Load Balancer
-- JUnit, Spring Boot Test, Spring Security Test, Spring Kafka Test
-- JavaScript/template regression test
+버전과 작업 정의는 [build.gradle](build.gradle), [Gradle Wrapper](gradle/wrapper/gradle-wrapper.properties), [Docker Compose](docker-compose.yml)를 기준으로 합니다.
 
 ## 실행 방법
 
 ### 사전 준비
 
-- 빌드에는 JDK 17과 저장소의 Gradle Wrapper를 사용합니다. `build`에 포함된 JavaScript 테스트에는 Node.js 22.13 이상이 필요합니다.
-- 앱 기동에는 MySQL, Redis, Kafka와 애플리케이션 설정이 필요합니다. 인프라는 Docker Compose로 시작하거나 별도로 실행할 수 있습니다.
-- `application.properties`, `application-oauth.properties`와 `.env`는 Git 추적 대상에서 제외되어 있습니다. 새 체크아웃에서 앱을 실행하려면 환경별 설정을 준비합니다.
+| 목적 | 준비물과 시작 방법 |
+| --- | --- |
+| 코드와 테스트만 확인 | JDK 17, Node.js 22.13 이상에서 `./gradlew test`를 실행합니다. 기본 테스트는 H2를 사용하며 실제 외부 서비스를 연결할 필요가 없습니다. |
+| 앱까지 컨테이너로 실행 | Docker Compose와 외부 설정을 준비합니다. [Compose 실행](#docker-compose)을 따릅니다. |
+| JVM에서 앱 실행 | MySQL·Redis·Kafka를 준비한 뒤 [로컬 JAR 실행](#로컬-jar-실행)을 따릅니다. 인프라만 Compose로 띄워도 됩니다. |
+
+`.env`와 `application.properties`, `application-oauth.properties`는 Git에서 제외합니다. 새로 받은 저장소에서는 [애플리케이션 설정](#애플리케이션-설정)을 먼저 준비합니다. **기존 DB를 연결할 때는 기동 전에 [배포 전 확인](#배포-전-확인)을 읽어 주세요.**
 
 ### Docker Compose
 
@@ -363,19 +487,26 @@ WEBRTC_TURN_URLS=turn:turn.example.com:3478?transport=udp,turn:turn.example.com:
 Compose는 `STUDY_CONFIG_DIR`의 디렉터리를 앱 컨테이너의 `/config`에 읽기 전용으로 마운트합니다. 경로 기본값은 `./config`입니다. 디렉터리를 만든 뒤 아래 애플리케이션 설정을 참고해 환경에 맞는 `application.properties`를 넣습니다.
 
 ```bash
-docker-compose config --services
-docker-compose up -d --build
+docker compose config --services
+docker compose up -d --build
+docker compose ps
 ```
 
-앱의 기본 접속 주소는 `http://localhost:8080`입니다. 로컬 MySQL이 이미 `3306`을 쓰고 있다면 Compose의 DB 포트 매핑과 충돌합니다. 인프라만 Compose로 실행할 때는 `docker-compose up -d db redis kafka`를 사용하며, 호스트에서 실행하는 앱의 Kafka 주소는 `localhost:29092`입니다.
+앱은 `http://localhost:8080`에서 엽니다. 호스트에서 JAR를 실행할 때는 `docker compose up -d db redis kafka`로 인프라만 시작합니다.
 
-Compose의 `kafka:9092`와 `zookeeper:2181`은 Docker 내부 네트워크에서만 접근할 수 있습니다. 호스트에 공개하는 MySQL `3306`, Redis `6379`, Kafka `29092`는 루프백에 바인딩합니다. Kafka를 EC2에서 별도로 실행한다면 보안 그룹의 브로커 포트 인바운드를 앱의 보안 그룹이나 필요한 사설 주소로 제한합니다.
+| 서비스 | Compose 내부의 앱 | 호스트에서 실행한 앱 |
+| --- | --- | --- |
+| MySQL | `db:3306`, DB `spring` | `localhost:3306`, DB `spring` |
+| Redis | `redis:6379` | `localhost:6379` |
+| Kafka | `kafka:9092` | `localhost:29092` |
+
+호스트에 노출되는 세 포트는 루프백에 바인딩됩니다. 로컬 DB 등이 같은 포트를 사용 중이면 충돌을 해결한 뒤 실행합니다. `zookeeper:2181`은 Compose 네트워크 내부에서만 접근합니다.
 
 ### 애플리케이션 설정
 
-빌드에서 `application*.properties`, `application*.yml`, `application*.yaml`을 JAR과 Docker 컨텍스트에서 제외합니다. 애플리케이션과 OAuth 설정은 실행 때 읽을 디렉터리에서 관리합니다.
+JAR 빌드는 `application*.properties`, `application*.yml`, `application*.yaml`을 제외합니다. [Docker 빌드 제외 목록](.dockerignore)에는 `.env*`, `config`와 리소스 디렉터리의 애플리케이션 설정이 포함됩니다. 실제 설정과 자격 증명은 실행 환경에서 주입합니다.
 
-데이터베이스, Redis, Kafka, JWT, WebRTC 설정의 주요 속성은 다음과 같습니다. 개발용 DB의 스키마를 Hibernate로 반영하려면 `spring.jpa.hibernate.ddl-auto=update`를 지정합니다.
+아래는 외부 `application.properties`의 주요 항목입니다. `<...>` 자리에 환경별 값을 넣습니다. 빈 개발 DB를 Hibernate로 초기화할 때는 `spring.jpa.hibernate.ddl-auto=update`를 사용합니다. 기본 Compose의 Redis는 비밀번호가 없지만 `spring.data.redis.password` 항목 자체는 필요합니다.
 
 Hibernate 7에서 MySQL 8용 클래스는 `org.hibernate.dialect.MySQLDialect`입니다. 기존 설정의 `org.hibernate.dialect.MySQL8Dialect` 값도 애플리케이션이 이 클래스로 변환해 사용합니다.
 
@@ -387,6 +518,7 @@ spring.datasource.password=<database-password>
 spring.jpa.properties.hibernate.jdbc.batch_size=100
 spring.data.redis.host=<redis-host>
 spring.data.redis.port=<redis-port>
+spring.data.redis.password=
 spring.kafka.bootstrap-servers=<kafka-bootstrap-servers>
 group-id=<kafka-consumer-group>
 chat.kafka.batch.max-records=100
@@ -399,6 +531,12 @@ security.jwt.access-token-minutes=<minutes>
 security.jwt.refresh-token-days=<days>
 security.jwt.secure-cookie=true
 
+# mail / S3
+naver.id=<mail-account>
+naver.password=<mail-application-password>
+cloud.aws.region.static=<aws-region>
+cloud.aws.s3.bucketName=<image-bucket>
+
 # WebRTC ICE
 webrtc.ice.stun-url=<stun-url>
 webrtc.ice.turn-urls=<comma-separated-turn-urls>
@@ -406,64 +544,11 @@ webrtc.ice.turn-shared-secret=<same-value-as-coturn>
 webrtc.ice.turn-credential-ttl-seconds=<seconds>
 ```
 
-Compose에서 전달하는 `SPRING_KAFKA_BOOTSTRAP_SERVERS`, `WEBRTC_TURN_URLS`, `TURN_SHARED_SECRET`을 앱이 읽습니다. 이전 `bootstrap-servers` 설정은 `spring.kafka.bootstrap-servers`를 지정하지 않은 환경에서 계속 사용할 수 있습니다.
+앱 컨테이너에는 Compose가 DB 접속 정보, Redis 호스트·포트와 `SPRING_KAFKA_BOOTSTRAP_SERVERS`, `WEBRTC_TURN_URLS`, `TURN_SHARED_SECRET`을 전달합니다. 호스트에서 JAR를 실행하면 이 값들을 별도로 설정합니다. 이전 `bootstrap-servers` 설정은 `spring.kafka.bootstrap-servers`를 지정하지 않은 환경에서 계속 사용할 수 있습니다.
+
+채팅 파일의 기본 경로는 서버 사용자 홈의 `.study/chat-files`입니다. 컨테이너를 교체해도 첨부 파일을 유지하려면 `chat.files.root`를 지정하고 해당 디렉터리에 영구 볼륨을 연결합니다. [채팅 파일 저장소와 프록시 준비](docs/chat-clients.md#배포)
 
 WebSocket은 기본적으로 동일 출처에서 연결합니다. 외부 웹 출처를 허용해야 하면 `chat.websocket.allowed-origins`에 HTTPS 주소를 쉼표로 구분해 지정합니다.
-
-회원은 게시글 홈의 **옥상 놀이터** 또는 `/playground`에서 3D 캐릭터로 만나 대화할 수 있습니다. PC에서는 WASD·방향키, 모바일 웹에서는 조이스틱으로 이동합니다. 벤치, 옷장 거울, 함께 순서를 맞히는 색깔 발판이 있으며 대화 신고는 기존 관리자 신고함에 접수됩니다.
-
-옥상 한 곳의 정원은 8명이며 운영 서버 한 인스턴스가 실시간 이동을 처리합니다. 서버는 이동 중 바뀐 좌표와 방향을 약 3초마다 DB에 저장하고, 퇴장할 때 마지막 위치를 저장합니다. 다시 입장하면 같은 자리와 방향으로 돌아옵니다. 앉았던 벤치를 다른 회원이 사용 중이면 벤치 앞에 서고, 첫 방문이거나 저장된 위치에 들어갈 수 없으면 입구에서 시작합니다.
-
-옥상 텍스트 대화는 전송 당시 캐릭터 이름과 함께 DB에 저장합니다. 입장하면 최신 100건을 보여주고, 위로 스크롤해 목록 맨 위까지 약 10건이 남으면 그 이전 대화를 최대 100건 더 불러옵니다. 회원이 탈퇴하면 그 회원이 남긴 옥상 대화도 삭제됩니다. 로그인 쿠키와 기존 채팅 출처 설정을 사용하며 리버스 프록시에서 `/ws/playground`의 WebSocket 업그레이드를 전달해야 합니다.
-
-**음성 참여**를 누르고 마이크를 허용하면 같은 옥상에서 참여한 회원끼리 음성으로 대화합니다. 마이크를 음소거하거나 음성 채팅에서 나간 뒤에도 캐릭터를 움직이고 글을 쓸 수 있습니다. 연결 신호는 옥상 WebSocket으로 교환하고 음성은 기존 채팅방의 STUN·TURN 설정을 이용해 WebRTC로 전달합니다. 옥상을 떠나거나 연결이 끊기면 마이크와 상대방 연결을 정리합니다.
-
-내 옷장에서 외형과 캐릭터 이름을 회원별로 저장합니다. 야구 모자, 동그란 안경, 미니 백팩은 각각 선택하거나 해제할 수 있습니다. 체크한 액세서리는 미리보기와 옥상 캐릭터에 함께 표시됩니다. 이름을 비워 저장하면 프로필 공개 설정에 따른 기본 이름으로 돌아갑니다. 스키마를 직접 관리하는 환경에서는 배포 전에 옥상 관련 SQL을 순서대로 적용합니다. [아바타 테이블 생성](src/main/resources/db/mysql/V20261211_01__playground_avatar.sql) · [캐릭터 이름 추가](src/main/resources/db/mysql/V20261211_02__playground_character_name.sql) · [대화 테이블 생성](src/main/resources/db/mysql/V20261211_03__playground_message.sql) · [위치·방향 열 추가](src/main/resources/db/mysql/V20261211_04__playground_avatar_position.sql) · [액세서리 조합 열 추가](src/main/resources/db/mysql/V20261211_05__playground_accessories.sql)
-
-**내 옷장 → 색상표 · RGB**에서 피부, 머리, 상의, 하의, 운동화 색을 각각 바꿀 수 있습니다. 24개 색상표에서 고르거나 색상 코드를 눌러 기기의 색상 선택기를 열고, R·G·B에 0~255 사이의 정수를 직접 입력할 수도 있습니다. **기본색으로**를 누르면 선택한 부위만 원래 색으로 돌아갑니다. **캐릭터 저장**을 누르면 옥상과 별빛 배틀에 같은 색이 적용됩니다. MySQL 스키마를 직접 관리하면 배포 전에 [캐릭터 색상 열 추가 SQL](src/main/resources/db/mysql/V20261216_01__playground_avatar_colors.sql)을 적용합니다.
-
-**별빛 배틀**에서 몽실이와 연습하거나 다른 회원에게 1대1 대전을 신청할 수 있습니다. 매 턴 30초 안에 기술을 고르면 서버가 양쪽의 행동을 동시에 처리합니다. 최대 12턴까지 진행하며, 체력이 같으면 무승부입니다. 배틀 진행 상황은 옥상에 접속한 동안만 유지됩니다.
-
-옥상에 처음 입장할 때 서버가 여섯 속성 중 하나를 무작위로 정해 `playground_avatar.battle_element`에 저장합니다. 기존 캐릭터도 다음 접속 때 한 번만 배정합니다. 옷이나 이름을 바꿔도 그대로 유지되며, 연습 상대 몽실이는 매 경기 새로 정합니다. MySQL 스키마를 직접 관리하면 배포 전에 [속성 열 추가 SQL](src/main/resources/db/mysql/V20261214_02__playground_battle_element.sql)을 적용합니다.
-
-| 속성 | 고유기 | 기본 효과 | 강한 상대 | 약한 상대 |
-| --- | --- | --- | --- | --- |
-| 물 | 치유의 파도 | 피해 18, 명중 시 체력 12 회복 | 불·흙 | 전기·풀 |
-| 불 | 불꽃 씨앗 | 명중한 턴부터 화상 피해 10씩 3회 | 공기·풀 | 물·흙 |
-| 흙 | 대지 울림 | 피해 24, 장막을 만나면 반사 없이 32 | 불·전기 | 물·공기 |
-| 공기 | 돌개바람 | 피해 22, 상대가 별을 쓰면 36 | 흙·풀 | 불·전기 |
-| 전기 | 별빛 번개 | 피해 24, 명중 시 상대가 행동한 뒤 남은 별 1개 차감 | 물·공기 | 흙·풀 |
-| 풀 | 가시덩굴 | 피해 22, 같은 턴의 상대 회복 차단 | 물·전기 | 불·공기 |
-
-고유기는 별 1개를 쓰며 연속으로 쓸 수 없습니다. 유리하면 피해가 20% 늘고 불리하면 20% 줄며, 매번 정수로 반올림합니다. 공통 기술과 회복량은 상성의 영향을 받지 않습니다. 달빛 장막은 새 화상을 막지만 이미 걸린 화상은 남습니다. 화상은 중첩되지 않습니다. 상성표를 열어도 턴 제한 시간은 계속 흐릅니다.
-
-**옥상 놀이터 → 배틀 → 상성표**를 열면 강한 속성에서 약한 속성으로 화살표가 이어집니다. 속성을 누르면 유리한 상대는 초록색 실선으로, 불리한 상대는 주황색 점선으로 표시됩니다. 가운데 **전체**를 누르면 여섯 속성의 관계가 다시 보입니다.
-
-### 접속 경로와 로그인 보호
-
-관리자 화면 `/admin/ip-blocks`에서 IPv4·IPv6 주소를 수동 차단하면 웹과 앱 전반에 즉시 적용됩니다. 과거의 반복 4xx·로그인 실패 자동 차단은 이력으로 보존합니다. 관리자가 등록했거나 이전 규칙을 확인할 수 없는 차단은 유지합니다. [프록시 설정과 오탐 확인 방법](docs/access-protection.md)에 운영 반영 순서를 정리했습니다.
-
-웹·모바일 요청은 Redis의 슬라이딩 윈도우로 제한합니다. 같은 회원이 여러 기기에서 접속해도 회원 ID 하나로 합산하며, 비회원 요청은 신뢰 프록시 설정으로 확인한 IP에 합산합니다. 다음 한도는 최근 1초와 최근 1분에 동시에 적용됩니다.
-
-| 대상 | 초당 | 분당 |
-| --- | ---: | ---: |
-| 비회원의 전체 HTTP 요청 | 10 | 120 |
-| 회원의 전체 HTTP 요청 | 20 | 300 |
-| 조회 API | 10 | 300 |
-| 변경 API (좋아요·취소 포함) | 5 | 60 |
-| WebSocket 메시지 (채팅·통화 신호·옥상 동작) | 5 | 120 |
-
-해당 요청은 전체 한도와 용도별 한도를 모두 충족해야 합니다. 검색은 초당 4회, 게시글 작성과 파일 업로드는 각각 분당 5회, 댓글·답글 작성은 합산 분당 10회, 계좌 이체·게시글 결제·후원 전송·더치페이 요청 및 납부·템플릿 구매와 환불은 합산 분당 3회입니다. 승인번호 요청은 발급 한도에만 반영하고, 승인이 필요한 거래는 번호 확인 후 이체 한도에 한 번 반영합니다. 사진을 첨부해 게시글을 작성하면 작성과 업로드 양쪽에 집계합니다.
-
-웹과 앱에서 같은 계정으로 15분 안에 비밀번호 로그인을 연속 5회 실패하면, 다섯 번째 실패 시점부터 15분간 해당 계정의 비밀번호 로그인을 제한합니다. IP가 바뀌어도 합산합니다. 올바른 비밀번호로 로그인하거나 비밀번호를 재설정하면 해당 계정의 실패 횟수를 초기화합니다. 같은 IP에서 여러 계정으로 시도하는 경우에 대비해 IP별로 5분간 실패 20회, 1분간 전체 요청 30회 제한을 유지합니다. 거절된 요청은 잠금 시간을 연장하지 않습니다.
-
-관리자 로그인에서 이메일 인증번호, 인증 앱 번호, 복구 코드의 오입력은 웹과 앱을 합쳐 계정별 5분에 5회로 제한합니다. 인증 앱을 등록하면 이메일 발송 한도와 관계없이 로그인할 수 있습니다. 등록에 쓴 번호가 아직 보인다면 인증 화면에서 새 번호를 기다렸다가 입력하세요. [관리자 인증 및 복구 절차](docs/security-hardening.md#관리자-인증-앱-등록과-해제)
-
-소셜 로그인은 비밀번호 로그인과 별도로 제공자의 콜백 IP와 확인된 이메일에 각각 분당 5회 한도를 둡니다. 회원가입 제출과 첫 소셜 로그인의 자동 가입은 IP별 시간당 5회를 공유합니다. 인증번호 발송은 IP별·이메일별 각각 5분에 3회, 인증번호 검증은 이메일별 5분에 5회입니다. 수신 이메일을 기준으로 가입·일반 인증·상소문·비밀번호 변경 요청을 합산합니다. 인증 한도 키에는 정규화한 이메일의 SHA-256 해시를 사용합니다.
-
-알림 SSE와 WebSocket은 각각 새 연결·재연결을 분당 10회까지 허용합니다. SSE 이벤트, WebSocket 하트비트와 서버에서 보내는 메시지는 전송 횟수에서 제외합니다. SockJS 폴링과 전송은 HTTP 요청으로 집계하고, 새 세션 생성 시에만 WebSocket 연결로 집계합니다. 앱에 포함된 정적 파일의 GET·HEAD 요청도 제외합니다.
-
-비회원이 컨트롤러나 배포된 정적 파일에 해당하지 않는 경로를 요청하면 별도로 IP당 분당 20회까지 허용합니다. 이 한도는 등록된 경로와 기존 회원 세션에 적용되지 않습니다. HTTP 요청 한도를 넘으면 `429`와 남은 초를 나타내는 `Retry-After` 헤더를 반환합니다. Redis에서 한도를 확인할 수 없으면 `503`으로 응답합니다.
 
 AWS SDK 2.x는 이미지 버킷 `cloud.aws.s3.bucketName`과 리전 `cloud.aws.region.static`을 사용합니다. 운영 Compose에서는 `STUDY_S3_INSTANCE_PROFILE_ONLY=true`로 EC2 IAM 역할만 사용합니다. 역할 전용 모드가 꺼져 있으면 AWS 기본 자격 증명 체인을 먼저 확인합니다. SDK가 자격 증명을 찾지 못한 경우에만 기존 외부 설정의 `cloud.aws.credentials.accessKey`와 `cloud.aws.credentials.secretKey`를 함께 사용합니다. S3가 접근을 거부하면 다른 키로 재시도하지 않습니다. [운영 배포 전 S3 점검](docs/security-hardening.md#배포-순서)
 
@@ -473,37 +558,7 @@ Google/Naver OAuth2는 활성 프로필의 `spring.security.oauth2.client` 설�
 
 Compose의 새 Redis 볼륨은 메모 자동 저장에 필요한 AOF와 `noeviction`을 활성화합니다. 기존 RDB 볼륨과 JAR에서 사용하는 별도 Redis의 전환 방법은 메모 운영 문서에 정리했습니다. [메모용 Redis 설정](docs/memo-service.md#운영-redis-설정--배포-전-확인)
 
-### 관리자 파일 보관함
-
-관리자 홈의 **File Storage** 버튼 또는 `/admin/files`에서 파일을 업로드하고 목록 조회·다운로드할 수 있습니다. 실행 파일(`.exe`), 압축 파일, HTML, 확장자 없는 파일 등 형식을 제한하지 않습니다. 기존 게시글·채팅 이미지 업로드 제한은 변경하지 않습니다.
-
-- 화면과 `/api/admin/files/**` API는 모두 `ADMIN` 권한이 필요합니다. 파일 URL을 알아도 비로그인 사용자나 일반 회원은 내려받을 수 없습니다.
-- 업로드 전 `GET /api/admin/files/csrf`로 받은 `headerName`/`token`을 요청 헤더에 넣고, `POST /api/admin/files`의 multipart `file` 필드로 전송합니다. 페이지에서 자동 처리하며, API 직접 호출 시에도 CSRF 쿠키와 헤더가 필요합니다.
-- 실제 파일은 **별도 비공개 S3 버킷**의 `admin-files/<UUID>`에 저장합니다. 같은 원본 파일명을 다시 업로드하면 기존 UUID와 DB 행을 재사용하며, S3 Versioning으로 이전 버전을 보존합니다. DB에는 ID·원본 파일명·크기·업로더 ID·최초 생성 시각과 정상 저장된 `s3_version_id`를 저장하고, 다운로드는 이 버전을 지정합니다. 기존 이미지용 `cloud.aws.s3.bucketName`과 업로드 기능은 그대로 유지합니다.
-- 업로드에는 S3 버전 관리 `Enabled` 상태가 필요합니다. 실패 시 객체 키 전체를 삭제하지 않고 이번 업로드의 버전만 정리합니다. 서버 IAM에 `s3:GetBucketVersioning`, `s3:GetObjectVersion`, `s3:DeleteObjectVersion` 권한을 추가해야 합니다. 버킷 설정이나 IAM은 애플리케이션이 변경하지 않습니다.
-- S3 공개 URL이나 presigned URL을 클라이언트에 제공하지 않습니다. 서버가 관리자 권한을 확인한 뒤 S3 스트림을 `attachment`/`application/octet-stream`으로 전달합니다. 실행·압축 해제·악성코드 검사는 하지 않습니다.
-- 관리자 S3 버킷 설정이 없거나 버킷의 퍼블릭 액세스 차단 4개 항목을 확인할 수 없으면 업로드/다운로드를 거부합니다. 공개 이미지 버킷이나 로컬 디스크로 대체 저장하지 않습니다. 버킷·IAM 권한을 자동 생성하거나 변경하지 않습니다.
-- 프로젝트 내부 영구 파일 저장과 전용 Docker 파일 볼륨은 사용하지 않습니다. 요청 처리 중에는 서블릿 컨테이너의 multipart 임시 파일이 사용될 수 있습니다. DB와 S3 데이터를 함께 보존하세요.
-- 관리자 파일과 일반 이미지 모두 Spring 공통 설정으로 **파일당 20MB, 요청 전체 210MB**를 적용합니다. 관리자 화면도 공통 파일당 상한을 표시하며 별도 관리자 용량 설정은 사용하지 않습니다. 요청 전체 상한에는 multipart 부가 데이터도 포함됩니다. 이미지 최대 10장 정책은 유지하며, Nginx 사용 시 `client_max_body_size`도 맞추세요. 무제한 용량 설정은 지원하지 않습니다.
-
-Docker Compose 실행 전 `.env`에 실제 생성한 관리자 전용 버킷 이름을 넣습니다.
-
-```dotenv
-ADMIN_FILES_S3_BUCKET=your-private-admin-file-bucket
-```
-
-직접 JAR/IDE로 실행할 때는 같은 환경 변수 또는 배포용 `application.properties`를 사용합니다.
-
-```properties
-admin.files.s3.bucket=your-private-admin-file-bucket
-# 모든 업로드에 공통 적용, 요청 상한은 부가 데이터까지 포함
-spring.servlet.multipart.max-file-size=20MB
-spring.servlet.multipart.max-request-size=210MB
-```
-
-버킷 준비, IAM 정책 예시, 오류별 확인 사항과 DB 변경은 [관리자 파일 S3 배포 안내](docs/admin-file-storage.md)를 확인하세요. `s3_version_id VARCHAR(1024) NULL` 컬럼이 필요하며 기존 컬럼이 있다면 삭제하지 마세요. `ddl-auto=update`를 사용하지 않는 환경은 배포 전에 문서의 DDL을 적용해야 합니다. 기존 S3/로컬 파일이나 같은 이름의 중복 DB 행을 자동 삭제·병합하지 않습니다.
-
-### 로컬 jar 실행
+### 로컬 JAR 실행
 
 ```bash
 ./gradlew clean build
@@ -511,21 +566,50 @@ SPRING_CONFIG_ADDITIONAL_LOCATION=file:/path/to/study-config/ \
   java -jar build/libs/study-0.0.1-SNAPSHOT.jar
 ```
 
-테스트를 제외한 빌드:
-
-```bash
-./gradlew clean build -x test
-```
+실행 JAR만 만들 때는 `./gradlew bootJar`를 사용합니다. 기본 테스트는 별도로 실행합니다.
 
 Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`를 사용할 수 있습니다.
 
+## 배포 전 확인
+
 ### MySQL 스키마 변경
 
-기존 서버는 새 JAR를 시작하기 전에 [20261217_01 중복 점검과 배포 순서](docs/schema-migrations.md#20261217_01-배포-전-점검)를 확인합니다. 운영용 Compose 설정은 마이그레이션 검증 후에만 사용합니다.
+운영 DB는 **백업과 복원본 검증 → 쓰기 중지 → 마이그레이션 및 검증 → 새 버전 기동** 순서로 전환합니다. Flyway 작업은 서버 시작과 분리되어 있습니다. [버전별 SQL](src/main/resources/db/mysql)은 기존 테이블을 변경하는 용도이며 빈 스키마를 만드는 전체 DDL은 포함하지 않습니다.
 
-스키마를 별도로 관리하는 기존 MySQL 환경에서는 버전별 SQL을 배포 전에 적용합니다. 채팅 마이그레이션은 기존 방을 유지하면서 1:1 방 구분과 임시 첨부 테이블을 추가하고 `study_schema_migration`에 적용 버전을 기록합니다. 새 개발 DB는 Hibernate의 `ddl-auto=update`로 초기화할 수 있습니다. [채팅 마이그레이션](src/main/resources/db/mysql/V20261123_01__chat_access_and_image_upload.sql)
+1. 배포 환경에 `STUDY_MIGRATION_URL`, `STUDY_MIGRATION_USER`, `STUDY_MIGRATION_PASSWORD`를 주입하고 `./gradlew migrationInfo`로 이력을 확인합니다.
+2. 처음 Flyway로 전환하는 기존 DB만 [기준선 확인 절차](docs/schema-migrations.md#처음-전환할-때)를 따릅니다. 실제로 적용한 마지막 버전을 확인한 뒤 `STUDY_BASELINE_VERSION`을 지정해 `./gradlew migrationBaseline`을 한 번 실행합니다. 기준선까지의 SQL은 실행되지 않습니다.
+3. `./gradlew migrateDatabase validateMigrations`로 미적용 SQL을 실행하고 적용 이력과 체크섬을 검증합니다. 운영 기동 시 Hibernate `validate`로 엔티티 매핑도 확인합니다.
 
-기존 독후감 테이블이 있는 MySQL은 새 버전 배포 전에 [회원 탈퇴 시 데이터 정리 절차](docs/schema-migrations.md#20261222_02-독후감-기능-종료)를 적용합니다.
+| 기존 서버의 변경 범위 | 확인할 내용 |
+| --- | --- |
+| 채팅·계좌·게시글 | [중복 데이터 점검](docs/schema-migrations.md#20261217_01-배포-전-점검), [채팅방 권한과 임시 첨부 SQL](src/main/resources/db/mysql/V20261123_01__chat_access_and_image_upload.sql), [채팅 클라이언트](docs/chat-clients.md#배포), [게시글 결제](docs/schema-migrations.md#20261221_01-유료-게시글), [독후감 기능 종료](docs/schema-migrations.md#20261222_02-독후감-기능-종료) |
+| 작업실·템플릿 | [프로젝트, 활동, 판매 버전, 환불, 챌린지](docs/member-studio.md#배포와-검증) |
+| 관리자 인증·할 일 | [복구 코드와 인증 앱, 보안 메일](docs/security-hardening.md#배포-순서), [할 일 시작일](src/main/resources/db/mysql/V20261225_04__todo_start_date.sql) |
+| Kafka 활동 분석 | [활동 이력·검색어 색인 및 DLT 유일 인덱스 변경](src/main/resources/db/mysql/V20261228_01__activity_stream.sql) |
+
+### Kafka 활동 분석과 푸시 전환
+
+**활동 outbox를 처리할 수 없는 구버전과 새 버전을 함께 운영하지 않습니다.** `V20261228_01`은 기존 실패 이력의 유일 인덱스도 변경하므로 Hibernate 자동 DDL에만 맡기지 않습니다.
+
+1. 토픽을 직접 관리한다면 `topic`, `topic2`, `topic.DLT`, `topic2.DLT` 외에 `topic2.push.DLT`, `study.activity.v1`, `study.activity.v1.DLT`를 준비합니다.
+2. 새 버전 기동 후 `/admin/kafka#activity`에서 소비 지연과 실패를 확인합니다. `{group-id}.push`는 기기 푸시를, `{group-id}.activity-v1`은 활동 분석을 맡습니다. `spring.study.scheduling.enabled=false`에서는 활동 분석용 Kafka Streams가 시작되지 않습니다.
+3. 처음 전환할 때 **활동 복구 및 검색어 재생성**을 실행해 기존 공개 게시글을 색인합니다. 이력이 없는 과거 활동은 추정해서 채우지 않습니다. [Kafka 배포와 재처리](docs/kafka-operations.md#활동-분석-배포)
+
+### 운영 Compose와 ALB
+
+[운영용 덮어쓰기](docker-compose.production.yml)는 Hibernate 검증과 EC2 IAM 역할 전용 S3 설정을 적용합니다. DB 검증과 IAM 역할, 인증 앱 키, 접속 경로 설정을 확인한 뒤 실행합니다.
+
+```bash
+GIT_COMMIT=$(git rev-parse HEAD) docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build app
+```
+
+ALB를 사용하는 경우 **상태 검사 허용**과 **전달된 클라이언트 IP 신뢰**는 별도 설정입니다.
+
+1. 앱 포트의 접근 출처를 ALB 전용 보안 그룹으로 제한하고 `server.forward-headers-strategy=none`을 유지합니다. `security.ip-block.alb-health-sources`에 실제 ALB가 사용하는 모든 서브넷의 CIDR을 지정합니다.
+2. 대상 그룹의 상태 검사 경로를 `/internal/health/alb`, 성공 코드를 `200`으로 변경하고 대상 탭에서 모든 대상이 **Healthy**인지 확인합니다.
+3. ALB의 전달 방식을 확인한 뒤 `security.ip-block.trusted-proxies`에 신뢰할 프록시 대역을 등록합니다. `/admin/ip-blocks`의 **현재 접속 경로**에서 Wi-Fi와 LTE 요청을 각각 확인합니다. 정상 경로 검증을 마친 후에만 프록시 전용 모드를 검토합니다.
+
+직접 접속 환경에서는 신뢰 프록시 목록을 비워 둡니다. 예시 주소, 서버 공인 IP, 관측한 ALB IP 한 개를 복사해 사용하지 않습니다. [ALB 구성과 환경 변수 대응표](docs/access-protection.md#aws-alb-적용-순서)
 
 ## TURN 배포 설정
 
@@ -537,13 +621,13 @@ STUN만으로는 대칭 NAT, 회사/통신사 방화벽 등 일부 네트워크�
 | --- | --- | --- | --- |
 | TCP | 3478 | `0.0.0.0/0` | TURN over TCP |
 | UDP | 3478 | `0.0.0.0/0` | TURN/STUN 요청 |
-| UDP | 49160-49200 | `0.0.0.0/0` | 음성 미디어 relay |
+| UDP | 49160-49200 | `0.0.0.0/0` | 음성·영상 미디어 중계 |
 
 `49160-49200`은 **41개의 UDP port**를 하나의 port range rule로 여는 것입니다. Security Group rule을 41개 만들 필요는 없습니다. IPv6 클라이언트까지 직접 허용하려면 동일 rule에 `::/0`도 별도로 검토합니다.
 
 `203.0.113.10` 같은 주소는 문서 예시용 TEST-NET IP이므로 실제 서버에서 동작하지 않습니다. 반드시 EC2 public/Elastic IP로 교체해야 합니다.
 
-추가 확인 사항:
+네트워크와 통화 설정도 함께 확인합니다.
 
 - EC2 Security Group뿐 아니라 OS firewall과 Docker port mapping도 같은 범위를 허용해야 합니다.
 - NAT 환경의 TURN 서버는 `external-ip`에 실제 public IP를 지정해야 합니다.
@@ -557,31 +641,19 @@ STUN만으로는 대칭 NAT, 회사/통신사 방화벽 등 일부 네트워크�
 
 ## 테스트
 
-기본 빌드는 Java와 JavaScript 회귀 테스트를 함께 실행합니다. JDK 17과 Node.js 22.13 이상이 필요합니다. Java 테스트는 H2를 사용하고 JavaScript 테스트는 Node 기본 모듈에서 실행합니다.
+| 목적 | 명령 |
+| --- | --- |
+| 기본 Java·JavaScript 회귀 테스트 | `./gradlew test` |
+| Java 테스트 한 종류만 | `./gradlew test --tests '*AccountMoneySafetyTest' -x jsTest` |
+| JavaScript 전체 또는 단일 파일 | `./gradlew jsTest` 또는 `node --test src/test/js/account-moves.test.cjs` |
+| 모바일 OpenAPI 호환성 | `python3 tools/check_mobile_contract.py` |
+| 작업실 브라우저 테스트 | `node src/test/browser/workspace.cjs` (Chrome 필요) |
+| MySQL 마이그레이션·Redis 재시작·Kafka 장애 복구 | `./gradlew infrastructureTest` (전용 MySQL과 `redis-server` 필요) |
+| [채팅방 목록 동시 조회 비교](docs/testing.md#채팅방-목록-동시-조회) | `./gradlew workspaceBenchmark` |
 
-Java와 JS 함께 실행 (`build`에도 동일하게 포함):
+`./gradlew build`에 기본 회귀 테스트가 포함되며 `./gradlew regressionTest`도 같은 테스트를 실행합니다. 인프라 테스트와 벤치마크는 별도 작업입니다. Node 경로는 `-PnodeExecutable=/절대경로/node`로 지정할 수 있습니다.
 
-```bash
-./gradlew test
-```
-
-JS만 실행:
-
-```bash
-./gradlew jsTest
-```
-
-기존 회귀 테스트 명령도 같은 핵심 테스트 구성을 실행합니다:
-
-```bash
-./gradlew regressionTest
-```
-
-MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infrastructureTest`로 확인합니다. [통합 테스트 실행](docs/testing.md#인프라-통합-테스트)
-
-[동시 조회 성능 비교](docs/testing.md#채팅방-목록-동시-조회)는 `./gradlew workspaceBenchmark`로 따로 실행합니다. 운영 서버에 요청하지 않습니다.
-
-주요 범위는 인증·이메일 인증, 계좌 잔액·거래 권한·이자·자동이체, 채팅 수정/삭제·음성 통화, 신고·상소, Kafka outbox 재시도, 알림 읽음 동기화, 관리자 파일·개인 메모 권한과 자동 저장, 모바일 이미지 업로드입니다. 선택 기준과 분야별 개수는 [핵심 테스트 구성](docs/testing.md)을 참고하세요. Node 실행 경로가 별도라면 `./gradlew test -PnodeExecutable=/절대경로/node`로 지정할 수 있습니다.
+Java 결과는 `build/reports/tests/test/index.html`에서, JavaScript 결과는 콘솔에서 확인합니다. [분야별 검증 범위](docs/testing.md) · [통합 테스트 환경 설정](docs/testing.md#인프라-통합-테스트) · [CI 구성](.github/workflows/verify.yml)
 
 ## 주요 경로
 
@@ -589,40 +661,58 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 
 | 화면 | 경로 |
 | --- | --- |
-| 소개와 읽기 전용 체험 | `/` |
-| 골목 끝 · 3D 게임 (로그인 없이 직접 접속) | `/alley` |
-| 로그인·회원가입 | `/member/login`, `/member/register` |
-| 내 정보 | `/member/detail` |
+| 소개·읽기 전용 체험, 비로그인 3D 게임 | `/`, `/alley` |
+| 로그인·회원가입·관리자 추가 인증 | `/member/login`, `/member/register`, `/member/login/verify` |
+| 내 정보·로그인 기기 | `/member/detail`, `/member/devices` |
 | 통합 검색 | `/search` · 기존 `/board/search`, `/member/search`도 해당 범위로 열립니다. |
-| 게시글 | `/board/main`, `/board/all`, `/board/write` |
-| 보관함 | `/studio#folders`, `/collection` |
-| 채팅과 음성 통화 | `/chat/chatList`, `/chat/chatRoom` |
+| 피드·전체 게시글·글쓰기·구매한 글 | `/board/main`, `/board/all`, `/board/write`, `/board/purchases` |
+| 내 작업실·프로젝트·템플릿·스토어 | `/studio`, `/studio#projects`, `/studio#templates`, `/studio#store` |
+| 모임·챌린지·프로필 꾸미기 | `/studio#rooms`, `/studio#challenges`, `/studio#profile` |
+| 보관함·소장본 | `/studio#folders`, `/collection` |
+| 채팅 목록·채팅방과 통화 | `/chat/chatList`, `/chat/chatRoom?roomId={roomId}` |
 | 알림·게시글 반응 | `/notification/list`, `/favorites` |
+| 추천 영상·옥상 놀이터 | `/recommendation`, `/playground` |
 | 내 기록 | `/memos`, `/diary/list`, `/diary/write`, `/todo/week`, `/studio?review=1#month` |
 | 할 일 | `/todo`, `/todo#group`, `/todo#focus` |
-| 계좌 | `/account`, `/account/transfer`, `/account/transactions` |
+| 계좌·이체·거래 내역·후원과 더치페이 | `/account`, `/account/transfer?email={email}`, `/account/transactions?account={account}`, `/account/payments` |
 | 고객센터 | `/report/my`, `/report?targetType=FORBIDDEN_WORD`, `/bug-report`, `/appeal` |
-| 관리자 대시보드·운영 도구·서비스 점검 | `/admin/administrator`, `/admin/operations`, `/admin/service-review` |
-| 신고 검토·금칙어 목록·상소 목록 | `/admin/report`, `/admin/forbidden/word/list`, `/admin/appeal` |
-| 관리자 활성 로그인 세션 | `/admin/login-sessions` |
-| 인프라·파일 관리 | `/admin/kafka`, `/admin/event-logs`, `/admin/files` |
+
+### 관리자 화면
+
+| 화면 | 경로 |
+| --- | --- |
+| 대시보드·운영 도구·서비스 점검 | `/admin/administrator`, `/admin/operations`, `/admin/service-review` |
+| 로그인 보안·활성 세션·관리자 인증과 복구 | `/admin/login-security`, `/admin/login-sessions`, `/admin/recovery-codes` |
+| 접속 경로·IP 및 이메일 차단·장애 이력 | `/admin/ip-blocks`, `/admin/system/incidents` |
+| 신고·버그·금칙어·상소 | `/admin/report`, `/admin/report/bugs`, `/admin/forbidden/word/list`, `/admin/appeal` |
+| 계좌 거래 흐름·추천 영상 설정 | `/admin/account/transactions`, `/admin/recommendation` |
+| Kafka·활동 분석·Redis·이벤트 로그·파일 | `/admin/kafka`, `/admin/kafka#activity`, `/admin/redis`, `/admin/event-logs`, `/admin/files` |
 
 ### REST API
 
+아래는 기능별 대표 경로입니다. 앱의 요청·응답 필드는 [모바일 OpenAPI](docs/mobile.openapi.json)에서 확인합니다.
+
 | 기능 | 경로 |
 | --- | --- |
-| 모바일 로그인·토큰 갱신·OAuth 교환 | `/api/mobile/auth/**` |
-| 회원·비밀번호·메일 인증 | `/api/member/**`, `/api/mail/**` |
+| 모바일 기능 확인·인증·푸시 | `/api/mobile/capabilities`, `/api/mobile/auth/**`, `/api/mobile/push/**` |
+| 회원·기기·비밀번호·메일 인증 | `/api/member/**`, `/api/member/devices`, `/api/mail/**` |
+| 인기·추천·활동 | `/api/activity/posts`, `/api/activity/people`, `/api/activity/me`, `/api/activity/days` |
+| 검색 제안·최근 기록 | `/api/activity/suggest`, `/api/activity/history` |
 | 게시글·이미지·댓글·대댓글 | `/api/board/**`, `/api/boardImg/**`, `/api/comment/**`, `/api/reply/**` |
 | 게시글 반응·팔로우·컬렉션 | `/api/studio/reactions/board/{id}`, `/api/favorite/**`, `/api/follow/**`, `/api/collection/**` |
-| 다이어리 | `/api/diary/**` |
-| 채팅방·메시지 조회, 이미지, 투표, 접속 상태, 음성 통화 설정 | `/api/chat/**` |
-| 재접속 복구·텍스트 저장 확인 | `/api/chat/missed`, `/api/chat/message/{id}/receipt` |
-| 개인 메모·할 일 | `/api/memos/**`, `/api/todo/**` |
+| 일기·메모·할 일 | `/api/diary/**`, `/api/memos/**`, `/api/todo/**` |
+| 작업실·모임·챌린지 | `/api/studio/**`, `/api/organizer/**`, `/api/studio/challenges/**` |
+| 프로젝트·칸반·템플릿 거래 | `/api/studio/projects/**`, `/api/studio/templates/**` |
+| 채팅방·메시지·투표·통화 | `/api/chat/**`, `/api/chat/client/calls` |
+| 변경 이력·누락 복구·저장 확인 | `/api/chat/sync`, `/api/chat/missed`, `/api/chat/message/{id}/receipt` |
+| 채팅 첨부 파일 | `/api/chat/rooms/{room}/files`, `/api/chat/rooms/{room}/files/{id}` |
 | 알림·SSE | `/api/notification/**` |
-| 신고·금칙어 신청·상소 | `/api/report/**`, `/api/appeal/**` |
-| 계좌·거래·해지 | `/api/account/**` |
-| 관리자·시스템 상태·장애·통화 종료 | `/api/admin/**` |
+| 신고·금칙어 신청·버그·상소 | `/api/report/**`, `/api/bug-reports`, `/api/appeal/**` |
+| 계좌·유료 글·후원·정산 | `/api/account/**`, `/api/board/purchase`, `/api/payments/**` |
+| 관리자·시스템 상태·장애·통화 종료 | `/api/admin/**`, `/api/studio/admin/ops` |
+| 활동 분석·복구·Redis 기능 지표 | `/api/admin/kafka/activity`, `/api/admin/kafka/activity/replay`, `/api/admin/redis/features` |
+
+### 회원가입과 비밀번호 확인
 
 이메일 회원가입은 `/member/register/verify`에서 가입용 번호를 확인한 뒤 `/member/register`에서 완료합니다. 인증번호와 가입 권한은 각각 5분 동안 유효하고, 가입 권한은 인증한 브라우저 세션에서 한 번 사용할 수 있습니다. 번호를 확인할 때와 가입을 제출할 때 발송 메일의 `Message-ID`와 수신 주소가 모두 일치하는 영구 반송을 확인합니다. 영구 반송이 확인되면 해당 주소로의 인증 메일 발송을 24시간 중지합니다. 받은편지함 조회에 실패하면 재시도할 수 있는 오류를 반환합니다.
 
@@ -636,21 +726,68 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 
 ### WebSocket 및 SSE
 
-- SockJS/STOMP endpoint: `/ws/chat`
-- 메시지 publish: `/api/chat/message/send`
-- 음성 signaling publish: `/api/audio/signal`
-- 채팅방 subscribe: `/sub/chat/room/{roomId}`
-- 사용자 통화 subscribe: `/user/queue/audio-call`
-- 알림 SSE: `/api/notification/stream`
+| 용도 | 경로 |
+| --- | --- |
+| 채팅 SockJS/STOMP 연결 | `/ws/chat` |
+| 메시지 전송·방 구독 | `/api/chat/message/send`, `/sub/chat/room/{roomId}` |
+| 기기 간 개인 이벤트 구독 | `/user/queue/chat-events` |
+| 통화 시그널 전송·수신 | `/api/audio/signal`, `/user/queue/audio-call` |
+| 옥상 WebSocket 연결 | `/ws/playground` |
+| 실시간 알림 SSE | `/api/notification/stream` |
 
 ## 운영 및 장애 대응
 
 모바일 푸시 설정, 로그인 기기 관리에 필요한 DB 변경, 별도 MySQL에서의 복원 검증은 [배포 및 복원 안내](docs/mobile-features-and-recovery.md)를 참고하세요.
 
-- Kafka의 토픽·소비 지연과 실패 재발행을 확인할 수 있습니다. [Kafka 운영 문서](docs/kafka-operations.md)
+- **로그인 보안**에서 현재 시간대와 직전 23시간의 비밀번호 실패, 잠금, IP 제한과 프록시 경로를 확인합니다. 활성 로그인에는 세션 발급 당시 IP가 남을 수 있습니다. 현재 요청의 경로는 `/admin/ip-blocks`에서 확인합니다.
+- **Kafka 운영**에서 토픽별 소비 지연과 실패 이력을 조회합니다. 활동 탭에서 활성 회원·재방문·채팅 활동과 검토가 필요한 신고·거래를 확인하고 필요할 때 검색어와 활동을 복구합니다. [Kafka 운영 문서](docs/kafka-operations.md)
 - 관리 메뉴의 **Redis 운영**에서 서비스와 메모 초안의 Redis 연결을 선택해 메모리, 처리량, 저장 상태를 확인할 수 있습니다. [Redis 운영 문서](docs/redis-operations.md)
 - Kafka·Redis의 발행·수신 결과와 재시도는 최근 7일간 조회할 수 있습니다. [이벤트 로그 운영 문서](docs/integration-event-logs.md)
 - 관리자 비공개 S3 버킷은 [관리자 파일 스토리지](docs/admin-file-storage.md)의 설정을 사용합니다.
+
+### 관리자 파일 보관함
+
+관리자 파일 보관함 `/admin/files`에서 파일을 업로드하고 목록 조회·다운로드할 수 있습니다. 실행 파일(`.exe`), 압축 파일, HTML, 확장자 없는 파일 등 형식을 제한하지 않습니다. 기존 게시글·채팅 이미지 업로드 제한은 변경하지 않습니다.
+
+- 화면과 `/api/admin/files/**` API는 모두 `ADMIN` 권한이 필요합니다. 파일 URL을 알아도 비로그인 사용자나 일반 회원은 내려받을 수 없습니다.
+- 업로드 전 `GET /api/admin/files/csrf`로 받은 `headerName`/`token`을 요청 헤더에 넣고, `POST /api/admin/files`의 multipart `file` 필드로 전송합니다. 페이지에서 자동 처리하며, API 직접 호출 시에도 CSRF 쿠키와 헤더가 필요합니다.
+- 실제 파일은 **별도 비공개 S3 버킷**의 `admin-files/<UUID>`에 저장합니다. 같은 원본 파일명을 다시 업로드하면 기존 UUID와 DB 행을 재사용하며, S3 Versioning으로 이전 버전을 보존합니다. DB에는 ID·원본 파일명·크기·업로더 ID·최초 생성 시각과 정상 저장된 `s3_version_id`를 저장하고, 다운로드는 이 버전을 지정합니다. 기존 이미지용 `cloud.aws.s3.bucketName`과 업로드 기능은 그대로 유지합니다.
+- 업로드에는 S3 버전 관리 `Enabled` 상태가 필요합니다. 실패 시 객체 키 전체를 삭제하지 않고 이번 업로드의 버전만 정리합니다. 서버 IAM에 `s3:GetBucketVersioning`, `s3:GetObjectVersion`, `s3:DeleteObjectVersion` 권한을 추가해야 합니다. 버킷 설정이나 IAM은 애플리케이션이 변경하지 않습니다.
+- S3 공개 URL이나 presigned URL을 클라이언트에 제공하지 않습니다. 서버가 관리자 권한을 확인한 뒤 S3 스트림을 `attachment`/`application/octet-stream`으로 전달합니다. 실행·압축 해제·악성코드 검사는 하지 않습니다.
+- 관리자 S3 버킷 설정이 없거나 버킷의 퍼블릭 액세스 차단 4개 항목을 확인할 수 없으면 업로드/다운로드를 거부합니다. 공개 이미지 버킷이나 로컬 디스크로 대체 저장하지 않습니다. 버킷·IAM 권한을 자동 생성하거나 변경하지 않습니다.
+- 프로젝트 내부 영구 파일 저장과 전용 Docker 파일 볼륨은 사용하지 않습니다. 요청 처리 중에는 서블릿 컨테이너의 multipart 임시 파일이 사용될 수 있습니다. DB와 S3 데이터를 함께 보존하세요.
+- 관리자 파일과 일반 이미지는 Spring의 multipart 공통 설정으로 **파일당 20MB, 요청 전체 210MB**를 적용합니다. 관리자 화면도 공통 파일당 상한을 표시하며 별도 관리자 용량 설정은 사용하지 않습니다. 요청 전체 상한에는 multipart 부가 데이터도 포함됩니다. 이미지 최대 10장 정책은 유지하며, Nginx 사용 시 `client_max_body_size`도 맞추세요. 무제한 용량 설정은 지원하지 않습니다.
+
+Docker Compose 실행 전 `.env`에 실제 생성한 관리자 전용 버킷 이름을 넣습니다.
+
+```dotenv
+ADMIN_FILES_S3_BUCKET=your-private-admin-file-bucket
+```
+
+직접 JAR/IDE로 실행할 때는 같은 환경 변수 또는 배포용 `application.properties`를 사용합니다.
+
+```properties
+admin.files.s3.bucket=your-private-admin-file-bucket
+# multipart 파일과 요청 상한, 요청 크기에는 부가 데이터 포함
+spring.servlet.multipart.max-file-size=20MB
+spring.servlet.multipart.max-request-size=210MB
+```
+
+버킷 준비, IAM 정책 예시, 오류별 확인 사항과 DB 변경은 [관리자 파일 S3 배포 안내](docs/admin-file-storage.md)를 확인하세요. `s3_version_id VARCHAR(1024) NULL` 컬럼이 필요하며 기존 컬럼이 있다면 삭제하지 마세요. `ddl-auto=update`를 사용하지 않는 환경은 배포 전에 문서의 DDL을 적용해야 합니다. 기존 S3/로컬 파일이나 같은 이름의 중복 DB 행을 자동 삭제·병합하지 않습니다.
+
+### 관리자 운영 도구
+
+**관리자 → 운영 도구**(`/admin/operations`)에서 미확인 장애, 최근 1분의 API 5xx, 직전 실행이 실패한 예약 작업을 확인합니다. 처음 서버를 시작했거나 경보 점검이 1분 넘게 지연되면 이를 별도로 표시합니다.
+
+| 확인하려는 내용 | 메뉴 | 할 수 있는 일 |
+| --- | --- | --- |
+| 예약한 글이나 알림이 지연됨 | 대기·오류 | 유형과 상태로 좁혀 한 건씩 재시도하고 반복 장애 확인 |
+| 일괄 작업 일부가 실패함 | 예약 작업 | 작업명과 상태로 검색하고 최근 오류 확인 |
+| 오류 신고에 요청 ID가 있음 | 요청 추적 | 단계별 결과와 소요 시간, 실패·재시도 횟수 확인 |
+| API 응답이 느리거나 제한됨 | 성능·배포 | 경로 검색, 5xx·429 필터, p95·p99 정렬, DB 연결 대기 확인 |
+| 관리자가 설정을 바꾼 시점이 궁금함 | 관리 이력 | 기간·관리자 ID·HTTP 결과·요청 경로별 검색 |
+
+기능 중지와 점검 예약은 **운영 현황**에서 관리합니다. [운영 도구 사용법과 집계 범위](docs/member-studio.md#관리자-운영-현황)를 참고하세요.
 
 ### 관리자 시스템 상태
 
@@ -668,7 +805,7 @@ MySQL 스키마 변경, Redis 재시작, Kafka 장애 복구는 `./gradlew infra
 - disk 사용량과 JVM uptime
 - 온라인 session과 활성 채팅방 접속 수
 - Kafka outbox 대기·실패 수와 옥상 경기 저장 대기 수. 경기 저장 실패 시 해당 참가자의 순서를 유지하면서 최대 5분 간격으로 재시도합니다.
-- 서버 시작 시각과 JAR 빌드 시 기록한 Git 커밋. Git 정보가 있는 체크아웃에서 `bootJar`를 실행하면 미커밋 변경 여부도 기록합니다. 기본 Docker 빌드 컨텍스트는 `.git`을 제외하므로 이 경로로 빌드한 JAR의 커밋 값은 비어 있습니다.
+- 서버 시작 시각과 JAR 빌드 시 기록한 Git 커밋. Git 정보가 있는 체크아웃에서 `bootJar`를 실행하면 미커밋 변경 여부도 기록합니다. Docker 빌드는 `.git`을 제외하므로 빌드 인수 `GIT_COMMIT`으로 전달한 커밋을 기록합니다. 인수를 생략하면 커밋 값은 비어 있습니다.
 
 활동 카드에는 전체 수와 최대 20개 항목을 표시합니다. 활성 채팅방은 최근 1시간의 메시지를 DB에서 방별로 집계합니다. 특정 카드 조회가 실패해도 다른 카드와 신고 목록을 계속 불러옵니다.
 

@@ -8,8 +8,8 @@
 
 ## 현재 가능한 결제
 
-- [계좌 입금](../src/main/java/spring/study/account/facade/AccountFacade.java#L77)은 회원이 금액을 입력하면 [내부 잔액을 늘립니다](../src/main/java/spring/study/account/service/AccountService.java#L193). 아래 제안은 모두 서비스 안의 잔액으로 이용하는 기능입니다. 실제 현금 매출이나 외부 계좌 출금은 범위에 포함하지 않았습니다.
-- [유료 게시글](../src/main/java/spring/study/board/facade/BoardPaymentFacade.java#L42)은 한 번의 거래로 구매자 출금, 작성자 입금, 거래 기록, 읽기 권한과 알림을 처리합니다. [계좌 잠금과 결제](../src/main/java/spring/study/account/service/AccountService.java#L105)는 다른 회원 간 결제에도 쓸 수 있습니다.
+- [계좌 입금](../src/main/java/spring/study/account/facade/AccountApiFacade.java#L77)은 회원이 금액을 입력하면 [내부 잔액을 늘립니다](../src/main/java/spring/study/account/service/AccountService.java#L193). 아래 제안은 모두 서비스 안의 잔액으로 이용하는 기능입니다. 실제 현금 매출이나 외부 계좌 출금은 범위에 포함하지 않았습니다.
+- [유료 게시글](../src/main/java/spring/study/board/facade/BoardPaymentApiFacade.java#L42)은 한 번의 거래로 구매자 출금, 작성자 입금, 거래 기록, 읽기 권한과 알림을 처리합니다. [계좌 잠금과 결제](../src/main/java/spring/study/account/service/AccountService.java#L105)는 다른 회원 간 결제에도 쓸 수 있습니다.
 - [현재 구매 기록](../src/main/java/spring/study/board/entity/BoardPurchase.java#L14)은 한 회원이 한 글에 한 번만 결제하는 구조입니다. 여러 번 보낼 수 있는 후원과 회차별로 걷는 회비에는 각각 다른 중복 방지 기준이 필요합니다.
 
 ## 후보별 비교
@@ -20,10 +20,10 @@
 |---|---|---|---|---|---|
 | 1 | 무료 글이나 프로필에서 작성자 후원 | 작성자 | [게시글 상세](../src/main/resources/templates/board/view.html), [프로필](../src/main/resources/templates/member/detail.html) | 후원 수신 동의, 정산 계좌, 반복 후원과 재시도 구분 | 소 |
 | 2 | 모임이 끝난 뒤 식비·대관료 나누기 | 먼저 비용을 낸 회원 | [모임과 참석 응답](../src/main/java/spring/study/studio/social/Meetings.java#L97), [채팅방 참여자](../src/main/java/spring/study/studio/social/RoomAccess.java#L60) | 실제 참석자 확정, 개인별 금액, 납부 상태, 요청 마감 | 중 |
-| 3 | 채팅에서 친구에게 유료 글 선물 | 글 작성자 | [게시글 공유](../src/main/java/spring/study/chat/facade/ChatSendFacade.java), [열람 정책](../src/main/java/spring/study/common/service/VisibilityAccessPolicy.java#L25) | 결제자와 열람자 분리. 수신자가 접근할 수 없거나 이미 읽을 권리가 있으면 결제 전 차단 | 중 |
+| 3 | 채팅에서 친구에게 유료 글 선물 | 글 작성자 | [게시글 공유](../src/main/java/spring/study/chat/facade/ChatSendApiFacade.java), [열람 정책](../src/main/java/spring/study/common/service/VisibilityAccessPolicy.java#L25) | 결제자와 열람자 분리. 수신자가 접근할 수 없거나 이미 읽을 권리가 있으면 결제 전 차단 | 중 |
 | 4 | 시험 요약 노트나 공부 계획표를 사서 내 메모에 복사 | 자료 작성자 | [공유 메모](../src/main/java/spring/study/studio/work/SharedNotes.java#L105) | 판매자가 공개한 버전만 복사. 원본, 편집 이력, 공유 대상은 제외하고 원본 공유 취소와 구매 결과를 분리 | 중 |
 | 5 | 같은 작성자의 유료 글을 시리즈로 구매 | 글 작성자 | [구매 내역](../src/main/java/spring/study/board/component/BoardPurchases.java), [글별 구매 기록](../src/main/java/spring/study/board/entity/BoardPurchase.java) | 한 결제로 여러 글을 여는 구조, 구성 고정, 보유 글 차감과 개별 구매 중복 방지 | 중~대 |
-| 6 | 유료 스터디 채팅방에 가입 | 개설 시 지정한 운영자 | [채팅방 입장·퇴장](../src/main/java/spring/study/chat/facade/ChatSendFacade.java#L132) | 입장 경로별 결제 확인, 재입장, 방장 변경, 방 폐쇄 시 환불 | 대 |
+| 6 | 유료 스터디 채팅방에 가입 | 개설 시 지정한 운영자 | [채팅방 입장·퇴장](../src/main/java/spring/study/chat/facade/ChatSendApiFacade.java#L132) | 입장 경로별 결제 확인, 재입장, 방장 변경, 방 폐쇄 시 환불 | 대 |
 | 7 | 작가의 지정 글을 30일 동안 열람 | 작가 | [공개 범위와 열람 권한](../src/main/java/spring/study/common/service/VisibilityAccessPolicy.java#L25) | 적용 글과 만료 시각, 검색·피드·사진 권한 일치, 개별 구매 유지. 첫 버전은 직접 연장하는 방식 권장 | 대 |
 
 ## 첫 두 기능의 동작 예시
@@ -45,8 +45,8 @@
 
 - **거래 내역**에서 현재 [모든 결제를 게시글 구매·판매로 표시](../src/main/resources/static/js/account/transactions.js#L133)합니다. 후원·정산·콘텐츠 구매를 구분할 목적과 대상 번호를 저장하고 각 상세 화면으로 연결합니다.
 - **결제 승인**에는 금액, 상대방, 출금 계좌를 표시합니다. 서버가 대상과 수취 계좌를 다시 확인하고 [요청 번호](../src/main/java/spring/study/account/entity/AccountTransaction.java#L37)가 같은 재시도를 구분합니다. 새 경로에도 [결제 요청 보호](../src/main/java/spring/study/board/config/BoardPaymentSecurity.java#L23)와 [호출 한도](../src/main/java/spring/study/common/component/HttpRatePolicy.java#L65)를 적용합니다.
-- **소액 정산**에는 별도의 금액 기준이 필요합니다. [일반 이체](../src/main/java/spring/study/account/facade/AccountFacade.java#L292)는 최소 1만 원이라 위 예시의 9,000원을 보낼 수 없습니다. 정산 요청에 맞는 금액만 결제하도록 하고 일반 이체 한도는 유지합니다.
-- **환불 절차**를 별도로 마련해야 합니다. 현재 [거래 내역에서 결제를 취소할 수 없습니다](../src/main/java/spring/study/account/facade/AccountFacade.java#L317). 선불 참가비와 기간권을 도입하기 전에 원거래와 연결한 반환 기록, 중복 환불 방지, 열람·입장 권한 회수 시점을 정합니다.
+- **소액 정산**에는 별도의 금액 기준이 필요합니다. [일반 이체](../src/main/java/spring/study/account/facade/AccountApiFacade.java#L292)는 최소 1만 원이라 위 예시의 9,000원을 보낼 수 없습니다. 정산 요청에 맞는 금액만 결제하도록 하고 일반 이체 한도는 유지합니다.
+- **환불 절차**를 별도로 마련해야 합니다. 현재 [거래 내역에서 결제를 취소할 수 없습니다](../src/main/java/spring/study/account/facade/AccountApiFacade.java#L317). 선불 참가비와 기간권을 도입하기 전에 원거래와 연결한 반환 기록, 중복 환불 방지, 열람·입장 권한 회수 시점을 정합니다.
 
 ## 당장 결제를 붙이기 어려운 곳
 
