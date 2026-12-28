@@ -30,6 +30,7 @@ import spring.study.notification.service.NotificationService;
 import spring.study.report.dto.ReportProcessRequestDto;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.dto.ReportResponseDto;
+import spring.study.report.entity.Report;
 import spring.study.report.entity.ReportAction;
 import spring.study.report.entity.ReportReason;
 import spring.study.report.entity.ReportStatus;
@@ -115,9 +116,9 @@ class WordReportTest {
         fails(HttpStatus.BAD_REQUEST, () -> decide(id, ReportStatus.REVIEWING, ReportAction.NONE, Risk.LOW));
         assertThat(reports.findById(id).getStatus()).isEqualTo(ReportStatus.PENDING);
         assertThat(dictionary.findWordList(Status.APPROVAL, "잘못된조치")).isZero();
-        var ordinary = request("99");
+        ReportRequestDto ordinary = request("99");
         ordinary.setTargetType(ReportTargetType.BOARD);
-        var board = reports.create(ordinary, user);
+        Report board = reports.create(ordinary, user);
         fails(HttpStatus.BAD_REQUEST, () -> decide(board.getId(), ReportStatus.RESOLVED, ReportAction.REGISTER_WORD, Risk.HIGH));
         verifyNoInteractions(sanctions);
     }
@@ -133,15 +134,15 @@ class WordReportTest {
 
     @Test
     void legacyFormUsesTheReportQueueAndCannotApproveOrChooseRisk() {
-        var jwt = mock(JwtManager.class);
+        JwtManager jwt = mock(JwtManager.class);
         Member user = member("legacy");
         when(jwt.requireMember()).thenReturn(user);
-        var old = new ForbiddenApiController(jwt, facade);
+        ForbiddenApiController old = new ForbiddenApiController(jwt, facade);
         old.forbiddenWordApply(ForbiddenRequestDto.builder().word("구형앱").risk(Risk.HIGH).status(Status.APPROVAL).build());
         assertThat(reports.findByReporter(user, 0, 20).getContent()).singleElement()
                 .extracting(ReportResponseDto::getTargetId).isEqualTo("구형앱");
         assertThat(dictionary.findByWord("구형앱")).isEmpty();
-        var previous = dictionary.save(Forbidden.builder().word("이전신청").risk(Risk.LOW).status(Status.PROPOSAL).build());
+        Forbidden previous = dictionary.save(Forbidden.builder().word("이전신청").risk(Risk.LOW).status(Status.PROPOSAL).build());
         fails(HttpStatus.CONFLICT, () -> submit(user, "이전신청"));
         dictionary.updateStatus(Status.APPROVAL, List.of(previous.getId()));
         assertThat(dictionary.findWordList(Status.APPROVAL, "이전신청")).isEqualTo(1);
@@ -160,7 +161,7 @@ class WordReportTest {
     }
 
     private ReportRequestDto request(String word) {
-        var dto = new ReportRequestDto();
+        ReportRequestDto dto = new ReportRequestDto();
         dto.setTargetType(ReportTargetType.FORBIDDEN_WORD);
         dto.setTargetId(word);
         dto.setReason(ReportReason.ABUSE);
@@ -173,7 +174,7 @@ class WordReportTest {
     }
 
     private void decide(long id, ReportStatus status, ReportAction action, Risk risk) {
-        var dto = new ReportProcessRequestDto();
+        ReportProcessRequestDto dto = new ReportProcessRequestDto();
         dto.setStatus(status);
         dto.setAction(action);
         dto.setRisk(risk);

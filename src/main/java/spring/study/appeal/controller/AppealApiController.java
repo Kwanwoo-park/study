@@ -18,39 +18,39 @@ import spring.study.member.entity.Member;
 @RequiredArgsConstructor
 @RequestMapping("/api/appeal")
 public class AppealApiController {
-    private final AppealApiFacade appealFacade;
+    private final AppealApiFacade appealApiFacade;
     private final JwtManager jwtManager;
-    private final CommonApiFacade commonFacade;
+    private final CommonApiFacade commonApiFacade;
 
     @GetMapping("/context")
     public ResponseEntity<?> context() {
         Member member = jwtManager.requireMember();
-        return appealFacade.context(member);
+        return appealApiFacade.context(member);
     }
 
     @PostMapping("/verification/send")
     public ResponseEntity<?> sendVerificationCode(@Valid @RequestBody AppealVerificationSendRequest verificationRequest,
                                                   BindingResult bindingResult, HttpSession session) {
         if (bindingResult.hasErrors())
-            return commonFacade.validationFailure(bindingResult, "이메일을 확인해주세요");
+            return commonApiFacade.validationFailure(bindingResult, "이메일을 확인해주세요");
 
-        return appealFacade.sendVerificationCode(verificationRequest.email(), session.getId());
+        return appealApiFacade.sendVerificationCode(verificationRequest.email(), session.getId());
     }
 
     @PostMapping("/verification/verify")
     public ResponseEntity<?> verifyEmail(@Valid @RequestBody AppealVerificationConfirmRequest verificationRequest,
                                          BindingResult bindingResult, HttpSession session) {
         if (bindingResult.hasErrors())
-            return commonFacade.validationFailure(bindingResult, "인증번호를 확인해주세요");
+            return commonApiFacade.validationFailure(bindingResult, "인증번호를 확인해주세요");
 
-        return appealFacade.verifyEmail(verificationRequest, session.getId());
+        return appealApiFacade.verifyEmail(verificationRequest, session.getId());
     }
 
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody AppealRequestDto requestDto, BindingResult bindingResult) {
         if (bindingResult.hasErrors())
-            return commonFacade.validationFailure(bindingResult, "상소문 입력 내용을 확인해주세요");
+            return commonApiFacade.validationFailure(bindingResult, "상소문 입력 내용을 확인해주세요");
 
-        return appealFacade.create(requestDto, jwtManager.getLoginMember());
+        return appealApiFacade.create(requestDto, jwtManager.getLoginMember());
     }
 }

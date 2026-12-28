@@ -4,7 +4,6 @@ import spring.study.common.component.RateLimit;
 import spring.study.common.component.RequestRateLimiter;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,6 +11,7 @@ import spring.study.appeal.dto.AppealRequestDto;
 import spring.study.appeal.dto.AppealResponseDto;
 import spring.study.appeal.dto.AppealVerificationConfirmRequest;
 import spring.study.appeal.service.AppealService;
+import spring.study.common.web.ApiResponses;
 import spring.study.mail.service.EmailVerificationService;
 import spring.study.mail.entity.EmailVerificationPurpose;
 import spring.study.member.entity.Member;
@@ -41,8 +41,7 @@ public class AppealApiFacade {
 
     @Transactional(readOnly = true)
     public ResponseEntity<?> context(Member member) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
-                "result", 10L,
+        return ApiResponses.ok(Map.of(
                 "memberName", member.getName() == null ? "" : member.getName(),
                 "memberEmail", member.getEmail(),
                 "sanctions", sanctions.findByMember(member).stream().map(AppealSanctionResponseDto::new).toList(),
@@ -58,7 +57,7 @@ public class AppealApiFacade {
                 verificationService.send(EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), browserSessionId);
             }
 
-            return ResponseEntity.ok(Map.of(
+            return ApiResponses.ok(Map.of(
                     "result", 1L,
                     "expiresInSeconds", EmailVerificationService.CODE_TTL.toSeconds(),
                     "message", "차단된 계정의 이메일이라면 인증번호가 발송됩니다. 인증번호는 5분 동안 유효합니다"
@@ -78,7 +77,7 @@ public class AppealApiFacade {
             String verificationToken = verificationService.verify(
                     EmailVerificationPurpose.APPEAL, member.getId().toString(), member.getEmail(), request.code(), browserSessionId);
 
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+            return ApiResponses.ok(Map.of(
                     "result", 1L,
                     "verificationToken", verificationToken,
                     "appeals", appealService.findByMember(member),
@@ -93,7 +92,7 @@ public class AppealApiFacade {
         try {
             AppealResponseDto appeal = submit(requestDto, member);
 
-            return ResponseEntity.ok(Map.of(
+            return ApiResponses.ok(Map.of(
                     "result", appeal.getId(),
                     "appeal", appeal,
                     "message", "상소문이 접수되었습니다"
@@ -104,7 +103,7 @@ public class AppealApiFacade {
     }
 
     private ResponseEntity<?> statusFailure(ResponseStatusException exception, String fallbackMessage) {
-        return ResponseEntity.status(exception.getStatusCode()).body(Map.of(
+        return ApiResponses.status(exception.getStatusCode(), Map.of(
                 "result", -10L,
                 "message", exception.getReason() == null ? fallbackMessage : exception.getReason()
         ));

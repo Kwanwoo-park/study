@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.service.BoardService;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.comment.service.CommentService;
+import spring.study.common.web.ApiResponses;
 import spring.study.forbidden.service.ForbiddenService;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
@@ -52,7 +53,7 @@ public class ReportApiFacade {
         if (requestDto.getTargetType() == ReportTargetType.TEMPLATE) {
             // Bind a report to the edition the reporter actually saw, even if the seller edits it later.
             String link = requestDto.getTargetId();
-            var edition = em.createQuery("""
+            Object[] edition = em.createQuery("""
                     select t.id,t.versionKey,t.title from PlanTemplate t
                     where t.shareKey=:link and t.price>0 and t.owner<>:me
                     """,Object[].class).setParameter("link",link).setParameter("me",reporter).getSingleResultOrNull();
@@ -95,7 +96,7 @@ public class ReportApiFacade {
         Report report = reportService.process(id, requestDto);
         if (report.getTargetType() == ReportTargetType.TEMPLATE && report.getAction() == ReportAction.CONTENT_DELETE
                 && report.getStatus() == ReportStatus.RESOLVED) {
-            var target = report.getTargetId().split(":",2);
+            String[] target = report.getTargetId().split(":",2);
             em.createQuery("""
                     update PlanTemplate t set t.shareKey=null,t.price=0,t.paused=false,t.preview=null,
                         t.payoutAccount=null,t.revision=t.revision+1
@@ -118,14 +119,14 @@ public class ReportApiFacade {
     }
 
     private ResponseEntity<?> reportResponse(ReportResponseDto report) {
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", report.getId(),
                 "report", report
         ));
     }
 
     private ResponseEntity<?> pageResponse(Page<ReportResponseDto> reports) {
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", reports.getTotalElements(),
                 "list", reports.getContent(),
                 "page", reports.getNumber(),
@@ -136,7 +137,7 @@ public class ReportApiFacade {
     }
 
     private ResponseEntity<?> listResponse(List<ReportResponseDto> reports) {
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", reports.size(),
                 "list", reports
         ));

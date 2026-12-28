@@ -14,11 +14,11 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
-import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.BugReportRequest;
 import spring.study.report.entity.BugProgress;
 import spring.study.report.facade.BugReportApiFacade;
+import spring.study.report.facade.BugReportViewFacade;
 
 @Controller
 @RequiredArgsConstructor
@@ -26,6 +26,7 @@ public class BugReportController {
     private final JwtManager auth;
     private final CommonApiFacade common;
     private final BugReportApiFacade reports;
+    private final BugReportViewFacade views;
 
     @GetMapping("/bug-report")
     public String form(Model model, HttpServletResponse response) {
@@ -33,8 +34,7 @@ public class BugReportController {
         if (member == null) return "redirect:/member/login?url=/bug-report";
 
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        MemberNavigation.addTo(model, member);
-        return "report/bug-form";
+        return views.form(model, member);
     }
 
     @PostMapping(value = "/api/bug-reports", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -53,19 +53,14 @@ public class BugReportController {
                          @RequestParam(required = false) Long incidentId,
                          @RequestParam(defaultValue = "") String note,
                          @RequestParam(defaultValue = "0") int page) {
-        var admin = auth.getLoginMember();
-        reports.update(id, new BugProgress(state, admin.getId(), buildId, incidentId, note));
-        return "redirect:/admin/report/bugs?page=" + Math.max(0, page) + "#bug-" + id;
+        Member admin = auth.getLoginMember();
+        return views.change(id, new BugProgress(state, admin.getId(), buildId, incidentId, note), page);
     }
 
     @GetMapping("/admin/report/bugs")
     @PreAuthorize("hasRole('ADMIN')")
     public String list(@RequestParam(defaultValue = "0") int page, Model model, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        var results = reports.list(page);
-        model.addAttribute("reports", results);
-        model.addAttribute("states", BugProgress.State.values());
-        model.addAttribute("history", reports.history(results.stream().map(item -> item.id()).toList()));
-        return "admin/bug-reports";
+        return views.list(page, model);
     }
 }

@@ -124,8 +124,12 @@ class AppealApiControllerTest {
     void signedInMemberCanReadHistoryButCannotSubmit() throws Exception {
         when(jwtManager.getLoginMember()).thenReturn(member);
 
-        mvc.perform(get("/api/appeal/context")).andExpect(status().isOk()).andExpect(jsonPath("appeals").isArray());
-        submit().andExpect(status().isForbidden());
+        mvc.perform(get("/api/appeal/context")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.result").value(10)).andExpect(jsonPath("$.appeals").isArray());
+        submit().andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.result").value(-10));
         verify(service, never()).create(any(), any(), any());
     }
 

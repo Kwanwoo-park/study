@@ -13,13 +13,13 @@ import spring.study.report.facade.ReportApiFacade;
 @RequiredArgsConstructor
 @RequestMapping("/api/report")
 public class ReportApiController {
-    private final ReportApiFacade reportFacade;
+    private final ReportApiFacade reportApiFacade;
     private final JwtManager jwtManager;
 
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody ReportRequestDto requestDto) {
         Member member = jwtManager.requireMember();
-        return reportFacade.create(requestDto, member);
+        return reportApiFacade.create(requestDto, member);
     }
 
     @GetMapping("/my")
@@ -28,12 +28,12 @@ public class ReportApiController {
             @RequestParam(defaultValue = "20") int size
     ) {
         Member member = jwtManager.requireMember();
-        return reportFacade.findByReporter(member, page, size);
+        return reportApiFacade.findByReporter(member, page, size);
     }
 
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<?> cancel(@PathVariable Long id) {
         Member member = jwtManager.requireMember();
-        return reportFacade.cancel(id, member);
+        return reportApiFacade.cancel(id, member);
     }
 }

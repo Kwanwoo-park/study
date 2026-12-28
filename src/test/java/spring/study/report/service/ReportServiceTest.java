@@ -46,12 +46,12 @@ class ReportServiceTest {
     private ApplicationEventPublisher eventPublisher;
 
     private ReportService reportService;
-    private spring.study.report.facade.ReportApiFacade reportFacade;
+    private spring.study.report.facade.ReportApiFacade reportApiFacade;
 
     @org.junit.jupiter.api.BeforeEach
     void setUpLayers() {
         reportService = new ReportService(reportRepository, ignored -> {});
-        reportFacade = new spring.study.report.facade.ReportApiFacade(reportService,
+        reportApiFacade = new spring.study.report.facade.ReportApiFacade(reportService,
                 new spring.study.member.service.MemberService(memberRepository, eventPublisher),
                 org.mockito.Mockito.mock(spring.study.board.service.BoardService.class),
                 org.mockito.Mockito.mock(spring.study.comment.service.CommentService.class),
@@ -76,7 +76,7 @@ class ReportServiceTest {
         when(memberRepository.findByEmail(target.getEmail())).thenReturn(Optional.of(target));
         when(memberSanctionRepository.existsByReportId(10L)).thenReturn(false);
 
-        reportFacade.process(10L, request, admin);
+        reportApiFacade.process(10L, request, admin);
 
         assertThat(target.getWarningCount()).isEqualTo(1);
         assertThat(report.getStatus()).isEqualTo(ReportStatus.RESOLVED);
@@ -96,7 +96,7 @@ class ReportServiceTest {
         when(reportRepository.findForUpdateByIdAndReporterIsNotNull(10L)).thenReturn(Optional.of(report));
         when(memberRepository.findByEmail(target.getEmail())).thenReturn(Optional.of(target));
 
-        reportFacade.process(10L, processRequest(ReportAction.TEMPORARY_SUSPEND, until), admin);
+        reportApiFacade.process(10L, processRequest(ReportAction.TEMPORARY_SUSPEND, until), admin);
 
         assertThat(target.getAccountStatus()).isEqualTo(MemberStatus.SUSPENDED);
         assertThat(target.getSuspendedUntil()).isEqualTo(until);

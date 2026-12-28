@@ -35,7 +35,10 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.report.dto.BugReportItem;
 import spring.study.report.dto.BugReportRequest;
+import spring.study.report.entity.BugProgress;
 import spring.study.report.facade.BugReportApiFacade;
+import spring.study.report.facade.BugReportViewFacade;
+import spring.study.report.service.BugReportService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -52,6 +55,7 @@ class BugReportControllerTest {
             {"title":"전송 실패","description":"사진을 선택하면 멈춰요","reporterId":99}
             """;
     @MockitoBean BugReportApiFacade reports;
+    @MockitoBean BugReportService queries;
     private MockMvc mvc;
 
     @BeforeEach
@@ -79,7 +83,7 @@ class BugReportControllerTest {
         login(Role.DENIED);
         mvc.perform(post("/api/bug-reports").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnauthorized());
-        verifyNoInteractions(reports);
+        verifyNoInteractions(reports, queries);
     }
 
     @Test
@@ -94,7 +98,7 @@ class BugReportControllerTest {
         verify(reports).submit(member, new BugReportRequest("전송 실패", null, "사진을 선택하면 멈춰요"));
         mvc.perform(get("/admin/report/bugs")).andExpect(status().isForbidden());
         mvc.perform(post("/admin/report/bugs/1").param("state", "FIXED")).andExpect(status().isForbidden());
-        verifyNoMoreInteractions(reports);
+        verifyNoMoreInteractions(reports, queries);
     }
 
     @Test
@@ -106,18 +110,18 @@ class BugReportControllerTest {
             mvc.perform(post("/api/bug-reports").contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isNotEmpty());
         }
-        verifyNoInteractions(reports);
+        verifyNoInteractions(reports, queries);
     }
 
     @Test
     void adminCanReadEscapedDetailsAndPageThroughReports() throws Exception {
         login(Role.ADMIN);
-        var item = new BugReportItem(22L, "<제목>", "채팅방", "<script>bad()</script>",
+        BugReportItem item = new BugReportItem(22L, "<제목>", "채팅방", "<script>bad()</script>",
                 LocalDateTime.of(2026, 12, 14, 10, 30), 7L, "작성자", "1e702f9e-3687-448b-8307-0938e61bc924");
-        when(reports.list(1)).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(1, 20), 41));
-        var fixed = new spring.study.report.entity.BugProgress(
+        when(queries.list(1)).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(1, 20), 41));
+        BugProgress fixed = new BugProgress(
                 spring.study.report.entity.BugProgress.State.FIXED, 7L, "release-5", 42L, "<처리 메모>");
-        when(reports.history(List.of(22L))).thenReturn(java.util.Map.of(22L, List.of(fixed)));
+        when(queries.history(List.of(22L))).thenReturn(java.util.Map.of(22L, List.of(fixed)));
         String html = mvc.perform(get("/admin/report/bugs").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
@@ -126,7 +130,7 @@ class BugReportControllerTest {
         assertThat(html).contains("총 41건", "#22", "2026-12-14 10:30", "작성자 (회원 #7)", "채팅방",
                 "&lt;제목&gt;", "&lt;script&gt;bad()&lt;/script&gt;", "/admin/report/bugs?page=0", "/admin/report/bugs?page=2")
                 .doesNotContain("<script>bad()");
-        when(reports.list(0)).thenReturn(Page.empty());
+        when(queries.list(0)).thenReturn(Page.empty());
         mvc.perform(get("/admin/report/bugs")).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("아직 접수된 버그 신고가 없습니다.")));
     }
@@ -135,19 +139,19 @@ class BugReportControllerTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({BugReportController.class, JwtManager.class, CommonApiFacade.class, GlobalExceptionHandler.class, MobileViewModelAdvice.class})
+    @Import({BugReportController.class, BugReportViewFacade.class, JwtManager.class, CommonApiFacade.class, GlobalExceptionHandler.class, MobileViewModelAdvice.class})
     static class Config {
         @Bean
         ThymeleafViewResolver viewResolver(ApplicationContext context) {
-            var templates = new SpringResourceTemplateResolver();
+            SpringResourceTemplateResolver templates = new SpringResourceTemplateResolver();
             templates.setApplicationContext(context);
             templates.setPrefix("classpath:/templates/");
             templates.setSuffix(".html");
             templates.setCharacterEncoding("UTF-8");
-            var engine = new SpringTemplateEngine();
+            SpringTemplateEngine engine = new SpringTemplateEngine();
             engine.setTemplateResolver(templates);
             engine.addDialect(new SpringSecurityDialect());
-            var resolver = new ThymeleafViewResolver();
+            ThymeleafViewResolver resolver = new ThymeleafViewResolver();
             resolver.setTemplateEngine(engine);
             resolver.setCharacterEncoding("UTF-8");
             return resolver;

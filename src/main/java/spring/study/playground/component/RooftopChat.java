@@ -30,13 +30,13 @@ public class RooftopChat {
 
     // Keep the database ID order and live delivery order in sync for the shared room.
     private synchronized void publish(String connection, Member sender, String text) {
-        var speaker = room.speaker(connection, sender.getId());
+        RooftopRoom.Speaker speaker = room.speaker(connection, sender.getId());
         String id = history.save(sender, speaker.name(), text);
         room.publish(new RooftopRoom.Line(id, speaker.id(), speaker.name(), text));
     }
 
     void report(Member reporter, String id, String reason) {
-        var entry = history.reportTarget(reporter.getId(), id);
+        RooftopHistoryService.ReportTarget entry = history.reportTarget(reporter.getId(), id);
         ReportRequestDto request = new ReportRequestDto();
         ReportReason category = switch (reason) {
             case "SPAM" -> ReportReason.SPAM;
