@@ -3,7 +3,7 @@ package spring.study.admin.facade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.CacheControl;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import spring.study.admin.component.DeploymentMetadata;
@@ -12,10 +12,12 @@ import spring.study.admin.dto.SystemIncidentResponseDto;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.board.service.BoardService;
+import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
+import spring.study.common.web.ApiResponses;
 import spring.study.jwt.dto.AdminTokenSessionResponse;
 import spring.study.jwt.entity.RefreshToken;
 import spring.study.member.dto.MemberRequestDto;
@@ -28,6 +30,7 @@ import spring.study.jwt.service.RefreshTokenService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -49,44 +52,44 @@ public class AdminApiFacade {
     }
 
     private ResponseEntity<?> activity(long count, List<?> items) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("result", 1L, "count", count, "list", items));
+        return ApiResponses.ok(Map.of("result", 1L, "count", count, "list", items));
     }
 
     public ResponseEntity<?> memberOnline() {
-        var ids = onlineUserService.findOnlineMemberIds();
+        Set<Long> ids = onlineUserService.findOnlineMemberIds();
         return activity(ids.size(), memberService.findMember(ids.stream().limit(ACTIVITY.getPageSize()).toList()));
     }
 
     public ResponseEntity<?> newMember() {
-        var now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
         return activity(memberService.findNewUser(now.minusDays(1), now, ACTIVITY));
     }
 
     public ResponseEntity<?> newBoard() {
-        var now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
         return activity(boardService.findNewBoard(now.minusDays(7), now, ACTIVITY).map(AdminNewBoardResponseDto::new));
     }
 
     public ResponseEntity<?> chatRooms(String query, int page) {
-        var result = rooms.adminRooms(query, page);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+        Slice<AdminChatRoom> result = rooms.adminRooms(query, page);
+        return ApiResponses.ok(Map.of(
                 "rooms", result.getContent(), "hasNext", result.hasNext(), "offset", result.getPageable().getOffset()));
     }
 
     public ResponseEntity<?> chatRooms() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Map.of("rooms", rooms.adminRooms()));
+        return ApiResponses.ok(Map.of("rooms", rooms.adminRooms()));
     }
 
     public ResponseEntity<?> chattingActive() {
-        var now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
         return activity(chatMessageService.findActiveChatting(now.minusHours(1), now, ACTIVITY));
     }
 
     public ResponseEntity<?> systemIncidents() {
-        var pending = incidents.recentPending();
-        var locations = ipLocationService.cachedLocations(pending.stream().map(SystemIncident::getRequestIp).toList());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+        List<SystemIncident> pending = incidents.recentPending();
+        Map<String, IpLocationResponse> locations = ipLocationService.cachedLocations(
+                pending.stream().map(SystemIncident::getRequestIp).toList());
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "unacknowledgedCount", incidents.countUnacknowledged(),
                 "deployment", deploymentMetadata.snapshot(),
@@ -99,15 +102,16 @@ public class AdminApiFacade {
 
     public ResponseEntity<?> incidentLocation(long id) {
         String ip = incidents.findRequestIp(id);
-        var location = ip == null ? IpLocationResponse.unknown() : ipLocationService.find(ip);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(location);
+        IpLocationResponse location = ip == null ? IpLocationResponse.unknown() : ipLocationService.find(ip);
+        return ApiResponses.object(location);
     }
 
     public ResponseEntity<?> tokenSessions() {
         List<RefreshToken> tokens = refreshTokenService.findAllMemberIds();
         Map<Long, Member> members = memberService.findAllById(tokens.stream().map(RefreshToken::getMemberId).distinct().toList());
 
-        var locations = ipLocationService.cachedLocations(tokens.stream().map(RefreshToken::getIpAddress).toList());
+        Map<String, IpLocationResponse> locations = ipLocationService.cachedLocations(
+                tokens.stream().map(RefreshToken::getIpAddress).toList());
         List<AdminTokenSessionResponse> sessions = tokens.stream()
                 .map(token -> {
                     Member member = members.get(token.getMemberId());
@@ -117,7 +121,7 @@ public class AdminApiFacade {
                             locations.getOrDefault(token.getIpAddress(), IpLocationResponse.unknown()));
                 })
                 .toList();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "count", sessions.size(),
                 "list", sessions
@@ -126,7 +130,7 @@ public class AdminApiFacade {
 
     public ResponseEntity<?> acknowledgeIncident(Long id) {
         incidents.acknowledge(id);
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "message", "장애 기록을 확인 처리했습니다"
         ));
@@ -134,7 +138,7 @@ public class AdminApiFacade {
 
     public ResponseEntity<?> acknowledgeAllIncidents() {
         int acknowledgedCount = incidents.acknowledgeAll();
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "acknowledgedCount", acknowledgedCount,
                 "message", acknowledgedCount > 0
@@ -146,13 +150,13 @@ public class AdminApiFacade {
     public ResponseEntity<?> memberPermit(MemberRequestDto requestDto) {
         Long id = memberId(requestDto);
         memberService.activate(id);
-        return ResponseEntity.ok(Map.of("result", memberService.updateRole(id, Role.USER)));
+        return ApiResponses.ok(Map.of("result", memberService.updateRole(id, Role.USER)));
     }
 
     public ResponseEntity<?> memberDeny(MemberRequestDto requestDto) {
         Long id = memberId(requestDto);
         memberService.ban(id);
-        return ResponseEntity.ok(Map.of("result", memberService.updateRole(id, Role.DENIED)));
+        return ApiResponses.ok(Map.of("result", memberService.updateRole(id, Role.DENIED)));
     }
 
     private Long memberId(MemberRequestDto request) {

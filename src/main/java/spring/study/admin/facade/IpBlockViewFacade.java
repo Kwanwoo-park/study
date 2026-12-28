@@ -26,7 +26,7 @@ public class IpBlockViewFacade {
     public record Connection(String peer, String client, String route, String policy, boolean ignoredHeaders) {}
 
     public Connection connection(HttpServletRequest request) {
-        var origin = clientAddress.origin(request);
+        IpBlockClientAddress.Origin origin = clientAddress.origin(request);
         return new Connection(ClientIpResolver.canonicalAddress(request.getRemoteAddr()), origin.address(),
                 origin.route().description, clientAddress.policyDescription(),
                 origin.route() == IpBlockClientAddress.Route.IGNORED_HEADER);

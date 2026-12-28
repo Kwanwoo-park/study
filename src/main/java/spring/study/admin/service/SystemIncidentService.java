@@ -6,13 +6,13 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.repository.SystemIncidentRepository;
+import spring.study.common.component.PageQueries;
 import spring.study.common.dto.EntityIdProjection;
 import spring.study.common.exception.ResourceNotFoundException;
 
@@ -81,13 +81,8 @@ public class SystemIncidentService {
 
     @Transactional(readOnly = true)
     public Page<SystemIncident> findHistory(int page, HttpStatus.Series series) {
-        int pageNumber = page < 0 || page > Integer.MAX_VALUE / HISTORY_PAGE_SIZE ? 0 : page;
-        PageRequest pageable = PageRequest.of(pageNumber, HISTORY_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "occurredAt", "id"));
-        Page<SystemIncident> incidents = findHistoryPage(pageable, series);
-        if (pageNumber > 0 && incidents.isEmpty()) {
-            return findHistoryPage(pageable.withPage(Math.max(0, incidents.getTotalPages() - 1)), series);
-        }
-        return incidents;
+        PageRequest request = PageQueries.newestFirst(page, HISTORY_PAGE_SIZE, "occurredAt");
+        return PageQueries.withLastPageFallback(request, pageable -> findHistoryPage(pageable, series));
     }
 
     private Page<SystemIncident> findHistoryPage(Pageable pageable, HttpStatus.Series series) {

@@ -3,6 +3,7 @@ package spring.study.admin.component;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,12 +21,20 @@ import spring.study.admin.facade.SystemIncidentFacade;
 import spring.study.admin.repository.BlockedIpRepository;
 import spring.study.admin.service.IpBlockService;
 import spring.study.admin.service.SystemIncidentService;
+import spring.study.chat.entity.ChatRoom;
+import spring.study.chat.facade.ChatApiFacade;
+import spring.study.chat.service.ChatMessageService;
+import spring.study.chat.service.ChatRoomMemberService;
+import spring.study.chat.service.ChatRoomService;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.component.IpBlockClientAddress;
 import spring.study.common.component.RequestRateLimiter;
+import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.RateLimitExceeded;
 import spring.study.common.component.RequestRateLimitFilter;
+import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.jwt.component.JwtFilterFixture;
+import spring.study.jwt.component.JwtTokenProvider;
 import spring.study.jwt.service.JwtCookieService;
 import spring.study.jwt.service.MemberTokenCacheService;
 import spring.study.member.entity.Member;
@@ -62,7 +71,7 @@ class ClientErrorIpBlockPersistenceTest {
     private final GlobalExceptionHandler errors = new GlobalExceptionHandler();
 
     private void recordResponse(MockHttpServletRequest request, int expected, IntSupplier response) {
-        var previous = RequestContextHolder.getRequestAttributes();
+        RequestAttributes previous = RequestContextHolder.getRequestAttributes();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
             int status = response.getAsInt();
@@ -76,12 +85,12 @@ class ClientErrorIpBlockPersistenceTest {
     @Test
     void validationAndEditConflictsAreLoggedWithoutBlocking() {
         String address = "203.0.113.182";
-        var invalid = new MockHttpServletRequest("POST", "/validation-fixture");
+        MockHttpServletRequest invalid = new MockHttpServletRequest("POST", "/validation-fixture");
         invalid.setRemoteAddr(address);
         recordResponse(invalid, 400, () -> errors.handleBadRequest(new IllegalArgumentException("invalid")).getStatusCode().value());
-        var draft = new MockHttpServletRequest("PATCH", "/api/memos/1/draft");
+        MockHttpServletRequest draft = new MockHttpServletRequest("PATCH", "/api/memos/1/draft");
         draft.setRemoteAddr(address);
-        var conflict = new spring.study.common.exception.BusinessStateException("fixture");
+        BusinessStateException conflict = new BusinessStateException("fixture");
         recordResponse(draft, 409, () -> errors.handleBusinessState(conflict).getStatusCode().value());
 
         assertThat(blocked.existsById(address)).isFalse();
@@ -94,7 +103,7 @@ class ClientErrorIpBlockPersistenceTest {
     @Test
     void unrelatedResponsesFromOneProxyClientAreLoggedWithoutASecondLoginPenalty() {
         for (String path : java.util.List.of("/api/member/login", "/api/mobile/auth/login", "/api/mobile/auth/refresh")) {
-            var request = new MockHttpServletRequest(path.equals("/api/member/login") ? "PATCH" : "POST", path);
+            MockHttpServletRequest request = new MockHttpServletRequest(path.equals("/api/member/login") ? "PATCH" : "POST", path);
             request.setRemoteAddr("192.0.2.10");
             request.addHeader("X-Forwarded-For", "203.0.113.30");
             incidents.record(request, path.equals("/api/member/login") ? 400 : 401, null);
@@ -107,23 +116,23 @@ class ClientErrorIpBlockPersistenceTest {
 
     @Test
     void rateLimitRejectionsAreLoggedWithoutEscalatingToAPermanentBlock() throws Exception {
-        var limiter = mock(RequestRateLimiter.class);
+        RequestRateLimiter limiter = mock(RequestRateLimiter.class);
         doThrow(new RateLimitExceeded(12)).when(limiter).check(anyList());
-        var filter = new RequestRateLimitFilter(clientAddress, limiter, new ObjectMapper(),
+        RequestRateLimitFilter filter = new RequestRateLimitFilter(clientAddress, limiter, new ObjectMapper(),
                 new Resource[0]);
         String address = "203.0.113.36";
         String path = "/rate-limit-fixture";
         for (int i = 0; i < 2; i++) {
-            var request = new MockHttpServletRequest("GET", path);
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
             request.setRemoteAddr(address);
-            var response = new MockHttpServletResponse();
+            MockHttpServletResponse response = new MockHttpServletResponse();
             filter.doFilter(request, response, new MockFilterChain());
             assertThat(response.getStatus()).isEqualTo(429);
             incidents.record(request, response.getStatus(), null);
         }
         assertThat(incidentService.recentPending()).filteredOn(incident -> path.equals(incident.getRequestPath()))
                 .singleElement().satisfies(incident -> assertThat(incident.getOccurrenceCount()).isEqualTo(2));
-        var applicationError = new MockHttpServletRequest("POST", "/api/appeal/verification/send");
+        MockHttpServletRequest applicationError = new MockHttpServletRequest("POST", "/api/appeal/verification/send");
         applicationError.setRemoteAddr(address);
         incidents.record(applicationError, 429, null);
         assertThat(blocked.existsById(address)).isFalse();
@@ -132,14 +141,14 @@ class ClientErrorIpBlockPersistenceTest {
     @Test
     void missingRoutesRecordTheReasonWithoutBlocking() {
         String address = "203.0.113.72";
-        var reasons = Map.of(
+        Map<String, String> reasons = Map.of(
                 "/portfolio", "종료된 기능",
                 "/api/book-reviews/42", "종료된 기능",
                 "/img/missing-photo.jpeg", "정적 파일 또는 삭제된 게시글",
                 "/api/board/detail", "정적 파일 또는 삭제된 게시글",
                 "/api/book-reviews/unknown", "오류 기록만 유지");
         for (String path : reasons.keySet()) {
-            var request = new MockHttpServletRequest("GET", "/study" + path);
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/study" + path);
             request.setContextPath("/study");
             request.setRemoteAddr(address);
             incidents.record(request, 404, null);
@@ -154,22 +163,22 @@ class ClientErrorIpBlockPersistenceTest {
 
     @Test
     void authenticatedAdminErrorsAreLoggedButDoNotCountTowardBlockingTheSharedIp() throws Exception {
-        var tokens = JwtFilterFixture.tokens();
-        var admin = Member.builder().id(42L).email("admin@example.test").role(Role.ADMIN).build();
-        var members = mock(MemberTokenCacheService.class);
+        JwtTokenProvider tokens = JwtFilterFixture.tokens();
+        Member admin = Member.builder().id(42L).email("admin@example.test").role(Role.ADMIN).build();
+        MemberTokenCacheService members = mock(MemberTokenCacheService.class);
         when(members.findOrLoad(eq(admin.getId()), any(Duration.class))).thenReturn(Optional.of(admin));
-        var auth = JwtFilterFixture.bearer(tokens, members);
+        JwtAuthenticationFilter auth = JwtFilterFixture.bearer(tokens, members);
         String accessToken = JwtFilterFixture.verifiedAdminAccess(tokens, admin);
         String address = "203.0.113.33";
         String path = "/missing-admin-fixture";
 
-        var webRequest = new MockHttpServletRequest("GET", path);
+        MockHttpServletRequest webRequest = new MockHttpServletRequest("GET", path);
         webRequest.setRemoteAddr(address);
         webRequest.setCookies(new Cookie(JwtCookieService.ACCESS_COOKIE, accessToken));
-        var mobileRequest = new MockHttpServletRequest("GET", path);
+        MockHttpServletRequest mobileRequest = new MockHttpServletRequest("GET", path);
         mobileRequest.setRemoteAddr(address);
         mobileRequest.addHeader("Authorization", "Bearer " + accessToken);
-        for (var request : new MockHttpServletRequest[]{webRequest, mobileRequest}) {
+        for (MockHttpServletRequest request : new MockHttpServletRequest[]{webRequest, mobileRequest}) {
             try {
                 auth.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
             } finally {
@@ -185,7 +194,7 @@ class ClientErrorIpBlockPersistenceTest {
                 });
         assertThat(blocked.existsById(address)).isFalse();
 
-        var anonymous = new MockHttpServletRequest("GET", path);
+        MockHttpServletRequest anonymous = new MockHttpServletRequest("GET", path);
         anonymous.setRemoteAddr(address);
         incidents.record(anonymous, 404, null);
         assertThat(blocked.existsById(address)).isFalse();
@@ -194,7 +203,7 @@ class ClientErrorIpBlockPersistenceTest {
 
     @Test
     void untrustedForwardingAndFakeSessionHeadersCannotChangeTheAuditIdentity() {
-        var request = new MockHttpServletRequest("GET", "/unknown-claimed");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/unknown-claimed");
         request.setRemoteAddr("203.0.113.31");
         request.addHeader("X-Forwarded-For", "203.0.113.32");
         request.addHeader("Authorization", "Bearer invalid");
@@ -210,7 +219,7 @@ class ClientErrorIpBlockPersistenceTest {
     @Test
     void leavesInternalAddressesAndTrustedProxiesAvailable() {
         for (String address : new String[]{"127.0.0.1", "192.0.2.11", "10.0.0.3"}) {
-            var request = new MockHttpServletRequest("GET", "/internal-fixture");
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/internal-fixture");
             request.setRemoteAddr(address);
             incidents.record(request, 403, null);
             incidents.record(request, 404, null);
@@ -220,18 +229,18 @@ class ClientErrorIpBlockPersistenceTest {
 
     @Test
     void pendingChatReceiptsDoNotBanParticipants() {
-        var address = "203.0.113.201";
-        var member = Member.builder().id(99L).build();
-        var room = new spring.study.chat.entity.ChatRoom();
+        String address = "203.0.113.201";
+        Member member = Member.builder().id(99L).build();
+        ChatRoom room = new ChatRoom();
         room.setRoomId("fixture-room");
-        var rooms = mock(spring.study.chat.service.ChatRoomService.class);
-        var members = mock(spring.study.chat.service.ChatRoomMemberService.class);
-        var messages = mock(spring.study.chat.service.ChatMessageService.class);
+        ChatRoomService rooms = mock(ChatRoomService.class);
+        ChatRoomMemberService members = mock(ChatRoomMemberService.class);
+        ChatMessageService messages = mock(ChatMessageService.class);
         when(rooms.find(room.getRoomId())).thenReturn(room);
         when(members.exist(member, room)).thenReturn(true);
         when(messages.findExisting("fixture-pending")).thenReturn(Optional.empty());
-        var chat = new spring.study.chat.facade.ChatApiFacade(rooms, members, messages, null, null, null, null, null, null, null);
-        var request = new MockHttpServletRequest("GET", "/api/chat/message/fixture-pending/receipt");
+        ChatApiFacade chat = new ChatApiFacade(rooms, members, messages, null, null, null, null, null, null, null);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/chat/message/fixture-pending/receipt");
         request.setRemoteAddr(address);
         recordResponse(request, 404, () -> chat.messageReceipt(room.getRoomId(), "fixture-pending", member).getStatusCode().value());
         assertThat(blocked.existsById(address)).isFalse();

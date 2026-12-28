@@ -37,24 +37,24 @@ import java.util.function.Supplier;
 @RequestMapping("/api/admin")
 public class AdminApiController {
     private final JwtManager jwtManager;
-    private final CommonApiFacade commonFacade;
-    private final AdminApiFacade adminFacade;
+    private final CommonApiFacade commonApiFacade;
+    private final AdminApiFacade adminApiFacade;
     private final AdminSystemApiFacade system;
     private final AdminAppealApiFacade appeals;
-    private final AudioCallApiFacade audioCallFacade;
+    private final AudioCallApiFacade audioCallApiFacade;
     private final MemberWithdrawalApiFacade withdrawal;
-    private final ForbiddenApiFacade forbiddenFacade;
-    private final ReportApiFacade reportFacade;
+    private final ForbiddenApiFacade forbiddenApiFacade;
+    private final ReportApiFacade reportApiFacade;
 
     @PatchMapping("/member/permit")
     public ResponseEntity<?> memberPermit(@RequestBody MemberRequestDto requestDto) {
-        return asAdmin(member -> adminFacade.memberPermit(requestDto));
+        return asAdmin(member -> adminApiFacade.memberPermit(requestDto));
     }
 
     @AdminSessionCheck.Required(recent = true)
     @PatchMapping("/member/deny")
     public ResponseEntity<?> memberDeny(@RequestBody MemberRequestDto requestDto) {
-        return asAdmin(member -> adminFacade.memberDeny(requestDto));
+        return asAdmin(member -> adminApiFacade.memberDeny(requestDto));
     }
 
     @AdminSessionCheck.Required(recent = true)
@@ -65,44 +65,44 @@ public class AdminApiController {
 
     @PostMapping("/forbidden/word/save")
     public ResponseEntity<?> forbiddenWordSave(@RequestBody ForbiddenRequestDto requestDto) {
-        return asAdmin(member -> forbiddenFacade.wordSave(requestDto));
+        return asAdmin(member -> forbiddenApiFacade.wordSave(requestDto));
     }
 
     @PatchMapping("/forbidden/word/change/examine")
     public ResponseEntity<?> changeToExamine(@RequestBody ForbiddenChangeRequestDto requestDto) {
-        return asAdmin(member -> forbiddenFacade.updateStatus(Status.EXAMINE, requestDto));
+        return asAdmin(member -> forbiddenApiFacade.updateStatus(Status.EXAMINE, requestDto));
     }
 
     @PatchMapping("/forbidden/word/change/approval")
     public ResponseEntity<?> changeToApproval(@RequestBody ForbiddenChangeRequestDto requestDto) {
-        return asAdmin(member -> forbiddenFacade.updateStatus(Status.APPROVAL, requestDto));
+        return asAdmin(member -> forbiddenApiFacade.updateStatus(Status.APPROVAL, requestDto));
     }
 
     @GetMapping("/report")
     public ResponseEntity<?> findReports() {
-        return asAdmin(member -> reportFacade.findAll(ReportStatus.PENDING, 0, 10));
+        return asAdmin(member -> reportApiFacade.findAll(ReportStatus.PENDING, 0, 10));
     }
 
     @GetMapping("/report/pending")
     public ResponseEntity<?> findPendingReports() {
-        return asAdmin(member -> reportFacade.findAllByStatus(ReportStatus.PENDING));
+        return asAdmin(member -> reportApiFacade.findAllByStatus(ReportStatus.PENDING));
     }
 
     @GetMapping("/report/reviewing")
     public ResponseEntity<?> findReviewingReports() {
-        return asAdmin(member -> reportFacade.findAllByStatus(ReportStatus.REVIEWING));
+        return asAdmin(member -> reportApiFacade.findAllByStatus(ReportStatus.REVIEWING));
     }
 
     @GetMapping("/report/history")
     public ResponseEntity<?> findReportHistory(@RequestParam(required = false) ReportStatus status,
                                                @RequestParam(defaultValue = "0") int page,
                                                @RequestParam(defaultValue = "10") int size) {
-        return asAdmin(member -> reportFacade.findHistory(status, page, size));
+        return asAdmin(member -> reportApiFacade.findHistory(status, page, size));
     }
 
     @GetMapping("/report/{id}")
     public ResponseEntity<?> findReport(@PathVariable Long id) {
-        return asAdmin(member -> reportFacade.findById(id));
+        return asAdmin(member -> reportApiFacade.findById(id));
     }
 
     @AdminSessionCheck.Required
@@ -110,12 +110,12 @@ public class AdminApiController {
     public ResponseEntity<?> processReport(@PathVariable Long id, @Valid @RequestBody ReportProcessRequestDto requestDto,
                                            HttpServletRequest request) {
         return asAdmin(member -> {
-            var action = requestDto.getAction();
+            ReportAction action = requestDto.getAction();
             if ((action == ReportAction.TEMPORARY_SUSPEND || action == ReportAction.PERMANENT_BAN)
                     && !AdminSessionCheck.recent(request)) {
                 return AdminSessionCheck.reloginRequired();
             }
-            return reportFacade.process(id, requestDto, member);
+            return reportApiFacade.process(id, requestDto, member);
         });
     }
 
@@ -139,17 +139,17 @@ public class AdminApiController {
 
     @GetMapping("/member/online")
     public ResponseEntity<?> memberOnline() {
-        return asAdmin(member -> adminFacade.memberOnline());
+        return asAdmin(member -> adminApiFacade.memberOnline());
     }
 
     @GetMapping("/member/new")
     public ResponseEntity<?> newMember() {
-        return asAdmin(member -> adminFacade.newMember());
+        return asAdmin(member -> adminApiFacade.newMember());
     }
 
     @GetMapping("/board/new")
     public ResponseEntity<?> newBoard() {
-        return asAdmin(member -> adminFacade.newBoard());
+        return asAdmin(member -> adminApiFacade.newBoard());
     }
 
     @GetMapping("/chat/rooms")
@@ -157,13 +157,13 @@ public class AdminApiController {
                                        @RequestParam(defaultValue = "") String query) {
         Member member = jwtManager.requireMember();
         if (member.getRole() != Role.ADMIN) return ResponseEntity.status(403).build();
-        if (page == null && query.isEmpty()) return adminFacade.chatRooms();
-        return adminFacade.chatRooms(query, page == null ? 0 : page);
+        if (page == null && query.isEmpty()) return adminApiFacade.chatRooms();
+        return adminApiFacade.chatRooms(query, page == null ? 0 : page);
     }
 
     @GetMapping("/chat/active")
     public ResponseEntity<?> chattingActive() {
-        return asAdmin(member -> adminFacade.chattingActive());
+        return asAdmin(member -> adminApiFacade.chattingActive());
     }
 
     @GetMapping("/system/status")
@@ -196,7 +196,7 @@ public class AdminApiController {
 
     @GetMapping("/system/incidents")
     public ResponseEntity<?> systemIncidents() {
-        return asAdmin(member -> adminFacade.systemIncidents());
+        return asAdmin(member -> adminApiFacade.systemIncidents());
     }
 
     @GetMapping("/system/incidents/{id}/location")
@@ -204,35 +204,35 @@ public class AdminApiController {
         return readSystem(() -> {
             log.info("Admin privacy access action=incident-location adminId={} incidentId={}",
                     jwtManager.requireMember().getId(), id);
-            return adminFacade.incidentLocation(id);
+            return adminApiFacade.incidentLocation(id);
         });
     }
 
     @GetMapping("/token/sessions")
     public ResponseEntity<?> tokenSessions() {
-        return asAdmin(member -> adminFacade.tokenSessions());
+        return asAdmin(member -> adminApiFacade.tokenSessions());
     }
 
     @PatchMapping("/system/incidents/{id}/acknowledge")
     public ResponseEntity<?> acknowledgeIncident(@PathVariable Long id) {
-        return asAdmin(member -> adminFacade.acknowledgeIncident(id));
+        return asAdmin(member -> adminApiFacade.acknowledgeIncident(id));
     }
 
     @PatchMapping("/system/incidents/acknowledge-all")
     public ResponseEntity<?> acknowledgeAllIncidents() {
-        return asAdmin(member -> adminFacade.acknowledgeAllIncidents());
+        return asAdmin(member -> adminApiFacade.acknowledgeAllIncidents());
     }
 
     @DeleteMapping("/chat/audio-call/{callId}")
     public ResponseEntity<?> forceEndCall(@PathVariable String callId) {
-        return asAdmin(member -> audioCallFacade.forceEndAsAdmin(callId));
+        return asAdmin(member -> audioCallApiFacade.forceEndAsAdmin(callId));
     }
 
     private ResponseEntity<?> asAdmin(Function<Member, ResponseEntity<?>> action) {
         Member member = jwtManager.requireMember();
         if (member.getRole() != Role.ADMIN) {
             jwtManager.logout();
-            return commonFacade.wrongAccess();
+            return commonApiFacade.wrongAccess();
         }
         return action.apply(member);
     }
@@ -240,7 +240,7 @@ public class AdminApiController {
     // System details reject access without clearing the current context.
     private ResponseEntity<?> readSystem(Supplier<ResponseEntity<?>> action) {
         Member member = jwtManager.requireMember();
-        if (member.getRole() != Role.ADMIN) return commonFacade.wrongAccess();
+        if (member.getRole() != Role.ADMIN) return commonApiFacade.wrongAccess();
         return action.get();
     }
 }

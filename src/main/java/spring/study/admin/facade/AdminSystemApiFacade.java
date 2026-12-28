@@ -2,7 +2,6 @@ package spring.study.admin.facade;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import spring.study.admin.component.DeploymentMetadata;
@@ -16,6 +15,7 @@ import spring.study.admin.component.SystemResourceMonitor;
 import spring.study.admin.service.SystemDiagnosticsService;
 import spring.study.chat.service.ChatPresenceService;
 import spring.study.common.component.SchemaVersion;
+import spring.study.common.web.ApiResponses;
 import spring.study.kafka.dto.KafkaQueueCounts;
 import spring.study.kafka.service.KafkaOutboxEventService;
 import spring.study.member.dto.MobileCapabilities;
@@ -50,21 +50,21 @@ public class AdminSystemApiFacade {
         status.put("traffic", traffic());
         status.put("queues", queues());
 
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(status);
+        return ApiResponses.ok(status);
     }
 
     public ResponseEntity<?> performance(Long since) {
-        var status = resources.performance(since);
+        Map<String, Object> status = resources.performance(since);
         status.put("result", 1L);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(status);
+        return ApiResponses.ok(status);
     }
 
-    public ResponseEntity<RedisOverview> redisOverview(RedisOverview.Target target) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(redis.overview(target));
+    public ResponseEntity<ApiResponses.Payload<RedisOverview>> redisOverview(RedisOverview.Target target) {
+        return ApiResponses.object(redis.overview(target));
     }
 
     public ResponseEntity<?> systemProcesses() {
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", 1L,
                 "process", diagnostics.processes()
         ));
@@ -72,12 +72,12 @@ public class AdminSystemApiFacade {
 
     public ResponseEntity<?> systemDisk(String root, String path, int page) {
         try {
-            return ResponseEntity.ok(Map.of(
+            return ApiResponses.ok(Map.of(
                     "result", 1L,
                     "disk", diagnostics.disk(root, path, page)
             ));
         } catch (IllegalArgumentException error) {
-            return BusinessResponse.INVALID_INPUT.expected(ResponseEntity.badRequest().body(Map.of("message", error.getMessage())));
+            return BusinessResponse.INVALID_INPUT.expected(ApiResponses.badRequest(Map.of("message", error.getMessage())));
         }
     }
 

@@ -7,11 +7,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import spring.study.common.component.RateLimitTestConfig;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -35,6 +37,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,7 +73,7 @@ class IpBlockSecurityTest {
                 .andExpect(status().isForbidden());
         verify(blocks, never()).block(anyString(), anyLong());
 
-        var admin = user(member(Role.ADMIN));
+        RequestPostProcessor admin = user(member(Role.ADMIN));
         mvc.perform(withActualCsrf(post(PAGE).with(admin).param("ipAddress", "::ffff:203.0.113.12")))
                 .andExpect(redirectedUrl(PAGE));
         verify(blocks).block("203.0.113.12", 7L);
@@ -80,7 +83,7 @@ class IpBlockSecurityTest {
 
     @Test
     void rejectsSelfBlockAndInputsOtherThanAnIpAddress() throws Exception {
-        var admin = user(member(Role.ADMIN));
+        RequestPostProcessor admin = user(member(Role.ADMIN));
         for (String value : List.of("127.0.0.1", "example.test", "203.0.113.0/24")) {
             mvc.perform(withActualCsrf(post(PAGE).with(admin).param("ipAddress", value)))
                     .andExpect(status().isBadRequest())
@@ -93,7 +96,7 @@ class IpBlockSecurityTest {
     @Test
     void onlyAdministratorsWithCsrfCanBlockAnEmail() throws Exception {
         String email = "blocked@example.test";
-        var admin = user(member(Role.ADMIN));
+        RequestPostProcessor admin = user(member(Role.ADMIN));
         mvc.perform(withActualCsrf(post(BLOCK_EMAIL).param("email", email)))
                 .andExpect(status().isUnauthorized());
         mvc.perform(withActualCsrf(post(BLOCK_EMAIL).with(user(member(Role.USER))).param("email", email)))
@@ -122,10 +125,10 @@ class IpBlockSecurityTest {
     void adminListsIpAndEmailBlocksWithTimes() throws Exception {
         String email = "blocked@example.test";
         Instant blockedAt = Instant.parse("2026-11-26T02:03:04Z");
-        var emailBlock = mock(EmailVerificationAttempt.class);
+        EmailVerificationAttempt emailBlock = mock(EmailVerificationAttempt.class);
         when(emailBlock.getBlockedEmail()).thenReturn(email);
         when(emailBlock.getBlockedAt()).thenReturn(blockedAt);
-        var legacyBlock = mock(EmailVerificationAttempt.class);
+        EmailVerificationAttempt legacyBlock = mock(EmailVerificationAttempt.class);
         when(legacyBlock.getBlockedAt()).thenReturn(blockedAt.minusSeconds(60));
         when(emailVerificationService.listBlockedEmails()).thenReturn(List.of(emailBlock, legacyBlock));
         when(blocks.list()).thenReturn(List.of(new BlockedIp("203.0.113.12", 7L)));
@@ -148,11 +151,11 @@ class IpBlockSecurityTest {
     }
 
     private MockHttpServletRequestBuilder withActualCsrf(MockHttpServletRequestBuilder request) throws Exception {
-        var page = mvc.perform(get(PAGE).with(user(member(Role.ADMIN))))
+        MockHttpServletResponse page = mvc.perform(get(PAGE).with(user(member(Role.ADMIN))))
                 .andExpect(status().isOk())
                 .andExpect(cookie().exists("ADMIN-IP-BLOCK-CSRF"))
                 .andReturn().getResponse();
-        var token = Pattern.compile("name=\"_csrf\"\\s+value=\"([^\"]+)\"").matcher(page.getContentAsString());
+        Matcher token = Pattern.compile("name=\"_csrf\"\\s+value=\"([^\"]+)\"").matcher(page.getContentAsString());
         assertThat(token.find()).isTrue();
         return request.cookie(page.getCookie("ADMIN-IP-BLOCK-CSRF")).param("_csrf", token.group(1));
     }
@@ -182,14 +185,14 @@ class IpBlockSecurityTest {
 
         @Bean
         ThymeleafViewResolver viewResolver() {
-            var templates = new ClassLoaderTemplateResolver();
+            ClassLoaderTemplateResolver templates = new ClassLoaderTemplateResolver();
             templates.setPrefix("templates/");
             templates.setSuffix(".html");
             templates.setCharacterEncoding("UTF-8");
 
-            var engine = new SpringTemplateEngine();
+            SpringTemplateEngine engine = new SpringTemplateEngine();
             engine.setTemplateResolver(templates);
-            var views = new ThymeleafViewResolver();
+            ThymeleafViewResolver views = new ThymeleafViewResolver();
             views.setTemplateEngine(engine);
             views.setCharacterEncoding("UTF-8");
             return views;

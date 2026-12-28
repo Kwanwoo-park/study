@@ -43,7 +43,7 @@ class SystemPerformanceTest {
 
     @Test
     void metricsRequireAdminBeforeReadingResources() throws Exception {
-        var endpoints = List.of("/api/admin/system/performance", "/api/admin/redis/overview?target=MEMO");
+        List<String> endpoints = List.of("/api/admin/system/performance", "/api/admin/redis/overview?target=MEMO");
         for (String endpoint : endpoints) mvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
         when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
         for (String endpoint : endpoints) mvc.perform(get(endpoint)).andExpect(status().isUnauthorized());

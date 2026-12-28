@@ -6,12 +6,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseEntity;
 import spring.study.admin.component.DeploymentMetadata;
 import spring.study.admin.dto.SystemIncidentResponseDto;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.dto.IpLocationResponse;
 import spring.study.common.service.IpLocationService;
+import spring.study.common.web.ApiResponses;
 
 import java.util.List;
 import java.util.Map;
@@ -30,16 +32,16 @@ class AdminIncidentLocationTest {
 
     @Test
     void pendingListReadsOnlyTheCacheAndExplicitLookupUsesTheStoredAddress() {
-        var first = SystemIncident.builder().requestIp("192.0.2.10").build();
-        var second = SystemIncident.builder().requestIp("192.0.2.11").build();
-        var ips = List.of(first.getRequestIp(), second.getRequestIp());
-        var cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
+        SystemIncident first = SystemIncident.builder().requestIp("192.0.2.10").build();
+        SystemIncident second = SystemIncident.builder().requestIp("192.0.2.11").build();
+        List<String> ips = List.of(first.getRequestIp(), second.getRequestIp());
+        IpLocationResponse cached = new IpLocationResponse("대한민국", null, null, "대한민국", true, "KR");
         when(incidents.recentPending()).thenReturn(List.of(first, second));
         when(locations.cachedLocations(ips)).thenReturn(Map.of(first.getRequestIp(), cached));
 
-        var response = admin.systemIncidents();
+        ResponseEntity<?> response = admin.systemIncidents();
         assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
-        var pending = (List<?>) ((Map<?, ?>) response.getBody()).get("list");
+        List<?> pending = (List<?>) ((Map<?, ?>) response.getBody()).get("list");
         assertThat(pending).isEqualTo(List.of(
                 new SystemIncidentResponseDto(first, cached),
                 new SystemIncidentResponseDto(second, IpLocationResponse.unknown())));
@@ -49,6 +51,6 @@ class AdminIncidentLocationTest {
 
         when(incidents.findRequestIp(42L)).thenReturn(second.getRequestIp());
         when(locations.find(second.getRequestIp())).thenReturn(cached);
-        assertThat(admin.incidentLocation(42L).getBody()).isEqualTo(cached);
+        assertThat(admin.incidentLocation(42L).getBody()).isEqualTo(ApiResponses.payload(cached));
     }
 }

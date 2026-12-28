@@ -3,6 +3,8 @@ package spring.study.admin.config;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.method.HandlerMethod;
@@ -21,6 +23,7 @@ import spring.study.member.facade.MemberWithdrawalApiFacade;
 import spring.study.report.entity.ReportAction;
 import spring.study.report.facade.ReportApiFacade;
 
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 
@@ -37,18 +40,18 @@ class AdminSessionCheckTest {
 
     @Test
     void staleProofStopsBlockingWithdrawalAndDownloadsBeforeTheServiceRuns() throws Exception {
-        var members = mock(AdminApiFacade.class);
-        var withdrawal = mock(MemberWithdrawalApiFacade.class);
-        var files = mock(AdminFileApiFacade.class);
-        var blocks = mock(IpBlockViewFacade.class);
-        var auth = mock(JwtManager.class);
+        AdminApiFacade members = mock(AdminApiFacade.class);
+        MemberWithdrawalApiFacade withdrawal = mock(MemberWithdrawalApiFacade.class);
+        AdminFileApiFacade files = mock(AdminFileApiFacade.class);
+        IpBlockViewFacade blocks = mock(IpBlockViewFacade.class);
+        JwtManager auth = mock(JwtManager.class);
         when(auth.requireMember()).thenReturn(Member.builder().role(Role.ADMIN).build());
-        var mvc = MockMvcBuilders.standaloneSetup(
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(
                 new AdminApiController(auth, null, members, null, null, null, withdrawal, null, null),
                 new AdminFileController(files), new IpBlockController(blocks))
                 .addInterceptors(new AdminSessionCheck()).build();
 
-        for (var request : List.of(patch("/api/admin/member/deny"), delete("/api/admin/member/withdrawal"),
+        for (MockHttpServletRequestBuilder request : List.of(patch("/api/admin/member/deny"), delete("/api/admin/member/withdrawal"),
                 get("/api/admin/files/test/download"), post("/admin/ip-blocks"), post("/admin/ip-blocks/email"))) {
             mvc.perform(admin(request, 601)).andExpect(status().isForbidden())
                     .andExpect(header().string("Cache-Control", "no-store"))
@@ -69,14 +72,14 @@ class AdminSessionCheckTest {
 
     @Test
     void reportDecisionsRequireRecentLoginOnlyForSuspensionOrBan() throws Exception {
-        var auth = mock(JwtManager.class);
-        var reviewer = Member.builder().role(Role.ADMIN).build();
+        JwtManager auth = mock(JwtManager.class);
+        Member reviewer = Member.builder().role(Role.ADMIN).build();
         when(auth.requireMember()).thenReturn(reviewer);
-        var reports = mock(ReportApiFacade.class);
-        var mvc = MockMvcBuilders.standaloneSetup(
+        ReportApiFacade reports = mock(ReportApiFacade.class);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(
                 new AdminApiController(auth, null, null, null, null, null, null, null, reports))
                 .addInterceptors(new AdminSessionCheck()).build();
-        for (var action : List.of(ReportAction.PERMANENT_BAN, ReportAction.TEMPORARY_SUSPEND)) {
+        for (ReportAction action : List.of(ReportAction.PERMANENT_BAN, ReportAction.TEMPORARY_SUSPEND)) {
             mvc.perform(admin(report(action), 601)).andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("ADMIN_RELOGIN_REQUIRED"));
         }
@@ -93,16 +96,16 @@ class AdminSessionCheckTest {
 
     @Test
     void recentProofNeededForAllRecoveryChangesButNotTheOverview() throws Exception {
-        var check = new AdminSessionCheck();
-        var request = new MockHttpServletRequest();
+        AdminSessionCheck check = new AdminSessionCheck();
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.setAttribute(JwtAuthenticationFilter.class.getName() + ".verifiedRole", Role.ADMIN);
-        var controller = mock(AdminRecoveryController.class);
-        for (var method : AdminRecoveryController.class.getDeclaredMethods()) {
+        AdminRecoveryController controller = mock(AdminRecoveryController.class);
+        for (Method method : AdminRecoveryController.class.getDeclaredMethods()) {
             if (!java.lang.reflect.Modifier.isPublic(method.getModifiers())) continue;
-            var action = new HandlerMethod(controller, method);
-            var response = new MockHttpServletResponse();
+            HandlerMethod action = new HandlerMethod(controller, method);
+            MockHttpServletResponse response = new MockHttpServletResponse();
             request.setAttribute(JwtAuthenticationFilter.ADMIN_VERIFIED_AT, Instant.now().minusSeconds(601));
-            boolean read = method.getName().equals("page");
+            boolean read = method.isAnnotationPresent(GetMapping.class);
             assertThat(check.preHandle(request, response, action)).isEqualTo(read);
             if (!read) {
                 assertThat(response.getStatus()).isEqualTo(403);
