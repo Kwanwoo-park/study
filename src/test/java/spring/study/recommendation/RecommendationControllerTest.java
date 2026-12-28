@@ -261,6 +261,21 @@ class RecommendationControllerTest {
     }
 
     @Test
+    void nativePreviewValidatesWithoutPublishingOrCountingAView() throws Exception {
+        String path = PAGE + "/preview";
+        String body = "{\"url\":\"" + LINK + "\",\"duration\":\"3:25\"}";
+        mvc.perform(post(path).param("native", "1").with(admin)
+                .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(withToken(post(path).param("native", "1").with(admin)
+                .contentType("application/json").content(body)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.result").value(10)).andExpect(jsonPath("$.link.provider").value("YouTube"))
+                .andExpect(jsonPath("$.durationSeconds").value(205));
+        verify(videos, never()).save(any());
+        verify(videos, never()).recordView(anyInt(), anyLong());
+    }
+
+    @Test
     void nativeSaveReturnsApiResultsWithoutLoadingEditorPages() throws Exception {
         MockHttpServletRequestBuilder request = withToken(post(PAGE).param("native", "1").with(admin)
                 .contentType("application/json").content("{\"id\":7,\"url\":\"" + LINK + "\"}"));

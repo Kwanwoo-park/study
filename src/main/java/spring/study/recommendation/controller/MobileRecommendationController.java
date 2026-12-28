@@ -34,6 +34,12 @@ public class MobileRecommendationController {
         return api.adminCatalog(page, csrf.getToken());
     }
 
+    @PostMapping(value = "/admin/recommendation/preview", params = "native", consumes = "application/json")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<?> preview(@RequestBody VideoForm draft) {
+        return api.preview(draft);
+    }
+
     @PostMapping(value = "/admin/recommendation", params = "native", consumes = "application/json")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> save(@RequestBody VideoForm draft) {
