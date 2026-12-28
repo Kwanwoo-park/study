@@ -222,22 +222,54 @@
     .memo-workspace { display: flex; border-radius: 14px; }
     .memo-sidebar { width: 100%; border-right: 0; }
     .memo-editor-panel { display: none; width: 100%; }
+    /* The list header and record links return when leaving the single-pane editor. */
+    .memo-shell.is-editing > :is(.record-links, .memo-intro) { display: none; }
+    .memo-workspace.is-editing { flex-basis: 20rem; margin-top: 10px; }
     .memo-workspace.is-editing .memo-sidebar { display: none; }
     .memo-workspace.is-editing .memo-editor-panel { display: flex; }
-    .memo-mobile-back { display: grid; width: 28px; min-height: 32px; margin-left: -8px; }
-    .memo-editor-toolbar { min-height: 55px; padding: 8px 17px; }
-    .memo-editor-tools { gap: 2px; }
-    .memo-writing-area { padding: 21px 21px 12px; }
-    .memo-page .memo-title-input { font-size: 23px; }
-    .memo-page .memo-content-input { font-size: 14px; }
-    .memo-editor-meta { margin-bottom: 16px; }
-    .memo-editor-footer { padding: 12px 17px; min-height: 72px; }
+    .memo-mobile-back { display: grid; flex: none; width: 36px; min-height: 38px; margin-left: -8px; }
+    .memo-editor-toolbar { min-height: 55px; padding: 8px 12px; flex-wrap: wrap; }
+    .memo-editor-state { flex: 1 1 5.5rem; gap: 6px; font-size: 12px; word-break: keep-all; overflow-wrap: anywhere; }
+    .memo-editor-tools { flex: none; margin-left: auto; gap: 2px; white-space: nowrap; }
+    .memo-writing-area { padding: 18px 14px 12px; }
+    .memo-colors { display: block; min-width: 0; }
+    .memo-colors legend { margin-right: 14px; line-height: 24px; font-size: 12px; }
+    .memo-color { vertical-align: middle; }
+    .memo-color + .memo-color { margin-left: 12px; }
+    .memo-page .memo-title-input { min-height: 1.6em; font-size: 22px; letter-spacing: normal; }
+    .memo-editor-meta { margin: 6px 0 12px; font-size: 12px; line-height: 1.5; word-break: keep-all; }
+    .memo-writing-area .block-tools {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 6px;
+        margin: 0 0 12px;
+        overflow: visible;
+    }
+    .memo-writing-area .block-tools .studio-btn {
+        min-height: 36px;
+        padding: 6px 3px;
+        white-space: normal;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+    }
+    .memo-page .memo-content-input { flex: 1 0 auto; min-height: 8.5em; font-size: 16px; line-height: 1.7; }
+    .memo-editor-footer { padding: 12px; min-height: 72px; }
     .memo-editor-footer small { display: none; }
-    .memo-save-actions { gap: 3px; }
-    .memo-editor .memo-tool-button { font-size: 12px; }
+    .memo-save-actions { gap: 4px; white-space: nowrap; }
+    .memo-editor .memo-tool-button { padding-inline: 6px; font-size: 12px; }
     .memo-save-actions .memo-button { font-size: 13px; padding: 8px 10px; }
-    #memo-reload { max-width: 75px; font-size: 10px; }
     .memo-status { min-height: 32px; font-size: 9px; }
+    .memo-shell.is-editing > .memo-status { font-size: 11px; word-break: keep-all; overflow-wrap: anywhere; }
+}
+@media (min-width: 620px) and (max-width: 760px) {
+    .memo-writing-area .block-tools { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 359px) {
+    .memo-shell.is-editing { padding-inline: 10px; }
+    .memo-writing-area { padding-inline: 12px; }
+    .memo-writing-area .block-tools { gap: 5px; }
+    .memo-writing-area .block-tools .studio-btn { font-size: .75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
     .memo-page *, .memo-page *::before { transition: none !important; }
