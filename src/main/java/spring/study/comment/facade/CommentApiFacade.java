@@ -1,7 +1,7 @@
 package spring.study.comment.facade;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +12,7 @@ import spring.study.comment.dto.CommentRequestDto;
 import spring.study.comment.entity.Comment;
 import spring.study.comment.service.CommentService;
 import spring.study.common.service.VisibilityAccessPolicy;
+import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.notification.entity.Group;
@@ -56,7 +57,7 @@ public class CommentApiFacade {
                     board.getId().toString(), comment.getId(), null
             ).addMember(otherMember);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", comment.getId()
         ));
     }
@@ -81,7 +82,7 @@ public class CommentApiFacade {
         if (validation != null)
             return validation;
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", commentService.updateComments(dto.getId(), dto.getComments())
         ));
     }
@@ -95,8 +96,7 @@ public class CommentApiFacade {
         }
 
         if (member.getRole() != Role.ADMIN && (comment.getBoard() == null || !comment.getBoard().getId().equals(id))) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "result", -10L,
+            return ApiResponses.badRequest(Map.of(
                     "message", "게시글과 댓글 정보가 일치하지 않습니다"
             ));
         }
@@ -104,20 +104,20 @@ public class CommentApiFacade {
         replyService.deleteByComments(List.of(comment));
         commentService.deleteById(commentId);
 
-        return ResponseEntity.ok(Map.of(
+        return ApiResponses.ok(Map.of(
                 "result", commentId
         ));
     }
 
+    @Transactional(readOnly = true)
     public ResponseEntity<?> getList(Long boardId, Member member, int cursor, int limit) {
-        Board board = boardService.findById(boardId);
+        Board board = boardService.findForDiscussion(boardId);
 
         if (!visibilityPolicy.canViewBoard(board, member)) {
             return forbiddenBoard();
         }
 
-        long totalCount = commentService.countComments(board);
-        List<CommentListResponseDto> list = commentService.getComments(board, cursor, limit);
-        return discussionPage(member, cursor, limit, totalCount, list);
+        Page<CommentListResponseDto> page = commentService.getComments(board, cursor, limit);
+        return discussionPage(member, cursor, limit, page.getTotalElements(), page.getContent());
     }
 }

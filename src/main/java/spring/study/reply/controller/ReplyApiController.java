@@ -16,17 +16,17 @@ import spring.study.reply.facade.ReplyApiFacade;
 @RequestMapping("/api/reply")
 public class ReplyApiController {
     private final JwtManager jwtManager;
-    private final ReplyApiFacade replyFacade;
+    private final ReplyApiFacade replyApiFacade;
     private final ModerationFacade moderationFacade;
 
     @PostMapping("")
     public ResponseEntity<?> replyAPI(@RequestBody ReplyRequestDto replyRequestDto, HttpServletResponse response) {
         Member member = jwtManager.requireMember();
-        var rejection = ModeratedContent.NEW_REPLY.rejectionFor(
+        ResponseEntity<?> rejection = ModeratedContent.NEW_REPLY.rejectionFor(
                 moderationFacade.validate(replyRequestDto.getReply(), member, response));
         if (rejection != null) return rejection;
 
-        return replyFacade.saveReply(replyRequestDto, member);
+        return replyApiFacade.saveReply(replyRequestDto, member);
     }
 
     @GetMapping("/list")
@@ -35,7 +35,7 @@ public class ReplyApiController {
             @RequestParam(defaultValue = "0", name = "cursor") int cursor,
             @RequestParam(defaultValue = "10", name = "limit") int limit) {
         Member member = jwtManager.requireMember();
-        return replyFacade.getList(id, member, cursor, limit);
+        return replyApiFacade.getList(id, member, cursor, limit);
     }
 
     @PatchMapping("/{id}")
@@ -44,19 +44,19 @@ public class ReplyApiController {
             @RequestBody ReplyRequestDto replyRequestDto,
             HttpServletResponse response) {
         Member member = jwtManager.requireMember();
-        ResponseEntity<?> permission = replyFacade.validateUpdate(id, member);
+        ResponseEntity<?> permission = replyApiFacade.validateUpdate(id, member);
         if (permission != null) return permission;
 
-        var rejection = ModeratedContent.REPLY_EDIT.rejectionFor(
+        ResponseEntity<?> rejection = ModeratedContent.REPLY_EDIT.rejectionFor(
                 moderationFacade.validate(replyRequestDto.getReply(), member, response));
         if (rejection != null) return rejection;
 
-        return replyFacade.updateReply(id, replyRequestDto, member);
+        return replyApiFacade.updateReply(id, replyRequestDto, member);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteReply(@PathVariable Long id) {
         Member member = jwtManager.requireMember();
-        return replyFacade.deleteReply(id, member);
+        return replyApiFacade.deleteReply(id, member);
     }
 }

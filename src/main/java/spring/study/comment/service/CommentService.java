@@ -29,7 +29,7 @@ public class CommentService {
 
     @Transactional
     public Comment save(Comment comment) {
-        var saved = commentRepository.save(comment);
+        Comment saved = commentRepository.save(comment);
         events.publishEvent(new Mention(saved.getBoard(), saved.getMember(), saved.getComments(), saved.getId(), null));
         return saved;
     }
@@ -61,7 +61,13 @@ public class CommentService {
     }
 
     @Transactional(readOnly = true)
-    public List<CommentListResponseDto> getComments(Board board, int cursor, int limit) {
+    public Comment findForDiscussion(Long id) {
+        return commentRepository.findForDiscussionById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("존재하지 않는 댓글입니다"));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<CommentListResponseDto> getComments(Board board, int cursor, int limit) {
         return commentRepository.findCommentListByBoard(board, PageRequest.of(cursor, limit));
     }
 

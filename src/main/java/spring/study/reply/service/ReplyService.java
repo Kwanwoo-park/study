@@ -4,10 +4,12 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import spring.study.studio.social.Mention;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import spring.study.comment.dto.DiscussionAuthor;
 import spring.study.reply.dto.ReplyRequestDto;
+import spring.study.reply.dto.ReplyResponseDto;
 import spring.study.comment.entity.Comment;
 import spring.study.reply.entity.Reply;
 import spring.study.member.entity.Member;
@@ -27,7 +29,7 @@ public class ReplyService {
         dto.setMember(member);
         dto.setComment(comment);
 
-        var saved = replyRepository.save(dto.toEntity());
+        Reply saved = replyRepository.save(dto.toEntity());
         events.publishEvent(new Mention(comment.getBoard(), member, saved.getReply(), comment.getId(), saved.getId()));
         return saved;
     }
@@ -48,16 +50,10 @@ public class ReplyService {
     }
 
     @Transactional(readOnly = true)
-    public List<Reply> getReplies(Comment comment, int cursor, int limit) {
-        return replyRepository.findByComment(
-                comment,
-                PageRequest.of(cursor, limit, Sort.by("id").ascending())
-        );
-    }
-
-    @Transactional(readOnly = true)
-    public long countReplies(Comment comment) {
-        return replyRepository.countByComment(comment);
+    public Page<ReplyResponseDto> getReplies(Comment comment, int cursor, int limit) {
+        DiscussionAuthor commentAuthor = DiscussionAuthor.from(comment.getMember());
+        return replyRepository.findReplyListByComment(comment, PageRequest.of(cursor, limit))
+                .map(row -> row.withCommentAuthor(commentAuthor));
     }
 
     public void deleteReply(Member member) {
