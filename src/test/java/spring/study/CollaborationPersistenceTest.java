@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 @H2JpaTest
 @Import({ChatRoomService.class,ChatRoomMemberService.class,MemberService.class,NotificationService.class,TransactionRunner.class,
-       RoomAccess.class,Marks.class,Meetings.class,RoomCollaboration.class,CollaborationFacade.class,ChatApiFacade.class})
+       RoomAccess.class,Marks.class,Meetings.class,RoomCollaboration.class,CollaborationFacade.class,ChatApiFacade.class,spring.study.chat.component.ChatMessageUpdates.class})
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
 class CollaborationPersistenceTest {
     @Autowired MemberRepository members;

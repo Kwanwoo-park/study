@@ -6,13 +6,13 @@ import org.springframework.data.domain.Slice;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.aws.service.ImageS3Service;
+import spring.study.chat.component.ChatMessageUpdates;
 import spring.study.chat.dto.ChatMemberSummary;
 import spring.study.chat.dto.ChatMessageEventDto;
 import spring.study.chat.dto.ChatMessageRequestDto;
@@ -53,7 +53,7 @@ public class ChatApiFacade {
     private final ChatMessageImgService messageImgService;
     private final MemberService memberService;
     private final ImageS3Service imageS3Service;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final ChatMessageUpdates updates;
     private final ChatImageUploadService imageUploads;
     private final TransactionRunner transactions;
 
@@ -166,7 +166,9 @@ public class ChatApiFacade {
 
     @Transactional
     public ResponseEntity<?> createRoom(String name, Member member) {
-        ChatRoom room = roomService.createRoom(name, 1L);
+        if (name == null || name.isBlank() || name.strip().length() > 80)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "채팅방 이름을 1~80자로 입력해 주세요.");
+        ChatRoom room = roomService.createRoom(name.strip(), 1L);
         room.setHostId(member.getId());
 
         roomMemberService.save(member, room);
@@ -283,11 +285,7 @@ public class ChatApiFacade {
     public ResponseEntity<?> updateMessage(String messageId, ChatMessageRequestDto requestDto, Member member) {
         ChatMessage message = messageForParticipant(messageId, member);
         messageService.edit(message, requestDto.getMessage(), member);
-        ChatMessageEventDto event = ChatMessageEventDto.updated(message);
-
-        updateRoomSummary(message.getRoom());
-        if (changes != null) changes.room(message.getRoom(), member, "UPDATED", messageId);
-        broadcast(event);
+        ChatMessageEventDto event = updates.edited(message, member);
 
         return ApiResponses.ok(Map.of(
                 "result", messageId,
@@ -309,12 +307,7 @@ public class ChatApiFacade {
             ));
         }
 
-        messageService.deleteForAll(message, member);
-        ChatMessageEventDto event = ChatMessageEventDto.deletedForAll(message);
-
-        updateRoomSummary(message.getRoom());
-        if (changes != null) changes.room(message.getRoom(), member, "DELETED_FOR_ALL",messageId);
-        broadcast(event);
+        ChatMessageEventDto event = updates.deleteForAll(message, member);
 
         return ApiResponses.ok(Map.of(
                 "result", messageId,
@@ -335,20 +328,6 @@ public class ChatApiFacade {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 참여자만 메시지를 수정하거나 삭제할 수 있습니다.");
         }
         return message;
-    }
-
-    private void updateRoomSummary(ChatRoom room) {
-        messageService.findLatestVisible(room).ifPresentOrElse(
-                latest -> {
-                    roomService.updateLastMessage(room.getRoomId(), latest.getMessage());
-                    roomService.updateLastTime(room.getRoomId(), latest.getRegisterTime());
-                },
-                () -> roomService.updateLastMessage(room.getRoomId(), "")
-        );
-    }
-
-    private void broadcast(ChatMessageEventDto event) {
-        messagingTemplate.convertAndSend("/sub/chat/room/" + event.roomId(), event);
     }
 
 }

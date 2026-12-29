@@ -3,7 +3,8 @@ package spring.study.chat.facade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import spring.study.chat.component.ChatMessageUpdates;
+import spring.study.chat.client.ChatChanges;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -43,7 +44,8 @@ class ChatFacadeMessageMutationTest {
     @Mock private MemberService memberService;
     @Mock private ImageS3Service imageS3Service;
     @Mock private SimpMessagingTemplate messagingTemplate;
-    @InjectMocks private ChatApiFacade chatApiFacade;
+    @Mock private ChatChanges changes;
+    private ChatApiFacade chatApiFacade;
     private final Member member = Member.builder().id(1L).email("member@example.test").role(Role.USER).build();
     private final ChatRoom room = ChatRoom.builder().id(1L).roomId("room-1").name("room").count(2L).build();
     private final ChatMessage message = ChatMessage.builder().id("message-1").message("원본")
@@ -51,6 +53,9 @@ class ChatFacadeMessageMutationTest {
 
     @BeforeEach
     void joinRoom() {
+        var updates = new ChatMessageUpdates(messageService, roomService, changes, messagingTemplate);
+        chatApiFacade = new ChatApiFacade(roomService, roomMemberService, messageService, messageHiddenService,
+                messageImgService, memberService, imageS3Service, updates, null, null);
         when(roomMemberService.exist(member, room)).thenReturn(true);
         message.changeRegisterTime(LocalDateTime.now());
     }
@@ -110,6 +115,7 @@ class ChatFacadeMessageMutationTest {
 
         chatApiFacade.deleteMessage(message.getId(), ChatMessageDeleteScope.ALL, member);
 
+        verify(changes).room(room, member, "DELETED_FOR_ALL", message.getId());
         verify(messagingTemplate).convertAndSend(
                 eq("/sub/chat/room/room-1"),
                 argThat((ChatMessageEventDto event) -> event.action().equals("DELETED_FOR_ALL")
