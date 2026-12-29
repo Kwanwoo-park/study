@@ -269,6 +269,13 @@
         "responses": {"428": {"$ref": "#/components/responses/PaymentApproval"}, "default": {"description": "Server response"}}
       }
     },
+    "/api/account/tran/receipt": {
+      "post": {
+        "description": "기존 요청 번호와 출금 계좌·입금 계좌·금액이 모두 일치하는 이체 결과만 확인합니다. 이 경로를 지원하지 않는 서버에서는 일반 이체로 재시도하지 않습니다.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"account": {"type": "string"}, "amount": {"type": "integer", "format": "int64"}, "operationKey": {"type": "string", "format": "uuid"}, "tranAccount": {"type": "string"}}, "required": ["account", "amount", "tranAccount", "operationKey"]}}}},
+        "responses": {"200": {"description": "기존 이체 결과", "content": {"application/json": {"schema": {"type": "object", "required": ["result", "message"], "properties": {"result": {"type": "integer", "format": "int64"}, "message": {"type": "string"}}}, "example": {"result": 10, "message": "정상적으로 이체되었습니다"}}}}, "default": {"description": "조회 실패. 새 이체는 실행되지 않습니다."}}
+      }
+    },
     "/api/account/deposit": {
       "patch": {
         "description": "거래마다 UUID를 발급하고 동일한 거래를 재시도할 때 같은 operationKey를 사용합니다.",

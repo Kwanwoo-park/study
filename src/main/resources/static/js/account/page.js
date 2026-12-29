@@ -64,7 +64,7 @@
         }
 
         if (action === 'transfer-submit') {
-            await submitMove('tran', account, actionTarget.dataset.tranAccount);
+            await submitMove('tran', account, actionTarget.dataset.tranAccount, actionTarget.dataset.receiptOnly === 'true');
             return;
         }
 
@@ -268,9 +268,7 @@
 
         accounts.forEach((account) => {
             const accountId = escapeHtml(account.account);
-            const canTransfer = account.accountStatus === 'ACTIVE'
-                && account.outgoingTransferAllowed === true
-                && account.amount >= 10000;
+            const canTransfer = account.accountStatus === 'ACTIVE' && account.outgoingTransferAllowed === true;
             const item = document.createElement('li');
             item.className = 'account-page-item';
             item.innerHTML = isTransferPage
@@ -284,6 +282,7 @@
     }
 
     function renderTransferAccount(account, accountId) {
+        const receiptOnly = account.amount < 10000;
         return `
             <div class="account-page-row">
                 <div>
@@ -294,7 +293,7 @@
                 <div class="account-page-amount">${formatAmount(account.amount)}원</div>
                 <div class="account-action-group">
                     <button type="button" class="btn btn-outline-primary" data-action="deposit-toggle" data-account="${accountId}">입금</button>
-                    <button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">선택</button>
+                    <button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">${receiptOnly ? '이체 결과 확인' : '선택'}</button>
                 </div>
             </div>
             <div class="account-transfer-form hidden" id="depositForm${accountId}">
@@ -303,11 +302,12 @@
             </div>
             <div class="account-transfer-form hidden" id="transferForm${accountId}">
                 <input type="number" class="form-control account-transfer-input" id="transferAmount${accountId}" min="10000" step="10000" placeholder="이체 금액">
-                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-tran-account="${escapeHtml(transferTarget.account)}">이체</button>
+                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-receipt-only="${receiptOnly}" data-tran-account="${escapeHtml(transferTarget.account)}">${receiptOnly ? '결과 확인' : '이체'}</button>
             </div>`;
     }
 
     function renderOwnAccount(account, accountId, canTransfer, checkingAccounts) {
+        const receiptOnly = account.amount < 10000;
         const accountStatus = account.accountStatus;
         const isActive = accountStatus === 'ACTIVE';
         const canDeposit = isActive && account.depositAllowed === true;
@@ -328,7 +328,7 @@
                 <div class="account-action-group">
                     <button type="button" class="btn btn-outline-secondary" data-action="transactions" data-account="${accountId}">거래 내역</button>
                     ${canDeposit ? `<button type="button" class="btn btn-outline-primary" data-action="deposit-toggle" data-account="${accountId}">입금</button>` : ''}
-                    ${canTransfer ? `<button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">계좌이체</button>` : ''}
+                    ${canTransfer ? `<button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">${receiptOnly ? '이체 결과 확인' : '계좌이체'}</button>` : ''}
                     ${canTerminate ? renderTerminationButton(accountId, checkingAccounts, accountStatus) : ''}
                 </div>
             </div>
@@ -339,7 +339,7 @@
             ${canTransfer ? `<div class="account-transfer-form hidden" id="transferForm${accountId}">
                 <input type="text" class="form-control account-transfer-input" id="transferAccount${accountId}" placeholder="받는 계좌번호">
                 <input type="number" class="form-control account-transfer-input" id="transferAmount${accountId}" min="10000" step="10000" placeholder="이체 금액">
-                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}">이체</button>
+                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-receipt-only="${receiptOnly}">${receiptOnly ? '결과 확인' : '이체'}</button>
             </div>` : ''}
             ${canTerminate && checkingAccounts.length > 1 ? renderTerminationForm(accountId, checkingAccounts, accountStatus) : ''}`;
     }
@@ -480,7 +480,7 @@
         targetForm.classList.toggle('hidden');
     }
 
-    async function submitMove(path, account, targetAccount) {
+    async function submitMove(path, account, targetAccount, receiptOnly = false) {
         if (isLoading) return;
 
         const transfer = path === 'tran';
@@ -497,11 +497,22 @@
 
         const amountField = transfer ? 'transferAmount' : 'depositAmount';
         details.amount = Number(document.getElementById(amountField + account).value);
-        if (!details.amount || details.amount < 1) {
-            alert(`${label} 금액을 입력해주세요`);
+        if (!Number.isSafeInteger(details.amount) || details.amount < 10000) {
+            alert(`${label} 금액은 1만 원 이상의 정수로 입력해 주세요.`);
             return;
         }
 
+        if (transfer) {
+            const source = loadedAccounts.find(item => String(item.account) === account);
+            receiptOnly = receiptOnly || details.amount > source?.amount;
+            if (receiptOnly) details.receiptOnly = true;
+        }
+        const review = [`${transfer ? '보내는' : '입금'} 계좌  ${formatAccountNumber(account)}`];
+        if (transfer) review.push('받는 계좌  ' + formatAccountNumber(details.tranAccount));
+        review.push(`금액  ${formatAmount(details.amount)}원`, '');
+        review.push(receiptOnly ? '이전에 요청한 이체 결과만 확인합니다. 새 이체는 실행하지 않습니다.'
+            : `위 내용으로 ${label}할까요?`);
+        if (!window.confirm(review.join('\n'))) return;
         isLoading = true;
         try {
             const json = await window.AccountMoves.send(page.dataset.owner, path, details);

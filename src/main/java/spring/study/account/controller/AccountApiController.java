@@ -36,6 +36,11 @@ public class AccountApiController {
         return accountApiFacade.tranAccount(dto, member);
     }
 
+    @PostMapping("/tran/receipt")
+    public ResponseEntity<?> transferReceipt(@RequestBody AccountTranDto dto) {
+        return accountApiFacade.transferReceipt(dto, jwtManager.requireMember());
+    }
+
     @PatchMapping("/deposit")
     public ResponseEntity<?> deposit(@RequestBody AccountTranDto dto) {
         Member member = jwtManager.requireMember();

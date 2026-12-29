@@ -12,4 +12,5 @@ public class AccountTranDto {
     private String tranAccount;
     private long amount;
     private java.util.UUID operationKey;
+    private boolean receiptOnly;
 }

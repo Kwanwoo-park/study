@@ -73,14 +73,18 @@ public class AccountApiFacade {
     }
 
     public ResponseEntity<?> tranAccount(AccountTranDto dto, Member member) {
-        return moveFunds(dto, member, AccountTransactionType.TRANSFER);
+        return moveFunds(dto, member, AccountTransactionType.TRANSFER, false);
+    }
+
+    public ResponseEntity<?> transferReceipt(AccountTranDto dto, Member member) {
+        return moveFunds(dto, member, AccountTransactionType.TRANSFER, true);
     }
 
     public ResponseEntity<?> deposit(AccountTranDto dto, Member member) {
-        return moveFunds(dto, member, AccountTransactionType.DEPOSIT);
+        return moveFunds(dto, member, AccountTransactionType.DEPOSIT, false);
     }
 
-    private ResponseEntity<?> moveFunds(AccountTranDto dto, Member member, AccountTransactionType type) {
+    private ResponseEntity<?> moveFunds(AccountTranDto dto, Member member, AccountTransactionType type, boolean lookupOnly) {
         return write(() -> {
             validateAmount(dto);
             boolean transfer = type == AccountTransactionType.TRANSFER;
@@ -95,6 +99,9 @@ public class AccountApiFacade {
             if (previous != null) {
                 requireSameMovement(previous, type, accounts, dto.getAmount());
                 return movementResult(previous);
+            }
+            if (lookupOnly || dto.isReceiptOnly()) {
+                throw new BusinessStateException("일치하는 거래 내역이 없습니다. 새 거래는 실행하지 않았습니다.");
             }
 
             LocalDateTime time = LocalDateTime.now();

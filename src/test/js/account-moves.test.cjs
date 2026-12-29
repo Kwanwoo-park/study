@@ -13,8 +13,8 @@ function open(storage, submit) {
         removeItem: key => storage.delete(key)
     };
     runInNewContext(source, {window, localStorage, crypto: webcrypto, navigator: {}, TextEncoder,
-        fetch: async (_, options) => {
-            await submit(JSON.parse(options.body).operationKey);
+        fetch: async (url, options) => {
+            await submit(JSON.parse(options.body).operationKey, url, options.method);
             return {ok: true, json: async () => ({result: 10})};
         }});
     return window.AccountMoves.send;
@@ -39,6 +39,27 @@ for (const path of ['deposit', 'tran']) {
         assert.equal(stored.size, 0);
     });
 }
+
+test('a receipt lookup never reserves a fresh key and only replays an exact pending transfer', async () => {
+    const storage = new Map(), ids = [];
+    const details = {account: '123', tranAccount: '456', amount: 10000};
+    const lookup = {...details, receiptOnly: true};
+    const send = open(storage, (id, url, method) => {
+        assert.equal(url, '/api/account/tran/receipt');
+        assert.equal(method, 'POST');
+        ids.push(id);
+    });
+    assert.equal((await send('1', 'tran', lookup)).result, -1);
+    assert.equal(storage.size, 0);
+    const lose = open(storage, id => { ids.push(id); throw Error('lost'); });
+    await assert.rejects(lose('1', 'tran', details));
+    assert.equal((await send('2', 'tran', lookup)).result, -1);
+    assert.equal((await send('1', 'tran', {...lookup, amount: 20000})).result, -1);
+    assert.equal((await send('1', 'tran', lookup)).result, 10);
+    assert.equal(ids.length, 2);
+    assert.equal(ids[0], ids[1]);
+    assert.equal(storage.size, 0);
+});
 
 test('does not send if the request ID cannot be saved', async () => {
     let sent = false;
@@ -77,7 +98,8 @@ test('the account page shares a submission lock and refreshes only confirmed tra
     const moves = [], refreshes = [], alerts = [];
     let finish;
     const window = {
-        AccountFormat: {}, addEventListener() {},
+        AccountFormat: {formatAccountNumber: String, formatAmount: String}, addEventListener() {},
+        confirm: () => false,
         AccountMoves: {send(owner, path, details) {
             moves.push([owner, path, {...details}]);
             if (moves.length === 1) return new Promise(resolve => { finish = resolve; });
@@ -98,6 +120,14 @@ test('the account page shares a submission lock and refreshes only confirmed tra
     field('transferAccount123').value = '45-67';
     field('transferAmount123').value = '20000';
     field('depositAmount123').value = '10000';
+    await submit('transfer-submit');
+    await submit('deposit-submit');
+    assert.equal(moves.length, 0);
+    window.confirm = text => {
+        assert.match(text, /123/);
+        assert.match(text, /4567[\s\S]*20000원|10000원/);
+        return true;
+    };
     const pending = submit('transfer-submit');
     await submit('deposit-submit');
     assert.deepEqual(moves, [['7', 'tran', {account: '123', tranAccount: '4567', amount: 20000}]]);
