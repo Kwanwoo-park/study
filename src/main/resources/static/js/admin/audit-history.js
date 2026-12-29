@@ -16,50 +16,136 @@
         const outcome = select('처리 결과', [['all','결과 전체'], ['success','성공 · 2xx/3xx'], ['failed','실패 · 4xx/5xx']], 'all');
         const actor = field('관리자 ID', {inputmode:'numeric', maxlength:19, autocomplete:'off'});
         const path = field('요청 경로 검색', {type:'search', maxlength:100, autocomplete:'off'});
+        const defaults = {days:'7', result:'all'};
+        const outcomes = {all:'결과 전체', success:'성공', failed:'실패'};
+        const feedback = el('div', {role:'status', id:'audit-feedback', tabindex:-1});
+        const notice = el('div', {role:'status'});
+        const summary = el('p', {class:'ops-audit-result studio-caption', tabindex:-1, role:'status'});
         const result = el('div');
-        const feedback = el('p', {class:'studio-caption', role:'status'});
-        let revision = 0;
+        let applied = defaults;
+        let revision = 0, pending = false, dirty = false;
+        let pageButtons = [];
 
-        async function load(filters, cursors) {
+        function setFields(filters) {
+            days.value = filters.days;
+            outcome.value = filters.result;
+            actor.value = filters.actor || '';
+            path.value = filters.path || '';
+        }
+
+        function updateDraft() {
+            const changed = !pending && (days.value !== applied.days || outcome.value !== applied.result
+                || actor.value.trim() !== (applied.actor || '') || path.value.trim() !== (applied.path || ''));
+            if (changed !== dirty) {
+                dirty = changed;
+                notice.replaceChildren();
+                if (dirty) notice.append(row(caption('변경한 조건은 조회를 눌러 적용하세요.'), button('수정 취소', () => {
+                    setFields(applied);
+                    edited();
+                    days.focus();
+                })));
+            }
+            for (const control of pageButtons) control.disabled = pending || dirty;
+        }
+
+        function edited() {
+            for (const input of [actor, path]) {
+                input.removeAttribute('aria-invalid');
+                input.removeAttribute('aria-describedby');
+            }
+            if (!pending) feedback.replaceChildren();
+            updateDraft();
+        }
+
+        function show(page, filters, cursors) {
+            applied = filters;
+            const details = ['최근 ' + filters.days + '일', outcomes[filters.result]];
+            if (filters.actor) details.push('관리자 #' + filters.actor);
+            if (filters.path) details.push('경로 ' + filters.path);
+            details.push((cursors.length + 1) + '페이지', page.items.length + '건');
+            summary.textContent = details.join(' · ');
+            pageButtons = [];
+            result.replaceChildren();
+            function pager(position) {
+                const nav = el('nav', {class:'ops-pager studio-row', 'aria-label':'관리 이력 ' + position + ' 페이지 이동'});
+                function go(label, stack) {
+                    const control = el('button', {type:'button', class:'studio-btn'}, label);
+                    control.onclick = () => load(filters, stack, true);
+                    pageButtons.push(control);
+                    nav.append(control);
+                }
+                if (cursors.length) go('이전 페이지', cursors.slice(0, -1));
+                if (page.nextCursor) go('다음 페이지', [...cursors, page.nextCursor]);
+                result.append(nav);
+            }
+            const paged = cursors.length || page.nextCursor;
+            if (paged) pager('상단');
+            result.append(page.items.length ? el('ol', {class:'ops-audits'}, page.items.map(entry))
+                : el('p', {class:'ops-empty'}, '조건에 맞는 이력이 없습니다. 기간을 늘리거나 검색 조건을 초기화하세요.'));
+            if (paged && page.items.length > 6) pager('하단');
+        }
+
+        async function load(filters, cursors, move = false) {
             const ticket = ++revision;
             const query = new URLSearchParams(filters);
             if (cursors.length) query.set('cursor', cursors.at(-1));
-            feedback.textContent = '관리 이력을 불러오는 중…';
-            result.replaceChildren();
+            pending = true;
+            updateDraft();
+            feedback.replaceChildren(caption('관리 이력을 불러오는 중…'));
+            result.setAttribute('aria-busy', 'true');
             try {
                 const page = await api('/admin/audits?' + query);
                 if (ticket !== revision) return;
-                feedback.textContent = page.items.length
-                    ? (cursors.length + 1) + '페이지 · ' + page.items.length + '건 · 최신순 · 한국 시간'
-                    : '조회 조건에 해당하는 관리 이력이 없습니다.';
-                const pager = row(cursors.length > 0 && button('이전 페이지', () => load(filters, cursors.slice(0, -1))),
-                    page.nextCursor && button('다음 페이지', () => load(filters, [...cursors, page.nextCursor])));
-                result.replaceChildren(pager, el('ol', {class:'ops-audits'}, page.items.map(entry)));
+                feedback.replaceChildren();
+                show(page, filters, cursors);
             } catch (error) {
                 if (ticket !== revision) return;
-                feedback.textContent = error.message;
-                result.replaceChildren(button('다시 시도', () => load(filters, cursors)));
+                if (error.status === 401 || error.status === 403) {
+                    pageButtons = [];
+                    result.replaceChildren();
+                    summary.textContent = '';
+                }
+                feedback.replaceChildren(row(el('span', {class:'ops-badge is-bad'}, '조회 실패'), error.message,
+                    button('다시 시도', () => load(filters, cursors, move))));
+            } finally {
+                if (ticket === revision) {
+                    pending = false;
+                    result.removeAttribute('aria-busy');
+                    updateDraft();
+                }
+            }
+            if (move && !dirty && summary.isConnected) {
+                const target = feedback.textContent ? feedback : summary;
+                target.focus({preventScroll:true});
+                target.scrollIntoView?.({block:'start'});
             }
         }
 
         function search() {
             const id = actor.value.trim();
             const route = path.value.trim();
-            if ((id && !/^[1-9]\d{0,18}$/.test(id)) || /[\s?#]/.test(route)) {
-                revision++;
-                result.replaceChildren();
-                feedback.textContent = '관리자 ID는 양의 정수로, 경로는 공백과 쿼리 문자열 없이 입력하세요.';
-                return;
+            edited();
+            if (id && (!/^[1-9]\d{0,18}$/.test(id) || (id.length === 19 && id > '9223372036854775807'))) {
+                return invalid(actor, '관리자 ID는 1 이상의 유효한 숫자로 입력하세요.');
             }
+            if (/[\s?#]/.test(route)) return invalid(path, '경로는 공백이나 ? 또는 # 없이 입력하세요.');
             const filters = {days:days.value, result:outcome.value};
             if (id) filters.actor = id;
             if (route) filters.path = route;
             return load(filters, []);
         }
+        function invalid(input, message) {
+            revision++;
+            pending = false;
+            updateDraft();
+            result.removeAttribute('aria-busy');
+            feedback.replaceChildren(caption(message));
+            input.setAttribute('aria-invalid', 'true');
+            input.setAttribute('aria-describedby', 'audit-feedback');
+            input.focus();
+        }
         function reset() {
-            days.value = '7';
-            outcome.value = 'all';
-            path.value = actor.value = '';
+            setFields(defaults);
             return search();
         }
         const filters = el('form', {class:'ops-tools', role:'search', onsubmit:event => {
@@ -67,13 +153,9 @@
             return search();
         }}, days, outcome, actor, path, el('button', {type:'submit', class:'studio-btn primary'}, '조회'),
             button('초기화', reset));
-        filters.oninput = () => {
-            revision++;
-            result.replaceChildren();
-            feedback.textContent = '조회 버튼을 누르면 변경한 조건으로 검색합니다.';
-        };
+        filters.oninput = edited;
         reset();
-        return [panel(el('h2', {}, '관리 이력'), caption('관리자 변경 요청을 30건씩 조회합니다. 요청 경로의 일부로 검색할 수 있습니다.'),
-            filters, feedback, result)];
+        return [panel(el('h2', {}, '관리 이력'), caption('관리자 변경 요청을 최신순으로 30건씩 표시합니다. 한국 시간 기준입니다.'),
+            filters, notice, feedback, summary, result)];
     };
 })();
