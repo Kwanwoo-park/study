@@ -1,23 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>아이디·비밀번호 찾기 · Kwanwoo Study</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <!--부트스트랩 css 추가-->
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-</head>
-<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
-<header th:replace="~{fragments/common :: accessHeader}"></header>
-<div class="container">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/access :: page('아이디·비밀번호 찾기', ~{::main}, ~{}, ~{})}">
+<body>
+<main class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/member/login')}"></th:block>
-  <h1>아이디·비밀번호 찾기</h1>
+  <h1 th:text="${pageTitle}"></h1>
   <a class="access-option" href="/member/findByEmail">이메일로 찾기</a>
   <a class="access-option" href="/member/findByInfo">전화번호와 생년월일로 찾기</a>
-</div>
-
-<!--부트스트랩 js, jquery 추가-->
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
+</main>
 </body>
 </html>

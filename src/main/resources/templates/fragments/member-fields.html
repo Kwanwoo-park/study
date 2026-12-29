@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="mb-3" th:fragment="accountEmail(email)">
+  <label for="email" class="form-label">이메일</label>
+  <input type="email" class="form-control" id="email" name="email" th:value="${email}" disabled>
+</div>
+
+<th:block th:fragment="recoveryInfo(phone, birth, showHint)">
+  <div class="mb-3">
+    <label for="phone" class="form-label">전화번호</label>
+    <input type="text" class="form-control" id="phone" name="phone" th:attr="value=${phone}" placeholder="숫자만 입력하세요" required>
+  </div>
+  <div class="mb-3">
+    <label for="birth" class="form-label">생년월일</label>
+    <input type="date" class="form-control" id="birth" name="birth" th:value="${birth}" max="9999-12-31" required>
+    <small th:if="${showHint}">전화번호와 생년월일은 계정을 찾을 때 사용합니다.</small>
+  </div>
+</th:block>
+
+<small th:fragment="verificationHelp(id)" th:id="${id}">인증번호를 5회 틀리면 해당 인증이 5분간 제한되며 반복하면 15분, 60분으로 늘어납니다.</small>
+</body>
+</html>

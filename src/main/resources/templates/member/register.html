@@ -1,17 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <title>회원가입 · Kwanwoo Study</title>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!--부트스트랩 css 추가-->
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-</head>
-<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
-<header th:replace="~{fragments/common :: accessHeader}"></header>
-<div class="container">
-    <h1>회원가입</h1>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/access :: page('회원가입', ~{::main}, ~{::script}, ~{})}">
+<body>
+<main class="container">
+    <h1 th:text="${pageTitle}"></h1>
     <form id="registerForm" method="post">
         <div class="mb-3">
             <label for="email" class="form-label">인증된 이메일</label>
@@ -27,23 +19,13 @@
             <label for="name" class="form-label">이름</label>
             <input type="text" class="form-control" id="name" name="name" placeholder="이름" required>
         </div>
-        <div class="mb-3">
-            <label for="phone" class="form-label">전화번호</label>
-            <input type="text" class="form-control" id="phone" name="phone" placeholder="숫자만 입력하세요" required>
-        </div>
-        <div class="mb-3">
-            <label for="birth" class="form-label">생년월일</label>
-            <input type="date" class="form-control" id="birth" name="birth" value="1900-01-01" max="9999-12-31" required>
-                <small>전화번호와 생년월일은 계정을 찾을 때 사용합니다.</small>
-        </div>
+        <th:block th:replace="~{fragments/member-fields :: recoveryInfo(null, '1900-01-01', true)}"></th:block>
         <p id="registrationStatus" role="status"></p>
         <button type="submit" class="btn btn-outline-secondary" form="restartRegistration">이메일 다시 인증</button>
         <button type="submit" id="submit" class="btn btn-primary">가입하기</button>
     </form>
     <form id="restartRegistration" method="post" th:action="@{/member/register/verify/restart}"></form>
-</div>
-<!--부트스트랩 js, jquery 추가-->
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
+</main>
 <script src="/js/member/register.js?v=email-verification-page"></script>
 </body>
 </html>

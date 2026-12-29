@@ -8,20 +8,24 @@
     email.value = new URLSearchParams(location.search).get('email') || email.value;
 
     sendButton.addEventListener('click', async () => {
+        if (sendButton.disabled) return;
         if (!email.value.trim()) return alert('이메일을 입력해 주세요.');
         sendButton.disabled = true;
+        let delay = 0;
         try {
-            await post('/api/mail/confirm', { email: email.value.trim() });
+            const result = await post('/api/mail/confirm', { email: email.value.trim() });
+            delay = result.resendAfterSeconds ?? 60;
             sessionStorage.removeItem('passwordRecoveryVerification');
             email.disabled = true;
+            code.value = '';
             check.classList.remove('is-hidden');
             button.classList.remove('is-hidden');
             message.textContent = '이메일로 받은 인증번호를 5분 이내에 입력해 주세요.';
-            alert('인증번호를 발송했습니다.');
         } catch (error) {
+            delay = error.retryAfter || delay;
             alert(error.message);
         } finally {
-            sendButton.disabled = false;
+            window.verificationResend(sendButton, delay);
         }
     });
 
@@ -46,9 +50,11 @@
             method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
             credentials: 'include', body: JSON.stringify(body)
         });
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         if (!response.ok || data.status !== 'ok' || (url.endsWith('/verify') && !data.verificationToken)) {
-            throw new Error(data.message || '이메일 인증에 실패했습니다. 다시 시도해 주세요.');
+            const error = new Error(data.message || '이메일 인증에 실패했습니다. 다시 시도해 주세요.');
+            if (response.status === 429) error.retryAfter = response.headers.get('Retry-After');
+            throw error;
         }
         return data;
     }

@@ -267,6 +267,18 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void accessLayoutKeepsPasswordVerificationAndItsAssetsOnThePasswordPage() throws Exception {
+        Member viewer = Member.builder().id(1L).email("viewer@example.test").role(Role.USER).build();
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
+        String password = render(get("/member/updatePassword").header("User-Agent", "Mobile"));
+        assertThat(password).contains("access-page mobile-view", "data-verification-required=\"true\"")
+                .containsSubsequence("/css/member/update-password.css", "access-header", "id=\"verificationCode\"", "/js/member/updatePassword.js")
+                .containsOnlyOnce("/js/common/web-write.js");
+        assertThat(render("/member/find")).contains("<h1>아이디·비밀번호 찾기</h1>", "/member/findByEmail")
+                .doesNotContain("update-password.css", "verificationCode", "updatePassword.js");
+    }
+
+    @Test
     void workspaceHasOneCalendarAndOneNotificationFeedInBothLayouts() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
         String html = render(get("/studio").flashAttr("member", viewer));

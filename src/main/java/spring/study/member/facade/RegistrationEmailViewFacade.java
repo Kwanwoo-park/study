@@ -40,7 +40,9 @@ public class RegistrationEmailViewFacade {
         String attempt = currentAttempt(request);
         if (emailVerification.verifiedSignupEmail(attempt) != null) return REGISTER_REDIRECT;
 
-        model.addAttribute("pendingEmail", emailVerification.pendingSignupEmail(attempt));
+        String pending = emailVerification.pendingSignupEmail(attempt);
+        model.addAttribute("pendingEmail", pending);
+        model.addAttribute("resendAfterSeconds", pending == null ? 0 : emailVerification.registrationResendSeconds(pending));
         return "member/register-email";
     }
 
@@ -57,7 +59,9 @@ public class RegistrationEmailViewFacade {
             emailVerification.clearRegistration(previous);
             return VERIFY_REDIRECT;
         } catch (RateLimitExceeded exceeded) {
-            return limited(exceeded, model, request, response);
+            String view = limited(exceeded, model, request, response);
+            model.addAttribute("resendAfterSeconds", exceeded.retryAfter());
+            return view;
         } catch (ResponseStatusException exception) {
             return verificationError(exception, model, request, response);
         } catch (IllegalArgumentException exception) {

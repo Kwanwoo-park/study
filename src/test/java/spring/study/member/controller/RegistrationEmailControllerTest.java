@@ -34,6 +34,11 @@ class RegistrationEmailControllerTest {
                 .andExpect(redirectedUrl("/member/register/verify"))
                 .andReturn().getRequest().getSession(false);
 
+        when(verification.pendingSignupEmail(attempt)).thenReturn(email);
+        when(verification.registrationResendSeconds(email)).thenReturn(17L);
+        mvc.perform(get("/member/register/verify").session(session))
+                .andExpect(model().attribute("resendAfterSeconds", 17L));
+
         mvc.perform(post("/member/register/verify").session(session).param("code", "a123A567"))
                 .andExpect(redirectedUrl("/member/register"));
         verify(verification).verifyRegistrationCode(attempt, "a123A567");

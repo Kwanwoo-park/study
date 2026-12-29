@@ -34,22 +34,27 @@
     });
 
     async function sendVerificationCode() {
+        if (sendButton.disabled) return;
         sendButton.disabled = true;
+        let delay = 0;
         showCodeMessage('인증번호를 발송하는 중입니다.', '');
         try {
             const response = await fetch('/api/member/password-verification/send', {
                 method: 'POST',
                 credentials: 'include'
             });
+            if (response.status === 429) delay = response.headers.get('Retry-After');
             const data = await response.json();
             if (!response.ok || data.result < 0) {
                 showCodeMessage(data.message || '인증번호를 발송하지 못했습니다.', 'error');
                 return;
             }
 
+            delay = data.resendAfterSeconds ?? 60;
             emailVerified = false;
             updateButton.disabled = true;
             codeGroup.classList.remove('is-hidden');
+            codeInput.value = '';
             codeInput.disabled = false;
             verifyButton.disabled = false;
             showCodeMessage(data.message || '인증번호를 이메일로 발송했습니다.', 'success');
@@ -58,7 +63,7 @@
             console.error(error);
             showCodeMessage('인증번호 발송 중 오류가 발생했습니다.', 'error');
         } finally {
-            sendButton.disabled = false;
+            window.verificationResend(sendButton, delay);
         }
     }
 

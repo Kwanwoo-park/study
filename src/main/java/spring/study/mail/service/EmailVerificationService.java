@@ -207,9 +207,17 @@ public class EmailVerificationService {
 
     private void reserveCooldown(String cooldownKey) {
         if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", RESEND_COOLDOWN))) {
-            Long ttl = redisTemplate.getExpire(cooldownKey, TimeUnit.MILLISECONDS);
-            throw new RateLimitExceeded(ttl == null ? RESEND_COOLDOWN.toSeconds() : Math.max(1, (ttl + 999) / 1000));
+            throw new RateLimitExceeded(Math.max(1, remainingSeconds(cooldownKey)));
         }
+    }
+
+    public long registrationResendSeconds(String address) {
+        return remainingSeconds(key(EmailVerificationPurpose.EMAIL, address, "cooldown"));
+    }
+
+    private long remainingSeconds(String cooldownKey) {
+        Long ttl = redisTemplate.getExpire(cooldownKey, TimeUnit.MILLISECONDS);
+        return ttl == null ? RESEND_COOLDOWN.toSeconds() : Math.max(0, (ttl + 999) / 1000);
     }
 
     public String verify(EmailVerificationPurpose purpose, String subject, String email, String code,

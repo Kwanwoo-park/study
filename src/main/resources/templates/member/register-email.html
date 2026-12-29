@@ -1,16 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <title>가입 이메일 인증 · Kwanwoo Study</title>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-</head>
-<body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
-<header th:replace="~{fragments/common :: accessHeader}"></header>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/access :: page('가입 이메일 인증', ~{::main}, ~{::script}, ~{})}">
+<body>
 <main class="container">
-    <h1>가입 이메일 인증</h1>
+    <h1 th:text="${pageTitle}"></h1>
     <p class="alert alert-danger" role="alert" th:if="${verificationError}" th:text="${verificationError}"></p>
 
     <form method="post" th:action="@{/member/register/verify/send}">
@@ -19,7 +12,8 @@
             <input type="email" class="form-control" id="email" name="email" maxlength="254"
                    autocomplete="email" th:value="${pendingEmail}" th:readonly="${pendingEmail != null}" required>
         </div>
-        <button type="submit" class="btn btn-primary"
+        <button type="submit" class="btn btn-primary" id="registrationResend"
+                th:attr="data-resend-seconds=${resendAfterSeconds}"
                 th:text="${pendingEmail == null} ? '인증번호 받기' : '인증번호 다시 받기'">인증번호 받기</button>
     </form>
 
@@ -38,5 +32,6 @@
     </form>
     <a class="btn btn-link mt-2" th:href="@{/member/login}">로그인으로 돌아가기</a>
 </main>
+<script src="/js/member/resend.js?v=20261229"></script>
 </body>
 </html>

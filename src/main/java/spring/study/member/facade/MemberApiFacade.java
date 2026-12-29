@@ -260,6 +260,7 @@ public class MemberApiFacade {
 
         return ApiResponses.ok(Map.of(
                 "result", member.getId(),
+                "resendAfterSeconds", EmailVerificationService.RESEND_COOLDOWN.toSeconds(),
                 "message", "인증번호를 이메일로 발송했습니다"
         ));
     }
