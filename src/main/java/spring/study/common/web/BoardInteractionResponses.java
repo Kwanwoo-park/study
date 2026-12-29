@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import spring.study.common.dto.PageView;
 import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ public final class BoardInteractionResponses {
     public static ResponseEntity<?> discussionPage(Member viewer, int cursor, int limit, long total, List<?> rows) {
         return ApiResponses.ok(Map.of(
                 "member", viewer.getEmail(),
+                "isAdmin", viewer.getRole() == Role.ADMIN,
                 "totalCount", total,
                 "nextCursor", PageView.nextCursor(cursor, limit, total),
                 "list", rows

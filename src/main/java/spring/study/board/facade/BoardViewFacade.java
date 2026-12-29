@@ -104,6 +104,7 @@ public class BoardViewFacade {
         model.addAttribute("commentCount", detail.commentCount());
         model.addAttribute("bookmarked", detail.bookmarked());
         model.addAttribute("member", member.getEmail());
+        model.addAttribute("isAdmin", member.getRole() == Role.ADMIN);
         MemberNavigation.addTo(model, member);
         model.addAttribute("previous", detail.neighbors().previous());
         model.addAttribute("next", detail.neighbors().next());

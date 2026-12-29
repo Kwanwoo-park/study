@@ -7,7 +7,7 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
 
     function edit() {
         field('content').closest('.board-content').classList.add('is-hidden');
-        for (const name of ['edit', 'delete', 'visibilitySaveButton', 'visibilityCancelButton']) {
+        for (const name of ['edit', 'delete', 'addPhotos', 'visibilitySaveButton', 'visibilityCancelButton']) {
             field(name).style.display = 'none';
         }
         field('complete').style.display = 'inline';
@@ -50,7 +50,120 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
         }
     }
 
+    function addPhotos(id) {
+        const button = field('addPhotos');
+        const dialog = document.getElementById('board-photo-picker').content.firstElementChild.cloneNode(true);
+        const picker = dialog.querySelector('input');
+        const list = dialog.querySelector('.board-photo-list');
+        const pick = dialog.querySelector('[data-pick]');
+        const cancel = dialog.querySelector('[data-cancel]');
+        const upload = dialog.querySelector('[data-upload]');
+        const status = dialog.querySelector('[role="status"]');
+        const selected = new Map();
+        let busy = false;
+
+        function update(pending = false) {
+            busy = pending;
+            list.inert = pending;
+            pick.disabled = pending || selected.size >= 10;
+            pick.textContent = selected.size ? '더 선택' : '사진 선택';
+            cancel.disabled = pending;
+            upload.disabled = pending || !selected.size;
+            upload.textContent = selected.size + '장 추가';
+        }
+
+        function preview(file) {
+            const image = document.createElement('img');
+            image.src = URL.createObjectURL(file);
+            image.alt = file.name;
+            selected.set(file, image.src);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-outline-danger btn-sm';
+            remove.textContent = '제외';
+            remove.setAttribute('aria-label', file.name + ' 제외');
+            const item = document.createElement('div');
+            item.append(image, remove);
+            list.append(item);
+            remove.onclick = () => {
+                if (busy) return;
+                URL.revokeObjectURL(selected.get(file));
+                selected.delete(file);
+                item.remove();
+                status.textContent = '';
+                update();
+                pick.focus();
+            };
+        }
+
+        pick.onclick = () => picker.click();
+        picker.onchange = async () => {
+            const files = Array.from(picker.files);
+            picker.value = '';
+            if (busy || !files.length || !dialog.open) return;
+            if (selected.size + files.length > 10) {
+                status.textContent = '사진을 ' + (10 - selected.size) + '장까지 더 선택할 수 있습니다.';
+                return;
+            }
+            if (files.some(file => !/\.(jpe?g|png|gif)$/i.test(file.name) || !file.size || file.size > 20 * 1024 * 1024)) {
+                status.textContent = '20MB 이하의 JPG, PNG, GIF 사진을 선택해 주세요.';
+                return;
+            }
+            update(true);
+            status.textContent = '사진을 준비하고 있습니다.';
+            try {
+                const snapshots = await ImageUpload.snapshotFiles(files);
+                if (dialog.open) snapshots.forEach(preview);
+                status.textContent = '';
+            } catch (error) {
+                status.textContent = error.message;
+            } finally {
+                update();
+            }
+        };
+        upload.onclick = async () => {
+            if (busy || !selected.size || !dialog.open) return;
+            if (!button.isConnected) return dialog.close();
+            update(true);
+            status.textContent = '사진을 추가하고 있습니다.';
+            try {
+                const response = await fetch('/api/boardImg/save?id=' + encodeURIComponent(id), {
+                    method: 'POST', credentials: 'include', body: ImageUpload.buildFormData(selected.keys()),
+                });
+                const data = await response.json();
+                if (!response.ok || !(data.result > 0)) {
+                    status.textContent = data.message || '사진을 추가하지 못했습니다.';
+                    return;
+                }
+                dialog.close();
+                if (button.isConnected) afterUpdate(id);
+            } catch {
+                status.textContent = '사진을 추가하지 못했습니다. 파일과 연결 상태를 확인해 주세요.';
+            } finally {
+                update();
+            }
+        };
+
+        const close = () => dialog.close();
+        cancel.onclick = close;
+        dialog.oncancel = event => { if (busy) event.preventDefault(); };
+        dialog.onclose = () => {
+            window.removeEventListener('popstate', close);
+            window.removeEventListener('pagehide', close);
+            for (const url of selected.values()) URL.revokeObjectURL(url);
+            selected.clear();
+            dialog.remove();
+        };
+        window.addEventListener('popstate', close);
+        window.addEventListener('pagehide', close);
+        document.body.append(dialog);
+        dialog.showModal();
+        picker.click();
+    }
+
     async function remove(id) {
+        const permanent = field('delete').dataset.permanent === 'true';
+        if (!confirm(permanent ? '다른 회원의 게시글을 영구 삭제할까요? 복원할 수 없습니다.' : '게시글을 휴지통으로 옮길까요?')) return;
         try {
             const response = await fetch('/api/board/view/delete?id=' + encodeURIComponent(id), {
                 method: 'DELETE',
@@ -69,7 +182,7 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
     }
 
     return {
-        edit, remove, cancelVisibility,
+        edit, remove, addPhotos, cancelVisibility,
         saveContent: id => save(id, field('editContent').value),
         saveVisibility: id => save(id, field('content').dataset?.blockSource ?? field('content').textContent),
     };

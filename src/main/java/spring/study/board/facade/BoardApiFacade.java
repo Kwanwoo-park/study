@@ -30,6 +30,7 @@ import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.web.ApiResponses;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 
 import java.io.IOException;
@@ -106,7 +107,7 @@ public class BoardApiFacade {
             }
             BoardDetailReader.Detail detail = found.get();
             return ApiResponses.ok(Map.of(
-                    "result", 10,
+                    "isAdmin", member.getRole() == Role.ADMIN,
                     "board", detail.board(),
                     "like", detail.liked(),
                     "reaction", detail.reaction(),

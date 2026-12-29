@@ -410,6 +410,9 @@ class StandalonePageViewTest {
         String unlocked = render("/board/view?id=91");
         assertThat(unlocked).contains(post.getContent(), "/api/boardImg/paid/91/33", "/account/payments?support=12")
                 .doesNotContain("private/paid-board/", "91999999", "91988888", "id=\"boardCheckout\"");
+        for (String page : List.of(locked, unlocked)) {
+            assertThat(page).containsOnlyOnce("data-board-bookmark=\"91\"");
+        }
         writePage("checkout", locked);
         String payments = render("/account/payments");
         assertThat(payments).contains("tab=received", "tab=sent", "tab=splits", "tab=settings");

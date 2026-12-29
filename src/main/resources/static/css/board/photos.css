@@ -1,0 +1,35 @@
+.board-photo-picker {
+    width: min(32rem, 94vw);
+    max-height: 88vh;
+    max-height: 88dvh;
+    padding: 1rem;
+    border: 1px solid var(--border-color);
+    border-radius: 1rem;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+}
+
+.board-photo-picker::backdrop { background: rgb(0 0 0 / 62%); }
+
+.board-photo-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: .75rem;
+    max-height: 48vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.board-photo-list img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: var(--surface-muted);
+    border-radius: .5rem;
+}
+
+.board-photo-list button { width: 100%; margin-top: .25rem; }
+.board-photo-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.board-photo-actions button { flex: 1 0 auto; }
+.board-photo-picker button { min-height: 44px; }

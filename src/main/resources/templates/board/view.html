@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-	<link rel="stylesheet" href="/css/board/view.css?v=20261221-paid">
+	<link rel="stylesheet" href="/css/board/view.css?v=20261229-photos">
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body class="standalone-page board-view-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -24,11 +24,13 @@
 				<img th:src="${board.member.profile}" class="profile-img" alt="">
 				<span th:text="${board.member.name}" class="name"></span>
 			</a>
-			<div class="board-owner-actions" th:if="${#strings.equals(board.member.email, member)}">
+			<div class="board-owner-actions" th:if="${!board.locked and (isAdmin == true or #strings.equals(board.member.email, member))}">
+                <button type="button" id="addPhotos" class="board-owner-action"
+                        th:onclick="boardEditor.addPhotos([[${board.id}]])">사진 추가</button>
 				<button type="button" id="edit" class="board-owner-action" onclick="boardEditor.edit()">수정</button>
 				<button type="button" id="complete" class="board-owner-action is-hidden"
 						th:onclick="boardEditor.saveContent([[${board.id}]])">저장</button>
-				<button type="button" id="delete" class="board-owner-action"
+				<button type="button" id="delete" class="board-owner-action" th:attr="data-permanent=${board.member.email != member}"
 						th:onclick="fnDelete([[${board.id}]])">삭제</button>
 				<div class="visibility-editor">
 					<label th:replace="~{fragments/common :: visibilitySwitch('editVisibility', ${board.visibility.name() == 'PUBLIC'}, false)}"></label>
@@ -65,9 +67,7 @@
                     th:text="|${#numbers.formatInteger(board.price, 1, 'COMMA')}원 결제하고 읽기|"></button>
             <div class="checkout-tools">
                 <a href="/board/purchases">구매한 글</a>
-                <button class="board-bookmark-icon" type="button" aria-label="나만 저장"
-                        th:title="${bookmarked ? '저장 취소' : '나만 저장'}"
-                        th:attr="data-board-bookmark=${board.id},data-saved=${bookmarked},aria-pressed=${bookmarked}"></button>
+                <button th:replace="~{fragments/board-feed :: bookmark(${board.id}, ${bookmarked})}"></button>
                 <a class="report-button" th:href="@{/report(targetType='BOARD',targetId=${board.id})}">신고</a>
             </div>
         </section>
@@ -96,9 +96,7 @@
                     <img th:id="'comment' + ${board.id}" src="/img/ic_chat_black.png" class="icon" alt="">댓글
                 </button>
                 <label for="comment-list" th:id="'comment_cnt' + ${board.id}" th:text="${commentCount}"></label>
-				<button class="board-bookmark-icon" type="button" aria-label="나만 저장"
-				        th:title="${bookmarked ? '저장 취소' : '나만 저장'}"
-				        th:attr="data-board-bookmark=${board.id},data-saved=${bookmarked},aria-pressed=${bookmarked}"></button>
+				<button th:replace="~{fragments/board-feed :: bookmark(${board.id}, ${bookmarked})}"></button>
 				<a class="board-task-icon" th:href="@{/todo(boardId=${board.id})}"
 				   aria-label="할 일로 저장" title="할 일로 저장"></a>
 				<button type="button" class="board-share-icon" th:attr="data-board-share=${board.id}"

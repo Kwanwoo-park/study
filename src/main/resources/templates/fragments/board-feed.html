@@ -3,9 +3,12 @@
 <link th:fragment="contentStyle" rel="stylesheet" href="/css/board/content.css?v=20261224-reactions">
 <th:block th:fragment="styles">
     <link th:replace="~{fragments/board-feed :: contentStyle}">
-    <link rel="stylesheet" href="/css/comment/modal.css?v=20261217-theme">
+    <link rel="stylesheet" href="/css/comment/modal.css?v=20261229-review">
     <link rel="stylesheet" href="/css/favorite/modal.css?v=20261224">
 </th:block>
+<button th:fragment="bookmark(boardId, saved)" class="board-bookmark-icon" type="button" aria-label="나만 저장"
+        th:title="${saved ? '저장 취소' : '나만 저장'}"
+        th:attr="data-board-bookmark=${boardId},data-saved=${saved},aria-pressed=${saved}"></button>
 <th:block th:fragment="interactions(withFollow)">
     <th:block th:replace="~{fragments/comment-modal :: commentModal}"></th:block>
     <th:block th:replace="~{fragments/favorite-modal :: favoriteModal}"></th:block>
@@ -17,7 +20,7 @@
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <th:block th:replace="~{fragments/member-list :: scripts}"></th:block>
     <script th:if="${withFollow}" src="/js/follow/modal.js?v=20261218-list"></script>
-    <script src="/js/comment/panel.js?v=20261216-format"></script>
+    <script src="/js/comment/panel.js?v=20261229-review"></script>
     <script src="/js/comment/modal.js?v=20261206-modal-history"></script>
     <script src="/js/favorite/modal.js?v=20261218-list"></script>
     <script src="/js/common/image-swipe.js"></script>
@@ -31,5 +34,23 @@
     <script src="/js/board/bookmarks.js?v=20261208-icon"></script>
 </th:block>
 <script th:fragment="pager" src="/js/board/pager.js?v=20261217"></script>
-<script th:fragment="editor" src="/js/board/editor.js?v=20261223"></script>
+<th:block th:fragment="editor">
+    <link rel="stylesheet" href="/css/board/photos.css?v=20261229">
+    <template id="board-photo-picker">
+        <dialog class="board-photo-picker" aria-labelledby="photo-picker-title">
+            <h2 class="h5" id="photo-picker-title">게시글에 사진 추가</h2>
+            <p class="small">JPG, PNG, GIF · 한 장당 20MB 이하 · 최대 10장</p>
+            <input type="file" accept="image/jpeg,image/png,image/gif" multiple hidden>
+            <div class="board-photo-list"></div>
+            <p class="small my-2" role="status"></p>
+            <div class="board-photo-actions">
+                <button type="button" class="btn btn-outline-primary" data-pick>사진 선택</button>
+                <button type="button" class="btn btn-outline-secondary" data-cancel>취소</button>
+                <button type="button" class="btn btn-primary" data-upload disabled>추가</button>
+            </div>
+        </dialog>
+    </template>
+    <script src="/js/common/image-upload.js?v=20261229-preview"></script>
+    <script src="/js/board/editor.js?v=20261229-review"></script>
+</th:block>
 </html>

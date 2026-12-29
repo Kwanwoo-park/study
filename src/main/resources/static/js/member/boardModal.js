@@ -117,19 +117,20 @@
             const registeredAt = new Date(board.registerTime);
             const createdDate = `${registeredAt.getFullYear()}년 ${registeredAt.getMonth() + 1}월 ${registeredAt.getDate()}일`;
             const imageList = board.img;
-            const canEdit = board.member.email === data.email;
+            const owner = board.member.email === data.email;
+            const canEdit = owner || data.isAdmin === true;
             const liked = data.like;
             const saved = data.bookmarked === true;
             const hasMultipleImages = imageList.length > 1;
             global.preloadAdjacentImages(imageList, currentImageIndex);
 
             modalBody.innerHTML = `
-                ${canEdit ? renderBoardEditor(board) : ''}
                 <div class="modal-profile" data-email="${escapeHtml(board.member.email)}" onclick="fnProfile(this.dataset.email)">
                     <img class="modal-profile-img" src="${board.member.profile}">
                     <span>${escapeHtml(board.member.name)}</span>
                 </div>
 
+                ${canEdit ? renderBoardEditor(board, owner) : ''}
                 ${imageList.length ? renderBoardGallery(board.id, imageList) : ''}
 
                 <div class="modal-info">
@@ -143,9 +144,11 @@
                            aria-label="할 일로 저장" title="할 일로 저장"></a>
                         <button type="button" class="board-share-icon" data-board-share="${board.id}"
                                 aria-haspopup="dialog" aria-label="채팅으로 공유" title="채팅으로 공유"></button>
-                        ${!canEdit ? `<a class="btn btn-outline-danger btn-sm report-button" href="/report?targetType=BOARD&targetId=${encodeURIComponent(board.id)}&returnUrl=${encodeURIComponent(basePageUrl)}">신고</a>` : ''}
+                        ${!owner ? `<a class="btn btn-outline-danger btn-sm report-button" href="/report?targetType=BOARD&targetId=${encodeURIComponent(board.id)}&returnUrl=${encodeURIComponent(basePageUrl)}">신고</a>` : ''}
                     </div>
 
+                    ${!owner && board.member.acceptsSupport && board.member.id
+                        ? `<a class="btn btn-outline-primary btn-sm" href="/account/payments?support=${encodeURIComponent(board.member.id)}&amp;board=${encodeURIComponent(board.id)}">작성자 후원하기</a>` : ''}
                     <div class="like" onclick="fnHref(${board.id})">
                         <label class="form-label">반응</label>
                         <label class="form-label" id="like_cnt${board.id}">${data.like_count}</label>
@@ -166,7 +169,7 @@
             `;
 
             document.getElementById('modalReaction').replaceWith(
-                boardReactionControl(board.id, data.reaction || (liked ? '❤️' : ''), !canEdit && board.member.id));
+                boardReactionControl(board.id, data.reaction || (liked ? '❤️' : ''), !owner && board.member.id));
             global.initBoardContent(document.getElementById('modalContent'));
             const modalMainImage = document.getElementById('modalMainImage');
             if (hasMultipleImages) {
@@ -181,14 +184,14 @@
             }
         }
 
-        function renderBoardEditor(board) {
+        function renderBoardEditor(board, owner) {
             const isPrivate = board.visibility === 'PRIVATE';
             return `
                 <div class="editDiv">
-                    <span id="modalEdit" onclick="fnEditModal()">수정</span>
-                    <span onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">저장</span>
-                    <br>
-                    <span onclick="fnDeleteModal(${board.id})" id="modalDelete">삭제</span>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="modalAddPhotos" onclick="fnAddPhotosModal(${board.id})">사진 추가</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="modalEdit" onclick="fnEditModal()">수정</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="fnEditCompleteModal(${board.id})" id="modalComplete" style="display: none;">저장</button>
+                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="fnDeleteModal(${board.id})" id="modalDelete" data-permanent="${!owner}">삭제</button>
                     <div class="visibility-editor">
                         <label class="visibility-switch"><span>공개 설정</span>
                             <input type="checkbox" role="switch" class="form-switch-control" aria-label="전체 공개"
@@ -300,6 +303,7 @@
         global.fnEditCompleteModal = editor.saveContent;
         global.fnModalVisibilityCancel = editor.cancelVisibility;
         global.fnSaveModalVisibility = editor.saveVisibility;
+        global.fnAddPhotosModal = editor.addPhotos;
         global.fnDeleteModal = editor.remove;
 
         window.addEventListener('popstate', event => restoreBoardModal(event.state));

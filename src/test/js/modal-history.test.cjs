@@ -100,6 +100,10 @@ test('deleting from a profile modal clears its history state before refreshing t
     ]);
     await page.window.openBoardModal(8);
 
+    page.window.confirm = () => false;
+    await page.window.fnDeleteModal(8);
+    assert.equal(page.requested.includes('/api/board/view/delete'), false);
+    page.window.confirm = () => true;
     await page.window.fnDeleteModal(8);
     assert.equal(page.visible('boardModal'), true);
     assert.equal(page.history.state.boardId, 8);

@@ -328,16 +328,16 @@ body.modal-open {
 }
 
 .board-modal-content .editDiv {
-    position: absolute;
-    top: 24px;
-    right: 56px;
-    text-align: right;
-    z-index: 2;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
 }
 
-.board-modal-content .editDiv span {
-    cursor: pointer;
-}
+.board-modal-content .editDiv > button { min-height: 40px; }
+.board-modal-content .editDiv .visibility-editor { margin-left: auto; }
+.board-modal-content .modal-profile { overflow-wrap: anywhere; padding-right: 32px; }
 
 .board-modal-content #modalEditContent {
     margin-top: 8px;

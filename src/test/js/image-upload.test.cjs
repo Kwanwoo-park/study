@@ -179,6 +179,82 @@ test('diary Cmd/Ctrl+S submits the same form for writing and editing without rep
     }
 });
 
+test('diary guards unsaved text and photos, but does not prompt after successful save', async () => {
+    const events = {};
+    let prompts = 0;
+    let textSaved = false;
+    const page = loadPage('diary/write.js', {
+        confirm() { prompts++; return false; },
+        TextDraft: {bind: () => ({hasUnsavedChanges: () => !textSaved, clear() {}})},
+        addEventListener(type, listener) { events[type] = listener; },
+    });
+    const back = page.element('diaryListLink');
+    const beforeUnload = () => {
+        let prevented = false;
+        events.beforeunload({preventDefault() { prevented = true; }});
+        return prevented;
+    };
+    page.element('content').value = '편집 중';
+    await back.click();
+    assert.equal(prompts, 1);
+    assert.equal(beforeUnload(), true);
+    textSaved = true;
+    await back.click();
+    assert.equal(prompts, 1);
+    assert.equal(beforeUnload(), false);
+    const input = page.element('imageInput');
+    input.files = [transientFile()];
+    await input.emit('change');
+    await back.click();
+    assert.equal(prompts, 2);
+    assert.equal(beforeUnload(), true);
+    await page.element('diaryForm').emit('submit');
+    assert.equal(beforeUnload(), false);
+});
+
+test('diary retries only upload newly selected photos, preserving their order with an empty body', async () => {
+    const uploads = [], writes = [];
+    const page = loadPage('diary/write.js', {fetch: async (path, {body}) => {
+        if (path.endsWith('/upload')) {
+            const names = body.getAll('file').map(file => file.name);
+            uploads.push(names);
+            return {ok: true, json: async () => ({result: 1, imageUrls: names})};
+        }
+        writes.push(JSON.parse(body));
+        return {ok: true, json: async () => ({result: writes.length === 1 ? -1 : 1})};
+    }});
+    page.element('title').value = '사진';
+    const input = page.element('imageInput');
+    for (const name of ['a.jpg', 'b.jpg']) {
+        input.files = [transientFile(name)];
+        await input.emit('change');
+        await page.element('diaryForm').emit('submit');
+    }
+    assert.deepEqual(uploads, [['a.jpg'], ['b.jpg']]);
+    assert.equal(writes[1].content, '');
+    assert.deepEqual(writes[1].images, [{imageUrl: 'a.jpg'}, {imageUrl: 'b.jpg'}]);
+});
+
+test('collection accepts just a photo and reuses it after a failed save', async () => {
+    let uploads = 0;
+    const saves = [];
+    const page = loadPage('collection/save.js', {fetch: async (path, {body}) => {
+        if (path.endsWith('/img')) {
+            uploads++;
+            return {ok: true, json: async () => ({result: 1, imgSrc: '/stored.jpg'})};
+        }
+        saves.push(JSON.parse(body));
+        return {ok: true, json: async () => ({result: saves.length === 1 ? -1 : 1})};
+    }});
+    page.element('upload').files = [transientFile()];
+    await page.context.fnLoad();
+    await page.context.fnSave();
+    await page.context.fnSave();
+    assert.equal(uploads, 1);
+    assert.equal(saves.length, 2);
+    assert.deepEqual(saves[1], {url: '', description: '', imgSrc: '/stored.jpg'});
+});
+
 test('diary deletion blocks concurrent saves and preserves the draft until successful retry', async () => {
     const first = deferred();
     const calls = [];
@@ -229,6 +305,15 @@ test('paid post publishing includes the selected payout account and changing pri
     await context.fnSave();
     assert.equal(attempts.length, 0);
     element('payoutAccount').value = '91900123';
+    context.confirm = message => {
+        assert.match(message, /750원/);
+        assert.match(message, /0123/);
+        assert.match(message, /preview/);
+        return false;
+    };
+    await context.fnSave();
+    assert.equal(attempts.length, 0);
+    context.confirm = () => true;
     await context.fnSave();
     await context.fnSave();
     assert.equal(attempts[0].get('preview'), 'preview');
@@ -242,6 +327,40 @@ test('paid post publishing includes the selected payout account and changing pri
     element('paidPost').checked = false;
     await context.fnSave();
     for (const name of ['preview', 'price', 'payoutAccount']) assert.equal(attempts[3].has(name), false);
+});
+
+test('post photo editor keeps both selections, excludes individual files and preserves a failed upload', async () => {
+    const revoked = [], updated = [];
+    const {context, element, calls} = loadPage('board/editor.js', {
+        removeEventListener() {},
+        URL: {createObjectURL: file => 'blob:' + file.name, revokeObjectURL: value => revoked.push(value)},
+    });
+    const dialog = new Element();
+    dialog.querySelector = element;
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; dialog.onclose(); };
+    element('board-photo-picker').content = {firstElementChild: {cloneNode: () => dialog}};
+    element('[data-pick]').focus = () => {};
+    element('addPhotos').isConnected = true;
+    context.createBoardEditor({afterUpdate: id => updated.push(id)}).addPhotos(13);
+    const picker = element('input');
+    for (const names of [['first.jpg', 'skip.jpg'], ['last.jpg']]) {
+        picker.files = names.map(name => transientFile(name));
+        await picker.onchange();
+    }
+    assert.equal(calls.length, 0);
+    element('.board-photo-list').children[1].children[1].onclick();
+    assert.deepEqual(revoked, ['blob:skip.jpg']);
+    const send = context.fetch;
+    context.fetch = async () => ({ok: false, json: async () => ({result: -1})});
+    await element('[data-upload]').onclick();
+    assert.equal(dialog.open, true);
+    context.fetch = send;
+    await element('[data-upload]').onclick();
+    assert.equal(calls[0].url, '/api/boardImg/save?id=13');
+    assert.deepEqual(calls[0].body.getAll('file').map(file => file.name), ['first.jpg', 'last.jpg']);
+    assert.deepEqual(revoked, ['blob:skip.jpg', 'blob:first.jpg', 'blob:last.jpg']);
+    assert.deepEqual(updated, [13]);
 });
 
 test('board writing requires a prepared photo before editing or publishing, including after reselecting', async () => {
@@ -288,6 +407,54 @@ test('board writing requires a prepared photo before editing or publishing, incl
     assert.deepEqual(page.calls.map(call => call.url), ['/api/board/write']);
     assert.equal(page.calls[0].body.get('content'), '복원된 초안');
     assert.equal(page.calls[0].body.get('file').name, 'replacement.jpg');
+});
+
+test('a failed replacement keeps the selected profile or collection photo available to upload', async () => {
+    for (const path of ['member/detail.js', 'collection/save.js']) {
+        const revoked = [];
+        const page = loadPage(path, {URL: {
+            createObjectURL: file => 'blob:' + file.name,
+            revokeObjectURL: url => revoked.push(url),
+        }});
+        const input = page.element('upload');
+        for (const name of ['first.jpg', 'second.jpg', 'unreadable.jpg']) {
+            const file = transientFile(name);
+            if (name === 'unreadable.jpg') file.release();
+            input.files = [file];
+            await page.context.fnLoad(input);
+        }
+        assert.deepEqual(revoked, ['blob:first.jpg']);
+        assert.equal(page.alerts.length, 1);
+        await page.context.fnSave();
+        assert.equal(page.calls[0].body.get('file').name, 'second.jpg');
+        if (path === 'collection/save.js') {
+            assert.equal(JSON.parse(page.calls[1].body).imgSrc, '/test.jpg');
+        }
+    }
+});
+
+test('board preview releases each photo on navigation and ignores a late swipe after reset', async () => {
+    const revoked = [];
+    let swipe;
+    const page = loadPage('board/write.js', {
+        URL: {createObjectURL: file => 'blob:' + file.name, revokeObjectURL: url => revoked.push(url)},
+        initImageSwipe: (image, actions) => { swipe = actions; },
+    });
+    const input = page.element('upload');
+    input.files = [transientFile('a.jpg'), transientFile('b.jpg')];
+    await page.context.fnLoad(input);
+    const [left, image, right, counter] = page.element('imgDiv').children;
+    right.onclick();
+    assert.equal(image.src, 'blob:b.jpg');
+    assert.equal(counter.innerText, '2 / 2');
+    assert.equal(right.style.visibility, 'hidden');
+    left.onclick();
+    assert.equal(left.style.visibility, 'hidden');
+    assert.equal(image.src, 'blob:a.jpg');
+    page.context.fnPrevious();
+    swipe.onNext();
+    assert.deepEqual(revoked, ['blob:a.jpg', 'blob:b.jpg', 'blob:a.jpg']);
+    assert.equal(image.src, 'blob:a.jpg');
 });
 
 const pageCases = [

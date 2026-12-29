@@ -54,8 +54,7 @@
                 <p id="payoutStatus" role="status"></p>
                 <small>구매 전에는 소개만 보여요. 결제 금액은 전액 정산되며, 저장 후에는 소개와 가격, 정산 계좌를 바꿀 수 없어요.</small>
             </fieldset>
-            <p class="small" data-draft-status role="status"></p>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-draft-clear hidden>기기 임시저장 지우기</button>
+            <th:block th:replace="~{fragments/forms :: draftStatus('기기 임시저장 지우기')}"></th:block>
             <details class="schedule-post">
                 <summary>예약 발행</summary>
                 <div class="btnDiv">
@@ -73,10 +72,10 @@
     <!--부트스트랩 js, jquery 추가-->
 	<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <script src="/js/common/image-swipe.js"></script>
-    <script src="/js/common/image-upload.js?v=20261116"></script>
+    <script src="/js/common/image-upload.js?v=20261229-preview"></script>
     <script src="/js/common/text-draft.js?v=20261210-form-switch"></script>
     <script src="/js/board/payment.js?v=20261221-paid"></script>
-	<script src="/js/board/write.js?v=20261221-paid"></script>
+	<script src="/js/board/write.js?v=20261229-review"></script>
 	<script th:replace="~{fragments/common :: commonScript}"></script>
 <script src="/js/studio/kit.js?v=20261223-blocks"></script>
 <script src="/js/common/blocks.js?v=20261224-editions"></script>

@@ -203,7 +203,10 @@
 .icon-box .board-bookmark-icon { margin-left: auto; }
 .icon-box button:hover { color: var(--accent); }
 @media (max-width: 560px) {
-    .board-post-header .board-owner-actions { flex-basis: 150px; max-width: 58%; }
+    .board-post-header { flex-wrap: wrap; }
+    .board-post-header .board-owner-actions { flex-basis: 100%; max-width: 100%; justify-content: flex-start; }
+    .board-post-header .board-owner-action { min-height: 40px; }
+    .board-post-header .visibility-editor { text-align: left; }
     .icon-box { gap: 4px; }
     .icon-box .discussion-link { font-size: 0; gap: 0; }
     .icon-box .discussion-link#favorite-list { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
