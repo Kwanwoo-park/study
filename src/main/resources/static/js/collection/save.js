@@ -26,18 +26,18 @@ let selecting = false;
 
 const COLLECTION_LIMIT = 30;
 
-let imgSrc = null;
-let file;
-let previewUrl = null;
+const uploadedCollectionImages = new WeakMap();
+const collectionImage = ImageUpload.singleImage({
+    input: upload,
+    controls: [btn, reselectBtn, submit, imgBtn],
+    showPreview: showCollectionPreview,
+});
 let nextCursor = 1;
 let listRequest = null;
 let searchQuery = '';
 let searchTimer;
 let deleteTarget = null;
 let isDeletingCollection = false;
-let isPreparingImage = false;
-let isSavingCollection = false;
-let isUploadingImage = false;
 const collectionCards = new Map();
 
 function selectionCount() {
@@ -213,25 +213,33 @@ function collectionLink(value) {
     if (!value?.trim()) return null;
     try {
         const link = new URL(value, window.location.href);
-        return ['https:', 'http:'].includes(link.protocol) ? link.href : null;
+        return ['https:', 'http:'].includes(link.protocol) && !link.username && !link.password ? link.href : null;
     } catch {
         return null;
     }
 }
 
-async function fnSave() {
-    if (isPreparingImage || isSavingCollection || isUploadingImage) return;
-    if (!file) return;
+function fnLoad() {
+    return collectionImage.load();
+}
 
-    isSavingCollection = true;
-    updateImageControls();
+function fnSave() {
+    return collectionImage.save(saveCollection);
+}
+
+async function saveCollection(file) {
+    const address = url.value.trim();
+    if (address && (!/^https?:\/\//i.test(address) || !collectionLink(address))) {
+        alert('http:// 또는 https://로 시작하는 올바른 링크를 입력해 주세요.');
+        url.focus();
+        return;
+    }
+    const text = description.value.trim();
+    const imgSrc = await uploadCollectionImage(file);
+    if (!imgSrc) return;
+
     try {
-        if (!await fnImgSave()) return;
-        const data = {
-            url: url.value,
-            description: description.value,
-            imgSrc: imgSrc
-        };
+        const data = {url: address, description: text, imgSrc};
         const response = await fetch(`/api/collection/save/collection`, {
             method: 'POST',
             headers: {
@@ -250,18 +258,15 @@ async function fnSave() {
     } catch (error) {
         console.error(error);
         alert("다시 시도하여주십시오");
-    } finally {
-        isSavingCollection = false;
-        updateImageControls();
     }
 }
 
 async function fnImgSave() {
-    if (isPreparingImage || isUploadingImage) return false;
-    isUploadingImage = true;
-    imgSrc = null;
-    updateImageControls();
+    return Boolean(await collectionImage.save(uploadCollectionImage));
+}
 
+async function uploadCollectionImage(file) {
+    if (uploadedCollectionImages.has(file)) return uploadedCollectionImages.get(file);
     try {
         const response = await fetch(`/api/collection/save/img`, {
             method: 'POST',
@@ -273,16 +278,13 @@ async function fnImgSave() {
 
         if (!response.ok || !(json.result > 0) || !json.imgSrc) {
             alert(json.message || '사진 등록에 실패하였습니다');
-            return false;
+            return null;
         }
-        imgSrc = json.imgSrc;
-        return true;
+        uploadedCollectionImages.set(file, json.imgSrc);
+        return json.imgSrc;
     } catch (error) {
         alert(error.message || "다시 시도하여주십시오");
-        return false;
-    } finally {
-        isUploadingImage = false;
-        updateImageControls();
+        return null;
     }
 }
 
@@ -353,53 +355,22 @@ function updateListStatus() {
         ? (searchQuery ? '검색 결과가 없습니다.' : '아직 소장본이 없습니다.') : '';
 }
 
-async function fnLoad(input) {
-    if (isPreparingImage || isSavingCollection || isUploadingImage) return;
-    const selectedFile = input.files[0];
-    if (!selectedFile) return;
+function showCollectionPreview(previewUrl) {
+    const preview = document.createElement('img');
+    preview.className = 'save-img';
+    preview.src = previewUrl;
+    preview.alt = '선택한 이미지 미리보기';
 
-    isPreparingImage = true;
-    updateImageControls();
-    try {
-        const [snapshot] = await ImageUpload.snapshotFiles([selectedFile]);
-        const nextPreviewUrl = URL.createObjectURL(snapshot);
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        file = snapshot;
-        imgSrc = null;
-        previewUrl = nextPreviewUrl;
-        input.value = '';
+    btn.classList.add('is-hidden');
+    reselectBtn.classList.remove('is-hidden');
+    submit.classList.remove('is-hidden');
 
-        const preview = document.createElement('img');
-        preview.className = 'save-img';
-        preview.src = previewUrl;
-        preview.alt = '선택한 이미지 미리보기';
-
-        btn.classList.add('is-hidden');
-        reselectBtn.classList.remove('is-hidden');
-        submit.classList.remove('is-hidden');
-
-        const oldPreview = imgDiv.querySelector('.save-img');
-        if (oldPreview) oldPreview.remove();
-        imgDiv.insertBefore(preview, reselectBtn);
-    } catch (error) {
-        input.value = '';
-        alert(error.message);
-    } finally {
-        isPreparingImage = false;
-        updateImageControls();
-    }
-}
-
-function updateImageControls() {
-    const busy = isPreparingImage || isSavingCollection || isUploadingImage;
-    [upload, btn, reselectBtn, submit, imgBtn].forEach(element => {
-        element.disabled = busy;
-    });
+    imgDiv.querySelector('.save-img')?.remove();
+    imgDiv.insertBefore(preview, reselectBtn);
 }
 
 function openImagePicker() {
-    if (isPreparingImage || isSavingCollection || isUploadingImage) return;
-
+    if (upload.disabled) return;
     upload.value = '';
     upload.click();
 }

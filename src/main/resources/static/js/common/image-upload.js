@@ -48,5 +48,67 @@
         return formData;
     }
 
-    global.ImageUpload = Object.freeze({ snapshotFiles, buildFormData });
+    function createPreview() {
+        let url;
+
+        function clear() {
+            if (url) URL.revokeObjectURL(url);
+            url = null;
+        }
+
+        function replace(file) {
+            const next = URL.createObjectURL(file);
+            clear();
+            url = next;
+            return url;
+        }
+
+        return {replace, clear};
+    }
+
+    function singleImage({input, controls, showPreview, missingMessage}) {
+        const preview = createPreview();
+        let file;
+        let busy = false;
+
+        function setBusy(active) {
+            busy = input.disabled = active;
+            for (const control of controls) control.disabled = active;
+        }
+
+        async function load() {
+            if (busy || !input.files[0]) return;
+            setBusy(true);
+            try {
+                // Keep the previous selection if the picker can no longer read the new file.
+                const snapshot = await snapshotFile(input.files[0], 0);
+                const url = preview.replace(snapshot);
+                file = snapshot;
+                showPreview(url);
+            } catch (error) {
+                alert(error.message);
+            } finally {
+                input.value = '';
+                setBusy(false);
+            }
+        }
+
+        async function save(send) {
+            if (busy) return;
+            if (!file) {
+                if (missingMessage) alert(missingMessage);
+                return;
+            }
+            setBusy(true);
+            try {
+                return await send(file);
+            } finally {
+                setBusy(false);
+            }
+        }
+
+        return {load, save};
+    }
+
+    global.ImageUpload = Object.freeze({ snapshotFiles, buildFormData, createPreview, singleImage });
 })(window);
