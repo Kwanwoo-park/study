@@ -17,7 +17,7 @@ class Element extends EventTarget {
     get textContent() { return this.children.map(node => node.textContent ?? node).join(''); }
 }
 
-function openFeed(respond = () => response([])) {
+function openFeed(respond = () => response([]), layout = {order: [0,1,2,3,4,5,6], hidden: []}) {
     const hub = new Element();
     const results = new Element();
     const requests = [];
@@ -25,7 +25,7 @@ function openFeed(respond = () => response([])) {
     hub.open = false;
     hub.querySelector = () => results;
     const document = {
-        getElementById: id => id === 'personal-hub' ? hub : null,
+        getElementById: id => id === 'personal-hub' ? hub : new Element(),
         createElement(tag) {
             const node = new Element();
             if (tag === 'a') links.push(node);
@@ -36,7 +36,7 @@ function openFeed(respond = () => response([])) {
         document, URLSearchParams, AbortController,
         fetch(url, options) {
             requests.push({url, ...options});
-            return respond(url);
+            return url === '/api/studio/layout' ? response(layout) : respond(url);
         }
     });
     function toggle() {
@@ -50,23 +50,24 @@ test('the hub loads only on expansion, cancels on close and reloads on re-open',
     const {toggle, requests, results} = openFeed();
     assert.equal(requests.length, 0);
     toggle();
-    assert.deepEqual(requests.map(request => request.url), ['/api/member/hub?query=', '/api/studio/discover?query=']);
+    assert.deepEqual(requests.map(request => request.url), ['/api/studio/layout', '/api/member/hub?query=', '/api/studio/discover?query=']);
     toggle();
     assert.ok(requests.every(request => request.signal.aborted));
     toggle();
     await settle();
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 6);
     assert.equal(results.textContent, '지금 이어서 할 작업이 없어요.');
 });
 
-test('home limits recent items and keeps media and group details in their own screens', async () => {
+test('home respects saved order and hidden sections, and caps each preview', async () => {
     const {toggle, results, links} = openFeed(url => response([{items: url.startsWith('/api/member/')
-        ? ['TODAY', 'MEMO', 'MEMO', 'MEMO'].map((type, id) => ({type, id, label: '메모' + id}))
-        : [{type:'VIDEO', id:7, label:'영상'}, {type:'TASK', id:2, label:'그룹'}]}]));
+        ? ['TODAY', 'MEMO', 'MEMO', 'MEMO'].map((type, id) => ({type, id, label: '메모' + id, detail: ''}))
+        : [{type:'VIDEO', id:7, label:'영상'}, {type:'TASK', id:2, label:'그룹'}]}]), {order: [3,0,1,2,4,5,6], hidden: [5,6]});
     toggle();
     await settle();
     assert.doesNotMatch(results.textContent, /메모3|영상|그룹/);
     assert.equal(links.length, 3);
+    assert.equal(links[0].href, '/memos?memoId=1');
 });
 
 test('scoped searches encode the term and contact only the required source', async () => {
@@ -92,7 +93,7 @@ test('a failed source keeps the other sections and their encoded links visible',
     await settle();
     assert.match(results.textContent, /일부 항목/);
     assert.deepEqual(links.map(link => link.href), [
-        '/studio?room=a%26b&meeting=7#rooms', '/chat/chatRoom?roomId=a%26b&messageId=x%2Fy'
+        '/chat/chatRoom?roomId=a%26b&messageId=x%2Fy', '/studio?room=a%26b&meeting=7#rooms'
     ]);
 });
 

@@ -1,13 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-	<title>게시글 관리</title>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1" />
-	<!--부트스트랩 css 추가-->
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link th:replace="~{fragments/admin-navigation :: styles}">
-</head>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout/admin :: head('게시글 관리', ~{fragments/admin-navigation :: baseStyles})}"></head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
 	<div id="wrapper">
@@ -55,9 +48,8 @@
 		    </form>
 	    </div>
     </div>
-	    <!--부트스트랩 js, jquery 추가-->
-	    <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
+    <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 	<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
+<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
-	<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </html>

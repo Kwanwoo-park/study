@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<button th:fragment="opener" type="button" class="feed-tools-open" aria-label="모아보기 열기" aria-haspopup="dialog"
+        aria-controls="feed-drawer" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16M17.5 9h.01m-.01 3h.01m-.01 3h.01"/></svg>
+    <span>모아보기</span>
+</button>
+
+<button th:fragment="tab(key, label, icon)" type="button" role="tab"
+        th:with="selected=${key == 'links'}" th:id="|feed-tab-${key}|"
+        th:attr="aria-controls=|feed-panel-${key}|,aria-selected=${selected},tabindex=${selected ? 0 : -1}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path th:attr="d=${icon}"/></svg>
+    <th:block th:text="${label}"></th:block>
+</button>
+
+<div th:fragment="rangePanel(key, title, groupLabel, ranges)" class="feed-panel" role="tabpanel"
+     th:id="|feed-panel-${key}|" th:attr="aria-labelledby=|feed-tab-${key}|" tabindex="0" hidden>
+    <details class="feed-hub" th:id="|feed-${key}|">
+        <summary th:text="${title}"></summary>
+        <div class="feed-ranges" role="group" th:attr="aria-label=${groupLabel}">
+            <button th:each="range, position : ${ranges}" type="button"
+                    th:attr="data-range=${range.key},aria-pressed=${position.first}"
+                    th:text="${range.value}"></button>
+        </div>
+        <div class="feed-discovery" aria-live="polite"></div>
+    </details>
+</div>
+
+<aside th:fragment="sidebar(rooftopCount)" class="feed-side" aria-label="게시글 도구">
+    <div id="feed-tools" class="feed-tools">
+        <div class="feed-tabs" role="tablist" aria-label="게시글 도구 선택">
+            <button th:replace="~{fragments/board-tools :: tab('links', '바로가기',
+                         'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z')}"></button>
+            <button th:replace="~{fragments/board-tools :: tab('resume', '이어서 하기',
+                         'M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l3 2')}"></button>
+            <button th:replace="~{fragments/board-tools :: tab('activity', '내 활동',
+                         'M4 20V10m8 10V4m8 16v-7')}"></button>
+            <button th:replace="~{fragments/board-tools :: tab('discover', '인기·추천',
+                         'm3 17 6-6 4 4 8-9m-7 0h7v7')}"></button>
+        </div>
+        <div class="feed-panel" role="tabpanel" id="feed-panel-links" aria-labelledby="feed-tab-links" tabindex="0">
+            <nav class="board-page-actions" aria-label="게시글 메뉴">
+                <a href="/studio#folders">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5z"/></svg>저장한 글
+                </a>
+                <a href="/playground">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 21v-9h12v9M4 12h16M12 12V2l7 3-7 3M10 21v-5h4v5"/></svg>
+                    <span>옥상 놀이터<small th:text="|${rooftopCount}명 접속 중|"></small></span>
+                </a>
+                <a href="/board/purchases">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-4-2-3 2-3-2-4 2zM8 8h8m-8 4h5"/></svg>구매한 글
+                </a>
+            </nav>
+        </div>
+        <div class="feed-panel" role="tabpanel" id="feed-panel-resume" aria-labelledby="feed-tab-resume" tabindex="0" hidden>
+            <details id="personal-hub" class="feed-hub">
+                <summary>오늘 이어서 하기</summary>
+                <button type="button" id="hub-settings" class="btn btn-outline-secondary btn-sm">순서·표시 설정</button>
+                <div aria-live="polite" class="feed-resume"></div>
+            </details>
+        </div>
+        <div th:replace="~{fragments/board-tools :: rangePanel('activity', '내 활동', '내 활동 기간',
+                        ${ {'MONTH':'이번 달', 'WEEK':'이번 주', 'DAYS':'활동 달력'} })}"></div>
+        <div th:replace="~{fragments/board-tools :: rangePanel('discover', '인기 · 추천 게시글', '게시글 정렬',
+                        ${ {'HOUR':'최근 1시간', 'TODAY':'오늘', 'WEEK':'7일',
+                           'PERSONAL':'내 추천', 'PEOPLE':'팔로우 추천'} })}"></div>
+    </div>
+</aside>
+
+<dialog th:fragment="drawer" id="feed-drawer" aria-labelledby="feed-drawer-title">
+    <header>
+        <h2 id="feed-drawer-title">모아보기</h2>
+        <button type="button" aria-label="모아보기 닫기">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+    </header>
+</dialog>
+
+<th:block th:fragment="scripts">
+    <script src="/js/search/sections.js?v=20261222" defer></script>
+    <script src="/js/board/personal-hub.js?v=20261229-tabs" defer></script>
+    <script src="/js/board/discover.js?v=20261229-tabs" defer></script>
+    <script src="/js/board/feed-tools.js?v=20261229-tabs" defer></script>
+</th:block>
+</body>
+</html>

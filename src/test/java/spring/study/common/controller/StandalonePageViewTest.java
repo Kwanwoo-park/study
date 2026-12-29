@@ -430,6 +430,11 @@ class StandalonePageViewTest {
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         assertThat(render("/board/main")).containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
                 .containsOnlyOnce("id=\"feed-posts\"")
+                .containsSubsequence("id=\"feed-posts\"", "<aside class=\"feed-side\"", "role=\"tablist\"",
+                        "id=\"personal-hub\"", "id=\"feed-activity\"", "id=\"feed-discover\"", "</aside>")
+                .contains("aria-controls=\"feed-panel-activity\"", "aria-labelledby=\"feed-tab-activity\"",
+                        "data-range=\"MONTH\" aria-pressed=\"true\"", "data-range=\"HOUR\" aria-pressed=\"true\"")
+                .contains("id=\"feed-drawer\"", "aria-controls=\"feed-drawer\"", "/js/board/feed-tools.js")
                 .contains("action=\"/search\"", "name=\"query\"", "href=\"/search\"", "href=\"/studio#folders\"")
                 .containsPattern("<details\\b(?![^>]*\\sopen\\b)[^>]*id=\"personal-hub\"");
 

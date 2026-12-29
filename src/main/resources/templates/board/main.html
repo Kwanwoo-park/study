@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/board/main.css?v=20261228-days">
+    <link rel="stylesheet" href="/css/board/main.css?v=20261229-tabs">
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -18,58 +18,19 @@
                 <button type="submit" aria-label="검색">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
                 </button>
-                <input type="search" name="query" maxlength="120" aria-label="통합 검색" placeholder="게시글, 회원, 기록 검색">
+                <input type="search" name="query" maxlength="120" aria-label="통합 검색" placeholder="게시글·회원·기록 검색">
             </form>
+            <button th:replace="~{fragments/board-tools :: opener}"></button>
         </header>
         <div class="feed-layout">
-            <nav class="board-page-actions" aria-label="게시글 메뉴">
-                <h2>바로가기</h2>
-                <a href="/studio#folders">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5z"/></svg>저장한 글
-                </a>
-                <a href="/playground">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 21v-9h12v9M4 12h16M12 12V2l7 3-7 3M10 21v-5h4v5"/></svg>
-                    <span>옥상 놀이터<small th:text="|${rooftopCount}명 접속 중|"></small></span>
-                </a>
-                <a href="/board/purchases">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-4-2-3 2-3-2-4 2zM8 8h8m-8 4h5"/></svg>구매한 글
-                </a>
-            </nav>
             <div class="feed-column">
-                <details id="personal-hub" class="feed-hub">
-                    <summary>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l3 2"/></svg>
-                        오늘 이어서 하기
-                    </summary>
-                    <div aria-live="polite" class="row g-3 mt-1"></div>
-                </details>
-                <details class="feed-hub" id="feed-discover">
-                    <summary>인기 · 추천 게시글</summary>
-                    <div class="feed-ranges" role="group" aria-label="게시글 정렬">
-                        <button type="button" data-range="HOUR" aria-pressed="true">최근 1시간</button>
-                        <button type="button" data-range="TODAY" aria-pressed="false">오늘</button>
-                        <button type="button" data-range="WEEK" aria-pressed="false">7일</button>
-                        <button type="button" data-range="PERSONAL" aria-pressed="false">내 추천</button>
-                        <button type="button" data-range="PEOPLE" aria-pressed="false">팔로우 추천</button>
-                    </div>
-                    <div class="feed-discovery" aria-live="polite"></div>
-                </details>
-                <details class="feed-hub" id="feed-activity">
-                    <summary>내 활동</summary>
-                    <div class="feed-ranges" role="group" aria-label="내 활동 기간">
-                        <button type="button" data-range="MONTH" aria-pressed="true">이번 달</button>
-                        <button type="button" data-range="WEEK" aria-pressed="false">이번 주</button>
-                        <button type="button" data-range="DAYS" aria-pressed="false">활동 달력</button>
-                    </div>
-                    <div class="feed-discovery" aria-live="polite"></div>
-                </details>
                 <section id="feed-posts" aria-label="최신 게시글"></section>
             </div>
+            <aside th:replace="~{fragments/board-tools :: sidebar(${rooftopCount})}"></aside>
         </div>
+        <dialog th:replace="~{fragments/board-tools :: drawer}"></dialog>
         <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
-        <script src="/js/search/sections.js?v=20261222" defer></script>
-        <script src="/js/board/personal-hub.js?v=20261225-period" defer></script>
-        <script src="/js/board/discover.js?v=20261228-days" defer></script>
+        <th:block th:replace="~{fragments/board-tools :: scripts}"></th:block>
     </main>
     <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=false)}"></th:block>
     <script th:replace="~{fragments/board-feed :: pager}"></script>

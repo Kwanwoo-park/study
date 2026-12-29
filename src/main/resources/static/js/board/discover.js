@@ -70,7 +70,10 @@
         let request;
         async function load() {
             request?.abort();
-            if (!panel.open) return;
+            if (!panel.open) {
+                request = null;
+                return;
+            }
             request = new AbortController();
             const {signal} = request;
             const range = panel.querySelector('[aria-pressed="true"]').dataset.range;
@@ -86,7 +89,10 @@
                 if (!signal.aborted) output.textContent = '정보를 불러오지 못했습니다. 다시 시도해 주세요.';
             }
         }
-        panel.addEventListener('toggle', load);
+        panel.addEventListener('toggle', () => {
+            // Selecting a range can start its request before the queued toggle event arrives.
+            if (!panel.open || !request) load();
+        });
         for (const button of buttons) button.addEventListener('click', () => {
             for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
             load();
