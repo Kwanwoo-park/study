@@ -48,6 +48,24 @@
             timer = window.setTimeout(save, 250);
         }
 
+        function flush() {
+            if (timer === undefined) return;
+            window.clearTimeout(timer);
+            save();
+        }
+
+        function hasUnsavedChanges() {
+            if (fields.every(field => draftValue(field) === initial[field.id])) return false;
+            if (optIn && !optIn.checked) return true;
+            flush();
+            try {
+                const saved = JSON.parse(localStorage.getItem(key));
+                return fields.some(field => saved?.[field.id] !== draftValue(field));
+            } catch {
+                return true;
+            }
+        }
+
         try {
             const saved = JSON.parse(localStorage.getItem(key));
             if (saved) {
@@ -71,12 +89,8 @@
             else clear();
         });
         clearButton.addEventListener('click', clear);
-        window.addEventListener('pagehide', () => {
-            if (timer === undefined) return;
-            window.clearTimeout(timer);
-            save();
-        });
-        return {clear};
+        window.addEventListener('pagehide', flush);
+        return {clear, hasUnsavedChanges};
     }
 
     window.TextDraft = {bind};

@@ -8,11 +8,38 @@ document.addEventListener('DOMContentLoaded', function() {
     const imageCount = document.getElementById('imageCount');
     const titleField = document.getElementById('title');
     const contentField = document.getElementById('content');
+    const initialImageCount = imagePreviewList.querySelectorAll('[data-existing-url]').length;
     const submitButton = form.querySelector('button[type="submit"]');
     const deleteButton = document.getElementById('diaryDeleteButton');
+    const uploadedImages = new WeakMap();
     let selectedFiles = [];
     let isPreparingImages = false;
     let isSaving = false;
+    let leaving = false;
+
+    function needsConfirmation() {
+        if (isSaving || isPreparingImages || selectedFiles.length ||
+            imagePreviewList.querySelectorAll('[data-existing-url]').length !== initialImageCount) return true;
+        return draft?.hasUnsavedChanges?.() ??
+            (titleField.value !== titleField.defaultValue || contentField.value !== contentField.defaultValue);
+    }
+
+    document.getElementById('diaryListLink').addEventListener('click', event => {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (isSaving || isPreparingImages) {
+            event.preventDefault();
+            showMessage('처리가 끝나면 목록으로 이동해 주세요.');
+        } else if (needsConfirmation()) {
+            if (confirm('저장하지 않은 글이나 사진 변경사항이 사라집니다. 목록으로 이동할까요?')) leaving = true;
+            else event.preventDefault();
+        }
+    });
+    window.addEventListener('pageshow', () => { leaving = false; });
+    window.addEventListener('beforeunload', event => {
+        if (leaving || !needsConfirmation()) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
 
     function updateImageCount() {
         const count = imagePreviewList.querySelectorAll('.image-preview-item').length;
@@ -27,6 +54,15 @@ document.addEventListener('DOMContentLoaded', function() {
             button.disabled = busy;
         });
     }
+
+    const photo = document.getElementById('diaryPhoto');
+    imagePreviewList.addEventListener('click', event => {
+        const open = event.target.closest('.image-open-button');
+        if (!open) return;
+        photo.querySelector('img').src = open.querySelector('img').src;
+        photo.showModal();
+    });
+    photo.addEventListener('close', () => photo.querySelector('img').removeAttribute('src'));
 
     function addImagePreview(file) {
         const previewUrl = URL.createObjectURL(file);
@@ -50,7 +86,12 @@ document.addEventListener('DOMContentLoaded', function() {
             updateImageCount();
         });
 
-        item.append(image, removeButton);
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'image-open-button';
+        open.setAttribute('aria-label', '일기 사진 크게 보기');
+        open.append(image);
+        item.append(open, removeButton);
         imagePreviewList.append(item);
     }
 
@@ -105,17 +146,24 @@ document.addEventListener('DOMContentLoaded', function() {
     async function requestDiary(url, options, fallback) {
         const response = await fetch(url, {credentials: 'include', ...options});
         const body = await response.json();
-        if (!response.ok) throw new Error(body.message || fallback);
+        if (!response.ok || body.result <= 0) throw new Error(body.message || fallback);
         return body;
     }
 
     async function uploadImages() {
-        if (selectedFiles.length === 0) return [];
-        const body = await requestDiary('/api/diary/image/upload', {
-            method: 'POST',
-            body: ImageUpload.buildFormData(selectedFiles)
-        }, '이미지를 업로드하지 못했습니다');
-        return body.imageUrls;
+        const pending = selectedFiles.filter(file => !uploadedImages.has(file));
+        if (pending.length) {
+            const {imageUrls} = await requestDiary('/api/diary/image/upload', {
+                method: 'POST',
+                body: ImageUpload.buildFormData(pending)
+            }, '이미지를 업로드하지 못했습니다');
+            if (!Array.isArray(imageUrls) || imageUrls.length !== pending.length ||
+                imageUrls.some(url => typeof url !== 'string' || !url.trim())) {
+                throw new Error('업로드된 사진을 확인할 수 없습니다.');
+            }
+            pending.forEach((file, index) => uploadedImages.set(file, imageUrls[index]));
+        }
+        return selectedFiles.map(file => uploadedImages.get(file));
     }
 
     async function saveDiary(diaryId) {
@@ -153,6 +201,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 await saveDiary(diaryId);
             }
             draft?.clear();
+            leaving = true;
             window.location.href = '/diary/list';
         } catch (error) {
             showMessage(error.message);

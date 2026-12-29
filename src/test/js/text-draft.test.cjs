@@ -51,11 +51,17 @@ test('local drafts restore only the same member and diary saving is opt-in', () 
     const diary = open('diary:1:new', true);
     diary.input.value = '개인 일기';
     diary.input.input();
+    assert.equal(diary.draft.hasUnsavedChanges(), true);
     diary.leave();
     assert.equal(storage.size, 1);
     diary.option.checked = true;
     diary.option.change();
-    assert.equal(open('diary:1:new', true).input.value, '개인 일기');
+    assert.equal(diary.draft.hasUnsavedChanges(), false);
+    diary.input.value = '마지막 입력';
+    diary.input.input();
+    assert.equal(diary.draft.hasUnsavedChanges(), false);
+    assert.equal(open('diary:1:new', true).input.value, '마지막 입력');
     diary.draft.clear();
+    assert.equal(diary.draft.hasUnsavedChanges(), true);
     assert.equal(open('diary:1:new', true).input.value, '');
 });

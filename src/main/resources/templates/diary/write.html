@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${diary == null ? '일기 쓰기' : '일기 수정'}">일기 쓰기</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/diary/write.css?v=20261221-private">
+    <link rel="stylesheet" href="/css/diary/write.css?v=20261229-review">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -13,7 +13,7 @@
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="d-flex align-items-center justify-content-between mb-4">
         <h1 class="simple-page-title mb-0" th:text="${diary == null ? '일기 쓰기' : '일기 수정'}">일기 쓰기</h1>
-        <a class="btn btn-outline-secondary btn-sm" href="/diary/list">목록</a>
+        <a class="btn btn-outline-secondary btn-sm" id="diaryListLink" href="/diary/list">목록</a>
     </header>
 
     <form id="diaryForm"
@@ -28,11 +28,10 @@
                    th:value="${diary != null ? diary.title : ''}" data-draft-field>
         </div>
         <div class="form-group">
-            <label for="content">본문</label>
+            <label for="content">본문 (선택)</label>
             <textarea id="content"
                       class="form-control"
                       rows="14"
-                      required
                       th:text="${diary != null ? diary.content : ''}" data-draft-field></textarea>
         </div>
 
@@ -52,7 +51,9 @@
                 <div class="image-preview-item"
                      th:each="image : ${diary != null ? diary.images : null}"
                      th:attr="data-existing-url=${image.imageUrl}">
-                    <img th:src="${image.imageUrl}" alt="일기 이미지 미리보기">
+                    <button class="image-open-button" type="button" aria-label="일기 사진 크게 보기">
+                        <img th:src="${image.imageUrl}" alt="일기 이미지 미리보기">
+                    </button>
                     <button class="image-remove-button" type="button" aria-label="이미지 제거">×</button>
                 </div>
             </div>
@@ -62,8 +63,7 @@
         <div class="mb-3">
             <label><input class="form-switch-control" role="switch" type="checkbox" data-draft-opt-in> 이 브라우저에만 글 임시저장</label>
             <small class="d-block">공용 기기에서는 켜지 않는 것을 권장합니다. 사진은 임시저장되지 않습니다.</small>
-            <p class="small" data-draft-status role="status"></p>
-            <button class="btn btn-outline-secondary btn-sm" type="button" data-draft-clear hidden>임시저장 지우기</button>
+            <th:block th:replace="~{fragments/forms :: draftStatus('임시저장 지우기')}"></th:block>
         </div>
         <div id="diaryMessage" class="mb-3" role="status" aria-live="polite"></div>
         <div class="diary-form-actions">
@@ -75,10 +75,14 @@
                     th:if="${diary != null}">삭제</button>
         </div>
     </form>
+    <dialog id="diaryPhoto" aria-label="일기 사진 크게 보기">
+        <form method="dialog"><button class="btn btn-light" autofocus>닫기</button></form>
+        <img alt="일기 사진">
+    </dialog>
 </main>
 <script src="/js/common/image-upload.js?v=20261116"></script>
-<script src="/js/common/text-draft.js?v=20261210-form-switch"></script>
-<script src="/js/diary/write.js?v=20261228-submit"></script>
+<script src="/js/common/text-draft.js?v=20261229-leave"></script>
+<script src="/js/diary/write.js?v=20261229-review"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
