@@ -329,6 +329,8 @@ class StudioPersistenceTest {
         RoomCollaboration.Task task = details.tasks().get(0);
         assertThat(task.editable()).isTrue();
         assertThat(task.removable()).isFalse();
+        assertThat(work.discover(other, "")).anyMatch(s -> s.title().equals("내 그룹 할 일"));
+        assertThat(work.discover(me, "")).noneMatch(s -> s.title().equals("내 그룹 할 일"));
         community.update(other,task.id(),true);
         assertThat(work.relative(other,0).getBody().fields().entries()).anyMatch(e->e.kind().equals("그룹 완료"));
         assertThat(work.discover(other, "")).noneMatch(s -> s.title().equals("내 그룹 할 일"));
