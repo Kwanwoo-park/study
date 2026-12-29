@@ -35,6 +35,7 @@
         <div class="voice-actions">
             <button id="voice-play" type="button" hidden>소리 재생</button>
             <button id="voice-mute" type="button" aria-pressed="false" hidden>마이크 음소거</button>
+            <button id="voice-listen" type="button" disabled>듣기만</button>
             <button id="voice-join" type="button" disabled>음성 참여</button>
         </div>
         <div id="voice-audio" hidden></div>
@@ -197,9 +198,9 @@
 </dialog>
 <th:block th:replace="~{playground/battle :: battle}"></th:block>
 <script src="/js/studio/kit.js?v=20261219-collab"></script>
-<script src="/js/studio/cinema.js"></script>
+<script src="/js/studio/cinema.js?v=20261229-review"></script>
 <script src="/js/studio/roof.js?v=20261222-simple"></script>
-<script type="module" src="/js/playground/rooftop.mjs?v=20261219-collab"></script>
+<script type="module" src="/js/playground/rooftop.mjs?v=20261229-listen"></script>
 <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
 </body>
 </html>

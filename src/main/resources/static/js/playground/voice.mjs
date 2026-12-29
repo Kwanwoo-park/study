@@ -1,10 +1,11 @@
 export function rooftopVoice(send) {
     const join = document.getElementById('voice-join');
+    const listen = document.getElementById('voice-listen');
     const mute = document.getElementById('voice-mute');
     const replay = document.getElementById('voice-play');
     const status = document.getElementById('voice-status');
     const audio = document.getElementById('voice-audio');
-    const supported = Boolean(navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection);
+    const supported = Boolean(window.RTCPeerConnection);
     const peers = new Map();
     const earlyOffers = new Map();
     let self, session, round = 0;
@@ -16,15 +17,17 @@ export function rooftopVoice(send) {
         const active = Boolean(session?.joined);
         const connections = [...peers.values()];
         join.disabled = !self || !supported;
+        listen.disabled = join.disabled;
+        listen.hidden = Boolean(session);
         join.classList.toggle('in-voice', Boolean(session));
         join.textContent = active ? '음성 나가기' : session ? '참여 취소' : '음성 참여';
-        mute.hidden = !active;
+        mute.hidden = !active || !session.stream;
         mute.setAttribute('aria-pressed', String(Boolean(session?.muted)));
         replay.hidden = !connections.some(peer => peer.blocked);
         let message = notice;
         if (!self) message = '';
-        else if (!supported) message = '이 브라우저에서 마이크를 사용할 수 없어요.';
-        else if (session && !active) message = session.stream ? '음성 채팅에 연결 중…' : '마이크 권한 확인 중…';
+        else if (!supported) message = '이 브라우저에서 음성 채팅을 지원하지 않아요.';
+        else if (session && !active) message = session.checkingMic ? '마이크 권한 확인 중…' : '음성 채팅에 연결 중…';
         else if (active) {
             const connected = connections.filter(peer => peer.pc.connectionState === 'connected').length;
             message = connections.length ? `참여 ${members.size}명 · 연결 중` : '다른 참여자를 기다리고 있어요.';
@@ -34,7 +37,8 @@ export function rooftopVoice(send) {
                 if (failed === connections.length) message = '음성 연결에 실패했어요. 다시 참여해 주세요.';
                 else message += ' · 일부 상대와 연결하지 못했어요.';
             }
-            if (session.muted) message += ' · 내 마이크 꺼짐';
+            if (!session.stream) message += ' · 듣기만';
+            else if (session.muted) message += ' · 내 마이크 꺼짐';
         } else if (!message) message = members.size ? `참여 중 ${members.size}명` : '참여자 없음';
         if (status.textContent !== message) status.textContent = message;
     }
@@ -62,28 +66,41 @@ export function rooftopVoice(send) {
         }
     }
 
-    async function start() {
+    async function requestMic(call) {
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({audio: true, video: false});
+        } catch {
+            return; // A denied or unavailable microphone still allows playback.
+        }
+        const track = stream.getAudioTracks()[0];
+        if (session !== call || !track || track.readyState === 'ended') {
+            stream.getTracks().forEach(item => item.stop());
+            return;
+        }
+        call.stream = stream;
+        track.addEventListener('ended', () => {
+            if (session !== call) return;
+            call.stream = null;
+            call.muted = false;
+            render();
+        });
+    }
+
+    async function start(useMic) {
         if (!self || !supported || session) return;
         const call = {round: ++round, id: self + '.' + round, abort: new AbortController(), muted: false};
+        call.checkingMic = useMic && Boolean(navigator.mediaDevices?.getUserMedia);
         session = call;
         notice = '';
         render();
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({audio: true, video: false});
-            if (session !== call) {
-                stream.getTracks().forEach(track => track.stop());
-                return;
+            if (call.checkingMic) {
+                await requestMic(call);
+                if (session !== call) return;
+                call.checkingMic = false;
+                render();
             }
-            call.stream = stream;
-            const track = stream.getAudioTracks()[0];
-            if (!track || track.readyState === 'ended') {
-                leave('사용할 수 있는 마이크를 찾을 수 없어요.');
-                return;
-            }
-            track.addEventListener('ended', () => {
-                if (session === call) leave('마이크 연결이 끊겼어요. 다시 참여해 주세요.');
-            });
-            render();
             const response = await fetch('/api/chat/audio/ice-servers', {
                 credentials: 'same-origin', cache: 'no-store', signal: call.abort.signal,
             });
@@ -93,14 +110,9 @@ export function rooftopVoice(send) {
             if (!Array.isArray(iceServers) || !iceServers.length) throw new Error();
             call.config = {iceServers};
             enqueue('voiceJoin', {round: call.round});
-        } catch (error) {
+        } catch {
             if (session !== call) return;
-            const reason = {
-                NotAllowedError: '마이크 사용을 허용한 뒤 다시 참여해 주세요.',
-                NotFoundError: '연결된 마이크를 찾을 수 없어요.',
-                NotReadableError: '마이크를 열 수 없어요. 장치 연결을 확인해 주세요.',
-            };
-            leave(reason[error.name] || '음성 채팅에 연결하지 못했어요. 다시 참여해 주세요.');
+            leave('음성 채팅에 연결하지 못했어요. 다시 참여해 주세요.');
         }
     }
 
@@ -178,7 +190,9 @@ export function rooftopVoice(send) {
             if (pc.iceGatheringState === 'complete') publish(peer);
         };
         const stream = session.stream;
-        pc.addTrack(stream.getAudioTracks()[0], stream);
+        if (stream) pc.addTrack(stream.getAudioTracks()[0], stream);
+        // An answer reuses the incoming offer's audio section. Only the offerer needs to create one.
+        else if (session.id < id) pc.addTransceiver('audio', {direction: 'recvonly'});
         return peer;
     }
 
@@ -276,9 +290,10 @@ export function rooftopVoice(send) {
         render();
     }
 
-    join.addEventListener('click', () => { if (session) leave(); else start(); });
+    join.addEventListener('click', () => { if (session) leave(); else start(true); });
+    listen.addEventListener('click', () => start(false));
     mute.addEventListener('click', () => {
-        if (!session?.joined) return;
+        if (!session?.joined || !session.stream) return;
         session.muted = !session.muted;
         session.stream.getAudioTracks().forEach(track => { track.enabled = !session.muted; });
         render();
