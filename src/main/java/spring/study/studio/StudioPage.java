@@ -24,6 +24,7 @@ public class StudioPage {
     @GetMapping("/studio")
     public String page(@AuthenticationPrincipal Member member, Model model) {
         MemberNavigation.addTo(model, member);
+        model.addAttribute("draftOwnerId", member.getId());
         model.addAttribute("admin", member.getRole() == spring.study.member.entity.Role.ADMIN);
         return "studio/index";
     }

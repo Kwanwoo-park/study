@@ -84,6 +84,136 @@ function workspace(hash, search, respond, admin = false) {
     return {root, records, ...page, selected: () => root.all().find(a => a['aria-current'] === 'page')?.href};
 }
 
+test('shared notes keep the editor open while pending and check completion without resubmitting', async () => {
+    let writes = 0;
+    let note = {title:'회의',content:'기존',version:1};
+    const page = workspace('#notes', '', (url, options) => {
+        if (url.endsWith('/token')) return {token:'test'};
+        if (url.endsWith('/notes')) return [{id:1,title:note.title,role:'EDIT'}];
+        if (url.endsWith('/video-notes')) return [];
+        if (options.method==='PUT') {
+            writes++;
+            note={...JSON.parse(options.body),title:'제목 없는 메모',version:2};
+            return {version:2,pending:true};
+        }
+        return note;
+    });
+    await settle();
+    await click(page.root,'열기');
+    const dialog = page.body.children.at(-1);
+    const input = dialog.all().find(e=>e['aria-label']==='메모 본문');
+    const title = dialog.all().find(e=>e['aria-label']==='제목');
+    title.value='';
+    input.value='수정';
+    await click(dialog,'변경사항 저장');
+    assert.equal(dialog.open,true);
+    assert.match(dialog.textContent,/반영 대기/);
+    input.value='추가 수정';
+    await click(dialog,'반영 상태 확인');
+    assert.equal(writes,1);
+    assert.equal(title.value,'제목 없는 메모');
+    assert.equal(input.value,'추가 수정');
+    assert.match(dialog.textContent,/반영됐어요/);
+});
+
+for (const task of [true,false]) test((task?'task':'meeting')+' conflict keeps edited fields and retries with the latest revision', async () => {
+    const writes=[];
+    const current = {id:8,body:'준비',state:'OPEN',assigneeId:1,assignee:'회원',editable:true,revision:1};
+    const meeting = {id:4,title:'약속',at:'2027-01-01T10:00',notes:'원본',manager:true,replies:[],revision:1};
+    const page=workspace('#rooms', task?'?section=tasks':'', (url, options)=>{
+        if(url.endsWith('/token')) return {token:'test'};
+        if(url.endsWith('/rooms')) return [{id:'team',name:'방'}];
+        if(url.startsWith('/api/organizer/')) return {polls:[]};
+        if(options.method!=='GET') {
+            writes.push(JSON.parse(options.body));
+            return writes.length===1 ? Response.json({},{status:409}) : {};
+        }
+        if(url.endsWith('/meetings?page=0')) return [meeting];
+        if(url.endsWith('/meetings/4')) return {...meeting,revision:2,at:'2027-01-02T10:00',notes:'최신'};
+        return {members:[{id:1,name:'회원'}],tasks:[writes.length?{...current,body:'최신',revision:2,state:'DOING'}:current]};
+    });
+    await settle();
+    await click(page.root,task?'수정':'회의록 · 일정 변경');
+    const dialog=page.body.children.at(-1);
+    const field=name=>dialog.all().find(e=>e!==dialog && e['aria-label']===name);
+    if(task) {
+        field('담당자').value='1';
+        field('진행 상태').value='OPEN';
+        field('그룹 할 일').value='직접 수정';
+    } else field('공동 회의록').value='직접 수정';
+    await click(dialog,'저장');
+    assert.match(dialog.textContent,/최신/);
+    assert.equal(button(dialog,'저장'),undefined);
+    await click(dialog,'내 입력을 유지하고 병합');
+    if(!task) assert.equal(field('약속 시각 · 한국 시간').value,'2027-01-02T10:00');
+    await click(dialog,'저장');
+    assert.deepEqual(writes.map(w=>w.revision),[1,2]);
+    assert.equal(writes[1][task?'body':'notes'],'직접 수정');
+    if(task) assert.equal(writes[1].state,'DOING');
+    else assert.equal(writes[1].at,null);
+    assert.equal(dialog.open,false);
+});
+
+test('meeting recovery is scoped to the account and merges only the fields changed locally', async () => {
+    const store = new Map(), writes = [];
+    let meeting = {id:4,title:'약속',at:'2027-01-01T10:00',notes:'원본',manager:true,replies:[],revision:1};
+    async function open(owner) {
+        const page = workspace('#rooms','',(url, options) => {
+            if (url.endsWith('/token')) return {token:'test'};
+            if (url.endsWith('/rooms')) return [{id:'team',name:'방'}];
+            if (url.startsWith('/api/organizer/')) return {polls:[]};
+            if (options.method==='PUT') { writes.push(JSON.parse(options.body)); return {}; }
+            if (url.endsWith('/meetings?page=0')) return [meeting];
+            if (url.endsWith('/meetings/4')) return meeting;
+            return {members:[],tasks:[]};
+        });
+        page.root.dataset.owner=owner;
+        page.context.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+        await settle();
+        return page;
+    }
+    const first=await open('11');
+    await click(first.root,'회의록 · 일정 변경');
+    const at=first.body.all().find(e=>e['aria-label']==='약속 시각 · 한국 시간');
+    at.value='2027-01-02T11:00';
+    at.dispatchEvent(new Event('input'));
+    assert.equal(store.size,1);
+    assert.equal(button((await open('12')).root,'임시 회의록 복구'),undefined);
+    meeting={...meeting,notes:'다른 참여자 수정',revision:2};
+    const next=await open('11');
+    await click(next.root,'임시 회의록 복구');
+    await settle();
+    await click(next.body,'내 입력을 유지하고 병합');
+    await click(next.body,'저장');
+    assert.deepEqual(writes,[{revision:2,notes:meeting.notes,at:at.value}]);
+    assert.equal(store.size,0);
+});
+
+test('project links accept only local board addresses or positive safe ids', async () => {
+    const saved=[];
+    const page=workspace('#projects/5','',(url,options)=>{
+        if(url.endsWith('/token'))return {token:'test'};
+        if(url.endsWith('/links')) { saved.push(JSON.parse(options.body)); return {}; }
+        if(url.endsWith('/bookmarks')) return [];
+        return {id:5,title:'모임',room:'room',people:[],cards:[],links:[]};
+    });
+    page.location.origin='https://local.example';
+    page.context.URL=URL;
+    page.context.setTimeout=()=>{};
+    await settle();
+    await click(page.root,'＋ 자료');
+    const dialog=page.body.children.at(-1);
+    const input=dialog.all().find(e=>e.tag==='input');
+    for (const value of ['https://other.example/board/view?id=7','/board/view?id=7&id=1','0','9007199254740992']) {
+        input.value=value;
+        await click(dialog,'연결');
+    }
+    assert.equal(saved.length,0);
+    input.value='https://local.example/board/view?id=7';
+    await click(dialog,'연결');
+    assert.deepEqual(saved,[{kind:'BOARD',sourceId:7}]);
+});
+
 test('one period opens on each covered day and appears once in week and month overviews', async () => {
     const period = {kind:'할 일', title:'자료 준비', link:'/todo?task=7', startDate:'2028-02-27', endDate:'2028-03-02'};
     const dates = ['2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02'];

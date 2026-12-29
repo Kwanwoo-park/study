@@ -43,6 +43,19 @@
             location.reload();
         }));
         if(type==='chat') {
+            let revision = 0;
+            const refresh = async id => {
+                if (id !== key || !d.open || d.guard) return;
+                const version = ++revision;
+                try {
+                    const current = await api(path);
+                    if (d.open && !d.guard && version === revision) draw(current);
+                } catch { /* Dialog can be reopened after a network error. */ }
+            };
+            window.refreshChatReactions = refresh;
+            d.addEventListener('close', () => {
+                if (window.refreshChatReactions === refresh) delete window.refreshChatReactions;
+            }, {once: true});
             const folder=Study.field('저장할 폴더',{maxlength:40});
             d.append(row(folder,button('나만 저장',async()=>{
                 await api('/saved/'+encodeURIComponent(key),'PUT',{body:folder.value});

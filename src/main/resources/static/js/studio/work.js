@@ -140,10 +140,10 @@
             ...(list.length?list.map(card):[empty('보관된 글이 없어요.')])];
     }
 
-    function protect(d,dirty) {
+    function protect(d,dirty,backedUp=()=>false) {
         const leave = e => { if (dirty()) { e.preventDefault(); e.returnValue=''; } };
         window.addEventListener('beforeunload',leave);
-        d.guard=()=>!dirty() || confirm('저장하지 않은 변경을 버리고 닫을까요?');
+        d.guard=()=>!dirty() || confirm(backedUp() ? '공유하지 않고 이 브라우저에 임시본을 남길까요?' : '저장하지 않은 변경을 버리고 닫을까요?');
         d.addEventListener('close',()=>window.removeEventListener('beforeunload',leave),{once:true});
     }
 
@@ -154,7 +154,7 @@
         const name=field('제목',{value:original.title,readonly,maxlength:120});
         const body=el('textarea',{class:'note-body',readonly,'aria-label':'메모 본문'},original.content);
         const dir=field('폴더 이름',{value:n.folder||'',maxlength:50});
-        const changes=el('div');
+        const changes=el('div',{'aria-live':'polite'});
         const dirty=()=>!readonly && (body.value!==original.content || name.value!==original.title);
         const preview=(text,value)=>panel(title(text),el('strong',{},value.title),el('pre',{},value.content));
         function replace(value) {
@@ -176,28 +176,62 @@
             notify('내 메모에 사본을 저장했어요. 공유된 원본은 그대로예요.');
             render();
         }
+        function conflict(latest) {
+            if(latest.conflicted) {
+                changes.replaceChildren(title('서버 저장본과 충돌했어요.'),
+                    caption(n.role==='OWNER' ? '내 메모에서 저장본을 다시 불러온 뒤 편집해 주세요.' :
+                        '소유자가 저장본을 다시 불러와야 공유 메모를 편집할 수 있어요.'),
+                    button('새 메모로 보관',saveCopy),button('반영 상태 확인',checkStatus));
+                return;
+            }
+            changes.replaceChildren(title('다른 편집 내용이 있어요. 두 버전을 확인해 주세요.'),
+                row(preview('내 입력',{title:name.value,content:body.value}),preview('최신 저장본',latest)),
+                row(button('내 입력 복사',async()=>{await navigator.clipboard.writeText(name.value+'\n'+body.value);notify('복사했어요.');}),
+                    button('새 메모로 보관',saveCopy),
+                    button('최신본에서 다시 편집',()=>{
+                        replace(latest);
+                        if(body.value===latest.content && name.value===latest.title) {original=latest;showStatus();}
+                    }),button('내 입력을 유지하고 병합',()=>{original=latest;notify('최신본을 참고해 편집한 다음 저장해 주세요.');})));
+        }
+        function showStatus() {
+            changes.replaceChildren();
+            if(original.conflicted) changes.append(caption('저장본에 충돌이 있어요.'),button('최신본 비교',checkStatus));
+            else if(original.pending) changes.append(caption('저장 요청을 받았어요. 반영 대기 중입니다.'),button('반영 상태 확인',checkStatus));
+        }
+        async function checkStatus() {
+            const base=original;
+            const latest=await api(path);
+            if(base!==original || !d.open) return;
+            if(!readonly && (latest.conflicted || latest.version!==base.version)) return conflict(latest);
+            // The server trims titles and fills empty ones. Keep any edits made since the request.
+            if(name.value===base.title) name.value=latest.title;
+            if(body.value===base.content) body.value=latest.content;
+            original=latest;
+            showStatus();
+            if(!latest.conflicted && !latest.pending) {
+                changes.append(caption('저장한 내용이 반영됐어요.'));
+                render();
+            }
+        }
         async function save() {
+            if(original.pending && !dirty()) return checkStatus();
             if (!pending || pending.title!==name.value || pending.content!==body.value || pending.version!==original.version)
                 pending={title:name.value,content:body.value,version:original.version,operationKey:crypto.randomUUID()};
             const draft=pending;
+            changes.replaceChildren(caption('저장 요청을 보내는 중입니다.'));
             try {
                 const saved=await api(path,'PUT',draft);
-                original={...draft,version:saved.version};
+                if(saved.conflicted) return conflict(await api(path));
+                original={...draft,version:saved.version,pending:saved.pending};
                 pending=null;
-                changes.replaceChildren();
+                showStatus();
+                if(saved.pending) return;
                 if(!dirty()) d.close();
                 notify('저장했어요.');render();
             } catch(error) {
+                showStatus();
                 if(error.status!==409) throw error;
-                const latest=await api(path);
-                changes.replaceChildren(title('다른 편집 내용이 있어요. 두 버전을 확인해 주세요.'),
-                    row(preview('내 입력',draft),preview('최신 저장본',latest)),
-                    row(button('내 입력 복사',async()=>{await navigator.clipboard.writeText(name.value+'\n'+body.value);notify('복사했어요.');}),
-                        button('새 메모로 보관',saveCopy),
-                        button('최신본에서 다시 편집',()=>{
-                            replace(latest);
-                            if(body.value===latest.content && name.value===latest.title) {original=latest;changes.replaceChildren();}
-                        }),button('내 입력을 유지하고 병합',()=>{original=latest;notify('최신본을 참고해 편집한 다음 저장해 주세요.');})));
+                conflict(await api(path));
             }
         }
         const d=dialog('메모',name,!readonly && window.StudyBlocks?.tools(body),body,!readonly&&button('변경사항 저장',save,'primary'),changes,
@@ -205,6 +239,7 @@
                 await api(path+'/folder','PUT',{name:dir.value});folder=dir.value.trim();render();notify('폴더를 변경했어요.');
             })));
         protect(d,dirty);
+        showStatus();
         if(n.role!=='OWNER') return;
         const email=field('회원 이메일',{type:'email'});
         const role=select('권한',[['READ','읽기'],['EDIT','편집']]);
@@ -268,6 +303,46 @@
     }
 
     const states={OPEN:'대기',DOING:'진행 중',DONE:'완료'};
+    function revisionControls(inputs,submit,load,describe,apply,stale=false) {
+        const controls=el('div',{'aria-live':'polite'});
+        const save=button('저장',async()=>{
+            const active=inputs.filter(input=>!input.disabled);
+            active.forEach(input=>input.disabled=true);
+            try {
+                await submit();
+            } catch(error) {
+                if(error.status!==409) throw error;
+                await compare();
+            } finally {
+                active.forEach(input=>input.disabled=false);
+            }
+        },'primary');
+        async function compare() {
+            controls.replaceChildren(caption('저장본이 바뀌었어요. 최신본을 확인하고 있어요.'));
+            try {
+                const latest=await load();
+                if(!latest) {
+                    controls.replaceChildren(caption('더 이상 편집할 수 없어요. 입력한 내용을 복사해 주세요.'));
+                    return;
+                }
+                function resolve(keep) {
+                    if(!keep && !confirm('입력한 내용을 최신본으로 바꿀까요?')) return;
+                    apply(latest,keep);
+                    controls.replaceChildren(save,caption('내용을 확인한 뒤 저장해 주세요.'));
+                }
+                controls.replaceChildren(panel(title('다른 참여자가 수정한 최신본'),el('pre',{},describe(latest)),
+                    caption('위 입력칸은 그대로예요. 병합하면 직접 바꾼 항목만 유지됩니다.'),
+                    row(button('내 입력을 유지하고 병합',()=>resolve(true)),button('최신본 불러오기',()=>resolve(false)))));
+            } catch(error) {
+                controls.replaceChildren(caption('입력은 유지하고 있어요.'),button('최신본 다시 조회',compare));
+                throw error;
+            }
+        }
+        if (stale) compare().catch(notify);
+        else controls.append(save);
+        return controls;
+    }
+
     function taskEditor(path,data,task,meetingId,selection='',onSaved) {
         const key=crypto.randomUUID();
         const body=field('그룹 할 일',{value:task?.body||selection,maxlength:255,class:'studio-grow'});
@@ -275,13 +350,34 @@
         const person=select('담당자',data.members.map(m=>[m.id,m.name]),task?.assigneeId);
         if(task && !task.removable) person.disabled=true;
         const state=select('진행 상태',Object.entries(states),task?.state);
+        const dirty=()=>body.value!==task.body || due.value!==(task.due||'') ||
+            Number(person.value)!==task.assigneeId || state.value!==task.state;
+        async function submit() {
+            const values={body:body.value,due:due.value||null,assignee:Number(person.value)};
+            if(task) await api('/tasks/'+task.id,'PATCH',{...values,state:state.value,revision:task.revision});
+            else await api(path+'/tasks','POST',{...values,key,meetingId});
+            d.close();onSaved?.();render();
+        }
+        async function load() {
+            const room=await api(path);
+            const latest=room.tasks.find(t=>t.id===task.id);
+            return latest?.editable && {...latest,members:room.members};
+        }
+        function apply(latest,keep) {
+            if(!keep || body.value===task.body) body.value=latest.body;
+            if(!keep || due.value===(task.due||'')) due.value=latest.due||'';
+            if(!keep || state.value===task.state) state.value=latest.state;
+            const selected=Number(person.value);
+            const keepPerson=keep && latest.removable && selected!==task.assigneeId && latest.members.some(m=>m.id===selected);
+            person.replaceChildren(...latest.members.map(m=>el('option',{value:m.id},m.name)));
+            person.value=keepPerson?selected:latest.assigneeId;
+            person.disabled=!latest.removable;
+            task=latest;
+        }
+        const describe=t=>[t.assignee,t.due||'마감 없음',states[t.state]].join(' · ')+'\n'+t.body;
         const d=dialog(task?'할 일 편집':meetingId?'회의록에서 배정':'새 그룹 할 일',body,row(person,due,task&&state),
-            button(task?'저장':'배정',async()=>{
-                const values={body:body.value,due:due.value||null,assignee:Number(person.value)};
-                if(task) await api('/tasks/'+task.id,'PATCH',{...values,state:state.value,revision:task.revision});
-                else await api(path+'/tasks','POST',{...values,key,meetingId});
-                d.close();onSaved?.();render();
-            },'primary'));
+            task?revisionControls([body,due,person,state],submit,load,describe,apply):button('배정',submit,'primary'));
+        if(task) protect(d,dirty);
     }
 
     function target(node,match) {
@@ -302,10 +398,73 @@
             const responses = m.replies.map(r => r.name + ' · ' + names[r.answer]).join(' / ');
             const my = m.replies.find(r => r.mine)?.answer;
             const related=data.tasks.filter(t=>t.meetingId===m.id);
+            const owner=root.dataset.owner;
+            const key=owner && 'study:meeting:'+owner+':'+code+':'+m.id;
+            const editLabel=m.manager?'회의록 · 일정 변경':'공동 회의록';
+            function readDraft() {
+                if (!key) return null;
+                try {
+                    const draft=JSON.parse(localStorage.getItem(key));
+                    if (Number.isSafeInteger(draft?.revision) &&
+                        (draft.notes==null || typeof draft.notes==='string' && draft.notes.length<=8000) &&
+                        (draft.at==null || typeof draft.at==='string')) return draft;
+                } catch {}
+                return null;
+            }
             const edit = () => {
+                let base=m;
                 const notes = el('textarea', {class:'note-body', maxlength:8000, 'aria-label':'공동 회의록'}, m.notes || '');
                 const at = field('약속 시각 · 한국 시간', {type:'datetime-local', value:m.at.slice(0,16)});
-                const dirty=()=>notes.value!==(m.notes||'') || (m.manager && at.value!==m.at.slice(0,16));
+                const changedTime=()=>base.manager && at.value!==base.at.slice(0,16);
+                const dirty=()=>notes.value!==(base.notes||'') || changedTime();
+                const draft=readDraft();
+                if (draft) {
+                    base={...m,revision:draft.revision};
+                    if (draft.notes!=null) notes.value=draft.notes;
+                    if (base.manager && draft.at!=null) at.value=draft.at;
+                }
+                let backedUp=false;
+                const status=caption('');
+                const discard=button('임시본 삭제',()=>{
+                    if (!confirm('이 브라우저의 임시본을 삭제하고 편집을 닫을까요?')) return;
+                    if (backup(false)) d.close();
+                });
+                function backup(keep=dirty()) {
+                    if (!key) return false;
+                    backedUp=false;
+                    try {
+                        if (keep) localStorage.setItem(key,JSON.stringify({
+                            revision:base.revision, notes:notes.value===(base.notes||'')?null:notes.value,
+                            at:changedTime()?at.value:null
+                        }));
+                        else localStorage.removeItem(key);
+                        backedUp=keep;
+                        editButton.textContent=keep?'임시 회의록 복구':editLabel;
+                        discard.hidden=!keep;
+                        status.textContent=keep?'이 브라우저에 임시저장했어요. 저장해야 다른 참여자에게 보여요.':'';
+                        return true;
+                    } catch {
+                        status.textContent='이 브라우저에서 임시본을 관리할 수 없어요. 닫기 전에 내용을 복사해 주세요.';
+                        return false;
+                    }
+                }
+                discard.hidden=!draft;
+                if (draft) backup();
+                for (const input of [notes,at]) input.addEventListener('input',()=>backup());
+                async function submit() {
+                    if (base.manager && !at.value) throw Error('약속 시각을 확인해 주세요.');
+                    await api(url,'PUT',{revision:base.revision, notes:notes.value, at:changedTime() ? at.value : null});
+                    backup(false);
+                    d.close();render();
+                }
+                function apply(latest,keep) {
+                    if(!keep || notes.value===(base.notes||'')) notes.value=latest.notes||'';
+                    if(!keep || !latest.manager || !changedTime()) at.value=latest.at.slice(0,16);
+                    at.disabled=!latest.manager;
+                    base=latest;
+                    backup();
+                }
+                const describe=t=>t.at.slice(0,16).replace('T',' ')+' · 한국 시간\n'+(t.notes||'내용 없음');
                 const linked=el('div');
                 const draw=()=>linked.replaceChildren(...related.map(t=>item(label(t.body),caption(t.assignee+' · '+states[t.state]),
                     t.editable && button('수정',()=>taskEditor(path,data,t,null,'',refresh)))));
@@ -314,17 +473,14 @@
                     related.splice(0,related.length,...updated.tasks.filter(t=>t.meetingId===m.id));draw();
                 }
                 const d = dialog('공동 회의록', caption(m.title), m.manager && row('약속 시각 (한국)',at), notes,
-                    row(button('저장',async()=>{
-                        if (m.manager && !at.value) throw Error('약속 시각을 확인해 주세요.');
-                        await api(url,'PUT',{revision:m.revision, notes:notes.value, at:m.manager ? at.value : null});
-                        d.close();render();
-                    },'primary'),button('선택한 문장 배정',()=>{
+                    row(status,discard),
+                    row(revisionControls([notes,at],submit,()=>api(url),describe,apply,draft && draft.revision!==m.revision),button('선택한 문장 배정',()=>{
                         const value=notes.value.slice(notes.selectionStart,notes.selectionEnd).trim();
                         if(!value || value.length>255) throw Error('회의록에서 255자 이내로 문장을 선택해 주세요.');
                         taskEditor(path,data,null,m.id,value,()=>refresh().catch(notify));
                     })),caption('배정은 즉시 반영돼요. 수정한 회의록은 따로 저장해 주세요.'),linked);
                 draw();
-                protect(d,dirty);
+                protect(d,dirty,()=>backedUp);
             };
             function repeat() {
                 const weeks=field('반복 주 수',{type:'number',value:4,min:1,max:12});
@@ -346,9 +502,10 @@
                 choice.setAttribute('aria-pressed',String(my===value));
                 return choice;
             });
+            const editButton=button(readDraft()?'임시 회의록 복구':editLabel,edit);
             const card = el('details',{class:'studio-item meeting-item',open:match},summary,
                 row(...attendance),caption(responses || '아직 응답이 없어요.'),
-                row(button(m.manager?'회의록 · 일정 변경':'공동 회의록',edit),
+                row(editButton,
                     link('더치페이','/account/payments?room='+encodeURIComponent(code)+'&meeting='+m.id),
                     m.manager && m.repeatable && button('매주 반복',repeat),
                     link('통화하러 가기','/chat/chatRoom?roomId='+encodeURIComponent(code))),
