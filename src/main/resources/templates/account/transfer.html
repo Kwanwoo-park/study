@@ -1,16 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>Transfer Account</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link rel="stylesheet" href="/css/account/page.css?v=20261228-recipient">
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
-<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/account :: page('Transfer Account', ~{::main}, ~{})}">
+<body>
 <main class="container account-page">
   <section class="account-page-header">
     <div>
@@ -40,9 +31,5 @@
     </ul>
   </section>
 </main>
-
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<input th:fragment="csrf" type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+
+<button th:fragment="previous" type="button" class="btn btn-outline-secondary" onclick="history.back()">이전</button>
+
+<th:block th:fragment="draftStatus(clearLabel)">
+  <p class="small" data-draft-status role="status"></p>
+  <button type="button" class="btn btn-outline-secondary btn-sm" data-draft-clear hidden th:text="${clearLabel}"></button>
+</th:block>
+</body>
+</html>

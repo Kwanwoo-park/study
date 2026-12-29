@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:fragment="page(pageTitle, content, scripts)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${pageTitle}"></title>
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <link rel="stylesheet" href="/css/account/page.css?v=20261228-recipient">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+<main th:replace="${content}"></main>
+<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+<th:block th:replace="${scripts}"></th:block>
+<script th:replace="~{fragments/common :: commonScript}"></script>
+</body>
+</html>

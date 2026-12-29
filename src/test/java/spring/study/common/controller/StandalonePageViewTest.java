@@ -279,6 +279,17 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void accountLayoutLoadsPageScriptsAfterTheirDependencies() throws Exception {
+        Member viewer = Member.builder().id(1L).email("viewer@example.test").role(Role.USER).build();
+        when(jwtManager.getLoginMember()).thenReturn(viewer);
+        assertThat(render("/account")).containsSubsequence("data-owner=\"1\"", "/js/common/format.js",
+                "/js/account/format.js", "/js/account/moves.js", "/js/account/page.js", "/js/common/common.js");
+        assertThat(render(get("/account/transactions").param("account", "100")))
+                .containsSubsequence("data-account=\"100\"", "/js/account/format.js", "/js/account/transactions.js")
+                .containsOnlyOnce("id=\"notification-banner\"").doesNotContain("/js/account/page.js");
+    }
+
+    @Test
     void transferSelectorRendersTheDestinationsWithoutTheRecipientsBalance() throws Exception {
         Member viewer = Member.builder().id(1L).email("sender@example.test").role(Role.USER).build();
         Member recipient = Member.builder().id(2L).email("recipient@example.test").name("받는 사람").role(Role.USER).build();

@@ -1,16 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>Account Transactions</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link rel="stylesheet" href="/css/account/page.css?v=20261217-theme">
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
-<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/account :: page('Account Transactions', ~{::main}, ~{::script})}">
+<body>
 <main class="container account-page account-transaction-page"
       th:attr="data-account=${account}">
   <section class="account-page-header">
@@ -23,12 +14,8 @@
 
   <section id="transactionPageBody" class="account-page-body"></section>
 </main>
-
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/common/format.js?v=20261216"></script>
 <script src="/js/account/format.js?v=20261216-format"></script>
 <script src="/js/account/transactions.js?v=20261224-studio"></script>
-<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>
