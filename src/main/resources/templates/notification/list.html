@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--부트스트랩 css 추가-->
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/notification/list.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/notification/list.css?v=20261229-reply">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
@@ -38,9 +38,22 @@
     <p id="notification-error" class="notification-error" role="alert"></p>
     <button type="button" id="notification-more" class="btn btn-outline-primary notification-more" onclick="fnLoadMoreNotifications()">더보기</button>
 </div>
+<dialog id="inbox-reply" class="inbox-reply" aria-labelledby="reply-title">
+    <form>
+        <h2 id="reply-title">채팅방에 답장</h2>
+        <p class="reply-source"></p>
+        <label for="reply-text">답장 · 최대 255자</label>
+        <textarea id="reply-text" class="form-control" rows="4" maxlength="255" required autofocus></textarea>
+        <p class="notification-error" role="alert"></p>
+        <div class="notification-actions">
+            <button type="button" class="btn btn-outline-secondary">취소</button>
+            <button type="submit" class="btn btn-primary">전송</button>
+        </div>
+    </form>
+</dialog>
 <!--부트스트랩 js, jquery 추가-->
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/notification/list.js?v=20261227-retry"></script>
+<script src="/js/notification/list.js?v=20261229-review"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

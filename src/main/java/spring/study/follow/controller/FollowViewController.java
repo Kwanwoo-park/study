@@ -28,9 +28,9 @@ public class FollowViewController {
 
     private String list(Model model, String email, String mode, String title) {
         Member member = jwtManager.getLoginMember();
-        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/follow/" + mode + "?email=" + email;
+        if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/follow/" + mode + (email == null ? "" : "?email=" + email);
 
-        model.addAttribute("targetEmail", email);
+        model.addAttribute("targetEmail", email == null || email.isBlank() ? member.getEmail() : email);
         model.addAttribute("mode", mode);
         model.addAttribute("title", title);
         MemberNavigation.addTo(model, member);

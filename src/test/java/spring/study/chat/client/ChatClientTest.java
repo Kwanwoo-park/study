@@ -23,6 +23,9 @@ import spring.study.chat.service.*;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.component.JwtAuthenticationFilter;
 import spring.study.member.entity.Member;
+import spring.study.notification.entity.Notification;
+import spring.study.notification.entity.Group;
+import spring.study.notification.service.NotificationService;
 import java.nio.file.Path;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,6 +63,21 @@ class ChatClientTest {
     @AfterEach void close() {
         RequestContextHolder.resetRequestAttributes();
         db.execute("shutdown");
+    }
+
+    @Test void groupedAlertCannotMarkALaterMessageRead() {
+        NotificationService notifications = mock(NotificationService.class);
+        Notification alert = mock(Notification.class);
+        when(notifications.lockUnread(me, 42L, Group.CHAT)).thenReturn(alert);
+        when(alert.getUrl()).thenReturn("room");
+        when(alert.getTargetId()).thenReturn("new");
+        ChatMessageService messages = mock(ChatMessageService.class);
+        ChatClientApiFacade client = new ChatClientApiFacade(rooms, members, messages, notifications, changes, null, null, null);
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> client.readAlert("room", me, 42L, "old"));
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verifyNoInteractions(messages);
+        verify(notifications, never()).updateRead(alert);
     }
 
     @Test void cursorIsPerAccountAndRollbackDoesNotLeak() {

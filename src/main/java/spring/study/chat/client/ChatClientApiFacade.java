@@ -57,6 +57,9 @@ public class ChatClientApiFacade {
         ChatRoom entity = require(room, me);
         Notification source = notificationId == null ? null : notifications.lockUnread(me, notificationId, Group.CHAT);
         if (source != null && !room.equals(source.getUrl())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (source != null && through != null && !through.equals(source.getTargetId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "새 메시지가 도착했습니다. 대화를 다시 확인해 주세요.");
+        }
         ChatMessage last = messages.findReference(entity, me, source == null ? through : source.getTargetId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (participants.advance(me, entity, last.getRegisterTime(), last.getId()))

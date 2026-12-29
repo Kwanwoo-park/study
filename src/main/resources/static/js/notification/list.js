@@ -29,7 +29,13 @@ let inboxPeriodIndex = 0;
 let inboxCursor = {hasMore: true};
 let notificationLoading = false;
 
-document.addEventListener('DOMContentLoaded', loadNotification);
+document.addEventListener('DOMContentLoaded', () => {
+    loadNotification();
+    // A navigation can be acknowledged while this page is suspended in the back/forward cache.
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) fnClick(notificationGroup);
+    });
+});
 
 async function loadNotification() {
     if (notificationLoading) return;
@@ -127,9 +133,10 @@ function fnDrawNotification(item, prepend = false) {
     const content = document.createElement('button');
     content.type = 'button';
     content.className = 'notification-content';
-    content.onclick = async () => {
-        if (item.readStatus !== 'READ' && !await fnRead(item.id)) return;
-        fnNotificationMove(item.notiGroup, item.url, item.targetId);
+    content.onclick = () => {
+        const target = [item.notiGroup, item.url, item.targetId, item.commentId, item.replyId];
+        if (item.readStatus === 'READ') fnNotificationMove(...target);
+        else fnOpenAfterRead(item.id, ...target);
     };
     const message = document.createElement('span');
     message.className = 'notification-message';
@@ -155,6 +162,17 @@ function fnDrawNotification(item, prepend = false) {
     deleteButton.textContent = '삭제';
     deleteButton.setAttribute('aria-label', `${item.message} 알림 삭제`);
     deleteButton.onclick = () => fnDeleteNotification(item.id, deleteButton);
+    if (item.notiGroup === 'CHAT' && item.readStatus === 'UNREAD' && item.id > 0 && item.targetId &&
+            typeof item.url === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(item.url)) {
+        readButton.textContent = '여기까지 읽음';
+        readButton.onclick = () => fnReadChatAlert(item, readButton);
+        const reply = document.createElement('button');
+        reply.type = 'button';
+        reply.className = 'btn btn-outline-primary inbox-reply-button';
+        reply.textContent = '답장';
+        reply.onclick = () => fnReplyToAlert(item);
+        actions.append(reply);
+    }
     actions.append(readButton, deleteButton);
     card.append(content, actions);
 
@@ -162,6 +180,87 @@ function fnDrawNotification(item, prepend = false) {
     if (previousCard) previousCard.replaceWith(card);
     else if (prepend) notificationList.prepend(card);
     else notificationList.append(card);
+}
+
+function fnCurrentChatAlert(item) {
+    const revision = fnNotificationRevision(item);
+    return () => {
+        const latest = inboxItemsById.get(String(item.id));
+        return latest?.readStatus === 'UNREAD' && latest.url === item.url && latest.targetId === item.targetId &&
+            fnNotificationRevision(latest) === revision && !deletedInboxIds.has(String(item.id));
+    };
+}
+
+function fnSendChatAlert(item, action, extra = {}) {
+    return fetch('/api/chat/rooms/' + encodeURIComponent(item.url) + '/alert', {
+        method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...extra, action, through: item.targetId, notification: item.id}),
+    });
+}
+
+async function fnReadChatAlert(item, button) {
+    const current = fnCurrentChatAlert(item);
+    if (button.disabled || !current()) return;
+    button.disabled = true;
+    try {
+        const response = await fnSendChatAlert(item, 'KW_READ');
+        if (response.status === 409) {
+            alert('새 메시지가 도착했습니다. 채팅방에서 최신 대화를 확인해 주세요.');
+            return;
+        }
+        if (!response.ok || response.redirected) throw new Error();
+        if (current()) fnMarkInboxItemRead(item.id);
+        fnQueueUnreadDot();
+    } catch {
+        alert('채팅방의 읽음 상태를 반영하지 못했습니다. 참여 중인 방인지 확인해 주세요.');
+    } finally {
+        if (current()) button.disabled = false;
+    }
+}
+
+function fnReplyToAlert(item) {
+    const dialog = document.getElementById('inbox-reply');
+    const form = dialog.querySelector('form');
+    const text = form.querySelector('textarea');
+    const error = form.querySelector('[role="alert"]');
+    const cancel = form.querySelector('[type="button"]');
+    const submit = form.querySelector('[type="submit"]');
+    const current = fnCurrentChatAlert(item);
+    form.reset();
+    error.textContent = '';
+    form.querySelector('.reply-source').textContent = item.message;
+    let attempt;
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+    form.onsubmit = async event => {
+        event.preventDefault();
+        const message = text.value.trim();
+        if (submit.disabled || !message) return;
+        if (!current()) {
+            error.textContent = '알림이 변경됐습니다. 채팅방에서 최신 대화를 확인해 주세요.';
+            return;
+        }
+        submit.disabled = cancel.disabled = text.disabled = true;
+        error.textContent = '';
+        try {
+            if (attempt?.text !== message) attempt = {key: crypto.randomUUID(), text: message};
+            const response = await fnSendChatAlert(item, 'KW_REPLY', attempt);
+            if (response.status === 409) {
+                error.textContent = '새 메시지가 도착했습니다. 채팅방에서 최신 대화를 확인해 주세요.';
+                return;
+            }
+            if (!response.ok || response.redirected) throw new Error();
+            if (current()) fnMarkInboxItemRead(item.id);
+            fnQueueUnreadDot();
+            dialog.close();
+            form.reset();
+        } catch {
+            error.textContent = '답장을 보내지 못했습니다. 확인 후 다시 시도해 주세요.';
+        } finally {
+            submit.disabled = cancel.disabled = text.disabled = false;
+        }
+    };
+    dialog.showModal();
 }
 
 async function fnRead(id) {
@@ -208,6 +307,7 @@ function fnMarkInboxItemRead(id) {
     const card = document.getElementById(`notification-${id}`);
     if (!card) return;
     card.classList.add('is-read');
+    card.querySelector('.inbox-reply-button')?.remove();
     const button = card.querySelector('.mark-as-read-button');
     button.textContent = '읽음';
     button.disabled = true;

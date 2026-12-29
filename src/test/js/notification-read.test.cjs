@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const flush = () => new Promise(setImmediate);
 
-function setup({stubCount = true, titleOnly = false} = {}) {
+function setup({stubCount = true, titleOnly = false, sessionStorage, location} = {}) {
     const hidden = new Set();
     const events = {}, streams = [];
     const timers = new Map();
@@ -24,7 +24,7 @@ function setup({stubCount = true, titleOnly = false} = {}) {
             addEventListener(name, handler) { events[name] = handler; }
             close() { this.closed = true; }
         },
-        window: {}, localStorage: {getItem() {return null;}}, console,
+        window: {location}, sessionStorage, location, localStorage: {getItem() {return null;}}, console,
         setTimeout(callback, delay) {
             const id = Symbol();
             timers.set(id, {callback, delay});
@@ -167,6 +167,56 @@ test('read events hide the matching popup and suppress delayed unread events, no
     assert.equal(app.run('fnApplyReadWatermarks(notification).readStatus'), 'UNREAD');
 });
 
+test('closing a banner leaves the item unread', () => {
+    const {context, banner, hidden} = setup();
+    let close;
+    banner.dataset.notificationId = '12';
+    banner.querySelector = () => ({addEventListener(type, listener) { close = listener; }});
+    context.fnMarkRead = () => assert.fail('dismissed a banner without opening it');
+    context.initNotificationUi();
+    close({stopPropagation() {}});
+    assert.ok(hidden.has('d-none'));
+});
+
+test('opening an alert acknowledges it once after a successful matching page load, never on a redirect', async () => {
+    const storage = new Map();
+    const sessionStorage = {
+        getItem: key => storage.get(key),
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key),
+    };
+    const location = {pathname: '/notification', search: ''};
+    const inbox = setup({sessionStorage, location});
+    const reads = [];
+    inbox.context.fnMarkRead = id => reads.push(id);
+    const navigate = () => inbox.context.fnOpenAfterRead(12, 'FAVORITE', 27);
+    navigate();
+    assert.equal(location.href, '/board/view?id=27');
+    const redirected = setup({sessionStorage, location: {pathname: '/login', search: ''}});
+    redirected.context.fnMarkRead = id => reads.push(id);
+    redirected.context.fnNotificationArrived();
+    assert.equal(storage.size, 0);
+    navigate();
+    const page = setup({sessionStorage, location: {pathname: '/board/view', search: '?id=27'}});
+    page.context.fnMarkRead = id => reads.push(id);
+    assert.deepEqual(reads, []);
+    page.context.fnNotificationArrived();
+    page.context.fnNotificationArrived();
+    assert.deepEqual(reads, [12]);
+});
+
+test('missing device settings suppress alerts and the next request retries', async () => {
+    const {context} = setup();
+    let attempts = 0;
+    context.fetch = async () => ({ok: ++attempts > 1, json: async () => ({calls: false, messages: true})});
+    const failed = await context.loadDeviceAlerts();
+    assert.notEqual(failed.calls, true);
+    assert.notEqual(failed.messages, true);
+    assert.equal((await context.loadDeviceAlerts()).messages, true);
+    assert.equal((await context.loadDeviceAlerts()).calls, false);
+    assert.equal(attempts, 2);
+});
+
 test('reminders navigate only after marking them read', async () => {
     const {context, run} = setup();
     context.alert = () => {};
@@ -279,4 +329,56 @@ test('a longer history limit shows the wait and manual retry preserves the reque
     await context.fnLoadMoreNotifications();
     assert.deepEqual(requests[2], requests[1]);
     assert.equal(element('notification-error').textContent, '');
+});
+
+test('chat read advances only through the selected message and keeps newer arrivals unread', async () => {
+    const {context, requests, element} = inbox([new Response(null, {status: 409}), new Response(), new Response()]);
+    const item = {id: 19, notiGroup: 'CHAT', readStatus: 'UNREAD', url: 'room-a', targetId: 'm1',
+        message: '질문', updateTime: '2026-12-28T09:10:00'};
+    const button = {};
+    const card = element('notification-19');
+    card.classList = {add() {}};
+    card.querySelector = selector => selector === '.mark-as-read-button' ? button : null;
+    context.alert = text => assert.match(text, /새 메시지/);
+    context.fnUpdateInbox(item);
+    await context.fnReadChatAlert(item, button);
+    assert.equal(button.disabled, false);
+    assert.equal(item.readStatus, 'UNREAD');
+    assert.equal(requests[0].url, '/api/chat/rooms/room-a/alert');
+    assert.deepEqual(JSON.parse(requests[0].options.body), {action: 'KW_READ', notification: 19, through: 'm1'});
+    const reading = context.fnReadChatAlert(item, button);
+    const newer = {...item, targetId: 'm2', updateTime: '2026-12-28T09:10:01'};
+    context.fnUpdateInbox(newer);
+    await reading;
+    assert.equal(newer.readStatus, 'UNREAD');
+    await context.fnReadChatAlert(newer, {});
+    assert.equal(newer.readStatus, 'READ');
+});
+
+test('reply retries keep their key and never read a newer grouped chat alert', async () => {
+    const {context, requests, element} = inbox([new Response(null, {status: 503}), new Response(null, {status: 409})]);
+    const first = {id: 19, notiGroup: 'CHAT', readStatus: 'UNREAD', url: 'room-a', targetId: 'm1',
+        message: '질문', updateTime: '2026-12-28T09:10:00'};
+    const dialog = element('inbox-reply');
+    const form = element('form');
+    dialog.showModal = () => {};
+    dialog.querySelector = form.querySelector = element;
+    form.reset = () => {};
+    let keys = 0;
+    context.crypto = {randomUUID: () => 'id-' + (++keys)};
+    context.fnUpdateInbox(first);
+    context.fnReplyToAlert(first);
+    element('textarea').value = ' 답장 ';
+    const submit = () => form.onsubmit({preventDefault() {}});
+    await submit();
+    await submit();
+    assert.equal(requests[0].url, '/api/chat/rooms/room-a/alert');
+    assert.equal(requests[1].options.body, requests[0].options.body);
+    assert.deepEqual(JSON.parse(requests[0].options.body),
+        {action: 'KW_REPLY', text: '답장', notification: 19, through: 'm1', key: 'id-1'});
+    assert.equal(element('textarea').value, ' 답장 ');
+    context.fnUpdateInbox({...first, targetId: 'm2', updateTime: '2026-12-28T09:10:01'});
+    await submit();
+    assert.equal(requests.length, 2);
+    assert.equal(first.readStatus, 'UNREAD');
 });

@@ -2,7 +2,8 @@
     const form = document.getElementById('chat-device-settings');
     const status = document.getElementById('chat-device-status');
     const list = document.getElementById('chat-device-list');
-    let visible = false;
+    let visible;
+    let refreshing = false;
     let saving = false;
 
     async function register(settings = {}) {
@@ -29,8 +30,15 @@
     }
 
     async function refresh() {
-        if (saving || document.hidden) return;
+        if (saving || refreshing || document.hidden) return;
+        refreshing = true;
         try {
+            // The directory manages device settings even when presence sharing is off.
+            if (!form && !visible) {
+                visible = (await loadDeviceAlerts()).online;
+                if (visible !== true) return;
+            }
+            if (document.hidden) return;
             const device = await register();
             if (!form || !form.hidden) return;
             form.elements.label.value = device.label === 'WEB' ? '내 브라우저' : device.label;
@@ -40,6 +48,7 @@
             form.hidden = false;
             status.textContent = '';
         } catch (error) { if (status) status.textContent = error.message; }
+        finally { refreshing = false; }
     }
     if (form) {
         document.getElementById('chat-devices').addEventListener('toggle', event => {
@@ -65,8 +74,15 @@
             finally { saving = false; form.querySelector('button').disabled = false; }
         };
     }
-    // Keep the server's short presence window alive only for opted-in, visible chat pages.
+    // Only opted-in devices send heartbeats, and only on visible pages.
+    window.addEventListener('storage', event => {
+        if (event.key === 'study.chat.alert.changed') {
+            visible = undefined;
+            // Let the shared alert listener invalidate its cache first.
+            setTimeout(refresh, 0);
+        }
+    });
     refresh();
-    setInterval(() => { if (visible) refresh(); }, 60000);
+    setInterval(() => { if (visible !== false) refresh(); }, 45000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 })();

@@ -31,7 +31,7 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
         }
 
         // A read/ended event can arrive while the preference and incoming-call requests are in flight.
-        if (applyReadWatermarks(notification).readStatus === 'READ') return;
+        if (applyReadWatermarks(notification).readStatus === 'READ' || (await loadDeviceAlerts()).calls !== true) return;
 
         showCall({
             callId: details.callId,
@@ -46,11 +46,11 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
     }
 
     async function restore() {
-        if (!await loadPreference()) return;
+        if (!await loadPreference() || (await loadDeviceAlerts()).calls !== true) return;
 
         const signal = await fetchCall(null);
         if (!signal || !signal.callId || !signal.roomId) return;
-        if ((await loadDeviceAlerts()).calls === false) return;
+        if ((await loadDeviceAlerts()).calls !== true) return;
 
         showCall({
             callId: signal.callId,
@@ -129,6 +129,7 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
                     </svg>
                 </div>
                 <h2 id="incoming-audio-call-name">상대방</h2>
+                <button type="button" id="incoming-audio-call-listen" class="btn btn-outline-light rounded-pill">듣기만</button>
                 <div class="incoming-audio-call-actions">
                     <button type="button" id="incoming-audio-call-reject" class="incoming-call-action reject" aria-label="통화 거절">
                         <span class="incoming-call-action-icon">✕</span><span>거절</span>
@@ -139,7 +140,8 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
                 </div>
             </section>`;
         overlay.querySelector('#incoming-audio-call-reject').addEventListener('click', rejectCall);
-        overlay.querySelector('#incoming-audio-call-accept').addEventListener('click', acceptCall);
+        overlay.querySelector('#incoming-audio-call-accept').addEventListener('click', () => acceptCall());
+        overlay.querySelector('#incoming-audio-call-listen').addEventListener('click', () => acceptCall(true));
         document.body.appendChild(overlay);
         return overlay;
     }
@@ -159,13 +161,15 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
         }
     }
 
-    function acceptCall() {
+    function acceptCall(listenOnly = false) {
         const call = incomingCall;
         if (!call) return;
         closeCall(call.callId);
         markRead(call.notificationId);
         const target = new URL(call.url, window.location.origin);
-        if (call.video) target.searchParams.delete('acceptAudioCall');
+        if (listenOnly) target.searchParams.set('listenOnly', '1');
+        else target.searchParams.delete('listenOnly');
+        if (call.video && !listenOnly) target.searchParams.delete('acceptAudioCall');
         else target.searchParams.set('acceptAudioCall', call.callId);
         window.location.href = target.pathname + target.search;
     }

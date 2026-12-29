@@ -154,6 +154,9 @@ test('navigation replaces history while notification links preserve it', async (
     context.fnDetail('member@example.test');
     context.fnNotificationMove('CHAT', 'room-1');
     context.fnNotificationMove('FAVORITE', 12);
+    context.fnNotificationMove('FOLLOW', null);
+    context.fnNotificationMove('COMMENT', '12', null, 34);
+    context.fnNotificationMove('REPLY', '12', null, 34, 56);
     context.fnNotificationMove('TRAN', '9191000');
     context.fnNotificationMove('ADMIN', '/admin/operations');
 
@@ -162,7 +165,8 @@ test('navigation replaces history while notification links preserve it', async (
     await flush();
 
     assert.deepEqual(replaced, ['/chat/chatList', '/member/detail?email=member@example.test', '/member/login']);
-    assert.deepEqual(navigated, ['/chat/chatRoom?roomId=room-1', '/board/view?id=12',
+    assert.deepEqual(navigated, ['/chat/chatRoom?roomId=room-1&joinedOnly=true', '/board/view?id=12',
+        '/follow/follower', '/comment?id=12&commentId=34', '/comment?id=12&commentId=34&replyId=56',
         '/account/transactions?account=9191000', '/admin/operations']);
 });
 
@@ -172,7 +176,8 @@ test('a post initializes reactions and leaves the page only after successful del
         dataset: {id: '43', mine: '👍', author: '8'},
         replaceWith(control) { this.control = control; },
     };
-    context.document.getElementById = id => id === 'detailReaction' ? placeholder : null;
+    context.document.getElementById = id => id === 'detailReaction' ? placeholder : id === 'delete' ? {dataset: {}} : null;
+    context.confirm = () => true;
     context.boardReactionControl = (...args) => args;
     context.initBoardContent = context.initCommentModal = context.initFavoriteModal = () => {};
     vm.runInContext(source('board/editor.js'), context);
