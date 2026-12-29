@@ -165,3 +165,31 @@ test('visible file and Vimeo covers can show durations before playback, with no 
     assert.deepEqual(labels.map(label => label.textContent), ['1:05', '0:59']);
     assert.deepEqual(requests, ['https://vimeo.com/api/oembed.json?url=https%3A%2F%2Fvimeo.com%2F123']);
 });
+
+test('embedded playback accepts only a provider ID and reports a view after playback', () => {
+    const source = readFileSync(join(__dirname, '../../main/resources/static/js/embedded-video.js'), 'utf8');
+    function open(hash) {
+        const window = {};
+        const screen = Object.assign(new EventTarget(), {dataset: {}, append(frame) { this.frame = frame; }});
+        const document = {querySelector: () => screen, createElement: () => ({})};
+        vm.runInNewContext(source, {window, document, URLSearchParams, location: {hash, origin: 'https://example.invalid'}});
+        return {window, screen};
+    }
+    assert.equal(open('#yt=bad&at=0').window.readPlayback(), 'error');
+    assert.equal(open('#vimeo=1234/abc123&at=12').screen.frame.src, 'https://player.vimeo.com/video/1234?dnt=1&h=abc123#t=12s');
+    const {window, screen} = open('#yt=abc123XYZ_-&at=20');
+    assert.match(screen.frame.src, /enablejsapi=1&start=20/);
+    assert.equal(window.readPlayback(), 'waiting');
+    let active = false, time = 20;
+    window.studyVideo.attach({time: () => time, length: () => 92, playing: () => active, seek: at => time = at,
+        play: () => active = true, pause: () => active = false});
+    assert.equal(window.readPlayback(-1, false), '20,92,ready');
+    window.readPlayback(38, true);
+    assert.equal(window.readPlayback(38, true), '38,92,started');
+    window.readPlayback(39, false);
+    assert.equal(time, 38);
+    assert.equal(active, false);
+    assert.equal(window.readPlayback(-1, false), '38,92,paused');
+    screen.dispatchEvent(Object.assign(new Event('video-stop'), {detail: 'ended'}));
+    assert.equal(window.readPlayback(-1, false), '38,92,ended');
+});
