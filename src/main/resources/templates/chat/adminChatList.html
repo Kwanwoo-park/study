@@ -5,13 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/chat/admin-list.css?v=20260918">
-  <title>Chat List</title>
+  <link rel="stylesheet" href="/css/chat/client-tools.css">
+  <title>채팅방 목록 · Kwanwoo Study</title>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
 <div class="container admin-chat-list">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <h1 id="admin-chat-list-title" class="simple-page-title">채팅방 목록</h1>
+  <a href="/studio#chat" class="btn btn-outline-secondary btn-sm">고정 · 보관 · 예약 관리</a>
+  <th:block th:replace="~{fragments/chat-directory :: tools}"></th:block>
+  <details class="mb-3">
+    <summary class="text-danger">통화 강제 종료</summary>
+    <form id="admin-call-end" class="input-group mt-2">
+      <input class="form-control" aria-label="종료할 통화 번호" name="callId" placeholder="통화 번호" pattern="[a-zA-Z0-9_\-]{1,128}" maxlength="128" required>
+      <button class="btn btn-outline-danger" type="submit">강제 종료</button>
+    </form>
+    <p role="status" id="admin-call-result"></p>
+  </details>
   <form method="get" action="/chat/chatList" class="d-flex gap-2 mb-3">
     <input class="form-control" type="search" name="query" maxlength="100" aria-label="방 이름 또는 방 ID" placeholder="방 이름 또는 방 ID" th:value="${query}">
     <button class="btn btn-primary text-nowrap" type="submit">검색</button>
@@ -52,5 +63,6 @@
 </div>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script th:replace="~{fragments/common :: commonScript}"></script>
+<script src="/js/chat/admin-call.js"></script>
 </body>
 </html>

@@ -1,0 +1,31 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="history(inRoom)">
+    <details id="call-history" class="chat-tool" name="room-tool">
+        <summary>통화 기록 · 진단</summary>
+        <div class="tool-actions">
+            <select id="call-scope" class="form-select w-auto" aria-label="통화 기록 범위" th:hidden="${!inRoom}">
+                <option value="room" th:if="${inRoom}">이 채팅방</option>
+                <option value="all">내 전체 통화</option>
+            </select>
+            <button id="call-refresh" type="button" class="btn btn-sm btn-outline-secondary">새로고침</button>
+        </div>
+        <p id="call-history-status" role="status"></p>
+        <div id="room-call-list" class="tool-list"></div>
+        <details>
+            <summary>오류 보고</summary>
+            <p id="chat-client-version"></p>
+            <p>오류 유형과 웹 버전만 전송합니다. 메시지와 통화 내용은 포함되지 않아요.</p>
+            <form id="chat-issue" class="input-group">
+                <select name="category" class="form-select" aria-label="오류 유형">
+                    <option value="CALL">통화</option>
+                    <option value="SYNC">동기화</option>
+                    <option value="UPLOAD">파일</option>
+                    <option value="NOTIFICATION">알림</option>
+                    <option value="LOGIN">로그인</option>
+                </select>
+                <button type="submit" class="btn btn-outline-primary">보고 전송</button>
+            </form>
+            <p id="chat-issue-status" role="status"></p>
+        </details>
+    </details>
+    <script defer src="/js/chat/call-history.js"></script>
+</th:block>

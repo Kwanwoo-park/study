@@ -86,11 +86,17 @@ public class CallLedger {
     }
 
     public List<Entry> history(Member me) {
-        return db.query("select * from chat_call_log where owner_id=? order by started_at desc limit 100",
+        return history(me, null);
+    }
+
+    public List<Entry> history(Member me, String room) {
+        String filter = room == null ? "" : " and room_key=?";
+        Object[] args = room == null ? new Object[]{me.getId()} : new Object[]{me.getId(), room};
+        return db.query("select * from chat_call_log where owner_id=?" + filter + " order by started_at desc limit 100",
                 (r,n)->new Entry(r.getString("call_key"),r.getString("room_key"),r.getBoolean("video"),
                 r.getBoolean("outgoing"),r.getString("outcome"),r.getLong("started_at"),
                 r.getObject("answered_at",Long.class),r.getObject("ended_at",Long.class),r.getInt("recoveries"),
-                r.getInt("device_count"),r.getObject("rtt_ms",Integer.class),r.getObject("loss_percent",Double.class)),me.getId());
+                r.getInt("device_count"),r.getObject("rtt_ms",Integer.class),r.getObject("loss_percent",Double.class)),args);
     }
 
     public List<Active> available(Member me,String room) {

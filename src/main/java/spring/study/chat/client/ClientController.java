@@ -58,7 +58,9 @@ public class ClientController {
     }
 
     @GetMapping("/client/calls")
-    public List<CallLedger.Entry> calls() { return ledger.history(auth.requireMember()); }
+    public List<CallLedger.Entry> calls(@RequestParam(required = false) String roomId) {
+        return ledger.history(auth.requireMember(), roomId);
+    }
 
     @PatchMapping("/client/calls/{id}")
     public void quality(@PathVariable String id,@RequestBody CallLedger.Quality quality) {

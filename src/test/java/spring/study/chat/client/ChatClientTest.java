@@ -171,6 +171,8 @@ class ChatClientTest {
         ledger.leave(call,me,true,"CANCELED");
         assertEquals("MISSED",ledger.history(other).get(0).outcome());
         assertEquals("CANCELED",ledger.history(me).get(0).outcome());
+        assertEquals("MISSED",ledger.history(other, "room").get(0).outcome());
+        assertTrue(ledger.history(other, "different").isEmpty());
         AudioCall next = new AudioCall("next","room",me.getEmail(),"One","s",other.getEmail(),"Two",null,AudioCallState.RINGING);
         ledger.start(next,me,List.of(other));
         ledger.answer(next,other,false);
