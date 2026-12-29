@@ -41,13 +41,7 @@ public class TodoApiFacade {
                 ? todoService.findByMember(member, completed, page, size)
                 : todoService.findByDueDate(member, due, page, size);
 
-        return ApiResponses.ok(Map.of(
-                "list", todos.getContent(),
-                "page", todos.getNumber(),
-                "totalPages", todos.getTotalPages(),
-                "totalElements", todos.getTotalElements(),
-                "hasNext", todos.hasNext()
-        ));
+        return ApiResponses.page(todos, Map.of("hasNext", todos.hasNext()));
     }
 
     public ResponseEntity<?> detail(Long id, Member member) {

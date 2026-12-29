@@ -41,6 +41,16 @@ class ApiResponsesTest {
     }
 
     @Test
+    void compactPagesKeepEndpointSpecificFieldsAndResultCounts() {
+        PageImpl<String> page = new PageImpl<>(List.of("second"), PageRequest.of(1, 1), 3);
+        Map<String, Object> report = ApiResponses.page(page, Map.of("result", page.getTotalElements(), "size", page.getSize())).getBody();
+        assertThat(report).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "result", 3L, "list", List.of("second"), "page", 1, "size", 1, "totalPages", 3, "totalElements", 3L));
+        assertThat(ApiResponses.page(page, Map.of("hasNext", page.hasNext())).getBody())
+                .containsEntry("result", 10L).containsEntry("hasNext", true).doesNotContainKeys("size", "hasPrevious");
+    }
+
+    @Test
     void pageMetadataAndContentStayAtTheTopLevel() {
         PageImpl<String> page = new PageImpl<>(List.of("first"), PageRequest.of(0, 1), 2);
         ResponseEntity<ApiResponses.Payload<PageImpl<String>>> response = ApiResponses.object(page);

@@ -26,13 +26,7 @@ public class AdminAppealApiFacade {
     public ResponseEntity<?> findAppeals(AppealStatus status, int page, int size) {
         Page<AppealResponseDto> appeals = appealService.findAll(status, page, size);
 
-        return ApiResponses.ok(Map.of(
-                "result", appeals.getTotalElements(),
-                "list", appeals.getContent(),
-                "page", appeals.getNumber(),
-                "totalPages", appeals.getTotalPages(),
-                "totalElements", appeals.getTotalElements()
-        ));
+        return ApiResponses.page(appeals, Map.of("result", appeals.getTotalElements()));
     }
 
     @Transactional

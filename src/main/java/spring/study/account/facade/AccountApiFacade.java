@@ -209,12 +209,8 @@ public class AccountApiFacade {
 
         Page<AccountTransactionResponseDto> transactionPage = accountTransactions.history(accountNumber, ownerId, page);
 
-        return ApiResponses.ok(Map.of(
-                "list", transactionPage.getContent(),
-                "page", transactionPage.getNumber(),
+        return ApiResponses.page(transactionPage, Map.of(
                 "size", transactionPage.getSize(),
-                "totalPages", transactionPage.getTotalPages(),
-                "totalElements", transactionPage.getTotalElements(),
                 "hasNext", transactionPage.hasNext(),
                 "hasPrevious", transactionPage.hasPrevious()
         ));

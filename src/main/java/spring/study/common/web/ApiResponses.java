@@ -1,10 +1,12 @@
 package spring.study.common.web;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import org.springframework.data.domain.Page;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfToken;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,6 +23,27 @@ public final class ApiResponses {
 
     public static ResponseEntity<Map<String, Object>> ok(Map<String, ?> fields) {
         return status(HttpStatus.OK, fields);
+    }
+
+    /** Keep each endpoint's optional paging fields and result code without exposing Page internals. */
+    public static ResponseEntity<Map<String, Object>> page(Page<?> page, Map<String, ?> fields) {
+        Map<String, Object> body = new LinkedHashMap<>(fields);
+        body.put("list", page.getContent());
+        body.put("page", page.getNumber());
+        body.put("totalPages", page.getTotalPages());
+        body.put("totalElements", page.getTotalElements());
+        return ok(body);
+    }
+
+    public static ResponseEntity<Map<String, Object>> csrf(CsrfToken token) {
+        return csrf(token, Map.of());
+    }
+
+    public static ResponseEntity<Map<String, Object>> csrf(CsrfToken token, Map<String, ?> fields) {
+        Map<String, Object> body = new LinkedHashMap<>(fields);
+        body.put("headerName", token.getHeaderName());
+        body.put("token", token.getToken());
+        return ok(body);
     }
 
     public static ResponseEntity<Map<String, Object>> badRequest(Map<String, ?> fields) {

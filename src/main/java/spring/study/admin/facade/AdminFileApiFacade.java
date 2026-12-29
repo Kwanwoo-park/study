@@ -21,11 +21,7 @@ public class AdminFileApiFacade {
     private final MultipartProperties multipartProperties;
 
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return ApiResponses.ok(Map.of(
-                "headerName", token.getHeaderName(),
-                "token", token.getToken(),
-                "maxFileSize", multipartProperties.getMaxFileSize().toBytes()
-        ));
+        return ApiResponses.csrf(token, Map.of("maxFileSize", multipartProperties.getMaxFileSize().toBytes()));
     }
 
     public ResponseEntity<?> list(int page) {

@@ -37,10 +37,7 @@ public class KafkaOperationsApiFacade {
     private final IntegrationEventLogService eventLogService;
 
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return ApiResponses.ok(Map.of(
-                "headerName", token.getHeaderName(),
-                "token", token.getToken()
-        ));
+        return ApiResponses.csrf(token);
     }
 
     public ResponseEntity<?> overview() {
