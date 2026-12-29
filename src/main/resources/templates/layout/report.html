@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:fragment="page(pageTitle, styles, content)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${pageTitle}"></title>
+    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="${styles}"></th:block>
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="${content}"></th:block>
+</body>
+</html>

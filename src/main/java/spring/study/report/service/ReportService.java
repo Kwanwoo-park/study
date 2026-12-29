@@ -152,6 +152,10 @@ public class ReportService {
             validateWordDecision(requestDto);
             return;
         }
+        if (requestDto.getAction() == ReportAction.CONTENT_DELETE &&
+                (requestDto.getStatus() != ReportStatus.RESOLVED || !report.getTargetType().supportsContentDeletion())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이 신고에는 콘텐츠 삭제를 적용할 수 없습니다");
+        }
         if (requestDto.getAction() == ReportAction.REGISTER_WORD || requestDto.getRisk() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "금칙어 신청에서만 단어를 등록할 수 있습니다");
         }

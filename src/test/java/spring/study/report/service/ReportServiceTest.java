@@ -58,7 +58,10 @@ class ReportServiceTest {
                 org.mockito.Mockito.mock(spring.study.chat.service.ChatMessageService.class),
                 new MemberSanctionService(memberSanctionRepository, eventPublisher), notificationService,
                 org.mockito.Mockito.mock(spring.study.forbidden.service.ForbiddenService.class),
-                org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class));
+                org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class),
+                org.mockito.Mockito.mock(spring.study.board.component.BoardCleanup.class),
+                org.mockito.Mockito.mock(spring.study.reply.service.ReplyService.class),
+                org.mockito.Mockito.mock(spring.study.chat.component.ChatMessageUpdates.class));
     }
 
     @Test

@@ -60,10 +60,59 @@ class WordReportTest {
     @MockitoBean BoardService boards;
     @MockitoBean CommentService comments;
     @MockitoBean ChatMessageService messages;
+    @MockitoBean spring.study.board.component.BoardCleanup cleanup;
+    @MockitoBean spring.study.reply.service.ReplyService replies;
+    @MockitoBean spring.study.chat.component.ChatMessageUpdates updates;
     @MockitoBean MemberSanctionService sanctions;
     @MockitoBean NotificationService notifications;
 
     private final Member admin = Member.builder().role(Role.ADMIN).name("관리자").build();
+
+    @Test
+    void contentDecisionDeletesOnlyTheReportedTargetAndRollsBackOnFailure() {
+        Member user = member("content");
+        var post = spring.study.board.entity.Board.builder().id(11L).build();
+        var comment = new spring.study.comment.entity.Comment();
+        comment.setId(22L);
+        var message = new spring.study.chat.entity.ChatMessage();
+        when(boards.findById(11L)).thenReturn(post);
+        when(comments.findById(22L)).thenReturn(comment);
+        when(messages.findById("message-3")).thenReturn(message);
+        long postId = report(user, ReportTargetType.BOARD, "11");
+        long commentId = report(user, ReportTargetType.COMMENT, "22");
+        long chatId = report(user, ReportTargetType.CHAT_MESSAGE, "message-3");
+        long memberId = report(user, ReportTargetType.MEMBER, "44");
+
+        assertThat(reports.findById(memberId).isContentDeletionSupported()).isFalse();
+        fails(HttpStatus.BAD_REQUEST, () -> decide(memberId, ReportStatus.RESOLVED, ReportAction.CONTENT_DELETE, null));
+        fails(HttpStatus.BAD_REQUEST, () -> decide(postId, ReportStatus.REVIEWING, ReportAction.CONTENT_DELETE, null));
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).doNothing().when(boards).deletePermanently(post);
+        fails(HttpStatus.CONFLICT, () -> decide(postId, ReportStatus.RESOLVED, ReportAction.CONTENT_DELETE, null));
+        assertThat(reports.findById(postId).getStatus()).isEqualTo(ReportStatus.PENDING);
+        assertThat(reports.findById(postId).isContentDeletionSupported()).isTrue();
+        decide(postId, ReportStatus.RESOLVED, ReportAction.CONTENT_DELETE, null);
+        assertThat(reports.findById(postId).getStatus()).isEqualTo(ReportStatus.RESOLVED);
+        verify(cleanup, times(2)).removeDependencies(post);
+        decide(commentId, ReportStatus.RESOLVED, ReportAction.CONTENT_DELETE, null);
+        verify(replies).deleteByComments(List.of(comment));
+        verify(comments).deleteById(22L);
+        decide(chatId, ReportStatus.RESOLVED, ReportAction.CONTENT_DELETE, null);
+        fails(HttpStatus.CONFLICT, () -> decide(chatId, ReportStatus.RESOLVED, ReportAction.CONTENT_DELETE, null));
+        verify(updates).deleteForAll(message, admin);
+    }
+
+    @Test
+    void missingTemplateVersionKeepsTheReportOpen() {
+        long id = report(member("template"), ReportTargetType.TEMPLATE, "95:old-version");
+        fails(HttpStatus.CONFLICT, () -> decide(id, ReportStatus.RESOLVED, ReportAction.CONTENT_DELETE, null));
+        assertThat(reports.findById(id).getStatus()).isEqualTo(ReportStatus.PENDING);
+    }
+
+    private long report(Member user, ReportTargetType type, String target) {
+        var dto = request(target);
+        dto.setTargetType(type);
+        return reports.create(dto, user).getId();
+    }
 
     @Test
     void approvalRegistersOnlyTheReviewedWordAndDoesNotSanctionAnyone() {

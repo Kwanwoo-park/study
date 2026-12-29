@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:with="pageTitle=${authenticated} ? '내 상소 내역' : '계정 차단 상소'">
 <head>
-  <title th:text="${authenticated} ? '내 상소 내역' : '계정 차단 상소'">계정 차단 상소</title>
+  <title th:text="${pageTitle}">계정 차단 상소</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link rel="stylesheet" href="/css/appeal/form.css?v=20261217-theme">
+  <link th:replace="~{fragments/appeal :: styles}">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -19,7 +20,7 @@
     <button type="button" id="appealBack" class="btn btn-outline-secondary">← 뒤로 가기</button>
     <div>
       <span class="appeal-eyebrow">ACCOUNT APPEAL</span>
-      <h1 th:text="${authenticated} ? '내 상소 내역' : '계정 차단 상소'">계정 차단 상소</h1>
+      <h1 th:text="${pageTitle}">계정 차단 상소</h1>
       <p>계정이 차단된 상태에서만 상소문을 작성할 수 있습니다.</p>
     </div>
   </header>
@@ -31,8 +32,7 @@
   </section>
 
   <section id="sanctionSection" class="appeal-card" th:if="${authenticated}">
-    <h2>내 신고·제재 내역</h2>
-    <div id="sanctionList" class="appeal-history-list">내역을 불러오는 중입니다.</div>
+    <th:block th:replace="~{fragments/appeal :: history('내 신고·제재 내역', 'sanctionList')}"></th:block>
   </section>
 
   <section class="appeal-card" th:unless="${authenticated}">
@@ -79,8 +79,7 @@
   </section>
 
   <section id="appealHistorySection" class="appeal-card" th:hidden="${!authenticated}">
-    <h2>내 상소 내역</h2>
-    <div id="appealHistory" class="appeal-history-list">내역을 불러오는 중입니다.</div>
+    <th:block th:replace="~{fragments/appeal :: history('내 상소 내역', 'appealHistory')}"></th:block>
   </section>
 </main>
 <script src="/js/common/format.js?v=20261216"></script>

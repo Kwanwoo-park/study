@@ -16,7 +16,7 @@ function reviewingReport(report) {
     const form = template.content.firstElementChild.cloneNode(true);
     form.dataset.reportId = report.id;
     form.dataset.targetType = report.targetType;
-    form.dataset.targetId = report.targetId ?? '';
+    form.dataset.canDelete = String(report.contentDeletionSupported === true);
     configureDecision(form);
     form.addEventListener('submit', function(event) {
         event.preventDefault();
@@ -39,8 +39,7 @@ function configureDecision(form) {
     } else {
         riskField.remove();
         if (form.dataset.targetType === 'TEMPLATE') action.querySelector('[value="CONTENT_DELETE"]').textContent = '해당 버전의 판매 및 공유 종료';
-        if (form.dataset.targetType === 'MEMBER') action.querySelector('[value="CONTENT_DELETE"]').remove();
-        suspendedUntil.min = formatLocalDate(new Date());
+        if (form.dataset.canDelete !== 'true' && form.dataset.targetType !== 'TEMPLATE') action.querySelector('[value="CONTENT_DELETE"]').remove();
     }
 
     function refresh() {
@@ -55,7 +54,10 @@ function configureDecision(form) {
         const temporary = action.value === 'TEMPORARY_SUSPEND';
         suspendField.hidden = !temporary;
         suspendedUntil.required = temporary;
-        if (!temporary) suspendedUntil.value = '';
+        if (temporary) {
+            const nextKoreanMinute = new Date(Date.now() + (9 * 60 + 1) * 60_000);
+            suspendedUntil.min = nextKoreanMinute.toISOString().slice(0, 16);
+        } else suspendedUntil.value = '';
     }
     status.addEventListener('change', refresh);
     if (!word) action.addEventListener('change', refresh);
@@ -69,26 +71,23 @@ function reportDecision(form) {
     if (form.dataset.targetType === 'FORBIDDEN_WORD') {
         return {...payload, action: 'REGISTER_WORD', risk: risk.value};
     }
-    return {...payload, action: action.value, suspendedUntil: toEndOfDay(suspendedUntil.value)};
+    const until = action.value === 'TEMPORARY_SUSPEND' ? suspendedUntil.value : null;
+    return {...payload, action: action.value, suspendedUntil: until?.length === 16 ? until + ':00' : until};
 }
 
 async function processReport(form) {
     const reportId = form.dataset.reportId;
     const targetType = form.dataset.targetType;
-    const targetId = form.dataset.targetId;
     const submitButton = form.querySelector('button[type="submit"]');
     const payload = reportDecision(form);
 
+    if (submitButton.disabled) return;
+    if (payload.action === 'CONTENT_DELETE' && targetType !== 'TEMPLATE') {
+        if (form.dataset.canDelete !== 'true') return;
+        if (!confirm('신고된 원문을 삭제하고 신고를 완료할까요? 이 작업은 되돌릴 수 없습니다.')) return;
+    }
     submitButton.disabled = true;
-
     try {
-        if (targetType !== 'TEMPLATE' && payload.status === 'RESOLVED' && payload.action === 'CONTENT_DELETE') {
-            const deleted = await deleteReportedContent(targetType, targetId);
-            if (!deleted) {
-                return;
-            }
-        }
-
         if (await AdminReports.update(reportId, payload, '신고 처리에 실패했습니다.')) {
             await loadReviewingReports('reviewing');
         }
@@ -98,46 +97,4 @@ async function processReport(form) {
     } finally {
         submitButton.disabled = false;
     }
-}
-
-function toEndOfDay(value) {
-    return value ? `${value}T23:59:59` : null;
-}
-
-function formatLocalDate(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
-
-async function deleteReportedContent(targetType, targetId) {
-    if (!targetId) {
-        alert('삭제할 콘텐츠 정보가 없습니다.');
-        return false;
-    }
-
-    const id = encodeURIComponent(targetId);
-    const endpoint = {
-        BOARD: `/api/board/view/delete?id=${id}`,
-        COMMENT: `/api/comment/delete?id=${id}`,
-        CHAT_MESSAGE: `/api/chat/message/delete?id=${id}`,
-    }[targetType];
-    if (!endpoint) {
-        alert('이 신고 대상은 콘텐츠 삭제를 할 수 없습니다.');
-        return false;
-    }
-    const options = {method: 'DELETE', credentials: 'include'};
-    if (targetType === 'COMMENT') {
-        options.headers = {'Content-Type': 'application/json; charset=utf-8'};
-        options.body = JSON.stringify({id: Number(targetId)});
-    }
-    const response = await fetch(endpoint, options);
-    const data = await response.json();
-    if (!response.ok || data.result < 0) {
-        alert(data.message || '콘텐츠 삭제에 실패했습니다.');
-        return false;
-    }
-
-    return true;
 }

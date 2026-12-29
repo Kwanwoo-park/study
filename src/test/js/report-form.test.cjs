@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-function reportForm(type, status = 200) {
+function reportForm(type, status = 200, source) {
     const requests = [];
     const nodes = {};
     function getElementById(id) {
@@ -18,10 +18,11 @@ function reportForm(type, status = 200) {
     }
     getElementById('targetTypeDisplay').dataset.value = type;
     if (type !== 'FORBIDDEN_WORD') getElementById('targetIdDisplay').dataset.value = '42';
-    const location = {origin: 'https://example.test', search: '?returnUrl=/board/main'};
+    const location = {origin: 'https://example.test', search: source ? '?roomId=team' : '?returnUrl=/board/main'};
     const context = vm.createContext({
         URL, URLSearchParams, window: {location}, document: {getElementById},
         async fetch(path, options) {
+            if (source && path === '/api/chat/message/42/reference?roomId=team') return Response.json({message: source});
             requests.push({path, method: options.method, body: JSON.parse(options.body)});
             return {ok: status === 200, status, json: async () => ({result: status === 200 ? 7 : -1})};
         }
@@ -70,4 +71,19 @@ test('ordinary reports keep the source identifier and return to the original pag
     await submit();
     assert.equal(requests[0].body.targetId, '42');
     assert.equal(location.href, '/board/main');
+});
+
+test('only the active chat message prefills a snapshot and edits take priority', async () => {
+    const source = {id: '42', status: 'ACTIVE', message: '대화 내용'};
+    const report = reportForm('CHAT_MESSAGE', 200, source);
+    const deleted = reportForm('CHAT_MESSAGE', 200, {...source, status: 'DELETED_FOR_ALL'});
+    const cleared = reportForm('CHAT_MESSAGE', 200, source);
+    cleared.nodes.snapshot.input();
+    await new Promise(setImmediate);
+    assert.equal(report.nodes.snapshot.value, '대화 내용');
+    assert.equal(deleted.nodes.snapshot.value, '');
+    assert.equal(cleared.nodes.snapshot.value, '');
+    report.nodes.snapshot.value = '직접 입력';
+    await report.submit();
+    assert.equal(report.requests[0].body.snapshot, '직접 입력');
 });

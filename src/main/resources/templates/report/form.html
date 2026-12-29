@@ -1,23 +1,14 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>신고하기</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/report/form.css?v=20260830">
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/report :: page('신고하기', ~{fragments/report :: styles}, ~{::body})}">
+<body th:remove="tag">
 <main class="container report-page" th:with="wordRequest=${targetType == 'FORBIDDEN_WORD'}">
-    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/common :: support('reports')}"></nav>
+    <th:block th:replace="~{fragments/report :: support('reports')}"></th:block>
     <header class="report-header">
-        <div>
-            <h1 class="report-title" th:text="${wordRequest ? '금칙어 신청' : '신고하기'}">신고하기</h1>
-            <p class="report-description" th:if="${wordRequest}">단어와 신청 사유를 입력하세요. 관리자가 승인하면 금칙어에 등록됩니다.</p>
-            <p class="report-description" th:unless="${wordRequest}">문제가 있는 회원, 게시글, 댓글, 채팅 메시지를 신고할 수 있습니다.</p>
-        </div>
+        <div th:replace="~{fragments/report :: heading(
+                ${wordRequest ? '금칙어 신청' : '신고하기'},
+                ${wordRequest ? '단어와 신청 사유를 입력하세요. 관리자가 승인하면 금칙어에 등록됩니다.'
+                              : '문제가 있는 회원, 게시글, 댓글, 채팅 메시지를 신고할 수 있습니다.'})}"></div>
         <a class="btn btn-outline-primary btn-sm" href="/report/my">내 신고 내역</a>
     </header>
 
@@ -88,9 +79,9 @@
     </section>
 </main>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/report/format.js?v=20261224-studio"></script>
-<script src="/js/report/form.js?v=20261221-words"></script>
+<script th:replace="~{fragments/report :: formatScript}"></script>
+<script src="/js/report/form.js?v=20261229-chat"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-</body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
 </html>

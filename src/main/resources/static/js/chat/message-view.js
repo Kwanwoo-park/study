@@ -262,7 +262,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
 
         if (!isMine(data)) {
             menu.append(createActionButton('신고', () => {
-                window.location.href = `/report?targetType=CHAT_MESSAGE&targetId=${encodeURIComponent(data.id)}`;
+                window.location.href = `/report?targetType=CHAT_MESSAGE&targetId=${encodeURIComponent(data.id)}&roomId=${encodeURIComponent(roomId)}`;
             }));
         }
 

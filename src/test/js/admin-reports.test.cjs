@@ -83,14 +83,15 @@ test('a failed content deletion leaves the report open and allows another submis
         requests.push([path, options.method, JSON.parse(options.body)]);
         return response({result: -1, message: '삭제할 수 없습니다.'});
     });
+    app.context.confirm = () => true;
     const submit = {};
     await app.context.processReport({
-        dataset: {reportId: '7', targetType: 'COMMENT', targetId: '33'},
+        dataset: {reportId: '7', targetType: 'COMMENT', canDelete: 'true'},
         elements: {status: {value: 'RESOLVED'}, action: {value: 'CONTENT_DELETE'},
             reportMemo: {value: ''}, suspendedUntil: {value: ''}},
         querySelector: () => submit
     });
-    assert.deepEqual(requests, [['/api/comment/delete?id=33', 'DELETE', {id: 33}]]);
+    assert.deepEqual(requests, [['/api/admin/report/7', 'PATCH', {status: 'RESOLVED', action: 'CONTENT_DELETE', reportMemo: '', suspendedUntil: null}]]);
     assert.deepEqual(app.alerts, ['삭제할 수 없습니다.']);
     assert.equal(submit.disabled, false);
 });
@@ -115,6 +116,18 @@ test('word approval sends the selected risk through reports and rejection clears
         ['/api/admin/report/14', {status: 'REJECTED', action: 'NONE', reportMemo: '메모'}]
     ]);
     assert.deepEqual(app.alerts, []);
+});
+
+test('temporary suspension keeps the chosen Korean hour and minute', () => {
+    const {context} = setup('reportProcess', assert.fail);
+    const form = {
+        dataset: {targetType: 'MEMBER'},
+        elements: {status: {value: 'RESOLVED'}, action: {value: 'TEMPORARY_SUSPEND'},
+            reportMemo: {value: ''}, suspendedUntil: {value: '2030-12-01T11:42'}}
+    };
+    assert.equal(context.reportDecision(form).suspendedUntil, '2030-12-01T11:42:00');
+    form.elements.action.value = 'NONE';
+    assert.equal(context.reportDecision(form).suspendedUntil, null);
 });
 
 test('word review removes sanction controls and requires a risk only for approval', () => {

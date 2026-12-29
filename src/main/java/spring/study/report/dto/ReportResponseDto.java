@@ -29,6 +29,11 @@ public class ReportResponseDto {
     private LocalDateTime registerTime;
     private LocalDateTime updateTime;
 
+    public boolean isContentDeletionSupported() {
+        return targetType != null && targetType.supportsContentDeletion()
+                && (status == ReportStatus.PENDING || status == ReportStatus.REVIEWING);
+    }
+
     public ReportResponseDto(Report report) {
         this.id = report.getId();
         this.reporterId = report.getReporter().getId();

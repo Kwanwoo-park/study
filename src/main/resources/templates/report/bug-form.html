@@ -1,27 +1,16 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>버그 신고</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/report/form.css?v=20260830">
-    <link rel="stylesheet" href="/css/report/bugs.css?v=20261214">
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/report :: page('버그 신고', ~{fragments/report :: bugStyles}, ~{::body})}">
+<body th:remove="tag">
 <main class="container report-page bug-page">
-    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/common :: support('bugs')}"></nav>
+    <th:block th:replace="~{fragments/report :: support('bugs')}"></th:block>
     <details class="report-panel" id="history">
         <summary>내 버그 신고 내역</summary>
         <div id="bugHistory" role="status" aria-live="polite"></div>
     </details>
     <header class="report-header">
-        <div>
-            <h1 class="report-title">버그 신고</h1>
-            <p class="report-description">접수된 내용은 관리자만 확인할 수 있습니다.</p>
-        </div>
+        <div th:replace="~{fragments/report :: heading('버그 신고',
+                '접수된 내용은 관리자만 확인할 수 있습니다.')}"></div>
     </header>
     <form id="bugReportForm" class="report-panel" action="/api/bug-reports" method="post" autocomplete="off">
         <fieldset>

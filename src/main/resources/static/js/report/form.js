@@ -16,6 +16,7 @@
     const cancelButton = document.getElementById('cancelButton');
 
     targetTypeDisplay.textContent = ReportFormat.target(targetTypeDisplay.dataset.value);
+    if (targetTypeDisplay.dataset.value === 'CHAT_MESSAGE') loadChatSnapshot();
     toggleReasonDetail();
     updateReasonDetailCount();
     updateDescriptionCount();
@@ -29,6 +30,24 @@
         event.preventDefault();
         submitReport();
     });
+
+    async function loadChatSnapshot() {
+        const room = new URLSearchParams(window.location.search).get('roomId');
+        const id = targetIdDisplay.dataset.value;
+        const valid = /^[a-zA-Z0-9_-]{1,128}$/;
+        if (!room || !id || !valid.test(room) || !valid.test(id)) return;
+        let edited = false;
+        snapshot.addEventListener('input', () => { edited = true; }, {once: true});
+        try {
+            // Recheck room membership and message visibility without putting the text in the URL.
+            const response = await fetch('/api/chat/message/' + id + '/reference?roomId=' + room,
+                {cache: 'no-store', redirect: 'error'});
+            if (!response.ok) return;
+            const {message: source} = await response.json();
+            if (edited || snapshot.value || submitButton.disabled || source?.id !== id || source.status !== 'ACTIVE') return;
+            if (typeof source.message === 'string') snapshot.value = source.message.slice(0, 2000);
+        } catch { /* The optional snapshot can still be entered by hand. */ }
+    }
 
     function updateDescriptionCount() {
         descriptionCount.textContent = String(description.value.length);

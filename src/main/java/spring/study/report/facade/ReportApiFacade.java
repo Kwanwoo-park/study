@@ -7,15 +7,19 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.board.component.BoardCleanup;
 import spring.study.board.service.BoardService;
+import spring.study.chat.component.ChatMessageUpdates;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.comment.service.CommentService;
 import spring.study.common.web.ApiResponses;
 import spring.study.forbidden.service.ForbiddenService;
 import spring.study.member.entity.Member;
+import spring.study.member.entity.Role;
 import spring.study.member.service.MemberService;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
+import spring.study.reply.service.ReplyService;
 import spring.study.report.dto.ReportProcessRequestDto;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.dto.ReportResponseDto;
@@ -44,6 +48,9 @@ public class ReportApiFacade {
     private final NotificationService notificationService;
     private final ForbiddenService forbiddenService;
     private final jakarta.persistence.EntityManager em;
+    private final BoardCleanup boardCleanup;
+    private final ReplyService replies;
+    private final ChatMessageUpdates chatUpdates;
 
     @Transactional
     public ResponseEntity<?> create(ReportRequestDto requestDto, Member reporter) {
@@ -94,14 +101,8 @@ public class ReportApiFacade {
     @Transactional
     public ResponseEntity<?> process(Long id, ReportProcessRequestDto requestDto, Member admin) {
         Report report = reportService.process(id, requestDto);
-        if (report.getTargetType() == ReportTargetType.TEMPLATE && report.getAction() == ReportAction.CONTENT_DELETE
-                && report.getStatus() == ReportStatus.RESOLVED) {
-            String[] target = report.getTargetId().split(":",2);
-            em.createQuery("""
-                    update PlanTemplate t set t.shareKey=null,t.price=0,t.paused=false,t.preview=null,
-                        t.payoutAccount=null,t.revision=t.revision+1
-                    where t.id=:id and t.versionKey=:version
-                    """).setParameter("id",Long.valueOf(target[0])).setParameter("version",target[1]).executeUpdate();
+        if (report.getAction() == ReportAction.CONTENT_DELETE) {
+            deleteReportedContent(report, admin);
         } else if (report.getAction() == ReportAction.REGISTER_WORD) {
             forbiddenService.register(report.getTargetId(), requestDto.getRisk());
         } else if (requestDto.getStatus() == ReportStatus.RESOLVED && isMemberSanction(requestDto.getAction())) {
@@ -112,6 +113,51 @@ public class ReportApiFacade {
             }
         }
         return reportResponse(new ReportResponseDto(report));
+    }
+
+    private void deleteReportedContent(Report report, Member admin) {
+        if (admin == null || admin.getRole() != Role.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자만 신고된 콘텐츠를 삭제할 수 있습니다");
+        }
+        // Resolve only the target on the locked report. Any failure rolls back the decision too.
+        String id = report.getTargetId();
+        switch (report.getTargetType()) {
+            case BOARD -> {
+                var board = boardService.findById(contentId(id));
+                boardCleanup.removeDependencies(board);
+                boardService.deletePermanently(board);
+            }
+            case COMMENT -> {
+                var comment = commentService.findById(contentId(id));
+                replies.deleteByComments(List.of(comment));
+                commentService.deleteById(comment.getId());
+            }
+            case CHAT_MESSAGE -> chatUpdates.deleteForAll(chatMessageService.findById(id), admin);
+            case TEMPLATE -> {
+                String[] target = id.split(":", 2);
+                if (target.length != 2) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "템플릿 버전이 없습니다");
+                int updated = em.createQuery("""
+                        update PlanTemplate t set t.shareKey=null,t.price=0,t.paused=false,t.preview=null,
+                            t.payoutAccount=null,t.revision=t.revision+1
+                        where t.id=:id and t.versionKey=:version
+                        """).setParameter("id", contentId(target[0])).setParameter("version", target[1]).executeUpdate();
+                if (updated != 1) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "신고된 템플릿 버전이 변경되었거나 삭제되어 신고를 완료하지 않았습니다");
+                }
+            }
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "삭제할 수 없는 신고 대상입니다");
+        }
+    }
+
+    private long contentId(String value) {
+        try {
+            long id = Long.parseLong(value);
+            if (id > 0) return id;
+        } catch (NumberFormatException ignored) {
+            // A malformed legacy target must not close the report.
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 대상 식별자가 올바르지 않습니다");
     }
 
     public ResponseEntity<?> cancel(Long id, Member reporter) {
@@ -126,13 +172,9 @@ public class ReportApiFacade {
     }
 
     private ResponseEntity<?> pageResponse(Page<ReportResponseDto> reports) {
-        return ApiResponses.ok(Map.of(
+        return ApiResponses.page(reports, Map.of(
                 "result", reports.getTotalElements(),
-                "list", reports.getContent(),
-                "page", reports.getNumber(),
-                "size", reports.getSize(),
-                "totalPages", reports.getTotalPages(),
-                "totalElements", reports.getTotalElements()
+                "size", reports.getSize()
         ));
     }
 
