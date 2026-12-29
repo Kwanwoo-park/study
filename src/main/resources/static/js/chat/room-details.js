@@ -21,6 +21,20 @@
     let nextCursor = null;
     let galleryPreview = false;
     const excludedMessages = new Set();
+    const invite = document.getElementById('room-invite-link');
+    if (invite) {
+        invite.value = window.location.origin + '/chat/chatRoom?roomId=' + encodeURIComponent(room);
+        document.getElementById('room-invite-copy').onclick = async () => {
+            const result = document.getElementById('room-invite-status');
+            try {
+                await navigator.clipboard.writeText(invite.value);
+                result.textContent = '초대 링크를 복사했어요.';
+            } catch {
+                invite.select();
+                result.textContent = '선택된 링크를 복사해 주세요.';
+            }
+        };
+    }
 
     function textElement(tag, text, className) {
         const element = document.createElement(tag);

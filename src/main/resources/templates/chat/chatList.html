@@ -14,28 +14,16 @@
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <header class="directory-header">
             <h1 class="simple-page-title">채팅</h1>
-            <a href="/studio#chat" class="btn btn-outline-secondary btn-sm">고정 · 보관 · 예약 관리</a>
-            <input type="search" class="form-control" id="room-filter" aria-label="참여자 이름으로 채팅방 검색" placeholder="참여자 이름으로 검색">
+            <div class="d-flex flex-wrap gap-2 justify-content-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="room-archive" aria-pressed="false" hidden>보관한 채팅</button>
+                <a href="/studio#chat" class="btn btn-outline-secondary btn-sm">고정 · 보관 · 예약 관리</a>
+            </div>
+            <input type="search" class="form-control" id="room-filter" aria-label="채팅방 또는 참여자 이름 검색" placeholder="채팅방 또는 참여자 이름으로 검색">
         </header>
-        <details id="chat-devices" class="chat-tool">
-            <summary>내 기기 · 알림 및 온라인 설정</summary>
-            <form id="chat-device-settings" hidden>
-                <label>기기 이름 <input class="form-control" type="text" name="label" maxlength="40" required></label>
-                <label><input type="checkbox" name="messages">이 브라우저에서 메시지 알림 표시</label>
-                <label><input type="checkbox" name="calls">이 브라우저에서 수신 전화 알림 표시</label>
-                <label><input type="checkbox" name="online">채팅을 이용할 때 같은 방 참여자에게 온라인 상태 공개</label>
-                <div class="tool-actions">
-                    <button type="submit" class="btn btn-primary btn-sm">설정 저장</button>
-                    <a href="/member/devices" class="btn btn-outline-secondary btn-sm">다른 기기 로그아웃</a>
-                </div>
-            </form>
-            <p role="status" id="chat-device-status"></p>
-            <div class="tool-list" id="chat-device-list"></div>
-        </details>
-        <script defer src="/js/chat/organize.js"></script>
-        <script defer src="/js/chat/devices.js"></script>
-        <div class="room" th:each="row : ${roomList}" th:unless="${row.participants.isEmpty()}"
-             th:attr="data-room-code=${row.room.roomId}" th:with="room=${row.room}, unread=${row.unreadCount}">
+        <th:block th:replace="~{fragments/chat-directory :: tools}"></th:block>
+        <script defer src="/js/chat/organize.js?v=20261229-archive"></script>
+        <div class="room" th:each="row : ${roomList}"
+             th:attr="data-room-code=${row.room.roomId},data-participants=${row.searchNames()}" th:with="room=${row.room}, unread=${row.unreadCount}">
             <a class="chat-room-list-item"
                  th:classappend="${unread > 0} ? ' has-unread' : ''"
                  th:href="@{/chat/chatRoom(roomId=${room.roomId})}">
@@ -44,8 +32,8 @@
                          th:class="${row.profileClass(index.index)}" alt="">
                 </div>
                 <div class="text">
-                    <strong class="chatname" th:text="${row.previewName()}"></strong>
-                    <span class="chat-last-message" th:text="${room.lastMessage}"></span>
+                    <strong class="chatname" th:text="${row.title()}"></strong>
+                    <span class="chat-last-message" th:unless="${hiddenPreviews.contains(room.id)}" th:text="${room.lastMessage}"></span>
                 </div>
                 <span class="chat-unread-badge" th:if="${unread > 0}" th:text="${unread > 99 ? '99+' : unread}"></span>
             </a>
@@ -56,7 +44,6 @@
         </div>
     </main>
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-    <script src="/js/chat/list.js?v=20261221-grove"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
     <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>

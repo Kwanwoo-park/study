@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+    <div th:fragment="panel(room, groupRoom)" id="chat-details-overlay" class="chat-details-overlay" hidden>
+        <button type="button" id="chat-details-backdrop" class="chat-details-backdrop" tabindex="-1" aria-label="채팅방 상세 닫기"></button>
+        <aside id="chat-details-panel" class="chat-details-panel" role="dialog" aria-modal="true" aria-labelledby="chat-details-title" tabindex="-1">
+            <header class="chat-details-header">
+                <h2 id="chat-details-title">채팅방 상세</h2>
+                <button type="button" id="chat-details-close" class="chat-details-icon-button" aria-label="채팅방 상세 닫기">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                </button>
+            </header>
+            <div class="chat-details-body">
+                <button type="button" class="btn btn-outline-danger btn-sm" onclick="quit()">방 나가기</button>
+                <div class="chat-details-summary">
+                    <h3 id="chat-details-room-name">채팅방</h3>
+                    <button type="button" id="chat-details-refresh" class="btn btn-outline-primary btn-sm">새로고침</button>
+                </div>
+                <p id="chat-details-update" class="chat-details-muted" role="status" hidden></p>
+                <p id="room-online" class="chat-details-muted" hidden></p>
+                <details th:if="${groupRoom}" class="chat-tool" name="room-tool">
+                    <summary>채팅방 초대</summary>
+                    <p>링크나 코드를 받은 회원은 이 방에 입장할 수 있어요.</p>
+                    <label for="room-invite-link">초대 링크</label>
+                    <div class="input-group">
+                        <input readonly class="form-control" id="room-invite-link">
+                        <button type="button" class="btn btn-outline-primary" id="room-invite-copy">복사</button>
+                    </div>
+                    <p>방 코드 <span th:text="${room}"></span></p>
+                    <p id="room-invite-status" role="status"></p>
+                </details>
+                <details class="chat-tool" name="room-tool" id="room-files">
+                    <summary>파일 보내기 · 다운로드</summary>
+                    <p>문서·압축 파일, 동영상, 오디오를 최대 100MB까지 보낼 수 있어요. 보관 기간은 14일입니다.</p>
+                    <input type="file" id="room-file" class="form-control" aria-label="보낼 파일"
+                           accept=".pdf,.txt,.zip,.docx,.xlsx,.pptx,.mp4,.mov,.mp3,.m4a,.wav,.aac">
+                    <div class="tool-actions">
+                        <button id="room-upload" class="btn btn-sm btn-primary" type="button" disabled>전송</button>
+                        <button id="room-files-refresh" class="btn btn-sm btn-outline-secondary" type="button">목록 새로고침</button>
+                    </div>
+                    <p role="status" id="room-files-status"></p>
+                    <div id="room-file-list" class="tool-list"></div>
+                </details>
+                <details class="chat-tool" name="room-tool" id="room-draft">
+                    <summary>내 초안 · 기기 간 공유</summary>
+                    <p>지금 입력 중인 글을 내 계정에 30일간 보관합니다. 상대에게 전송되지 않아요.</p>
+                    <blockquote id="room-draft-preview"></blockquote>
+                    <div class="tool-actions">
+                        <button id="draft-save" type="button" class="btn btn-sm btn-primary" disabled>입력 내용 저장</button>
+                        <button id="draft-restore" type="button" class="btn btn-sm btn-outline-primary" disabled>불러오기</button>
+                        <button id="draft-delete" type="button" class="btn btn-sm btn-outline-danger" disabled>삭제</button>
+                        <button id="draft-load" type="button" class="btn btn-sm btn-outline-secondary">새로고침</button>
+                    </div>
+                    <p role="status" id="room-draft-status"></p>
+                </details>
+                <details class="chat-tool" name="room-tool" id="room-calls">
+                    <summary>진행 중인 통화</summary>
+                    <div id="room-live-calls" class="tool-list"></div>
+                    <button id="room-calls-refresh" type="button" class="btn btn-sm btn-outline-secondary">새로고침</button>
+                    <p role="status" id="room-calls-status"></p>
+                </details>
+                <th:block th:replace="~{chat/callHistory :: history(true)}"></th:block>
+                <section aria-labelledby="chat-details-members-title">
+                    <h3 id="chat-details-members-title">참여자 <span id="chat-details-member-count"></span></h3>
+                    <p id="chat-details-members-status" class="chat-details-muted" role="status"></p>
+                    <ul id="chat-details-members" class="chat-details-members"></ul>
+                </section>
+                <section aria-labelledby="chat-polls-title">
+                    <div class="d-flex justify-content-between gap-2">
+                        <h3 id="chat-polls-title">일정 투표</h3>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="chat-polls-refresh">새로고침</button>
+                    </div>
+                    <details id="chat-polls-create">
+                        <summary>투표 만들기</summary>
+                        <form id="chat-poll-form" class="chat-poll-form">
+                            <label for="chat-poll-title">질문</label>
+                            <input id="chat-poll-title" class="form-control" maxlength="100" required placeholder="예: 어느 날에 모일까요?">
+                            <label for="chat-poll-options">선택지 2~5개 · 한 줄에 하나씩</label>
+                            <textarea id="chat-poll-options" class="form-control" rows="3" maxlength="410" required></textarea>
+                            <label for="chat-poll-duration">투표 기간</label>
+                            <select id="chat-poll-duration" class="form-control">
+                                <option value="1">1시간</option><option value="24" selected>1일</option><option value="168">7일</option>
+                            </select>
+                            <button type="submit" class="btn btn-primary btn-sm">투표 올리기</button>
+                        </form>
+                    </details>
+                    <p id="chat-polls-status" class="chat-details-muted" role="status"></p>
+                    <div id="chat-polls-list" class="chat-polls-list"></div>
+                </section>
+                <section aria-labelledby="chat-details-images-title">
+                    <h3 id="chat-details-images-title">채팅방 자료함</h3>
+                    <details id="shared-resources" class="mb-3">
+                        <summary>웹 링크 · 파일 링크</summary>
+                        <section id="resource-content" aria-live="polite"></section>
+                    </details>
+                    <h4 class="h6">주고받은 사진</h4>
+                    <p class="chat-details-muted">최근 등록된 사진부터 표시합니다. 삭제한 메시지의 사진은 제외됩니다.</p>
+                    <p id="chat-details-images-status" class="chat-details-muted" role="status"></p>
+                    <div id="chat-details-images" class="chat-details-images"></div>
+                    <button type="button" id="chat-details-more" class="btn btn-outline-primary chat-details-more" hidden>사진 더 보기</button>
+                </section>
+            </div>
+        </aside>
+    </div>
+</body>
+</html>

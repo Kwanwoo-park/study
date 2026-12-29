@@ -663,12 +663,17 @@ class StandalonePageViewTest {
         List<Member> peers = java.util.stream.IntStream.rangeClosed(1, 5)
                 .mapToObj(i -> Member.builder().name("친구" + i).profile("/peer-" + i + ".png").build()).toList();
         List<ChatRoomRow> rows = java.util.stream.IntStream.rangeClosed(0, 5)
-                .mapToObj(i -> new ChatRoomRow(ChatRoom.builder().roomId("sample-" + i).build(),
+                .mapToObj(i -> new ChatRoomRow(ChatRoom.builder().id(i + 1L).roomId("sample-" + i)
+                        .name(i == 0 ? "혼자 만든 방" : "모임 " + i).build(),
                         peers.subList(0, i), i == 1 ? 0 : i * 25L)).toList();
+        rows.get(0).room().setLastMessage("숨긴 마지막 메시지");
+        rows.get(1).room().setLastMessage("공개된 미리보기");
+        when(context.getBean(ChatMessageService.class).hiddenPreviews(viewer)).thenReturn(java.util.Set.of(1L));
         when(context.getBean(ChatRoomMemberService.class).directory(viewer)).thenReturn(rows);
         assertThat(render("/chat/chatList")).contains("친구1 친구2 친구3 친구4", "id=\"room-filter\"", ">99+</span>",
                         "href=\"/chat/chatRoom?roomId=sample-1\"", "href=\"/chat/chatRoom?roomId=sample-5\"")
-                .doesNotContain("sample-0", "친구5", "peer-5.png", ">0</span>");
+                .contains("sample-0", "혼자 만든 방", "공개된 미리보기", "친구5")
+                .doesNotContain("숨긴 마지막 메시지", "peer-5.png", ">0</span>");
     }
 
     @Configuration

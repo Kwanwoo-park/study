@@ -1,0 +1,32 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="tools">
+    <p th:if="${param.unavailable != null}" role="status">참여 중인 채팅방을 찾을 수 없습니다. 다시 참여하려면 초대 링크나 방 코드를 사용해 주세요.</p>
+    <details class="chat-tool">
+        <summary>단체 채팅방 만들기 · 초대로 입장</summary>
+        <form id="create-chat-room" class="input-group mb-2">
+            <input class="form-control" name="roomName" aria-label="새 단체 채팅방 이름" placeholder="새 채팅방 이름" maxlength="80" required>
+            <button class="btn btn-primary" type="submit">만들기</button>
+        </form>
+        <form id="join-chat-room" class="input-group">
+            <input class="form-control" name="invite" aria-label="초대 링크 또는 방 코드" placeholder="초대 링크 또는 방 코드" maxlength="2048" required>
+            <button class="btn btn-outline-primary" type="submit">입장</button>
+        </form>
+        <p id="chat-room-action-status" role="status"></p>
+    </details>
+    <details id="chat-devices" class="chat-tool">
+        <summary>내 기기 · 알림 및 온라인 설정</summary>
+        <form id="chat-device-settings" hidden>
+            <label>기기 이름 <input class="form-control" type="text" name="label" maxlength="40" required></label>
+            <label><input type="checkbox" name="messages">이 브라우저에서 메시지 알림 표시</label>
+            <label><input type="checkbox" name="calls">이 브라우저에서 수신 전화 알림 표시</label>
+            <label><input type="checkbox" name="online">사이트를 이용할 때 같은 방 참여자에게 온라인 상태 공개</label>
+            <div class="tool-actions">
+                <button type="submit" class="btn btn-primary btn-sm">설정 저장</button>
+                <a href="/member/devices" class="btn btn-outline-secondary btn-sm">다른 기기 로그아웃</a>
+            </div>
+        </form>
+        <p role="status" id="chat-device-status"></p>
+        <div class="tool-list" id="chat-device-list"></div>
+    </details>
+    <th:block th:replace="~{chat/callHistory :: history(false)}"></th:block>
+    <script defer src="/js/chat/list.js?v=20261229-tools"></script>
+</th:block>

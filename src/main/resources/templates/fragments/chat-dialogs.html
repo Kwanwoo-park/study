@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+    <dialog th:fragment="search" id="chat-search-dialog" class="chat-search" aria-labelledby="chat-search-title">
+        <header class="chat-search-header">
+            <h2 id="chat-search-title">대화 검색</h2>
+            <button id="chat-search-close" class="chat-search-close" type="button" aria-label="대화 검색 닫기">
+                <span aria-hidden="true">×</span>
+            </button>
+        </header>
+        <div class="chat-search-body">
+            <form id="chat-search-form">
+                <div class="chat-search-bar">
+                    <label class="chat-search-query">
+                        <span class="chat-search-icon" aria-hidden="true"></span>
+                        <input name="query" type="search" aria-label="검색어" placeholder="대화 내용 검색"
+                               maxlength="80" required autofocus>
+                    </label>
+                    <button class="chat-search-submit" type="submit">검색</button>
+                </div>
+                <details class="chat-search-period">
+                    <summary>검색 기간 <span id="chat-search-range">전체 기간</span></summary>
+                    <div class="chat-search-dates">
+                        <label>시작일 <input name="from" type="date"></label>
+                        <label>종료일 <input name="to" type="date"></label>
+                        <button id="chat-search-clear-dates" type="button" hidden>기간 초기화</button>
+                    </div>
+                </details>
+            </form>
+            <p id="chat-search-status" class="chat-search-status" role="status"></p>
+            <ol id="chat-search-results" class="chat-search-results" aria-label="검색 결과"></ol>
+            <button id="chat-search-more" type="button" hidden>검색 결과 더 보기</button>
+        </div>
+        <footer class="chat-search-footer">
+            <label for="chat-push-muted">이 채팅방 푸시 음소거</label>
+            <input class="form-switch-control" role="switch" id="chat-push-muted" type="checkbox" disabled>
+            <p id="chat-push-status" role="status"></p>
+        </footer>
+    </dialog>
+
+    <div th:fragment="imagePreview" id="chatImageModal" class="chat-image-modal is-hidden" role="dialog" aria-modal="true">
+        <div class="chat-image-modal-dialog">
+            <button type="button" class="chat-image-modal-close" aria-label="close image preview">x</button>
+            <button type="button" id="chatImageModalPrev" class="chat-image-modal-nav chat-image-modal-prev" aria-label="previous image">←</button>
+            <img id="chatImageModalImg" class="chat-image-modal-img" alt="chat image preview">
+            <button type="button" id="chatImageModalNext" class="chat-image-modal-nav chat-image-modal-next" aria-label="next image">→</button>
+        </div>
+    </div>
+</body>
+</html>
