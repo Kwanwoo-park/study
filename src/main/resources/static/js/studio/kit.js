@@ -34,8 +34,10 @@
     }
     function table(labels, rows) {
         const columns = labels.map(label => el('th', {scope:'col'}, label));
-        const content = rows.map(values => el('tr', {}, values.map(value => el('td', {}, value))));
-        return el('div', {style:'overflow:auto'}, el('table', {class:'ops-table'},
+        const content = rows.map(values => el('tr', {}, values.map((value, index) =>
+            el('td', {'data-label':labels[index]}, value))));
+        const layout = labels.length >= 6 ? 'ops-wide' : labels.length >= 4 ? 'ops-medium' : 'ops-compact';
+        return el('div', {class:'ops-table-wrap', style:'overflow:auto'}, el('table', {class:'ops-table ' + layout},
             el('thead', {}, el('tr', {}, columns)), el('tbody', {}, content)));
     }
     function notify(message) {

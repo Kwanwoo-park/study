@@ -1,5 +1,49 @@
-.admin-console > .simple-page-title { margin-block: 0 4px; font-size: 26px; }
-.admin-console > .admin-directory { padding-block: 11px; margin-bottom: 12px; }
+.admin-console {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: start;
+    scroll-padding-top: 64px;
+}
+.admin-console > .page-back-nav { grid-area: 1 / 1; margin-block: 10px; }
+.admin-console > .simple-page-title {
+    grid-area: 1 / 2;
+    align-self: center;
+    margin: 0;
+    text-align: center;
+    font-size: 1.4rem;
+}
+.admin-console > .admin-tabs, .admin-console > .admin-directory, .admin-console > .admin-operations {
+    grid-column: 1 / -1;
+}
+.admin-console > .admin-tabs { margin: 0 0 6px; }
+.admin-console > .admin-directory:not([open]) {
+    grid-area: 1 / 3;
+    align-self: center;
+    margin: 0;
+    padding: 0;
+    border-radius: 8px;
+}
+.admin-console > .admin-directory:not([open]) summary {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-height: 42px;
+    padding-inline: .7rem;
+    font-size: .875rem;
+}
+.admin-console > .admin-directory:not([open]) summary::after {
+    content: '';
+    width: .48rem;
+    height: .48rem;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-.12rem) rotate(45deg);
+}
+.admin-console > .admin-directory[open] { margin: 6px 0; }
+.admin-console :is(a,button,summary,input,select):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
 .admin-operations {
     --ops-good: #11664c;
     --ops-warn: #8d4a00;
@@ -12,12 +56,21 @@
     --ops-bad: #ff9ca9;
 }
 .admin-operations .admin-ops-links {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--surface-bg);
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-color);
     display: grid;
     grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 4px;
 }
 .admin-operations .admin-ops-links a {
-    padding: 10px 2px;
+    display: grid;
+    place-items: center;
+    min-height: 42px;
+    padding: 5px 2px;
     color: var(--text-secondary);
     text-align: center;
     white-space: nowrap;
@@ -50,8 +103,9 @@
 .admin-operations .ops-metrics span { color: var(--text-secondary); font-size: .84rem; font-weight: 600; }
 .admin-operations .ops-metrics strong { font-size: 1.2rem; letter-spacing: -.02em; }
 .admin-operations .ops-metrics .ops-attention strong { color: var(--ops-bad); }
-.admin-operations .ops-metrics > a span::after { content: ' →'; color: var(--accent); }
-.admin-operations .ops-metrics > a:hover { border-color: var(--accent); }
+.admin-operations .ops-metrics > button { text-align: left; }
+.admin-operations .ops-metrics > :is(a,button) span::after { content: ' →'; color: var(--accent); }
+.admin-operations .ops-metrics > :is(a,button):hover { border-color: var(--accent); }
 .admin-operations .ops-badge {
     display: inline-flex;
     align-items: center;
@@ -65,7 +119,8 @@
 .admin-operations .ops-badge.is-good { color: var(--ops-good); background: #15957518; }
 .admin-operations .ops-badge.is-warn { color: var(--ops-warn); background: #ed991c20; }
 .admin-operations .ops-badge.is-bad, .admin-operations .ops-alert { color: var(--ops-bad); background: #e6445a16; }
-.admin-operations .ops-alert {
+.admin-operations a.ops-alert:not(.studio-btn) {
+    color: var(--ops-bad);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -77,6 +132,25 @@
     margin-bottom: .35rem;
 }
 .admin-operations .ops-alert > span { flex: none; }
+.admin-operations .ops-checked, .admin-operations .ops-shortcuts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .1rem 1rem;
+}
+.admin-operations .ops-shortcuts { margin-top: .35rem; }
+.admin-operations .ops-shortcuts a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    font-size: .86rem;
+    font-weight: 650;
+    border-radius: .5rem;
+}
+.admin-operations .ops-shortcuts a:hover { text-decoration: underline; }
+.admin-operations .studio-caption { word-break: keep-all; line-height: 1.5; }
+.admin-operations .studio-btn[hidden] { display: none; }
 .admin-operations .ops-controls {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
@@ -95,6 +169,13 @@
     font-weight: 600;
 }
 .admin-operations .ops-schedule input { width: 100%; font-weight: 400; }
+.admin-operations input[aria-invalid=true] { border-color: var(--ops-bad); }
+.admin-operations .ops-feedback:not(:empty) { margin-block: .6rem; font-size: .88rem; }
+.admin-operations .ops-feedback[data-state=error] { color: var(--ops-bad); }
+.admin-operations .ops-feedback[data-state=success] { color: var(--ops-good); }
+.admin-operations .ops-pager { justify-content: flex-end; }
+.admin-operations .ops-audit-result { margin: .6rem 0; }
+.admin-operations .ops-schedule + .ops-feedback:not(:empty) { padding-bottom: .25rem; }
 .admin-operations .ops-tools {
     display: flex;
     flex-wrap: wrap;
@@ -102,14 +183,93 @@
     gap: .5rem;
     margin-block: 1rem .65rem;
 }
-.admin-operations .ops-tools :is(input,select) { font-size: .9rem; min-height: 40px; }
+.admin-operations :is(.studio-btn, input, select) { min-height: 42px; }
+.admin-operations .ops-tools :is(input,select) { font-size: .9rem; }
+.admin-operations select {
+    appearance: none;
+    min-width: 0;
+    height: 44px;
+    padding-right: 1.8rem;
+    background-image: linear-gradient(45deg, transparent 49%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 51%);
+    background-size: 5px 5px;
+    background-position: right 16px center, right 11px center;
+    background-repeat: no-repeat;
+}
+.admin-operations .ops-tools select { flex-basis: 10rem; }
+.admin-operations .ops-tools .ops-job-state { flex-basis: 12rem; }
 .admin-operations .ops-tools input[type=search] { flex-grow: 2; }
 .admin-operations .ops-empty { text-align: center; color: var(--text-secondary); padding: 1.25rem .35rem; }
-.admin-operations .ops-table { margin-top: .5rem; }
+.admin-operations .ops-table-wrap { container-type: inline-size; margin-block: .5rem; }
+body .admin-operations .ops-table { min-width: 0; }
 .admin-operations .ops-table th { background: var(--surface-muted); color: var(--text-secondary); font-size: .82rem; }
-.admin-operations .ops-table td:first-child { min-width: 8rem; }
+.admin-operations .ops-table td:first-child { min-width: 6rem; }
+.admin-operations .ops-compact :is(td,th) { white-space: normal; }
+.admin-operations .ops-compact :is(td,th):last-child { text-align: end; }
+.admin-operations .ops-table details {
+    max-width: 15rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.admin-operations .ops-table details summary { cursor: pointer; padding-block: .5rem; }
 .admin-operations .ops-table tbody tr:hover { background: var(--accent-soft); }
 .admin-operations summary { cursor: pointer; }
+/* A labelled row fits the actual panel width, including half-width panels on desktop. */
+@container (max-width: 840px) {
+    .admin-operations .ops-table:not(.ops-compact) { display: block; }
+    .admin-operations .ops-table:not(.ops-compact) thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .admin-operations .ops-table:not(.ops-compact) tbody {
+        display: grid;
+        gap: .65rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+    }
+    .admin-operations .ops-table:not(.ops-compact) tbody tr {
+        display: grid;
+        align-content: start;
+        min-width: 0;
+        border: 1px solid var(--border-color);
+        border-radius: .75rem;
+        padding: .15rem .75rem;
+    }
+    .admin-operations .ops-table:not(.ops-compact) tbody tr:hover { background: transparent; }
+    .admin-operations .ops-table:not(.ops-compact) td {
+        display: grid;
+        grid-template-columns: minmax(4rem, 33%) minmax(0, 1fr);
+        align-items: center;
+        justify-items: end;
+        gap: .4rem;
+        padding: .34rem 0;
+        border-bottom: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: keep-all;
+        text-align: right;
+        min-width: 0;
+    }
+    .admin-operations .ops-table:not(.ops-compact) td:first-child {
+        display: block;
+        text-align: left;
+        font-weight: 700;
+        font-size: .94rem;
+        border-bottom: 1px solid var(--border-color);
+        margin-bottom: .25rem;
+        padding-block: .55rem;
+    }
+    .admin-operations .ops-table:not(.ops-compact) td:not(:first-child)::before {
+        content: attr(data-label);
+        justify-self: start;
+        text-align: left;
+        color: var(--text-secondary);
+        font-size: .8rem;
+    }
+    .admin-operations .ops-table details { max-width: 100%; }
+    .admin-operations .ops-table .ops-badge { white-space: normal; }
+}
 .admin-operations .ops-audits { list-style: none; padding: 0; }
 .admin-operations .ops-audits li {
     display: grid;
@@ -123,6 +283,7 @@
 .admin-operations .ops-audits code { color: var(--text-primary); font-size: .85rem; white-space: pre-wrap; }
 .admin-operations .ops-audits time { color: var(--text-secondary); }
 @media (max-width: 991px) {
+    .admin-console { scroll-padding-top: 104px; }
     .admin-operations .admin-ops-links { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .admin-operations .ops-audits li { grid-template-columns: 1fr auto; }
     .admin-operations .ops-audits time { grid-column: 1; grid-row: 2; }
@@ -130,11 +291,44 @@
     .admin-operations .ops-audits .ops-badge { grid-column: 2; grid-row: 1; }
 }
 @media (max-width: 600px) {
+    body.mobile-view .container.admin-console { width: 100%; max-width: 100%; border: 0; border-radius: 0; }
+    .admin-console > .simple-page-title { font-size: 1.22rem; }
+    .admin-console > .page-back-nav { margin-block: 6px; }
+    .admin-console > .page-back-nav a, .admin-console > .admin-directory:not([open]) summary { font-size: .8125rem; padding-inline: .55rem; }
     .admin-operations .admin-ops-links a { font-size: clamp(.75rem, 3.6vw, .9rem); }
     .admin-operations .ops-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
     .admin-operations .ops-metrics > * { padding: .7rem; }
+    .admin-operations .ops-metrics:has(> :nth-child(5)) {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0;
+        border: 1px solid var(--border-color);
+        border-radius: .7rem;
+    }
+    .admin-operations .ops-metrics:has(> :nth-child(5)) > * {
+        padding: .45rem .1rem;
+        text-align: center;
+        border: none;
+        background: transparent;
+    }
+    .admin-operations .ops-metrics:has(> :nth-child(5)) span { font-size: .75rem; }
     .admin-operations .ops-metrics strong { font-size: 1.05rem; }
     .admin-operations .ops-schedule label { grid-template-columns: 1fr; gap: .25rem; }
+    .admin-operations :is(input,select,.studio-btn) { min-height: 44px; }
     .admin-operations .ops-tools :is(input,select), .admin-operations .ops-schedule input { font-size: 1rem; }
-    .admin-operations .ops-tools .studio-btn { flex: 1 0 auto; }
+    .admin-operations .ops-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .admin-operations .ops-tools > * { min-width: 0; width: 100%; }
+    .admin-operations .ops-tools input, .admin-operations .ops-tools button:last-child:nth-child(4) { grid-column: 1 / -1; }
+    .admin-operations .ops-tools:has(.ops-job-state) { grid-template-columns: minmax(0,1fr) auto; }
+    .admin-operations .ops-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .2rem; }
+    .admin-operations .ops-shortcuts a { background: var(--surface-muted); font-size: clamp(.74rem, 3.3vw, .84rem); }
+    .admin-operations .ops-metrics:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .admin-operations .ops-metrics:has(> :nth-child(3):last-child) > * { padding: .55rem; }
+}
+@media (max-width: 355px) {
+    .admin-operations .ops-tools:has(.ops-job-state) { grid-template-columns: minmax(0,1fr); }
+    .admin-operations .ops-tools select { font-size: .9rem; }
+}
+@media (max-height: 540px) {
+    .admin-operations .admin-ops-links { position: static; }
+    .admin-console { scroll-padding-top: 8px; }
 }
