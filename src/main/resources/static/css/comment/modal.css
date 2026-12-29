@@ -21,7 +21,8 @@
     margin: 5vh auto;
     padding: 20px;
     border-radius: 16px;
-    background: white;
+    background: var(--surface-bg);
+    color: var(--text-primary);
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -86,6 +87,10 @@
 .comment-modal-actions {
     margin-left: auto;
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    white-space: nowrap;
     gap: 6px;
 }
 
@@ -164,6 +169,19 @@
     gap: 8px;
 }
 
+#commentModalCancel, .comment-composer #cancel {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 body.comment-modal-open {
     overflow: hidden;
 }
+
+.discussion-target {
+    outline: 2px solid var(--action-bg, #4272db);
+    outline-offset: -2px;
+    border-radius: 10px;
+    scroll-margin-block: 5rem;
+}
+.comment-modal-reply-content [hidden] { display: none !important; }
