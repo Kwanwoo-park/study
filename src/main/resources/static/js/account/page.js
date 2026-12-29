@@ -48,6 +48,11 @@
         const action = actionTarget.dataset.action;
         const account = actionTarget.dataset.account;
 
+        if (action === 'rename' || action === 'delete') {
+            await manageAccount(action, account);
+            return;
+        }
+
         if (action === 'transfer-toggle') {
             toggleForm(`transferForm${account}`);
             return;
@@ -117,6 +122,43 @@
         } finally {
             isLoading = false;
         }
+    }
+
+    function canDelete(account) {
+        return account.amount === 0 &&
+            (account.accountType === 'DEPOSIT_WITHDRAWAL' || account.accountStatus === 'TERMINATED');
+    }
+
+    async function manageAccount(action, account) {
+        if (isTransferPage || isLoading) return;
+        const current = loadedAccounts.find(item => String(item.account) === account);
+        if (!current) return;
+
+        const number = formatAccountNumber(account);
+        let path, options;
+        if (action === 'rename') {
+            const name = window.prompt(`${number} 계좌의 새 이름을 입력해 주세요.`, current.name || '')?.trim();
+            if (name == null || name === current.name) return;
+            if (!name || name.length > 100) return alert('계좌 이름은 1~100자로 입력해 주세요.');
+            path = '/api/account/change/name';
+            options = {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({account, name})};
+        } else {
+            if (!canDelete(current) || !window.confirm(`${number} 계좌를 삭제할까요? 삭제한 계좌는 복구할 수 없습니다.`)) return;
+            path = `/api/account/delete?account=${encodeURIComponent(account)}`;
+            options = {method: 'DELETE'};
+        }
+
+        isLoading = true;
+        try {
+            const response = await fetch(path, {...options, credentials: 'include', redirect: 'error'});
+            const data = await response.json();
+            if (!response.ok || !(data.result > 0)) return alert(data.message || '계좌를 변경하지 못했습니다.');
+        } catch {
+            return alert('계좌 변경 결과를 확인하지 못했습니다. 목록을 새로고침해 주세요.');
+        } finally {
+            isLoading = false;
+        }
+        await loadAccounts();
     }
 
     async function createAccount() {
@@ -332,6 +374,13 @@
                     ${canTerminate ? renderTerminationButton(accountId, checkingAccounts, accountStatus) : ''}
                 </div>
             </div>
+            <details class="mt-2">
+                <summary>계좌 관리</summary>
+                <div class="account-action-group mt-2">
+                    <button type="button" class="btn btn-outline-secondary" data-action="rename" data-account="${accountId}">이름 변경</button>
+                    ${canDelete(account) ? `<button type="button" class="btn btn-outline-danger" data-action="delete" data-account="${accountId}">계좌 삭제</button>` : ''}
+                </div>
+            </details>
             ${canDeposit ? `<div class="account-transfer-form hidden" id="depositForm${accountId}">
                 <input type="number" class="form-control account-transfer-input" id="depositAmount${accountId}" min="10000" step="10000" placeholder="입금 금액">
                 <button type="button" class="btn btn-primary" data-action="deposit-submit" data-account="${accountId}">입금</button>

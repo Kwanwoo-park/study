@@ -141,3 +141,43 @@ test('the account page shares a submission lock and refreshes only confirmed tra
     assert.deepEqual(refreshes, ['/api/account/list', '/api/account/list']);
     assert.deepEqual(alerts, ['잔액 부족', '입금 결과 메시지가 없습니다', '거래 결과 메시지가 없습니다']);
 });
+
+test('own account management trims names and deletes only empty checking or terminated accounts', async () => {
+    const list = [
+        {account: '1', accountStatus: 'ACTIVE', accountType: 'DEPOSIT_WITHDRAWAL', amount: 0},
+        {account: '2', accountStatus: 'ACTIVE', accountType: 'DEPOSIT_WITHDRAWAL', amount: 10000},
+        {account: '3', accountStatus: 'ACTIVE', accountType: 'TIME_DEPOSIT', amount: 0},
+        {account: '4', accountStatus: 'TERMINATED', accountType: 'TIME_DEPOSIT', amount: 0}
+    ];
+    const fields = {}, requests = [];
+    const element = () => ({
+        value: '', classList: {toggle() {}}, children: [],
+        addEventListener(event, listener) { this[event] = listener; },
+        append(child) { this.children.push(child); }
+    });
+    const window = {
+        AccountFormat: {formatAccountNumber: String, formatAmount: String, escapeHtml: String},
+        addEventListener(event, listener) { this[event] = listener; },
+        prompt: () => '  저축  ', confirm: () => true,
+    };
+    runInNewContext(readFileSync('src/main/resources/static/js/account/page.js', 'utf8'), {
+        window, alert: assert.fail,
+        document: {getElementById: id => fields[id] ??= element(), createElement: element, querySelector: () => ({dataset: {}})},
+        fetch: async (path, options) => {
+            if (options.method) requests.push([options.method, path, options.body]);
+            return {ok: true, json: async () => ({result: 10, list})};
+        },
+    });
+    await window.load();
+    const rows = fields.accountPageBody.children[0].children;
+    assert.deepEqual(rows.map(row => row.innerHTML.includes('data-action="delete"')), [true, false, false, true]);
+    const submit = (action, account) => fields.accountPageBody.click({target: {closest: () => ({dataset: {action, account}})}});
+    await submit('rename', '2');
+    await submit('delete', '2');
+    await submit('delete', '3');
+    await submit('delete', '1');
+    assert.deepEqual(requests, [
+        ['PATCH', '/api/account/change/name', JSON.stringify({account: '2', name: '저축'})],
+        ['DELETE', '/api/account/delete?account=1', undefined]
+    ]);
+});
