@@ -23,11 +23,13 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import spring.study.admin.config.BugAdminSecurityConfig;
 import spring.study.admin.config.IpBlockSecurityConfig;
+import spring.study.admin.entity.BlockedIp;
 import spring.study.admin.facade.AdminViewFacade;
 import spring.study.admin.facade.MobileAdminApiFacade;
 import spring.study.admin.component.ServiceReview;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.admin.service.IpBlockService;
+import spring.study.common.component.IpBlockClientAddress;
 import spring.study.admin.service.LoginMonitor;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.component.RateLimitTestConfig;
@@ -57,6 +59,7 @@ class MobileAdminControllerTest {
     @Autowired BugReportService bugs;
     @Autowired ServiceReview review;
     @Autowired LoginMonitor logins;
+    @Autowired IpBlockService blocks;
     MockMvc mvc;
 
     @BeforeEach
@@ -107,8 +110,18 @@ class MobileAdminControllerTest {
         mvc.perform(get("/admin/report/bugs").param("native", "1").with(operator))
                 .andExpect(status().isOk()).andExpect(cookie().exists("ADMIN-BUG-CSRF"))
                 .andExpect(jsonPath("$.token").isNotEmpty());
-        mvc.perform(get("/admin/ip-blocks").param("native", "1").with(operator))
+        when(blocks.previousAutomaticBlocks()).thenReturn(List.of(
+                new BlockedIp("192.0.2.1", null, "LOGIN_FAILURES", "/login", 401)));
+        mvc.perform(get("/admin/ip-blocks").param("native", "1").with(operator)
+                        .header("X-Forwarded-For", "192.0.2.9"))
                 .andExpect(status().isOk()).andExpect(cookie().exists("ADMIN-IP-BLOCK-CSRF"))
+                .andExpect(jsonPath("$.connection.ignoredHeaders").value(true))
+                .andExpect(jsonPath("$.connection.route").isNotEmpty())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.list").isEmpty()).andExpect(jsonPath("$.result").value(10))
+                .andExpect(jsonPath("$.previousBlocks[0].rule").value("LOGIN_FAILURES"))
+                .andExpect(jsonPath("$.previousBlocks[0].ipAddress").value("192.0.2.1"))
+                .andExpect(jsonPath("$.previousBlocks[0].requestPath").doesNotExist())
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
@@ -131,6 +144,7 @@ class MobileAdminControllerTest {
         @Bean BugReportService bugs() { return mock(BugReportService.class); }
         @Bean NotificationService notifications() { return mock(NotificationService.class); }
         @Bean IpBlockService blocks() { return mock(IpBlockService.class); }
+        @Bean IpBlockClientAddress clientAddress() { return new IpBlockClientAddress(List.of()); }
         @Bean EmailVerificationService emails() { return mock(EmailVerificationService.class); }
         @Bean ServiceReview review() { return mock(ServiceReview.class); }
         @Bean LoginMonitor logins() { return mock(LoginMonitor.class); }

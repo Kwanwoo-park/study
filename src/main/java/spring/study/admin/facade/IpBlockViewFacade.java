@@ -23,13 +23,8 @@ public class IpBlockViewFacade {
     private final IpBlockClientAddress clientAddress;
     private final EmailVerificationService emailVerification;
 
-    public record Connection(String peer, String client, String route, String policy, boolean ignoredHeaders) {}
-
-    public Connection connection(HttpServletRequest request) {
-        IpBlockClientAddress.Origin origin = clientAddress.origin(request);
-        return new Connection(ClientIpResolver.canonicalAddress(request.getRemoteAddr()), origin.address(),
-                origin.route().description, clientAddress.policyDescription(),
-                origin.route() == IpBlockClientAddress.Route.IGNORED_HEADER);
+    public IpBlockClientAddress.Connection connection(HttpServletRequest request) {
+        return clientAddress.connection(request);
     }
 
     public String list(Model model, HttpServletResponse response) {

@@ -1,8 +1,11 @@
 package spring.study.admin.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.admin.config.AdminSessionCheck;
 import spring.study.admin.facade.MobileAdminApiFacade;
+import spring.study.common.component.IpBlockClientAddress;
+import spring.study.member.entity.Member;
 import spring.study.report.facade.BugReportApiFacade;
 
 /** Read models for screens otherwise rendered by Thymeleaf. Writes stay on the original controllers. */
@@ -18,9 +23,11 @@ import spring.study.report.facade.BugReportApiFacade;
 @RequestMapping(value = "/admin", params = "native=1")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
+@Slf4j
 public class MobileAdminController {
     private final MobileAdminApiFacade mobile;
     private final BugReportApiFacade bugs;
+    private final IpBlockClientAddress clientAddress;
 
     @AdminSessionCheck.Required
     @GetMapping("/login-security")
@@ -58,8 +65,11 @@ public class MobileAdminController {
     }
 
     @GetMapping("/ip-blocks")
-    public ResponseEntity<?> blocks(CsrfToken csrf) {
-        return mobile.blocks(csrf.getToken());
+    public ResponseEntity<?> blocks(CsrfToken csrf, HttpServletRequest request) {
+        if (request.getUserPrincipal() instanceof Authentication auth && auth.getPrincipal() instanceof Member viewer) {
+            log.info("Admin privacy access action=connection-and-block-list adminId={}", viewer.getId());
+        }
+        return mobile.blocks(csrf.getToken(), clientAddress.connection(request));
     }
 
     @GetMapping("/service-review")

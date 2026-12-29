@@ -28,6 +28,13 @@ public class IpBlockClientAddress {
     }
 
     public record Origin(String address, Route route) {}
+    public record Connection(String peer, String client, String route, String policy, boolean ignoredHeaders) {}
+
+    public Connection connection(HttpServletRequest request) {
+        Origin resolved = origin(request);
+        return new Connection(ClientIpResolver.canonicalAddress(request.getRemoteAddr()), resolved.address(),
+                resolved.route().description, policyDescription(), resolved.route() == Route.IGNORED_HEADER);
+    }
 
     public IpBlockClientAddress(List<String> proxies) {
         this(proxies, false, FORWARDED_FOR);

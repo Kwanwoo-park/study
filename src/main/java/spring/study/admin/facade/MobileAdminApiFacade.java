@@ -1,6 +1,7 @@
 package spring.study.admin.facade;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -10,9 +11,11 @@ import org.springframework.stereotype.Service;
 import spring.study.account.entity.AccountTransactionType;
 import spring.study.admin.component.ServiceReview;
 import spring.study.admin.dto.SystemIncidentResponseDto;
+import spring.study.admin.entity.BlockedIp;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.admin.service.AccountFlowService;
 import spring.study.admin.service.IpBlockService;
+import spring.study.common.component.IpBlockClientAddress;
 import spring.study.admin.service.LoginMonitor;
 import spring.study.admin.service.SystemIncidentService;
 import spring.study.common.dto.PageView;
@@ -72,8 +75,19 @@ public class MobileAdminApiFacade {
 
     private record BlockedEmail(String email, Instant blockedAt) {}
 
-    public ResponseEntity<?> blocks(String token) {
-        return ApiResponses.ok(Map.of("token", token, "list", blocks.list(),
+    private record PreviousBlock(String ipAddress, LocalDateTime blockedAt, String rule,
+                                 Integer firstErrorStatus, String firstErrorPath, Integer httpStatus, String requestPath) {
+        static PreviousBlock from(BlockedIp row) {
+            boolean showErrors = row.getFirstErrorAt() != null;
+            return new PreviousBlock(row.getIpAddress(), row.getBlockedAt(), row.getRule(),
+                    showErrors ? row.getFirstErrorStatus() : null, showErrors ? row.getFirstErrorPath() : null,
+                    showErrors ? row.getHttpStatus() : null, showErrors ? row.getRequestPath() : null);
+        }
+    }
+
+    public ResponseEntity<?> blocks(String token, IpBlockClientAddress.Connection connection) {
+        return ApiResponses.ok(Map.of("token", token, "list", blocks.list(), "connection", connection,
+                "previousBlocks", blocks.previousAutomaticBlocks().stream().map(PreviousBlock::from).toList(),
                 "emailBlocks", emails.listBlockedEmails().stream()
                         .map(row -> new BlockedEmail(row.getBlockedEmail(), row.getBlockedAt())).toList()));
     }
