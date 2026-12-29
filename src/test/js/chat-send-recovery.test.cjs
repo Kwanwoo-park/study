@@ -12,7 +12,7 @@ const accepted = {ok: true, json: async () => ({result: 1})};
 function setup(fetch) {
     const nodes = new Map();
     function getElementById(id) {
-        if (!nodes.has(id)) nodes.set(id, {value: '', listeners: {}, append() {}, setAttribute() {},
+        if (!nodes.has(id)) nodes.set(id, {value: '', listeners: {}, dataset: {}, append() {}, setAttribute() {},
             addEventListener(name, handler) { this.listeners[name] = handler; }});
         return nodes.get(id);
     }
@@ -24,7 +24,7 @@ function setup(fetch) {
     const context = vm.createContext({
         document: {getElementById, createElement: () => getElementById('stub'), body: getElementById('body'),
             addEventListener() {}, querySelector: selector => getElementById(selector.replace(/^#/, ''))},
-        fetch, crypto: {randomUUID: () => 'd52238ca-8cbd-4c06-b8cf-7c61f502e204'}, console,
+        fetch, URLSearchParams, crypto: {randomUUID: () => 'd52238ca-8cbd-4c06-b8cf-7c61f502e204'}, console,
         addEventListener() {}, SockJS: function () {}, Stomp: {over: () => socket},
         setTimeout: callback => { const id = Symbol(); timers.set(id, callback); return id; },
         clearTimeout: id => timers.delete(id)
@@ -39,6 +39,24 @@ function setup(fetch) {
         runTimer: () => timers.values().next().value()
     };
 }
+
+test('leaving warns about last-member deletion and cancellation keeps the room intact', async () => {
+    const changes = [];
+    const app = setup(async (url, options) => {
+        changes.push([url, options.method]);
+        return accepted;
+    });
+    app.context.location = {replace: path => changes.push(path)};
+    app.context.confirm = question => {
+        assert.match(question, /마지막 참여자.*메시지.*첨부 사진.*삭제/);
+        return false;
+    };
+    await app.context.quit();
+    assert.deepEqual(changes, []);
+    app.context.confirm = () => true;
+    await app.context.quit();
+    assert.deepEqual(changes, [['/api/chat/rooms/room-1/membership', 'DELETE'], '/chat/chatList']);
+});
 
 test('a missing storage receipt enables retry with the original ID, without checking the text again', async () => {
     const checks = [];

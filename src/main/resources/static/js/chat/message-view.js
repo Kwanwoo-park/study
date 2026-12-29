@@ -392,9 +392,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
             }
 
             if (scope === 'ME') {
-                window.ChatQuotes?.invalidate(messageId);
-                removeChatMessageRow(messageId);
-                window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: {roomId, id: messageId, action: 'DELETED_FOR_ME'}}));
+                applyEvent({id: messageId, action: 'HIDDEN'});
             } else if (json.event) {
                 applyEvent(json.event);
             }
@@ -405,6 +403,15 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
 
     function applyEvent(event) {
         if (!event || !event.id) return;
+
+        if (event.action === 'HIDDEN') {
+            window.ChatQuotes?.invalidate(event.id);
+            removeChatMessageRow(event.id);
+            window.dispatchEvent(new CustomEvent('chat:room-details-change', {
+                detail: {roomId, id: event.id, action: 'DELETED_FOR_ME'}
+            }));
+            return;
+        }
 
         if (event.action === 'DELETED_FOR_ALL') {
             window.ChatQuotes?.invalidate(event.id);

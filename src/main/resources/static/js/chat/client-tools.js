@@ -31,22 +31,24 @@
         if (response.headers.get('content-type')?.includes('json')) return response.json();
     }
 
+    function actionButton(action, run) {
+        const button = document.createElement('button');
+        button.className = 'btn btn-sm btn-outline-primary';
+        button.type = 'button';
+        button.textContent = action;
+        button.onclick = async () => {
+            button.disabled = true;
+            try { await run(); } finally { button.disabled = false; }
+        };
+        return button;
+    }
+
     function row(label, action, run) {
         const line = document.createElement('div');
         const name = document.createElement('span');
         name.textContent = label;
         line.append(name);
-        if (action) {
-            const button = document.createElement('button');
-            button.className = 'btn btn-sm btn-outline-primary';
-            button.type = 'button';
-            button.textContent = action;
-            button.onclick = async () => {
-                button.disabled = true;
-                try { await run(); } finally { button.disabled = false; }
-            };
-            line.append(button);
-        }
+        if (action) line.append(actionButton(action, run));
         return line;
     }
 
@@ -175,9 +177,7 @@
     };
 
     const callsStatus = get('room-calls-status');
-    const outcome = {DIALING:'발신 중', INVITED:'수신 중', ACTIVE:'통화 중', MISSED:'부재중', REJECTED:'거절',
-        UNANSWERED:'응답 없음', ENDED:'종료', LEFT:'나감', DISCONNECTED:'연결 끊김', REJECT:'거절'};
-    function join(call) {
+    function join(call, listenOnly = false) {
         const client = window.audioCallClient;
         if (!client || client.busy(call.id)) {
             callsStatus.textContent = '현재 통화를 마친 뒤 참여해 주세요.';
@@ -185,28 +185,25 @@
         }
         if (call.takeover && !confirm('다른 기기에서 통화를 종료하고 이 브라우저로 이어받을까요?')) return;
         get('chat-details-close').click();
-        client.join(call);
+        return client.join(call, listenOnly);
     }
     async function calls() {
         const live = get('room-live-calls');
-        const history = get('room-call-list');
         const refresh = get('room-calls-refresh');
         if (refresh.disabled) return;
         refresh.disabled = true;
         live.replaceChildren();
-        history.replaceChildren();
         callsStatus.textContent = '통화 정보를 확인하고 있어요.';
         try {
-            const [active, entries] = await Promise.all([request(base + '/active-call'), request('/api/chat/client/calls')]);
-            live.replaceChildren(...active.map(call => row((call.video ? '영상' : '음성') + ' · ' + call.joined.join(', '),
-                call.takeover ? '이어받기' : '참여', () => join(call))));
+            const active = await request(base + '/active-call');
+            for (const call of active) {
+                const line = row((call.video ? '영상' : '음성') + ' · ' + call.joined.join(', '),
+                    call.takeover ? '이어받기' : '참여', () => join(call));
+                line.append(actionButton('듣기만', () => join(call, true)));
+                live.append(line);
+            }
             if (!active.length) live.textContent = '진행 중인 통화가 없어요.';
-            const mine = entries.filter(entry => entry.roomId === room);
-            callsStatus.textContent = mine.length ? '최근 통화 중 이 방의 기록' : '이 방의 통화 기록이 없어요.';
-            history.replaceChildren(...mine.map(item => row([
-                new Date(item.startedAt).toLocaleString('ko-KR'), item.video ? '영상' : '음성',
-                item.outgoing ? '발신' : '수신', outcome[item.outcome] || item.outcome
-            ].join(' · '))));
+            callsStatus.textContent = '';
         } catch (error) { callsStatus.textContent = error.message; }
         finally { refresh.disabled = false; }
     }
@@ -223,25 +220,88 @@
         lastTyping = Date.now();
         request(base + '/typing', 'POST').catch(() => {});
     });
+    function showHint(text) {
+        if (document.hidden) return;
+        const hint = get('chat-typing');
+        hint.textContent = text;
+        hint.hidden = false;
+        clearTimeout(clearHint);
+        clearHint = setTimeout(() => { hint.hidden = true; }, 3500);
+    }
+
+    let observer, checkpoint, cursor, syncing = false, syncAgain = false, retry, syncTimer;
+    function observeChanges(callback) {
+        observer = callback;
+        scheduleSync();
+        // Start before loading history. A failed initial request requires a fresh snapshot.
+        checkpoint = request('/api/chat/sync').then(page => { cursor = page.nextCursor; }).catch(() => {});
+    }
+    function dispatch(event, replay) {
+        if (event.roomId !== room) return;
+        if (event.action === 'CALL_TAKEN') window.audioCallClient?.taken(event.id);
+        if (event.action === 'DRAFT' && !saving && get('room-draft').open) {
+            request(base + '/draft').then(latest => {
+                if (draft && latest.revision > draft.revision)
+                    draftStatus.textContent = '다른 기기에서 초안이 변경됐어요. 새로고침해 주세요.';
+            }).catch(() => {});
+        }
+        if (event.action === 'TYPING' && !event.mine) showHint((event.actor || '상대방') + '님이 입력 중…');
+        if (event.action === 'READ' && !event.mine) showHint((event.actor || '상대방') + '님이 읽었습니다.');
+        if (event.action === 'REACTION' && !event.mine) showHint('메시지 반응이 변경됐습니다.');
+        return observer?.(event, replay);
+    }
+    async function sync() {
+        if (!observer) return;
+        if (syncing) { syncAgain = true; return; }
+        syncing = true;
+        clearTimeout(retry);
+        try {
+            await checkpoint;
+            do {
+                syncAgain = false;
+                const page = await request('/api/chat/sync' + (cursor == null ? '' : '?cursor=' + cursor));
+                if (cursor == null || page.reset) await observer({action: 'RESET'}, true);
+                else for (const event of page.events) await dispatch(event, true);
+                cursor = page.nextCursor;
+                if (page.hasMore) syncAgain = true;
+            } while (syncAgain);
+        } catch {
+            if (!document.hidden) retry = setTimeout(sync, 5000);
+        } finally { syncing = false; }
+    }
     function connect(socket) {
         socket.subscribe('/user/queue/chat-events', frame => {
             const event = JSON.parse(frame.body);
-            if (event.roomId !== room) return;
-            if (event.action === 'CALL_TAKEN') window.audioCallClient?.taken(event.id);
-            if (event.action === 'DRAFT' && !saving && get('room-draft').open) {
-                request(base + '/draft').then(latest => {
-                    if (draft && latest.revision > draft.revision)
-                        draftStatus.textContent = '다른 기기에서 초안이 변경됐어요. 새로고침해 주세요.';
-                }).catch(() => {});
+            // Revisions are per account, including changes in rooms we do not display.
+            if (event.cursor > 0 && observer) {
+                if (event.cursor <= cursor) return;
+                if (syncing || event.cursor !== cursor + 1) {
+                    if (event.action === 'HIDDEN') dispatch(event, false);
+                    sync();
+                    return;
+                }
+                cursor = event.cursor;
             }
-            if (event.action !== 'TYPING' || event.mine || document.hidden) return;
-            const hint = get('chat-typing');
-            hint.textContent = (event.actor || '상대방') + '님이 입력 중…';
-            hint.hidden = false;
-            clearTimeout(clearHint);
-            clearHint = setTimeout(() => { hint.hidden = true; }, 3500);
+            dispatch(event, false);
         });
+        sync();
     }
+    function stopSyncTimer() {
+        clearTimeout(retry);
+        clearInterval(syncTimer);
+    }
+    function scheduleSync() {
+        stopSyncTimer();
+        // A lost final change creates no gap for the socket to detect.
+        if (observer && !document.hidden) syncTimer = setInterval(sync, 45000);
+    }
+    function resumeSync() {
+        scheduleSync();
+        if (!document.hidden) sync();
+    }
+    document.addEventListener('visibilitychange', resumeSync);
+    window.addEventListener('pageshow', event => { if (event.persisted) resumeSync(); });
+    window.addEventListener('pagehide', stopSyncTimer);
     async function online() {
         const label = get('room-online');
         if (document.hidden) return;
@@ -257,7 +317,7 @@
     }
     window.addEventListener('pagehide', close);
     window.chatRoomTools = {
-        connect, close,
+        connect, close, observeChanges,
         refresh() {
             clearInterval(onlineTimer);
             online();

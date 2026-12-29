@@ -16,16 +16,20 @@ function room(fetch) {
     }
     get('room').value = 'team';
     const delays = [];
-    const window = {addEventListener() {}};
+    const window = new EventTarget();
+    const document = Object.assign(new EventTarget(), {getElementById: get, querySelectorAll: () => []});
+    const timers = new Map();
     vm.runInNewContext(source, {
-        window, document: {getElementById: get}, fetch, Blob, crypto: require('node:crypto').webcrypto,
+        window, document, fetch, Blob, crypto: require('node:crypto').webcrypto,
         confirm: () => true, clearTimeout() {},
+        setInterval(callback, millis) { timers.set(millis, callback); return millis; },
+        clearInterval(millis) { timers.delete(millis); },
         setTimeout(callback, millis) {
             delays.push(millis);
             if (millis < 3500) callback();
         }
     });
-    return {get, window, delays};
+    return {get, window, document, timers, delays};
 }
 
 test('a draft conflict keeps unsent text and requires a fresh revision before saving', async () => {
@@ -84,4 +88,60 @@ test('room events filter unrelated calls and the current user’s typing', () =>
     receive({action: 'TYPING', actor: '참여자'});
     assert.equal(get('chat-typing').hidden, false);
     assert.match(get('chat-typing').textContent, /참여자/);
+});
+
+test('live account events advance across other rooms and replay missed revisions on reconnect', async () => {
+    const pages = [
+        {nextCursor: 3, events: []},
+        {nextCursor: 3, events: []},
+        {nextCursor: 6, hasMore: true, events: [{cursor: 6, action: 'REACTION', id: 'a', roomId: 'team'}]},
+        {nextCursor: 7, events: [{cursor: 7, action: 'READ', mine: true, id: 'b', roomId: 'team'}]},
+        {nextCursor: 50, reset: true, events: []}
+    ];
+    const requests = [], actions = [];
+    const {window} = room(async url => {
+        requests.push(url);
+        return Response.json(pages.shift());
+    });
+    const tools = window.chatRoomTools;
+    let receive;
+    const socket = {subscribe(_, callback) { receive = event => callback({body: JSON.stringify(event)}); }};
+    tools.observeChanges(event => actions.push(event.action));
+    tools.connect(socket);
+    await new Promise(setImmediate);
+    receive({cursor: 4, action: 'READ', roomId: 'other'});
+    receive({cursor: 5, action: 'HIDDEN', roomId: 'team', id: 'a'});
+    tools.connect(socket);
+    await new Promise(setImmediate);
+    tools.connect(socket);
+    await new Promise(setImmediate);
+    assert.deepEqual(actions, ['HIDDEN', 'REACTION', 'READ', 'RESET']);
+    assert.deepEqual(requests, ['', '?cursor=3', '?cursor=5', '?cursor=6', '?cursor=7'].map(s => '/api/chat/sync' + s));
+});
+
+test('a visible room recovers a lost final update without another socket event', async () => {
+    const pages = [
+        {nextCursor: 7, events: []},
+        {nextCursor: 7, events: []},
+        {nextCursor: 8, events: [{cursor: 8, roomId: 'team', action: 'UPDATED'}]},
+        {nextCursor: 8, events: []}
+    ];
+    const actions = [];
+    const {window, document, timers} = room(async () => Response.json(pages.shift()));
+    window.chatRoomTools.observeChanges(event => actions.push(event.action));
+    window.chatRoomTools.connect({subscribe() {}});
+    await new Promise(setImmediate);
+    assert.deepEqual(actions, []);
+    await timers.get(45000)();
+    assert.deepEqual(actions, ['UPDATED']);
+    document.hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(timers.size, 0);
+    document.hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise(setImmediate);
+    assert.equal(pages.length, 0);
+    assert.equal(timers.size, 1);
+    window.dispatchEvent(new Event('pagehide'));
+    assert.equal(timers.size, 0);
 });

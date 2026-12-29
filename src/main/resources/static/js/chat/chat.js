@@ -90,7 +90,45 @@ container.addEventListener('scroll', () => {
     markCurrentRoomRead();
 })
 
+const hiddenMessages = new Set();
+window.chatRoomTools?.observeChanges?.(applyAccountChange);
 const roomMembership = prepareRoom();
+
+function applyAccountChange(event, replay) {
+    const id = event.id;
+    if (event.action === 'RESET') return loadHistory({reset: true});
+    if (event.action === 'ROOM' && replay) return refreshCallAvailability();
+    if (event.action === 'LEFT' && event.mine) {
+        window.location.replace('/chat/chatList');
+        return;
+    }
+    if (!id) return;
+    if (event.action === 'HIDDEN') {
+        hiddenMessages.add(id);
+        messageView.applyEvent(event);
+    } else if (event.action === 'READ' && event.mine) {
+        const time = document.getElementById('chat-message-' + id)?.dataset.messageTime;
+        if (time && (!lastKnownReadAt || Date.parse(time) >= Date.parse(lastKnownReadAt))) {
+            lastReadId = id;
+            lastKnownReadAt = time;
+            messageView.refresh();
+        }
+    } else if (event.action === 'REACTION') {
+        window.refreshChatReactions?.(id);
+    } else if (replay && event.action === 'DELETED_FOR_ALL') {
+        messageView.applyEvent(event);
+    } else if (replay && event.action === 'UPDATED' && document.getElementById('chat-message-' + id)) {
+        return refreshEditedMessage(id);
+    }
+}
+
+async function refreshEditedMessage(id) {
+    const response = await fetchRead('/api/chat/message/' + encodeURIComponent(id) + '/reference?roomId=' + encodeURIComponent(roomId));
+    if (response.status === 404) return;
+    if (!response.ok) throw new Error('수정된 메시지를 불러오지 못했습니다.');
+    const {message} = await response.json();
+    if (!hiddenMessages.has(id)) messageView.applyEvent({...message, action: 'UPDATED'});
+}
 
 function prepareRoom() {
     if (flag !== 'true') {
@@ -98,7 +136,12 @@ function prepareRoom() {
         return Promise.resolve(true);
     }
     return updateMembership('PUT').then(joined => {
-        if (joined) connectChatSocket();
+        if (joined) {
+            document.getElementById('audio-call-start').disabled = false;
+            document.getElementById('video-call-start').disabled = false;
+            connectChatSocket();
+            refreshCallAvailability();
+        }
         return joined;
     });
 }
@@ -195,6 +238,7 @@ function deactivateChatPresence() {
 
 function onMessageReceived(e) {
     const json = JSON.parse(e.body);
+    if (json.type === 'ENTER' || json.type === 'QUIT') refreshCallAvailability();
 
     if (json.action === 'POLL_UPDATED') {
         window.dispatchEvent(new Event('chat:polls-updated'));
@@ -209,8 +253,25 @@ function onMessageReceived(e) {
     window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: {roomId, type: json.type}}));
 }
 
-async function loadHistory({previous = false} = {}) {
-    if (loadingHistory || (previous && !nextCursor)) return;
+let membershipVersion = 0;
+async function refreshCallAvailability() {
+    const version = ++membershipVersion;
+    try {
+        const response = await fetchRead('/api/chat/rooms/' + encodeURIComponent(roomId) + '/details');
+        if (!response.ok) return;
+        const details = await response.json();
+        if (version !== membershipVersion) return;
+        for (const id of ['audio-call-start', 'video-call-start']) {
+            document.getElementById(id).hidden = details.participants.length < 2;
+        }
+    } catch { /* Keep the last known membership until the next refresh. */ }
+}
+
+async function loadHistory({previous = false, reset = false} = {}) {
+    if (loadingHistory || (previous && !nextCursor)) {
+        if (reset) throw new Error('이전 내역을 불러오는 중입니다.');
+        return;
+    }
     loadingHistory = true;
     try {
         const path = previous ? 'previous/load' : 'load';
@@ -220,10 +281,16 @@ async function loadHistory({previous = false} = {}) {
         const data = await response.json();
         if (pageLeaving) return;
         if (!response.ok || !(data.result > 0)) {
+            if (reset) throw new Error('최신 대화 내역을 확인할 수 없습니다.');
             alert('다시 시도하여주십시오');
             return;
         }
 
+        if (reset) {
+            document.querySelector('.list-group-flush').replaceChildren();
+            renderedMessageIds.clear();
+            latestMessage = null;
+        }
         if (!previous) {
             lastKnownReadAt = data.lastReadAt || '';
             lastReadId = data.lastReadId || '';
@@ -231,10 +298,12 @@ async function loadHistory({previous = false} = {}) {
         before = data.before || null;
         const oldHeight = container.scrollHeight;
         prependMessages(data);
+        if (!previous) window.fnNotificationArrived?.();
         nextCursor = data.nextCursor;
         if (previous) container.scrollTop = container.scrollHeight - oldHeight;
         else scrollToBottom();
     } catch (error) {
+        if (reset) throw error;
         console.error('로드 오류', error);
     } finally {
         loadingHistory = false;
@@ -296,7 +365,8 @@ function send(e) {
 }
 
 async function quit() {
-    if (await updateMembership('DELETE')) history.back();
+    if (!confirm('이 채팅방에서 나갈까요? 마지막 참여자가 나가면 채팅방과 모든 메시지, 첨부 사진이 삭제됩니다.')) return;
+    if (await updateMembership('DELETE')) window.location.replace('/chat/chatList');
 }
 
 function sendChatFrame(destination, payload) {
@@ -359,6 +429,7 @@ async function jumpToChatReference(id) {
         }
         if (!response.ok) throw new Error('메시지를 불러오지 못했습니다.');
         const {message, img} = await response.json();
+        if (hiddenMessages.has(id)) return;
         if (!document.getElementById('chat-message-' + id)) {
             const list = document.querySelector('.list-group-flush');
             renderedMessageIds.add(id);
@@ -394,6 +465,7 @@ const renderedMessageIds = new Set();
 function trackRenderedMessage(data) {
     if (!data || !data.id) return true;
     sender.acknowledge(data);
+    if (hiddenMessages.has(data.id)) return false;
     if (renderedMessageIds.has(data.id)) return false;
 
     renderedMessageIds.add(data.id);
