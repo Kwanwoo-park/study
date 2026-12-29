@@ -90,8 +90,7 @@ public class MemoDraftService {
     public MemoDraft retry(MemoDraft draft) {
         long delay = Math.min(properties.getRetryMaxMs(), 1000L << Math.min(draft.attempts(), 16));
 
-        return new MemoDraft(draft.memo(), draft.ownerId(), draft.persistedVersion(), draft.dirtySince(), draft.changedAt(),
-                System.currentTimeMillis() + delay, draft.attempts() + 1, draft.deleted(), draft.conflicted(), draft.operationKey());
+        return draft.retryAt(System.currentTimeMillis() + delay);
     }
 
     private <T> T redis(Supplier<T> operation) {

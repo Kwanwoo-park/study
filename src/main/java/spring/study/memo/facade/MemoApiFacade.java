@@ -2,6 +2,7 @@ package spring.study.memo.facade;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,7 @@ import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoSettingsRequestDto;
 import spring.study.memo.dto.MemoSaveStatusDto;
+import spring.study.memo.dto.MemoText;
 import spring.study.memo.entity.Memo;
 import spring.study.memo.entity.MemoColor;
 import spring.study.memo.service.MemoDraftService;
@@ -29,11 +31,10 @@ import spring.study.member.entity.Role;
 import spring.study.studio.work.SharedNotes;
 
 import java.net.URI;
-import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.dao.DataAccessException;
+import java.util.function.UnaryOperator;
 
 @Service
 @RequiredArgsConstructor
@@ -44,10 +45,7 @@ public class MemoApiFacade {
     private final SharedNotes sharedNotes;
 
     public ResponseEntity<?> csrf(CsrfToken token) {
-        return ApiResponses.ok(Map.of(
-                "headerName", token.getHeaderName(),
-                "token", token.getToken()
-        ));
+        return ApiResponses.csrf(token);
     }
 
     public ResponseEntity<Payload<MemoPageDto>> list(Member member, String query, boolean pinnedOnly, MemoColor color, int page) {
@@ -113,17 +111,15 @@ public class MemoApiFacade {
         draftService.requireDurability();
 
         Optional<MemoResponseDto> existing = memoService.findCreated(request.creationKey(), member);
-        String title = title(request.title());
-        String content = content(request.content());
-
-        validateText(title, content);
+        MemoText text = MemoText.fromInput(request.title(), request.content());
+        text.validateLength();
 
         if (request.color() == null)
             throw new IllegalArgumentException("메모 색상을 선택해 주세요");
         // Allocate a stable id once; the automatic body save itself stays in Redis.
         // This service transaction commits before Redis publishes a due job.
         MemoResponseDto created = existing.orElseGet(() -> {
-            MemoRequestDto initial = new MemoRequestDto(draftOnly ? "제목 없는 메모" : title, draftOnly ? "" : content,
+            MemoRequestDto initial = new MemoRequestDto(draftOnly ? MemoText.UNTITLED : text.title(), draftOnly ? "" : text.content(),
                     request.color(), request.pinned(), null, request.creationKey(), null);
             return memoService.create(initial, member);
         });
@@ -139,10 +135,10 @@ public class MemoApiFacade {
             }
 
             MemoDraft draft = MemoDraft.persisted(created, member.getId());
-            boolean initialBody = created.version() == 0 && created.content().isEmpty() && created.title().equals("제목 없는 메모");
+            boolean initialBody = created.version() == 0 && created.content().isEmpty() && created.title().equals(MemoText.UNTITLED);
 
             if (draftOnly && (existing.isEmpty() || initialBody))
-                draft = change(draft, title, content, request.color(), request.pinned(), request.operationKey());
+                draft = draft.edit(text, request.color(), request.pinned(), request.operationKey());
 
             draftService.store(draft, token);
 
@@ -177,7 +173,7 @@ public class MemoApiFacade {
         draftService.requireDurability();
         return draftService.withLock(id, token -> {
             MemoDraft current = editable(id, member, request.version(), request.operationKey());
-            MemoDraft changed = change(current, title(request.title()), content(request.content()),
+            MemoDraft changed = current.edit(MemoText.fromInput(request.title(), request.content()),
                     current.memo().color(), current.memo().pinned(), request.operationKey());
             draftService.store(changed, token);
             return new DraftEdit(current, changed);
@@ -185,29 +181,22 @@ public class MemoApiFacade {
     }
 
     public ResponseEntity<Payload<MemoResponseDto>> update(Long id, MemoRequestDto request, Member member) {
-        requireMember(member);
-
-        return draftService.withLock(id, token -> {
-            MemoDraft current = editable(id, member, request.version(), request.operationKey());
-            MemoDraft changed = change(current, title(request.title()), content(request.content()), request.color(), request.pinned(), request.operationKey());
-
-            draftService.requireDurability();
-            draftService.store(changed, token);
-
-            return persistResponse(changed, token);
-        });
+        return updateAndPersist(id, member, request.version(), request.operationKey(), draft ->
+                draft.edit(MemoText.fromInput(request.title(), request.content()), request.color(), request.pinned(), request.operationKey()));
     }
 
     public ResponseEntity<Payload<MemoResponseDto>> updateSettings(Long id, MemoSettingsRequestDto request, Member member) {
+        return updateAndPersist(id, member, request.version(), request.operationKey(), draft ->
+                draft.edit(new MemoText(draft.memo().title(), draft.memo().content()), request.color(), request.pinned(), request.operationKey()));
+    }
+
+    private ResponseEntity<Payload<MemoResponseDto>> updateAndPersist(
+            Long id, Member member, Long version, String operationKey, UnaryOperator<MemoDraft> edit) {
         requireMember(member);
-
         return draftService.withLock(id, token -> {
-            MemoDraft current = editable(id, member, request.version(), request.operationKey());
-            MemoDraft changed = change(current, current.memo().title(), current.memo().content(), request.color(), request.pinned(), request.operationKey());
-
+            MemoDraft changed = edit.apply(editable(id, member, version, operationKey));
             draftService.requireDurability();
             draftService.store(changed, token);
-
             return persistResponse(changed, token);
         });
     }
@@ -216,7 +205,7 @@ public class MemoApiFacade {
         requireMember(member);
         return draftService.withLock(id, token -> {
             MemoDraft draft = editable(id, member, version, null);
-            MemoDraft deleting = new MemoDraft(draft.memo(), draft.ownerId(), draft.persistedVersion(), System.currentTimeMillis(), System.currentTimeMillis(), 0, 0, true, false, draft.operationKey());
+            MemoDraft deleting = draft.markDeleted(System.currentTimeMillis());
 
             draftService.requireDurability();
             draftService.store(deleting, token);
@@ -282,7 +271,7 @@ public class MemoApiFacade {
                 throw new ResourceNotFoundException("메모가 삭제되었습니다");
             }
         } catch (BusinessStateException exception) {
-            draftService.store(new MemoDraft(draft.memo(), draft.ownerId(), draft.persistedVersion(), draft.dirtySince(), draft.changedAt(), 0, draft.attempts(), false, true, draft.operationKey()), token);
+            draftService.store(draft.markConflicted(), token);
 
             throw exception;
         } catch (ResourceNotFoundException exception) {
@@ -294,7 +283,7 @@ public class MemoApiFacade {
         }
 
         // Acknowledging also requires the lock, so an expired worker cannot erase a newer draft.
-        MemoDraft saved = new MemoDraft(draft.memo(), draft.ownerId(), draft.memo().version(), 0, 0, 0, 0, false, false, draft.operationKey());
+        MemoDraft saved = draft.acknowledged();
 
         draftService.store(saved, token);
 
@@ -336,49 +325,11 @@ public class MemoApiFacade {
         return draft;
     }
 
-    private MemoDraft change(MemoDraft draft, String title, String content, MemoColor color, boolean pinned, String operationKey) {
-        if (operationKey != null) {
-            UUID.fromString(operationKey);
-
-            if (operationKey.equals(draft.operationKey()))
-                return draft;
-        }
-
-        validateText(title, content);
-
-        if (color == null)
-            throw new IllegalArgumentException("메모 색상을 선택해 주세요");
-
-        MemoResponseDto memo = draft.memo();
-
-        if (memo.title().equals(title) && memo.content().equals(content) && memo.color() == color && memo.pinned() == pinned)
-            return new MemoDraft(memo, draft.ownerId(), draft.persistedVersion(), draft.dirtySince(), draft.changedAt(), draft.retryAt(), draft.attempts(), false, false, operationKey);
-
-        long now = System.currentTimeMillis();
-
-        return new MemoDraft(new MemoResponseDto(memo.id(), title, content, color, pinned, memo.version() + 1,
-                memo.createdAt(), LocalDateTime.now()), draft.ownerId(), draft.persistedVersion(),
-                draft.pending() ? draft.dirtySince() : now, now, draft.retryAt(), draft.attempts(), false, false, operationKey);
-    }
-
     private void requireMember(Member member) {
         if (member == null || member.getId() == null)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다");
 
         if (member.getRole() != Role.USER && member.getRole() != Role.ADMIN)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "메모를 사용할 수 없는 계정입니다");
-    }
-
-    private String title(String title) {
-        return title == null || title.isBlank() ? "제목 없는 메모" : title.strip();
-    }
-
-    private String content(String content) {
-        return content == null ? "" : content;
-    }
-
-    private void validateText(String title, String content) {
-        if (title.length() > 120 || content.length() > 20000)
-            throw new IllegalArgumentException("제목은 120자, 내용은 20,000자 이내로 작성해 주세요");
     }
 }

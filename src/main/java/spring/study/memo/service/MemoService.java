@@ -17,6 +17,7 @@ import spring.study.memo.dto.MemoPageDto;
 import spring.study.memo.dto.MemoRequestDto;
 import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.dto.MemoSummaryDto;
+import spring.study.memo.dto.MemoText;
 import spring.study.memo.dto.MemoDraft;
 import spring.study.memo.entity.Memo;
 import spring.study.memo.entity.MemoColor;
@@ -66,9 +67,7 @@ public class MemoService {
     @Transactional
     public MemoResponseDto create(MemoRequestDto request, Member member) {
         requireMember(member);
-        validate(request);
-
-        String memoTitle = title(request);
+        MemoText text = validateCreation(request);
 
         if (request.creationKey() != null)
             UUID.fromString(request.creationKey());
@@ -76,8 +75,8 @@ public class MemoService {
         MemoResponseDto result = new MemoResponseDto(memoRepository.saveAndFlush(Memo.builder()
                 .owner(member)
                 .creationKey(request.creationKey())
-                .title(memoTitle.isBlank() ? "제목 없는 메모" : memoTitle)
-                .content(content(request))
+                .title(text.title())
+                .content(text.content())
                 .color(request.color())
                 .pinned(request.pinned())
                 .build()));
@@ -164,23 +163,17 @@ public class MemoService {
             throw new AccessDeniedException("메모를 사용할 수 없는 계정입니다");
     }
 
-    private void validate(MemoRequestDto request) {
-        if (request == null || title(request).isBlank() && content(request).isBlank())
+    private MemoText validateCreation(MemoRequestDto request) {
+        if (request == null || (request.title() == null || request.title().isBlank())
+                && (request.content() == null || request.content().isBlank()))
             throw new IllegalArgumentException("제목이나 메모 내용을 입력해 주세요");
-        else if (request.title() != null && request.title().length() > 120)
+        if (request.title() != null && request.title().length() > MemoText.MAX_TITLE)
             throw new IllegalArgumentException("제목은 120자 이내로 입력해 주세요");
-        else if (content(request).length() > 20000)
+        if (request.content() != null && request.content().length() > MemoText.MAX_CONTENT)
             throw new IllegalArgumentException("메모는 20,000자 이내로 입력해 주세요");
-        else if (request.color() == null)
+        if (request.color() == null)
             throw new IllegalArgumentException("메모 색상을 선택해 주세요");
-    }
 
-    private String title(MemoRequestDto request) {
-        return request.title() == null ? "" : request.title().strip();
+        return MemoText.fromInput(request.title(), request.content());
     }
-
-    private String content(MemoRequestDto request) {
-        return request.content() == null ? "" : request.content();
-    }
-
 }
