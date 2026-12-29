@@ -66,6 +66,7 @@ import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.facade.ChatViewFacade;
 import spring.study.chat.service.ChatRoomMemberService;
+import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.comment.controller.CommentViewController;
 import spring.study.comment.service.CommentService;
@@ -692,6 +693,7 @@ class StandalonePageViewTest {
             return new spring.study.studio.StudioPage(mock(spring.study.studio.ops.Maintenance.class));
         }
         @Bean ChatRoomMemberService roomMembers() { return mock(ChatRoomMemberService.class); }
+        @Bean ChatMessageService chatMessages() { return mock(ChatMessageService.class); }
         @Bean ChatRoomService rooms() { return mock(ChatRoomService.class); }
         @Bean RooftopRoom rooftop() { return new RooftopRoom(mock(RooftopJournal.class)); }
         @Bean AccountFlowService accountFlow() { return mock(AccountFlowService.class); }

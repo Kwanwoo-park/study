@@ -19,6 +19,15 @@ public record ChatRoomRow(ChatRoom room, List<Member> participants, long unreadC
         return preview().stream().map(Member::getName).collect(Collectors.joining(" "));
     }
 
+    public String title() {
+        if (room.groupName() != null && !room.groupName().isBlank()) return room.groupName();
+        return participants.isEmpty() ? "1대1 대화" : previewName();
+    }
+
+    public String searchNames() {
+        return participants.stream().map(Member::getName).collect(Collectors.joining(" "));
+    }
+
     public String profileClass(int index) {
         return switch (participants.size()) {
             case 1 -> "profile";

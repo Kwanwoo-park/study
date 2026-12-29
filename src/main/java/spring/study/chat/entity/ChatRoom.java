@@ -118,7 +118,16 @@ public class ChatRoom implements Serializable {
         return directChat() ? null : name;
     }
 
+    // Legacy direct rooms store both addresses in the field used for lookup only.
+    public String getName() {
+        return directChat() ? "1대1 대화" : name;
+    }
+
     private boolean directChat() {
+        return isDirect(directRoom, name);
+    }
+
+    public static boolean isDirect(Boolean directRoom, String name) {
         return directRoom != null ? directRoom : name != null && LEGACY_DIRECT_NAME.matcher(name).matches();
     }
 }

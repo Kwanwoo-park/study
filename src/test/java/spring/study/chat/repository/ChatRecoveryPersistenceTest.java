@@ -78,6 +78,22 @@ class ChatRecoveryPersistenceTest {
     @Autowired private PlatformTransactionManager transactionManager;
 
     @Test
+    void legacyDirectRoomNamesStayPrivateEvenAfterTheOtherParticipantLeaves() {
+        Member viewer = chatMember("viewer", "01090100001");
+        Member peer = chatMember("peer", "01090100002");
+        ChatRoom room = em.persist(ChatRoom.builder().roomId("old-direct")
+                .name(viewer.getEmail() + " " + peer.getEmail()).count(1L).build());
+        roomMembers.save(viewer, room);
+        assertThat(room.allowsJoin(peer)).isTrue();
+        assertThat(roomMembers.details(room, viewer).name()).isEqualTo("1대1 대화");
+        assertThat(MobileChatRoomResponse.from(room, List.of(), 0).name()).isEqualTo("1대1 대화");
+        assertThat(roomService.adminRooms()).extracting(AdminChatRoom::name).containsExactly("1대1 대화");
+        roomMembers.save(peer, room);
+        assertThat(roomMembers.details(room, viewer).name()).isEqualTo(peer.getName());
+        assertThat(roomMembers.details(room, viewer).direct()).isTrue();
+    }
+
+    @Test
     void roomDirectoryBatchesParticipantsAndOnlyCountsVisibleIncomingMessages() {
         Member viewer = chatMember("viewer", "01090100001");
         Member friend = chatMember("friend", "01090100002");

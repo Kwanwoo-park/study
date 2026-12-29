@@ -146,7 +146,11 @@ public class ChatRoomMemberService {
                 .map(member -> new ChatRoomParticipant(member.getName(), member.getEmail(), member.getProfile(), member.getId().equals(viewer.getId())))
                 .toList();
 
-        return new ChatRoomDetailsResponse(room.getRoomId(), room.getName(), members);
+        boolean direct = room.groupName() == null;
+        String title = direct ? members.stream().filter(person -> !person.me())
+                .map(ChatRoomParticipant::name).filter(name -> name != null && !name.isBlank())
+                .findFirst().orElse("1대1 대화") : room.groupName();
+        return new ChatRoomDetailsResponse(room.getRoomId(), title, members, direct);
     }
 
     @Transactional

@@ -19,8 +19,11 @@ public class ChatViewController {
     }
 
     @GetMapping("/chatRoom")
-    public String chatRoom(@RequestParam String roomId, Model model) {
-        return facade.chatRoom(roomId, model);
+    public String chatRoom(@RequestParam String roomId,
+                           @RequestParam(defaultValue = "false") boolean joinedOnly,
+                           @RequestParam(required = false) String messageId,
+                           @RequestParam(required = false) String callId, Model model) {
+        return facade.chatRoom(roomId, model, joinedOnly || messageId != null || callId != null);
     }
 
 }

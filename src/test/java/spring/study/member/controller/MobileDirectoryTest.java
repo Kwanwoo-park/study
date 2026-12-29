@@ -149,6 +149,22 @@ class MobileDirectoryTest {
     }
 
     @Test
+    void notificationLinksCannotRejoinButExplicitInvitationsStillCan() throws Exception {
+        ChatRoom room = ChatRoom.builder().roomId("group").name("모임").count(1L).build();
+        when(auth.getLoginMember()).thenReturn(viewer);
+        when(rooms.find("group")).thenReturn(room);
+        for (String parameter : List.of("joinedOnly", "messageId", "callId")) {
+            mvc.perform(get("/chat/chatRoom").param("roomId", "group").param(parameter, "true"))
+                    .andExpect(redirectedUrl("/chat/chatList?unavailable=true"));
+        }
+        mvc.perform(get("/chat/chatRoom").param("roomId", "group"))
+                .andExpect(model().attribute("flag", true));
+        when(membership.exist(viewer, room)).thenReturn(true);
+        mvc.perform(get("/chat/chatRoom").param("roomId", "group").param("joinedOnly", "true"))
+                .andExpect(model().attribute("flag", false));
+    }
+
+    @Test
     void accountListIncludesTypeCodesAndDisplayNames() throws Exception {
         when(auth.getLoginMember()).thenReturn(viewer);
         List<AccountType> types = List.of(AccountType.DEPOSIT_WITHDRAWAL,

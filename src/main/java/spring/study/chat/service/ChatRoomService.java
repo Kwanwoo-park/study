@@ -37,7 +37,7 @@ public class ChatRoomService {
 
     @Transactional
     public ChatRoom createDirectRoom(Member first, Member second) {
-        ChatRoom room = createRoom(first.getEmail() + " " + second.getEmail(), 2L, true);
+        ChatRoom room = createRoom("1대1 대화", 2L, true);
         room.setDirectPair(ChatRoom.pair(first.getId(), second.getId()));
         return room;
     }

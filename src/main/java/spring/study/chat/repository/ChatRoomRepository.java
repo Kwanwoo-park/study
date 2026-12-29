@@ -18,13 +18,13 @@ import java.util.List;
 @Repository
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     @Query("""
-            select new spring.study.chat.dto.AdminChatRoom(r.roomId, r.name, r.count)
+            select new spring.study.chat.dto.AdminChatRoom(r.roomId, r.name, r.count, r.directRoom)
             from room r order by r.id desc
             """)
     List<AdminChatRoom> adminRooms();
 
     @Query("""
-            select new spring.study.chat.dto.AdminChatRoom(r.roomId, r.name, r.count)
+            select new spring.study.chat.dto.AdminChatRoom(r.roomId, r.name, r.count, r.directRoom)
             from room r
             where :term = '' or locate(lower(:term), lower(r.name)) > 0 or r.roomId = :term
             order by r.id desc
