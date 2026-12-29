@@ -1,0 +1,42 @@
+﻿기존 번호,기능,판정,이번 확인 범위,남은 차이,웹·서버 근거,앱·연동 근거
+01,방 나가기,추가 차이 미발견,이탈 확인과 마지막 참여자 삭제 안내,,static/js/chat/chat.js:352–378 · chat/facade/ChatSendApiFacade.java:146–162,commonMain/feature/chat/RoomFeatures.kt:164–168
+02,숨긴 메시지 미리보기,추가 차이 미발견,목록 조회 시 본인에게 숨겨진 마지막 메시지 제외,,chat/facade/ChatViewFacade.java:47–48 · templates/chat/chatList.html:61,chat/facade/ChatRoomApiFacade.java:37–42 · chat/dto/MobileChatRoomResponse.java:23
+03,1대1 방의 이메일 표시,추가 차이 미발견,1대1 방은 상대 표시명 또는 대체 문구 사용,,chat/entity/ChatRoom.java:117–132 · chat/service/ChatRoomMemberService.java:149–154,commonMain/ui/model/RemoteMappings.kt:76–83
+04,서버 채팅 초안 불러오기,추가 차이 미발견,덮어쓰기·삭제 확인과 답장 대상 보존,,static/js/chat/client-tools.js:168–175,commonMain/feature/chat/ClientTools.kt:130–150
+05,회의록 이탈,세부 차이,"변경 후 이탈 확인, 재진입 복구 범위 차이",R32,"static/js/studio/work.js:143–147,404–432","commonMain/feature/studio/Rooms.kt:158–202,214–235 · commonMain/feature/studio/StudioScreen.kt:190–196"
+06,공동 편집 충돌,추가 차이 미발견,409 발생 시 최신본과 입력값 비교 및 재저장,,"static/js/studio/work.js:306–341,345–379,404–415",commonMain/feature/studio/GroupTasks.kt:88–101 · commonMain/feature/studio/Rooms.kt:214–232 · commonMain/feature/studio/Studio.kt:73–75
+07,공유 메모 저장 상태,세부 차이,"대기 응답 안내, 후속 상태 처리 차이",R05,static/js/studio/work.js:181–230,"commonMain/feature/studio/SharedEditor.kt:46–66,80–96"
+08,채팅 알림 끄기,세부 차이,"설정 수신 후 메시지 배너 억제, 미수신 시 차이",R13,"static/js/common/common.js:4–11,237–249","commonMain/feature/notification/AppNotifications.kt:110–136,188–195"
+09,통화·옥상 오디오 출력,추가 차이 미발견,"Windows 장치 선택 코드 확인, 실장치 전환 미검증",,"static/js/chat/audio-call.js:888,999","jvmMain/feature/chat/CallMedia.jvm.kt:241–270 · commonMain/feature/chat/VoiceCall.kt:198,218–232 · commonMain/feature/roof/RoofScreen.kt:69–76"
+10,팔로우 알림 이동,추가 차이 미발견,본인 팔로워 목록으로 이동,,"static/js/common/common.js:568 · follow/controller/FollowViewController.java:19,33 · static/js/follow/follow.js:17",commonMain/feature/notification/AppNotifications.kt:232 · commonMain/AppState.kt:338
+11,댓글·답글 알림 위치,세부 차이,"대상 페이지 이동·강조, 삭제된 경우 도착 화면 차이",R14,"static/js/common/common.js:569 · static/js/comment/panel.js:76–97,291–305",commonMain/AppState.kt:347–349 · commonMain/feature/board/CommentSheetState.kt:14–36
+12,진입 경로별 프로필,추가 차이 미발견,조회한 회원 번호로 활동 카드 표시,,templates/member/member_detail.html:47 · static/js/studio/activity.js:339,commonMain/PostAndProfile.kt:132–134 · commonMain/feature/studio/Activity.kt:111
+13,프로젝트의 게시글 주소 연결,추가 차이 미발견,현재 서버의 유효한 단일 게시글 번호만 연결,,static/js/studio/projects.js:324–348,commonMain/feature/studio/Projects.kt:360–381
+14,새 방·첫 입장,세부 차이,"혼자 있는 방 표시, 다른 사람 합류 후 상단 통화 진입 차이",R20,"chat/facade/ChatViewFacade.java:64–73 · static/js/chat/chat.js:141–147,264–274","commonMain/feature/chat/ChatRoom.kt:259 · commonMain/feature/chat/RoomFeatures.kt:180–183,212"
+15,다른 기기에서 변경한 대화,세부 차이,"재연결 동기화 경로 존재, 이탈·상세 화면·검색 등에서 불일치","R02, R03, R15, R16",static/js/chat/chat.js:100–124 · static/js/chat/client-tools.js:252–288,commonMain/feature/chat/ChatHistory.kt:215–239 · commonMain/feature/chat/ChatClient.kt:119–147
+16,통화 신호 재연결,추가 차이 미발견,"신호 재접속 및 재개 경로 구현, 실제 망 전환 미검증",,"static/js/chat/audio-call.js:91–118,232–248 · chat/facade/AudioCallApiFacade.java:86–87",commonMain/feature/chat/CallSignaling.kt:95–153
+17,메모에서 글쓰기,추가 차이 미발견,메모 편집기에서 게시글 작성 화면 열기,,"static/js/common/blocks.js:345–366,392–400","commonMain/MainScreen.kt:170,176 · commonMain/FeatureContent.kt:77,102,132–134 · commonMain/feature/memo/MemoEditor.kt:207"
+18,할 일 날짜 링크,추가 차이 미발견,날짜·필터 해석과 선택일 이동,,static/js/todo/list.js:13–21,"commonMain/core/navigation/StudyLinks.kt:46–55,69–82 · commonMain/FeatureContent.kt:99–100,128–129"
+19,추천 영상 이어보기,세부 차이,"지정 시각 우선과 저장 위치 복귀, 조회 실패·종료 시 차이","R37, R38",static/js/studio/videos.js:24–64,"commonMain/feature/video/RecommendationScreen.kt:100–115,151–172"
+20,게시 후 사진 추가,세부 차이,"게시 후 사진 추가 요청 일치, 업로드 전 선택 편집 차이",R30,static/js/board/editor.js:53–87 · board/facade/BoardImgApiFacade.java:49–83,commonMain/feature/board/BoardScreens.kt:364 · commonMain/feature/board/BoardState.kt:230
+21,답글 수정·삭제,추가 차이 미발견,답글 수정·삭제 경로 연결,,static/js/comment/panel.js:198–226 · reply/controller/ReplyApiController.java:41–61,"commonMain/feature/board/PostDiscussion.kt:231,291 · commonMain/data/KwanwooApi.kt:213–218"
+22,관리자의 타인 글·댓글 관리,세부 차이,"관리자 편집·삭제 지원, 신고 메뉴는 다름",R29,"templates/board/view.html:27 · static/js/member/boardModal.js:120 · static/js/comment/panel.js:344,367","commonMain/feature/board/BoardState.kt:32–39 · commonMain/feature/board/PostDiscussion.kt:165,231"
+23,그룹방 생성·초대,세부 차이,"일반적인 그룹 생성·초대 지원, 역할과 특수 이름에서 차이","R17, R18",static/js/chat/list.js:19–60 · static/js/chat/room-details.js:24–35,commonMain/feature/chat/ChatListScreen.kt:88–108 · commonMain/feature/chat/RoomApi.kt:70–111
+24,일반 채팅방 목록 검색,세부 차이,"일반 방 이름·참여자 검색 지원, 보관 방 차이",R19,static/js/chat/list.js:6–12,commonMain/feature/chat/ChatListScreen.kt:80–83
+25,알림함에서 즉시 답장,추가 차이 미발견,255자 답장과 대상 변경 시 오래된 요청 거절,,static/js/notification/list.js:159–223 · chat/client/ClientController.java:46–57,commonMain/feature/notification/ChatAlertActions.kt:13–39
+26,통화 이력·진단,세부 차이,"계정 이력 조회 가능, 방별 범위와 측정값 전송 조건 차이","R07, R21",static/js/chat/call-history.js:41–47 · static/js/chat/audio-call.js:813–848,"commonMain/feature/chat/ClientTools.kt:119,243–251 · commonMain/feature/chat/CallSession.kt:119–123"
+27,주간 일정에 할 일 추가,추가 차이 미발견,주간 일정에서 선택일을 채워 등록,,static/js/studio/work.js:74–96,commonMain/feature/studio/Schedule.kt:78–86
+28,월간 일정 탐색,추가 차이 미발견,조회 월 지정과 마지막 선택일 복원,,static/js/common/calendar.js:80–114 · static/js/studio/work.js:99–116,commonMain/feature/studio/MonthGrid.kt:94–147 · commonMain/feature/studio/Productivity.kt:16–34
+29,주간 회고에서 집중 시작,추가 차이 미발견,회고에서 집중 타이머 진입,,templates/todo/week.html:28,commonMain/ui/StudyActivity.kt:105 · commonMain/FeatureContent.kt:41–43 · commonMain/AppState.kt:205
+30,챌린지 인증 순위,추가 차이 미발견,인증 순위 상위 5명,,static/js/studio/activity.js:307–308,commonMain/feature/studio/Challenges.kt:193–198
+31,템플릿 예시,추가 차이 미발견,일주일 프로젝트 예시 적용,,static/js/studio/projects.js:108–114,commonMain/feature/studio/Templates.kt:174–180
+32,YouTube·Vimeo 연동,세부 차이,"내장 재생 경로 구현, 재생 위치 계산과 동기화 차이","R38, R39, R40, R42","static/js/video-durations.js:149–184 · static/js/studio/cinema.js:62–69,96–98","commonMain/feature/video/EmbeddedPlayer.kt · commonMain/feature/roof/Cinema.kt:48–51,89–114"
+33,정산 참여자 선택,추가 차이 미발견,전체 선택·해제와 받을 총액 미리보기,,static/js/account/payments.js:282–285 · payment/PaymentController.java:84,commonMain/feature/account/PaymentForms.kt:154–176 · commonMain/feature/account/PaymentApi.kt:93–121
+34,관리자 통화 강제 종료,추가 차이 미발견,통화 번호로 확인 후 강제 종료 요청,,static/js/chat/admin-call.js:6–21 · chat/facade/AudioCallApiFacade.java:135–137,commonMain/feature/admin/AdminActions.kt:61–64
+35,관리 이력 검색,추가 차이 미발견,기간·관리자·결과·경로 검색 및 페이지 이동,,"static/js/admin/audit-history.js:15,97 · studio/ops/AuditHistoryController.java:15–21",commonMain/feature/studio/Operations.kt:39 · commonMain/feature/studio/OperationSearch.kt:18–79
+36,시스템 성능 실시간 조회,추가 차이 미발견,"실시간 그래프 및 경로 검색·정렬, 운영 지표 미검증",,static/js/admin/system-status.js:34 · static/js/admin/ops-statistics.js:75 · admin/facade/AdminSystemApiFacade.java:41–59,commonMain/feature/admin/SystemStatus.kt:58–98 · commonMain/feature/studio/OperationSearch.kt:99–122
+37,Kafka·Redis·연동 로그 탐색,세부 차이,"토픽·그룹 검색과 자동 갱신 지원, 하위 통계 차이",R53,"static/js/admin/redis-operations.js:169–173,217,257 · static/js/admin/kafka-operations.js:262","commonMain/feature/admin/AdminScreen.kt:48–52,100–119 · commonMain/feature/admin/AdminMetrics.kt:62–70"
+38,이전 IP 자동 차단 내역,추가 차이 미발견,현재 차단과 과거 차단 이력 분리,,templates/admin/ip-blocks.html:52–58 · admin/facade/MobileAdminApiFacade.java:87–91,commonMain/feature/admin/AdminScreen.kt:176–184 · commonMain/feature/admin/AdminLists.kt:59–67
+39,기존 금칙어 신청 일괄 처리,추가 차이 미발견,기존 금칙어 신청 선택 후 일괄 처리,,static/js/admin/forbiddenWordList.js:18–31 · forbidden/facade/ForbiddenApiFacade.java:21,"commonMain/feature/admin/AdminScreen.kt:119–123,158–161 · commonMain/feature/admin/AdminLists.kt:69–80"
+40,로그인 재시도 안내,추가 차이 미발견,로그인 429 응답 후 이메일별 재시도 대기,,"static/js/member/login.js:36–53,82–87 · common/component/GlobalExceptionHandler.java:44–45","commonMain/feature/auth/LoginScreen.kt:76–81,137–148 · commonMain/AppState.kt:229–248 · commonMain/core/network/StudyHttp.kt:61–63"
+41,홈 섹션 배치,추가 차이 미발견,같은 7종 홈 섹션의 순서·숨김·초기화 설정,,"static/js/board/personal-hub.js:9–16,25,54,71 · studio/work/WorkspaceService.java:28–46","commonMain/feature/hub/HubApi.kt:26,31–57,91 · commonMain/feature/hub/HubScreen.kt:88–142"
