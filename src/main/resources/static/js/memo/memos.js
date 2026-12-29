@@ -33,6 +33,9 @@
     let listRequest = 0;
     let searchTimer;
     let allowLeave = false;
+    const drafts = window.MemoDrafts?.(byId, () =>
+        active && (dirty() || retryRequest) ? {id: active.id, ...values()} : null,
+        recoverDraft, status, date);
 
     function values() {
         return {title: title.value, content: content.value, color: active.color, pinned: active.pinned, version: active.version, creationKey: active.creationKey};
@@ -102,10 +105,12 @@
         byId('character-count').textContent = `${content.value.length.toLocaleString('ko-KR')} / 20,000자`;
     }
 
-    function select(memo) {
+    function select(memo, recovery) {
         clearTimeout(autosaveTimer);
         clearTimeout(statusTimer);
+        drafts?.select(recovery);
         firstDirtyAt = 0;
+        forceSave = false;
         blocked = false;
         retryRequest = null;
         retryAttempt = 0;
@@ -142,6 +147,7 @@
     function clearEditor() {
         clearTimeout(autosaveTimer);
         clearTimeout(statusTimer);
+        drafts?.select();
         retryRequest = null;
         active = null;
         baseline = null;
@@ -155,14 +161,68 @@
 
     function canDiscard() {
         if (busy || saving) return false;
-        return !dirty() || window.confirm('저장하지 않은 변경사항이 있어요. 저장하지 않고 이동할까요?');
+        const kept = drafts?.sync();
+        if (!dirty() && !retryRequest) return true;
+        if (kept) return window.confirm('이 브라우저에 초안을 남기고 이동할까요?');
+        return window.confirm('저장하지 않은 변경사항이 사라집니다. 보관하려면 취소 후 기기 초안 보관을 켜세요. 저장하지 않고 이동할까요?');
+    }
+
+    function blankMemo(color = listColor || 'LAVENDER', creationKey = crypto.randomUUID()) {
+        return {id: null, title: '', content: '', color, pinned: false, version: null, creationKey};
     }
 
     function createDraft() {
         if (!canDiscard()) return;
-        select({id: null, title: '', content: '', color: listColor || 'LAVENDER', pinned: false, version: null, creationKey: crypto.randomUUID()});
+        select(blankMemo());
         title.focus();
         status(saveHint);
+    }
+
+    async function recoverDraft(entry) {
+        if (!canDiscard()) return;
+        const draft = entry.data;
+        busy = true;
+        updateControls();
+        try {
+            let original;
+            if (draft.id !== null) {
+                try {
+                    original = await request('/' + draft.id);
+                } catch (error) {
+                    if (error.status !== 404) throw error;
+                }
+            }
+            // The server may have accepted the last edit even when its response was lost.
+            if (original && !original.conflicted &&
+                fingerprint(original) === fingerprint({...draft, title: normalizedTitle(draft.title)})) {
+                if (!window.confirm('서버에 같은 내용이 저장되어 있어요. 기기 초안을 지우고 저장본을 열까요?')) return;
+                select(original, entry);
+                drafts.discard();
+                status(saveHint);
+                return;
+            }
+            const copy = draft.id !== null && (!original || original.conflicted || original.version !== draft.version);
+            const prompt = copy
+                ? '원본이 변경되었거나 사라졌어요. 기존 메모를 유지하고 초안을 새 메모로 저장할까요?'
+                : '이 브라우저에 남긴 초안으로 이어 쓸까요? 서버 자동 저장이 다시 시작됩니다.';
+            if (!window.confirm(prompt)) return;
+            select(copy ? blankMemo(draft.color) : original || blankMemo(draft.color, draft.creationKey), entry);
+            title.value = draft.title;
+            content.value = draft.content;
+            active.color = draft.color;
+            active.pinned = draft.pinned;
+            window.StudyBlocks?.resetHistory?.(content);
+            status(copy ? '초안을 새 메모로 열었어요.' : saveHint);
+            drafts.sync();
+        } catch (error) {
+            status(error.message, true);
+            return;
+        } finally {
+            busy = false;
+            updateControls();
+        }
+        content.focus();
+        if (dirty()) await performSave('manual');
     }
 
     async function request(path = '', options = {}, csrfRetried = false) {
@@ -323,6 +383,7 @@
 
     function inputChanged() {
         if (blocked === 400) blocked = false;
+        drafts?.changed();
         lastInputAt = Date.now();
         if (!firstDirtyAt) firstDirtyAt = lastInputAt;
         updateControls();
@@ -389,6 +450,14 @@
             const data = await request(operation.path, {
                 method: operation.method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(operation.payload),
             });
+            // A lost POST response can return the original creation key's already edited memo.
+            if (operation.isNew && fingerprint(operation.payload) !== fingerprint(data)) {
+                active.creationKey = crypto.randomUUID();
+                blocked = 400;
+                retryRequest = null;
+                status('이미 저장된 원본이 달라졌어요. 내용을 확인하고 다시 편집하면 새 메모로 저장합니다.', true);
+                return false;
+            }
             applySaveResponse(operation, data);
             return true;
         } catch (error) {
@@ -445,6 +514,7 @@
 
     function resumeAfterSave() {
         saving = false;
+        drafts?.sync();
         updateControls();
         if (retryRequest) {
             const delay = Math.min(60000, 1000 * 2 ** Math.min(retryAttempt - 1, 6));
@@ -508,6 +578,7 @@
         updateControls();
         try {
             await request(`/${encodeURIComponent(active.id)}?version=${encodeURIComponent(active.version)}`, {method: 'DELETE'});
+            drafts?.discard();
             clearEditor();
             const listed = await loadList();
             status(listed ? '휴지통으로 옮겼어요. 30일 동안 복원할 수 있어요.' : '휴지통으로 옮겼지만 목록을 불러오지 못했어요. 목록을 새로고침해 주세요.', !listed);
@@ -622,12 +693,16 @@
     window.addEventListener('pageshow', () => { allowLeave = false; });
     window.addEventListener('beforeunload', event => {
         if (!allowLeave && (busy || saving || retryRequest || dirty())) {
+            drafts?.sync();
             event.preventDefault();
             event.returnValue = '';
         }
     });
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden' && dirty()) performSave('draft');
+        if (document.visibilityState === 'hidden' && dirty()) {
+            drafts?.sync();
+            performSave('draft');
+        }
     });
     const startMemo = new URLSearchParams(window.location?.search || '').get('memoId');
     loadList(0);

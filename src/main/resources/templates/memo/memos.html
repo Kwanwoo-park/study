@@ -6,7 +6,7 @@
     <meta name="referrer" content="same-origin">
     <title>내 메모 · Kwanwoo</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/memo/memos.css?v=20261228-editor">
+    <link rel="stylesheet" href="/css/memo/memos.css?v=20261229-drafts">
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
 </head>
@@ -71,6 +71,10 @@
                 </label>
                 <div class="memo-list-heading"><span>MY NOTES</span><span id="memo-results">불러오는 중</span></div>
             </div>
+            <details id="memo-drafts" hidden>
+                <summary id="memo-draft-count"></summary>
+                <div id="memo-draft-list"></div>
+            </details>
             <div class="memo-list" id="memo-list" aria-busy="true"><p class="memo-list-empty">메모를 불러오고 있어요…</p></div>
             <nav class="memo-pagination" aria-label="메모 목록 페이지"><button type="button" id="memo-prev" disabled>이전</button><span id="memo-page-number">1 / 1</span><button type="button" id="memo-next" disabled>다음</button></nav>
         </aside>
@@ -94,7 +98,17 @@
                     <p class="memo-editor-meta" id="memo-editor-meta">아직 저장하지 않은 메모입니다.</p>
                     <label class="memo-sr-only" for="memo-content">메모 내용</label><textarea id="memo-content" class="memo-content-input" maxlength="20000" placeholder="여기에 생각을 적어보세요.&#10;&#10;해야 할 일, 해결한 문제, 문득 떠오른 아이디어…&#10;어떤 이야기든 좋아요." spellcheck="false"></textarea>
                 </div>
-                <footer class="memo-editor-footer"><div><span id="memo-character-count">0 / 20,000자</span><small>자동 저장 · ⌘ / Ctrl + S로 바로 저장</small></div><div class="memo-save-actions"><button type="button" class="memo-tool-button" id="memo-history" hidden>기록·복구</button><button type="button" class="memo-tool-button" id="memo-reload" hidden>저장본 다시 열기</button><button type="submit" class="memo-button memo-button-primary" id="memo-save" disabled><svg aria-hidden="true"><use href="#memo-icon-check"/></svg><span id="memo-save-label">지금 저장</span></button></div></footer>
+                <footer class="memo-editor-footer">
+                    <div>
+                        <span id="memo-character-count">0 / 20,000자</span>
+                        <label id="memo-draft-option" hidden><input type="checkbox" id="memo-keep-draft" autocomplete="off">기기 초안 보관</label>
+                    </div>
+                    <div class="memo-save-actions">
+                        <button type="button" class="memo-tool-button" id="memo-history" hidden>기록·복구</button>
+                        <button type="button" class="memo-tool-button" id="memo-reload" hidden>저장본 다시 열기</button>
+                        <button type="submit" class="memo-button memo-button-primary" id="memo-save" disabled aria-keyshortcuts="Meta+S Control+S" title="⌘ / Ctrl + S로 바로 저장"><svg aria-hidden="true"><use href="#memo-icon-check"/></svg><span id="memo-save-label">지금 저장</span></button>
+                    </div>
+                </footer>
             </form>
         </section>
     </div>
@@ -123,7 +137,8 @@
     </dialog>
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
-<script src="/js/memo/memos.js?v=20261228-trash" defer></script>
+<script src="/js/memo/drafts.js?v=20261229-drafts" defer></script>
+<script src="/js/memo/memos.js?v=20261229-drafts" defer></script>
 <th:block th:replace="~{fragments/common :: commonScript}"></th:block>
 <script src="/js/studio/kit.js?v=20261223-blocks"></script>
 <script src="/js/common/blocks.js?v=20261224-editions"></script>

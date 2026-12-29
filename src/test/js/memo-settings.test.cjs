@@ -5,6 +5,7 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 const {randomUUID} = require('node:crypto');
 const script = readFileSync(join(__dirname, '../../main/resources/static/js/memo/memos.js'), 'utf8');
+const draftScript = readFileSync(join(__dirname, '../../main/resources/static/js/memo/drafts.js'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 class Element {
@@ -41,7 +42,8 @@ class Element {
     }
 }
 
-async function setup({empty = false, patchStatus = 200, dropDraftResponse = false, csrfFailures = 0, csrfRefreshStatus = 200} = {}) {
+async function setup({empty = false, patchStatus = 200, dropDraftResponse = false, csrfFailures = 0, csrfRefreshStatus = 200,
+                      owner = '11', storage = {}, version = 0} = {}) {
     let now = 100000;
     let timerId = 0;
     const timers = new Map();
@@ -56,6 +58,7 @@ async function setup({empty = false, patchStatus = 200, dropDraftResponse = fals
         return nodes.get(id);
     };
     node('content').maxLength = 20_000;
+    node('app').dataset.owner = owner;
     const colors = ['LAVENDER', 'MINT', 'AMBER', 'ROSE'].map(color => {
         const button = new Element();
         button.dataset.color = color;
@@ -69,15 +72,20 @@ async function setup({empty = false, patchStatus = 200, dropDraftResponse = fals
     const window = new Element();
     window.confirm = () => true;
     const requests = [];
-    let stored = empty ? null : {id: 1, title: '저장된 제목', content: '저장된 본문', color: 'LAVENDER', pinned: false, version: 0, pending: false};
+    let stored = empty ? null : {id: 1, title: '저장된 제목', content: '저장된 본문', color: 'LAVENDER', pinned: false, version, pending: false};
     let lastOperation;
     let holdWrite = false;
     let release;
     let csrfRequests = 0;
     const saveStatus = () => ({id: stored.id, version: stored.version, pending: stored.pending, conflicted: false});
     const response = (body, status = 200) => ({status, ok: status >= 200 && status < 300, json: async () => body});
-    vm.runInNewContext(script, {
+    vm.runInNewContext(draftScript + '\n' + script, {
         document, window, URLSearchParams, Date: TestDate, crypto: {randomUUID},
+        localStorage: Object.assign(Object.create({
+            getItem(key) { return this[key] ?? null; },
+            setItem(key, value) { this[key] = storage[key] = value; },
+            removeItem(key) { delete this[key]; delete storage[key]; },
+        }), storage),
         setTimeout: setTimer, clearTimeout: id => timers.delete(id),
         fetch: async (url, options) => {
             const payload = options.body ? JSON.parse(options.body) : null;
@@ -127,6 +135,51 @@ async function setup({empty = false, patchStatus = 200, dropDraftResponse = fals
     return {node, colors, requests, advance, document, window, holdNext: () => { holdWrite = true; }, release: () => release(),
         stored: () => stored, writes: () => requests.filter(request => request.options.method)};
 }
+
+test('memo backup is opt-in, scoped to the owner and only saved after explicit recovery', async () => {
+    const storage = {};
+    const ui = await setup({storage, patchStatus: 503});
+    ui.node('content').value = '미전송 본문';
+    await ui.node('content').emit('input');
+    await ui.advance(1000);
+    assert.deepEqual(Object.keys(storage), []);
+    ui.node('keep-draft').checked = true;
+    await ui.node('keep-draft').emit('change');
+    assert.equal(Object.keys(storage).length, 1);
+    await ui.node('editor-back').emit('click');
+    assert.equal(ui.node('draft-list').children.length, 1);
+    const other = await setup({storage, owner: '12'});
+    assert.equal(other.node('draft-list').children.length, 0);
+    const resumed = await setup({storage});
+    assert.equal(resumed.writes().length, 0);
+    resumed.window.confirm = () => false;
+    const open = resumed.node('draft-list').children[0].children[0];
+    await open.emit('click');
+    assert.equal(resumed.writes().length, 0);
+    resumed.window.confirm = () => true;
+    await open.emit('click');
+    assert.equal(resumed.writes()[0].options.method, 'PUT');
+    assert.equal(resumed.stored().content, '미전송 본문');
+    assert.deepEqual(Object.keys(storage), []);
+});
+
+test('memo drafts with a newer server version recover as a copy with a fresh creation key', async () => {
+    const storage = {};
+    const ui = await setup({storage});
+    ui.node('keep-draft').checked = true;
+    await ui.node('keep-draft').emit('change');
+    ui.node('content').value = '로컬 메모';
+    await ui.node('content').emit('input');
+    await ui.window.emit('pagehide');
+    const newer = await setup({storage, version: 4});
+    await newer.node('draft-list').children[0].children[0].emit('click');
+    assert.equal(newer.writes().length, 1);
+    assert.equal(newer.writes()[0].options.method, 'POST');
+    assert.equal(newer.writes()[0].payload.version, null);
+    assert.ok(newer.writes()[0].payload.creationKey);
+    assert.equal(newer.writes()[0].payload.content, '로컬 메모');
+    assert.deepEqual(Object.keys(storage), []);
+});
 
 test('the member menu guards unsaved edits only when leaving the memo page', async () => {
     const {node, document, window} = await setup();

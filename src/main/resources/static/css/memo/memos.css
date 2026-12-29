@@ -132,7 +132,11 @@
 .memo-editor-footer { flex: none; flex-wrap: wrap; min-height: 76px; padding: 15px 26px; border-top: 1px solid var(--memo-line); }
 .memo-save-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .memo-editor-footer > div > span { font-size: 10px; color: var(--memo-muted); font-variant-numeric: tabular-nums; }
-.memo-editor-footer small { display: block; margin-top: 5px; color: var(--memo-muted); font-size: 9px; }
+#memo-draft-option { display: flex; align-items: center; gap: 5px; min-height: 28px; color: var(--memo-muted); font-size: 12px; cursor: pointer; }
+#memo-drafts { margin: 0 16px 8px; font-size: 13px; color: var(--memo-accent); max-height: 40%; overflow: auto; flex: none; }
+#memo-drafts summary { padding: 10px 0; cursor: pointer; }
+#memo-draft-list > div { display: flex; align-items: center; gap: 4px; }
+#memo-draft-list button:first-child { flex: 1; min-width: 0; min-height: 42px; border: none; border-radius: 8px; padding: 8px; background: var(--memo-accent-soft); color: var(--memo-ink); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .memo-mobile-back { display: none; }
 .memo-status { flex: none; min-height: 34px; display: flex; align-items: center; justify-content: center; margin: 0; padding: 7px 4px; color: var(--memo-muted); font-size: 10px; line-height: 1.6; }
 .memo-status.is-error { color: #b94a60; font-weight: 600; }
@@ -255,7 +259,6 @@
     }
     .memo-page .memo-content-input { flex: 1 0 auto; min-height: 8.5em; font-size: 16px; line-height: 1.7; }
     .memo-editor-footer { padding: 12px; min-height: 72px; }
-    .memo-editor-footer small { display: none; }
     .memo-save-actions { gap: 4px; white-space: nowrap; }
     .memo-editor .memo-tool-button { padding-inline: 6px; font-size: 12px; }
     .memo-save-actions .memo-button { font-size: 13px; padding: 8px 10px; }
@@ -293,7 +296,6 @@
     .memo-shell.is-editing .memo-intro { display: none; }
     .memo-shell.is-editing .memo-workspace { margin-top: 10px; }
     .memo-mobile-back { display: grid; }
-    .memo-editor-footer small { display: none; }
 }
 @media (max-width: 480px) and (max-height: 700px) {
     .memo-brand-mark, .memo-brand small, .memo-private-badge { display: none; }
