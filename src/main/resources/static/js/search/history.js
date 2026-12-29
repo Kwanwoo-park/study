@@ -51,8 +51,16 @@
         }
         box.hidden = false;
     }
-    toggle.addEventListener('change', () => refresh(toggle.checked ? 'ENABLE' : 'DISABLE'));
-    clear.addEventListener('click', () => refresh('CLEAR'));
+    toggle.addEventListener('change', () => {
+        if (!toggle.checked && !confirm('검색 기록 저장을 중지하고 기존 기록을 모두 삭제할까요?')) {
+            toggle.checked = true;
+            return;
+        }
+        refresh(toggle.checked ? 'ENABLE' : 'DISABLE');
+    });
+    clear.addEventListener('click', () => {
+        if (confirm('검색 기록을 모두 삭제할까요?')) refresh('CLEAR');
+    });
     // Count submitted searches, never keystrokes, private scopes or arbitrary URL parameters.
     form.addEventListener('submit', event => {
         const term = query.value.trim();
