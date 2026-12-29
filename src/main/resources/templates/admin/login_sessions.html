@@ -1,13 +1,7 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>활성 로그인 · 관리자</title>
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('활성 로그인 · 관리자', 'sessions', ~{fragments/admin-navigation :: pageStyles}, ~{::main}, ~{::script})}">
+<body>
 <main class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <header class="admin-token-header">
@@ -21,7 +15,6 @@
     <div class="admin-token-empty" role="status">로그인 접속 정보를 불러오는 중입니다.</div>
   </section>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('sessions')}"></nav>
 <script src="/js/common/read.js?v=20261216" defer></script>
 <script src="/js/common/format.js?v=20261216" defer></script>
 <script src="/js/admin/login-sessions.js?v=20261225" defer></script>

@@ -1,13 +1,7 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>서버 장애 로그 · 관리자</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('서버 장애 로그 · 관리자', 'incidents', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+<body th:remove="tag">
 <main class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <section class="admin-incident-dashboard admin-incident-history" aria-labelledby="incident-history-title">
@@ -82,6 +76,5 @@
 </main>
 <script src="/js/common/read.js?v=20261216" defer></script>
 <script src="/js/admin/system-incident-history.js?v=20261225" defer></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('incidents')}"></nav>
 </body>
 </html>

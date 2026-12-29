@@ -1,15 +1,11 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Redis 운영 · 관리자</title>
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link th:replace="~{fragments/admin-navigation :: styles}">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('Redis 운영 · 관리자', 'tools', ~{::head}, ~{::main}, ~{::script})}">
+<head th:remove="tag">
+  <th:block th:replace="~{fragments/admin-navigation :: baseStyles}"></th:block>
   <link rel="stylesheet" href="/css/admin/redis-operations.css?v=20261217">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<body>
 <main class="container redis-page">
   <div class="redis-links">
     <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
@@ -25,8 +21,8 @@
       <button type="button" id="redis-memo" aria-pressed="false">메모 초안</button>
     </div>
     <div class="redis-actions">
-      <label><input id="redis-auto" class="form-switch-control" role="switch" type="checkbox" checked>15초 자동 갱신</label>
-      <button class="btn btn-primary" id="redis-refresh" type="button">새로고침</button>
+      <th:block th:replace="~{fragments/admin-controls :: refresh(autoId='redis-auto', buttonId='redis-refresh',
+                  label='15초 자동 갱신', enabled=true)}"></th:block>
     </div>
   </div>
   <div class="redis-timestamp">
@@ -132,7 +128,6 @@
     </section>
   </div>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 <script src="/js/admin/redis-operations.js?v=20261228-features"></script>
 </body>
 </html>

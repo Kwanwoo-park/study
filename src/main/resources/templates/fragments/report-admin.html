@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="admin-report-header" th:fragment="header(heading, description, actions)">
+  <div>
+    <h1 th:text="${heading}"></h1>
+    <p th:text="${description}"></p>
+  </div>
+  <div class="admin-report-header-actions">
+    <th:block th:replace="${actions}"></th:block>
+    <button th:fragment="home" type="button" class="btn btn-secondary" onclick="window.location.href = '/admin/administrator'">관리자 홈</button>
+  </div>
+</div>
+
+<th:block th:fragment="scripts">
+  <th:block th:replace="~{fragments/report :: listScripts}"></th:block>
+  <script src="/js/admin/report-list.js?v=20261221-words"></script>
+</th:block>
+</body>
+</html>

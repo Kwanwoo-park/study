@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title th:text="${adminTab == 'operations' ? '운영 도구' : (adminTab == 'review' ? '서비스 점검' : '대시보드')} + ' · 관리자'">관리자</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page(
+          ${adminTab == 'operations' ? '운영 도구' : (adminTab == 'review' ? '서비스 점검' : '대시보드')} + ' · 관리자',
+          ${adminTab}, ~{::head}, ~{::consoleContent}, ~{::consoleScript})}">
+<head th:remove="tag">
   <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
   <link th:if="${adminTab == 'dashboard'}" rel="stylesheet" href="/css/admin/performance.css?v=20261225">
   <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-  <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/admin/operations.css?v=20261228">
+  <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/admin/operations.css?v=20261229-ux">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-  <script th:replace="~{fragments/common :: themeScript}"></script>
+<body>
+<th:block th:fragment="consoleContent">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <main class="container admin-console">
     <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
@@ -35,124 +35,10 @@
         <a href="#usage">이용 통계</a>
         <a href="#audits">관리 이력</a>
       </nav>
-      <div id="admin-operations" aria-live="polite">운영 정보를 불러오는 중…</div>
+      <div id="admin-operations">운영 정보를 불러오는 중…</div>
     </section>
     <th:block th:if="${adminTab == 'dashboard'}">
-      <section class="performance" aria-labelledby="system-status-title">
-        <header class="performance-toolbar">
-          <h2 id="system-status-title">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-              <rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 14h5l3-7 4 10 3-6h5" stroke-linejoin="round"/>
-            </svg>
-            서버 성능
-          </h2>
-          <span class="performance-state" id="system-state"><span id="system-state-label">측정 중</span>
-            <time id="system-status-updated"></time>
-          </span>
-          <select id="system-window" aria-label="그래프 표시 기간">
-            <option value="60">최근 60초</option>
-            <option value="1800">최근 30분</option>
-          </select>
-          <button type="button" id="system-pause" aria-pressed="false">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
-              <path d="M3 2h3v12H3zm7 0h3v12h-3z"/><path d="M3 1.5v13L14 8z"/>
-            </svg>
-            <span>일시 정지</span>
-          </button>
-        </header>
-        <p id="system-status-error" role="status" hidden></p>
-        <div id="system-status" class="performance-body">
-          <div class="performance-tabs" role="tablist" aria-label="서버 리소스" aria-orientation="vertical">
-            <button th:each="metric : ${ {'cpu':'CPU', 'memory':'메모리', 'disk':'디스크', 'heap':'JVM 힙', 'redis':'Redis'} }"
-                    type="button" role="tab" aria-controls="system-detail" th:id="|system-tab-${metric.key}|"
-                    th:attr="data-resource=${metric.key},aria-selected=${metric.key == 'cpu'},tabindex=${metric.key == 'cpu' ? 0 : -1}">
-              <svg class="performance-plot" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
-                <path class="plot-fill"/><path class="plot-line"/>
-              </svg>
-              <span class="performance-tab-text">
-                <strong th:text="${metric.value}">CPU</strong>
-                <span class="performance-reading">—</span>
-                <span class="performance-capacity"></span>
-              </span>
-            </button>
-          </div>
-          <section id="system-detail" role="tabpanel" aria-labelledby="system-tab-cpu" data-resource="cpu" tabindex="0">
-            <header class="performance-heading">
-              <h3 id="system-name">CPU</h3>
-              <span id="system-spec"></span>
-            </header>
-            <div class="performance-axis">
-              <span id="system-legend">이용률</span>
-              <span id="system-process-legend">앱 프로세스</span>
-              <span id="system-scale">100%</span>
-            </div>
-            <div id="system-graph" class="performance-plot">
-              <svg viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-labelledby="system-name system-legend system-window-label">
-                <path class="plot-fill"/><path class="plot-line"/><path class="plot-process"/>
-              </svg>
-              <span id="system-last-point" hidden></span>
-              <span id="system-usage-note">측정값을 기다리는 중입니다.</span>
-              <div id="system-cursor" hidden><span id="system-tooltip"></span></div>
-            </div>
-            <div class="performance-axis">
-              <span id="system-window-label">60초</span>
-              <span id="system-interval">1초 간격</span>
-              <span>0</span>
-            </div>
-            <div id="system-composition" hidden aria-hidden="true"><span></span></div>
-            <div class="performance-stats">
-              <dl id="system-values"></dl>
-              <dl id="system-facts"></dl>
-            </div>
-            <div class="performance-actions">
-              <span id="system-disk-note" hidden>사용량 주의 · 기준 80%</span>
-              <button type="button" id="system-memory-details">프로세스 보기</button>
-              <button type="button" id="system-disk-details" hidden>파일 보기</button>
-              <a href="/admin/redis" id="system-redis-details" hidden>Redis 운영</a>
-            </div>
-          </section>
-        </div>
-        <div class="performance-summary">
-          <div>
-            <h3>가동 시간</h3>
-            <strong id="system-uptime">—</strong>
-            <span id="system-started-at">—</span>
-          </div>
-          <div>
-            <h3>현재 접속</h3>
-            <strong id="system-sessions">—</strong>
-            <span id="system-websockets">—</span>
-          </div>
-          <div>
-            <h3>작업 대기열</h3>
-            <strong id="system-queue">—</strong>
-            <span><span id="system-failed">—</span> · <span id="system-rooftop">—</span></span>
-          </div>
-        </div>
-        <p id="admin-deployment-info">실행 중인 버전을 확인하는 중입니다.</p>
-        <details class="performance-release">
-          <summary class="fw-bold">배포 정보와 API 성능 · 최근 15분</summary>
-          <p id="release-info" class="text-break small mt-3"></p>
-          <div id="rate-trend" class="small mb-2 text-break"></div>
-          <div class="table-responsive" style="max-height:22rem">
-            <table class="table table-sm"><thead><tr><th>API</th><th>호출</th><th>평균(ms)</th><th>429</th><th>5xx</th></tr></thead>
-            <tbody id="api-metrics"></tbody></table>
-          </div>
-        </details>
-      </section>
-      <div id="system-details" class="admin-diagnostics-overlay" hidden>
-        <section class="admin-diagnostics-dialog" role="dialog" aria-modal="true" aria-labelledby="system-details-title">
-          <header class="admin-diagnostics-header">
-            <div>
-              <h2 id="system-details-title">서버 상세 정보</h2>
-              <p id="system-details-description"></p>
-            </div>
-            <button type="button" id="system-details-close" class="admin-diagnostics-close" aria-label="닫기">×</button>
-          </header>
-          <div id="system-details-controls" class="admin-diagnostics-controls"></div>
-          <div id="system-details-content" class="admin-diagnostics-content"></div>
-        </section>
-      </div>
+      <th:block th:replace="~{admin/performance :: panel}"></th:block>
       <section class="admin-report-dashboard">
         <div class="admin-report-dashboard-header">
           <div>
@@ -186,21 +72,21 @@
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:if="${adminTab == 'operations'}">
-  <script src="/js/studio/kit.js?v=20261219-collab"></script>
-  <script src="/js/admin/diagnostics.js?v=20261228"></script>
-  <script src="/js/admin/work-review.js?v=20261228"></script>
-  <script src="/js/admin/audit-history.js?v=20261228"></script>
-  <script src="/js/admin/ops-statistics.js?v=20261228"></script>
-  <script src="/js/admin/operations.js?v=20261228"></script>
+  <script src="/js/studio/kit.js?v=20261229-ux"></script>
+  <script src="/js/admin/diagnostics.js?v=20261229-ux"></script>
+  <script src="/js/admin/work-review.js?v=20261229-ux"></script>
+  <script src="/js/admin/audit-history.js?v=20261229-ux"></script>
+  <script src="/js/admin/ops-statistics.js?v=20261229-ux"></script>
+  <script src="/js/admin/operations.js?v=20261229-ux"></script>
 </th:block>
 <th:block th:if="${adminTab == 'dashboard'}">
-<script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/admin/system-details.js?v=20261208-refactor"></script>
-<script src="/js/admin/system-status.js?v=20261225-performance"></script>
-<script src="/js/report/format.js?v=20261224-studio"></script>
-<script src="/js/admin/main.js?v=20261221-words"></script>
+  <script src="/js/common/format.js?v=20261216"></script>
+  <script src="/js/admin/system-details.js?v=20261208-refactor"></script>
+  <script src="/js/admin/system-status.js?v=20261225-performance"></script>
+  <script src="/js/report/format.js?v=20261224-studio"></script>
+  <script src="/js/admin/main.js?v=20261221-words"></script>
 </th:block>
-<nav th:replace="~{fragments/admin-navigation :: bottom(${adminTab})}"></nav>
-<script src="/js/admin/console.js?v=20261222"></script>
+</th:block>
+<script th:fragment="consoleScript" src="/js/admin/console.js?v=20261222"></script>
 </body>
 </html>

@@ -1,36 +1,21 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>Report Apply List</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('Report Apply List', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+<body th:remove="tag">
 <main class="container admin-report-page">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-  <div class="admin-report-header">
-    <div>
-      <h1>신고 접수</h1>
-      <p>아직 접수되지 않은 최근 신고 10건입니다.</p>
-    </div>
-    <div class="admin-report-header-actions">
+  <div th:replace="~{fragments/report-admin :: header('신고 접수', '아직 접수되지 않은 최근 신고 10건입니다.', ~{::actions})}">
+    <th:block th:fragment="actions">
       <button type="button" class="btn btn-outline-danger" onclick="window.location.href = '/admin/appeal'">상소문</button>
       <button type="button" class="btn btn-outline-primary" onclick="window.location.href = '/admin/report/process'">처리 화면</button>
-      <button type="button" class="btn btn-secondary" onclick="window.location.href = '/admin/administrator'">관리자 홈</button>
-    </div>
+    </th:block>
   </div>
 
   <div id="report-list" class="admin-report-list"></div>
 </main>
 
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/report/format.js?v=20261224-studio"></script>
-<script src="/js/admin/report-list.js?v=20261221-words"></script>
+<th:block th:replace="~{fragments/report-admin :: scripts}"></th:block>
 <script src="/js/admin/reportApply.js?v=20261221"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

@@ -1,15 +1,13 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kafka 운영 · 관리자</title>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('Kafka 운영 · 관리자', 'tools', ~{::head}, ~{::body}, ~{})}">
+<head th:remove="tag">
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
   <link rel="stylesheet" href="/css/admin/kafka-operations.css?v=20261027">
   <link th:replace="~{fragments/admin-navigation :: styles}">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<body th:remove="tag">
 <main class="container event-log-page kafka-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <header class="event-log-heading">
@@ -22,8 +20,8 @@
   <div class="event-log-tools kafka-toolbar">
     <p id="kafka-status" role="status" aria-live="polite">불러오는 중…</p>
     <div class="kafka-refresh-tools">
-      <label><input class="form-switch-control" role="switch" id="kafka-auto-refresh" type="checkbox" checked> 15초마다 갱신</label>
-      <button id="kafka-refresh" type="button" class="btn btn-primary">새로고침</button>
+      <th:block th:replace="~{fragments/admin-controls :: refresh(autoId='kafka-auto-refresh', buttonId='kafka-refresh',
+                  label='15초마다 갱신', enabled=true)}"></th:block>
     </div>
   </div>
   <details id="kafka-warning-box" class="kafka-alerts" open hidden>
@@ -51,7 +49,7 @@
   </section>
   <section id="kafka-panel-topics" class="event-log-panel" role="tabpanel" aria-labelledby="kafka-tab-topics" hidden>
     <div id="kafka-topic-list">
-      <div class="event-log-tools"><h2>토픽</h2><label>검색 <input id="kafka-topic-search" type="search" placeholder="토픽 이름" autocomplete="off"></label></div>
+      <div th:replace="~{fragments/admin-controls :: search(title='토픽', id='kafka-topic-search', placeholder='토픽 이름')}"></div>
       <p class="event-log-note">채팅·알림 및 각 DLT만 표시합니다. 상세에서 파티션과 보관 설정을 확인할 수 있습니다.</p>
       <div id="kafka-topics" class="kafka-table-scroll"></div>
     </div>
@@ -66,7 +64,7 @@
   </section>
   <section id="kafka-panel-consumers" class="event-log-panel" role="tabpanel" aria-labelledby="kafka-tab-consumers" hidden>
     <div id="kafka-consumer-list">
-      <div class="event-log-tools"><h2>소비자 그룹</h2><label>검색 <input id="kafka-consumer-search" type="search" placeholder="그룹 이름" autocomplete="off"></label></div>
+      <div th:replace="~{fragments/admin-controls :: search(title='소비자 그룹', id='kafka-consumer-search', placeholder='그룹 이름')}"></div>
       <p class="event-log-note">애플리케이션 소비 그룹과 DLT 보관 그룹의 상태·할당·지연을 구분해서 표시합니다.</p>
       <div id="kafka-consumers" class="kafka-table-scroll"></div>
     </div>
@@ -87,7 +85,12 @@
       <button id="kafka-outbox-next" type="button" class="btn btn-outline-secondary" disabled>이전 기록</button>
     </div>
     <h2>Kafka 소비 실패</h2>
-    <div class="event-log-tools"><h2>소비 실패 기록</h2><label>상태 <select id="kafka-filter"><option value="">전체</option><option value="NEW">미처리</option><option value="REPLAY_PENDING">재발행 대기</option><option value="REPLAYED">재발행됨</option><option value="REPLAY_FAILED">재발행 실패</option></select></label></div>
+    <div class="event-log-tools">
+      <h2>소비 실패 기록</h2>
+      <label th:replace="~{fragments/admin-controls :: filter(label='상태', id='kafka-filter',
+                options=${ {'NEW':'미처리', 'REPLAY_PENDING':'재발행 대기',
+                            'REPLAYED':'재발행됨', 'REPLAY_FAILED':'재발행 실패'} })}"></label>
+    </div>
     <p class="event-log-note">재발행은 원래 발생 순서와 다르게 처리될 수 있습니다. ‘재발행됨’은 Kafka 발행 완료를 뜻하며, 이후 소비가 실패하면 새 실패 기록이 생성됩니다.</p>
     <p id="kafka-list-status" role="status" aria-live="polite"></p>
     <div id="kafka-dead-letters"></div>
@@ -119,6 +122,5 @@
 </main>
 <script src="/js/common/keyboard-search.js?v=20261206"></script>
 <script src="/js/admin/kafka-operations.js?v=20261228-signals"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

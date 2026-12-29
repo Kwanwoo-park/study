@@ -1,15 +1,11 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>계좌 거래 흐름 · 관리자</title>
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link th:replace="~{fragments/admin-navigation :: styles}">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('계좌 거래 흐름 · 관리자', 'accounts', ~{::head}, ~{::body}, ~{})}">
+<head th:remove="tag">
+  <th:block th:replace="~{fragments/admin-navigation :: baseStyles}"></th:block>
   <link rel="stylesheet" href="/css/admin/account-flow.css">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<body th:remove="tag">
 <main class="container account-flow">
   <h1 class="simple-page-title">계좌 거래 흐름</h1>
   <form action="/admin/account/transactions" method="get">
@@ -59,6 +55,5 @@
     <a th:if="${report.rows.hasNext()}" rel="next" th:href="@{/admin/account/transactions(days=${days},type=${selectedType},page=${report.rows.number + 1})}">다음</a>
   </nav>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('accounts')}"></nav>
 </body>
 </html>

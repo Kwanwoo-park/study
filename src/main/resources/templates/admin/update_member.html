@@ -1,14 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Administrator View</title>
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link th:replace="~{fragments/admin-navigation :: styles}">
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('Administrator View', 'tools', ~{fragments/admin-navigation :: baseStyles}, ~{::body}, ~{})}">
+<body th:remove="tag">
 <div class="container">
   <h1>Member Role Change</h1>
   <button type="button" class="btn btn-success" onclick="history.back(-1)">Previous</button>
@@ -32,6 +25,5 @@
 </div>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script src="/js/admin/updateMember.js?v=20261225"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

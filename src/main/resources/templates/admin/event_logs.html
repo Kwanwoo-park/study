@@ -1,15 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>Kafka · Redis 이벤트 로그 · 관리자</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('Kafka · Redis 이벤트 로그 · 관리자', 'tools', ~{::head}, ~{::body}, ~{})}">
+<head th:remove="tag">
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
   <link th:replace="~{fragments/admin-navigation :: styles}">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<body th:remove="tag">
 <main class="container event-log-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <header class="event-log-heading">
@@ -23,13 +20,21 @@
   <section class="event-log-panel" aria-label="이벤트 조회">
     <div class="event-log-filters">
       <label>시스템<select id="event-broker"><option value="">전체</option><option>KAFKA</option><option>REDIS</option></select></label>
-      <label>처리 단계<select id="event-operation"><option value="">전체</option><option value="QUEUE">발행 대기열</option><option value="PUBLISH">발행</option><option value="CONSUME">수신 처리</option><option value="CONSUMER_RETRY">소비자 오류 처리</option><option value="REPLAY">실패 이벤트 재발행</option></select></label>
-      <label>결과<select id="event-outcome"><option value="">전체</option><option value="SUCCESS">성공</option><option value="FAILED">실패</option><option value="RETRY_SCHEDULED">재시도 예정</option><option value="DEAD_LETTER">Outbox 최종 실패</option><option value="DLT_PUBLISHED">소비 실패 토픽 보관</option><option value="DUPLICATE">중복 전달 방지</option><option value="DISCARDED">소비자 처리 포기 (이전 정책)</option><option value="NO_SUBSCRIBERS">Redis 구독자 없음</option><option value="QUEUED">발행 대기</option><option value="SKIPPED">건너뜀</option></select></label>
+      <label th:replace="~{fragments/admin-controls :: filter(label='처리 단계', id='event-operation',
+                options=${ {'QUEUE':'발행 대기열', 'PUBLISH':'발행',
+                            'CONSUME':'수신 처리', 'CONSUMER_RETRY':'소비자 오류 처리',
+                            'REPLAY':'실패 이벤트 재발행'} })}"></label>
+      <label th:replace="~{fragments/admin-controls :: filter(label='결과', id='event-outcome',
+                options=${ {'SUCCESS':'성공', 'FAILED':'실패',
+                            'RETRY_SCHEDULED':'재시도 예정', 'DEAD_LETTER':'Outbox 최종 실패',
+                            'DLT_PUBLISHED':'소비 실패 토픽 보관', 'DUPLICATE':'중복 전달 방지',
+                            'DISCARDED':'소비자 처리 포기 (이전 정책)', 'NO_SUBSCRIBERS':'Redis 구독자 없음',
+                            'QUEUED':'발행 대기', 'SKIPPED':'건너뜀'} })}"></label>
       <label>기간<select id="event-hours"><option value="1">최근 1시간</option><option value="24" selected>최근 24시간</option><option value="72">최근 3일</option><option value="168">최근 7일</option><option value="720">보관 기간 전체</option></select></label>
     </div>
     <div class="event-log-tools">
-      <label><input class="form-switch-control" role="switch" id="event-auto" type="checkbox"> 10초마다 최신 기록 갱신</label>
-      <button id="event-refresh" type="button" class="btn btn-primary">새로고침</button>
+      <th:block th:replace="~{fragments/admin-controls :: refresh(autoId='event-auto', buttonId='event-refresh',
+                  label='10초마다 최신 기록 갱신', enabled=false)}"></th:block>
     </div>
     <p class="event-log-note">메시지 본문·토큰·이메일·예외 원문은 저장하지 않습니다. 성공은 해당 단계의 처리 완료이며, 사용자의 실제 수신·읽음을 보장하지 않습니다.</p>
     <p id="event-diagnostics" class="event-log-note"></p>
@@ -56,6 +61,5 @@
   </div>
 </dialog>
 <script src="/js/admin/event-logs.js?v=20261217-redis"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

@@ -1,25 +1,14 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>Report Process List</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('Report Process List', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+<body th:remove="tag">
 <main class="container admin-report-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
-  <div class="admin-report-header">
-    <div>
-      <h1>신고 처리</h1>
-      <p>접수되어 검토 중인 신고를 처리합니다.</p>
-    </div>
-    <div class="admin-report-header-actions">
+  <div th:replace="~{fragments/report-admin :: header('신고 처리', '접수되어 검토 중인 신고를 처리합니다.', ~{::actions})}">
+    <th:block th:fragment="actions">
       <button type="button" class="btn btn-outline-primary" onclick="window.location.href = '/admin/report'">접수 대기</button>
       <button type="button" class="btn btn-outline-secondary" onclick="window.location.href = '/admin/report/history'">처리 내역</button>
-      <button type="button" class="btn btn-secondary" onclick="window.location.href = '/admin/administrator'">관리자 홈</button>
-    </div>
+    </th:block>
   </div>
 
   <div id="report-process-list" class="admin-report-list"></div>
@@ -54,8 +43,8 @@
             </select>
         </label>
         <label class="temporary-suspend-field" hidden>
-            <span>정지 종료</span>
-            <input class="form-control form-control-sm" type="date" name="suspendedUntil" max="9999-12-31">
+            <span>정지 종료 (한국 시간)</span>
+            <input class="form-control form-control-sm" type="datetime-local" name="suspendedUntil" step="60" max="9999-12-31T23:59">
         </label>
     </div>
     <label class="admin-report-process-memo">
@@ -68,11 +57,7 @@
   </form>
 </template>
 
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/report/format.js?v=20261224-studio"></script>
-<script src="/js/admin/report-list.js?v=20261221-words"></script>
-<script src="/js/admin/reportProcess.js?v=20261224-studio"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
+<th:block th:replace="~{fragments/report-admin :: scripts}"></th:block>
+<script src="/js/admin/reportProcess.js?v=20261229-suspension"></script>
 </body>
 </html>

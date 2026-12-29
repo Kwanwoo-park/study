@@ -1,15 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('관리자 인증과 복구 코드 · Kwanwoo Study', 'tools', ~{::head}, ~{::main}, ~{::script})}">
+<head th:remove="tag">
   <meta name="referrer" content="no-referrer">
-  <title>관리자 인증과 복구 코드 · Kwanwoo Study</title>
   <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
   <link rel="stylesheet" href="/css/admin/recovery-codes.css?v=20261225-totp">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<body>
 <main class="container recovery-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
   <h1 class="simple-page-title">관리자 인증과 복구 코드</h1>
@@ -77,7 +74,6 @@
     <p>비밀번호를 바꾸거나 관리자 권한이 해제되면 남은 코드도 폐기됩니다. 누구에게도 코드를 공유하지 마세요.</p>
   </section>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 <script src="/js/admin/recovery-codes.js?v=20261225-navigation" defer></script>
 </body>
 </html>

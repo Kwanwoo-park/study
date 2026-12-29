@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <link th:fragment="styles" rel="stylesheet" href="/css/appeal/form.css?v=20261217-theme">
+</head>
+<body>
+<th:block th:fragment="history(heading, listId)">
+  <h2 th:text="${heading}"></h2>
+  <div th:id="${listId}" class="appeal-history-list">내역을 불러오는 중입니다.</div>
+</th:block>
+
+<button th:fragment="statusFilter(status, label)" type="button" class="btn btn-outline-primary"
+        th:attr="data-status=${status}, aria-pressed=${status == 'PENDING'}" th:text="${label}"></button>
+</body>
+</html>

@@ -528,7 +528,21 @@ class StandalonePageViewTest {
     void redisDashboardLinksToRedisEvents() throws Exception {
         signInAdmin();
         assertThat(render(get("/admin/redis").header("User-Agent", "iPhone Mobile"), NO_STORE))
-                .contains("/admin/event-logs?broker=REDIS", "id=\"redis-memo\"", "id=\"redis-service\"");
+                .contains("/admin/event-logs?broker=REDIS", "id=\"redis-memo\"", "id=\"redis-service\"")
+                .containsPattern("<input[^>]+id=\"redis-auto\"[^>]+checked");
+    }
+
+    @Test
+    void operationsControlsKeepThePageSpecificFiltersAndRefreshDefaults() throws Exception {
+        signInAdmin();
+        assertThat(render(get("/admin/event-logs"), NO_STORE))
+                .containsSubsequence("id=\"event-operation\"", "value=\"CONSUME\"", "id=\"event-outcome\"", "value=\"NO_SUBSCRIBERS\"")
+                .containsPattern("<input[^>]+id=\"event-auto\"(?![^>]*checked)[^>]*>")
+                .containsOnlyOnce("id=\"event-refresh\"");
+        assertThat(render(get("/admin/kafka"), NO_STORE))
+                .contains("id=\"kafka-topic-search\"", "id=\"kafka-consumer-search\"", "id=\"kafka-filter\"", "value=\"REPLAY_FAILED\"")
+                .containsPattern("<input[^>]+id=\"kafka-auto-refresh\"[^>]+checked")
+                .containsOnlyOnce("id=\"kafka-refresh\"");
     }
 
     @Test

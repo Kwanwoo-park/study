@@ -1,11 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>로그인 보안 · 관리자</title>
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-</head>
+<head th:replace="~{layout/admin :: head('로그인 보안 · 관리자', ~{fragments/admin-navigation :: pageStyles})}"></head>
 <body>
 <script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container admin-console">

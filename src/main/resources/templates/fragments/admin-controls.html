@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="search(title, id, placeholder)" class="event-log-tools">
+  <h2 th:text="${title}"></h2>
+  <label>검색 <input th:id="${id}" type="search" th:placeholder="${placeholder}" autocomplete="off"></label>
+</div>
+
+<label th:fragment="filter(label, id, options)">
+  <th:block th:text="${label}"></th:block>
+  <select th:id="${id}">
+    <option value="">전체</option>
+    <option th:each="option : ${options}" th:value="${option.key}" th:text="${option.value}"></option>
+  </select>
+</label>
+
+<th:block th:fragment="refresh(autoId, buttonId, label, enabled)">
+  <label><input class="form-switch-control" role="switch" th:id="${autoId}" type="checkbox" th:checked="${enabled}"> <th:block th:text="${label}"></th:block></label>
+  <button th:id="${buttonId}" type="button" class="btn btn-primary">새로고침</button>
+</th:block>
+</body>
+</html>

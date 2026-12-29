@@ -1,15 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>Administrator View</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <!--부트스트랩 css 추가-->
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link th:replace="~{fragments/admin-navigation :: styles}">
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('Administrator View', 'tools', ~{fragments/admin-navigation :: baseStyles}, ~{::body}, ~{})}">
+<body th:remove="tag">
 <div class="container">
   <h1>Member check</h1>
   <button type="button" class="btn btn-success" onclick="window.location.href = '/admin/administrator'">Previous</button>
@@ -54,6 +46,5 @@
   </div>
 </div>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

@@ -1,24 +1,13 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>신고 처리 내역</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('신고 처리 내역', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+<body th:remove="tag">
 <main class="container admin-report-page">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
-  <div class="admin-report-header">
-    <div>
-      <h1>신고 처리 내역</h1>
-      <p>처리 완료되거나 반려된 신고를 확인합니다.</p>
-    </div>
-    <div class="admin-report-header-actions">
+  <div th:replace="~{fragments/report-admin :: header('신고 처리 내역', '처리 완료되거나 반려된 신고를 확인합니다.', ~{::actions})}">
+    <th:block th:fragment="actions">
       <button type="button" class="btn btn-outline-primary" onclick="window.location.href = '/admin/report/process'">신고 처리</button>
-      <button type="button" class="btn btn-secondary" onclick="window.location.href = '/admin/administrator'">관리자 홈</button>
-    </div>
+    </th:block>
   </div>
 
   <div class="admin-report-history-toolbar" role="group" aria-label="처리 상태 필터">
@@ -31,11 +20,7 @@
   <nav id="report-history-pagination" class="admin-report-pagination" aria-label="신고 처리 내역 페이지"></nav>
 </main>
 
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/report/format.js?v=20261224-studio"></script>
-<script src="/js/admin/report-list.js?v=20261221-words"></script>
+<th:block th:replace="~{fragments/report-admin :: scripts}"></th:block>
 <script src="/js/admin/reportHistory.js?v=20261221"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

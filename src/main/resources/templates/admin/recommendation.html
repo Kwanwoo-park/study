@@ -1,16 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>관리자의 추천 영상 설정</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link th:replace="~{fragments/admin-navigation :: styles}">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('관리자의 추천 영상 설정', 'tools', ~{::head}, ~{::body}, ~{})}">
+<head th:remove="tag">
+    <th:block th:replace="~{fragments/admin-navigation :: baseStyles}"></th:block>
     <link rel="stylesheet" href="/css/recommendation.css?v=20261222-navy">
     <th:block th:replace="~{fragments/recommended-player :: assets}"></th:block>
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<body th:remove="tag">
 <main class="container video-page">
     <div class="video-column video-editor">
         <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
@@ -21,7 +17,7 @@
         <p class="alert alert-success" role="status" th:if="${param.removed != null}">선택한 영상의 추천을 해제했습니다.</p>
         <p class="alert alert-info" role="status" th:if="${param.missing != null}">이미 내려간 영상입니다. 목록을 확인해 주세요.</p>
         <form method="post" th:attr="action=@{/admin/recommendation}" class="video-form">
-            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+            <input th:replace="~{fragments/forms :: csrf}">
             <input type="hidden" name="page" th:value="${videos.number}">
             <input type="hidden" name="id" th:if="${draft.id != null}" th:value="${draft.id}">
             <h2 th:text="${draft.id == null ? '영상 추가' : '영상 수정'}"></h2>
@@ -81,7 +77,7 @@
                     <details class="video-remove">
                         <summary>추천 해제</summary>
                         <form method="post" th:attr="action=@{/admin/recommendation/remove}">
-                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                            <input th:replace="~{fragments/forms :: csrf}">
                             <input type="hidden" name="id" th:value="${item.id}">
                             <input type="hidden" name="page" th:value="${videos.number}">
                             <button class="btn btn-danger btn-sm" type="submit">추천 해제 확인</button>
@@ -93,6 +89,5 @@
         </section>
     </div>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

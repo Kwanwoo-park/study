@@ -1,13 +1,7 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>IP·이메일 영구 차단</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('IP·이메일 영구 차단', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+<body th:remove="tag">
 <main class="container">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
   <h1 class="simple-page-title mb-0">IP·이메일 영구 차단</h1>
@@ -31,7 +25,7 @@
     </header>
     <p th:if="${error}" th:text="${error}" class="alert alert-danger" role="alert"></p>
     <form method="post" th:attr="action=@{/admin/ip-blocks}" class="mb-3">
-      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+      <input th:replace="~{fragments/forms :: csrf}">
       <label for="ipAddress" class="form-label">차단할 IPv4 또는 IPv6 주소</label>
       <div class="admin-block-form-controls">
         <input id="ipAddress" name="ipAddress" type="text" class="form-control"
@@ -70,7 +64,7 @@
     </header>
     <p th:if="${emailError}" th:text="${emailError}" class="alert alert-danger" role="alert"></p>
     <form method="post" th:attr="action=@{/admin/ip-blocks/email}" class="mb-3">
-      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+      <input th:replace="~{fragments/forms :: csrf}">
       <label for="emailAddress" class="form-label">차단할 이메일 주소</label>
       <div class="admin-block-form-controls">
         <input id="emailAddress" name="email" type="email" class="form-control"
@@ -89,6 +83,5 @@
     </ul>
   </section>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>
