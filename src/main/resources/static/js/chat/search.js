@@ -7,21 +7,35 @@
     const clearDates = document.getElementById('chat-search-clear-dates');
     const status = document.getElementById('chat-search-status');
     const list = document.getElementById('chat-search-results');
-    const muted = document.getElementById('chat-push-muted');
-    const pushStatus = document.getElementById('chat-push-status');
     const roomId = document.getElementById('room').value;
+    const loadMute = bindPushPreference({
+        toggle: document.getElementById('chat-push-muted'),
+        status: document.getElementById('chat-push-status'),
+        path: `rooms/${encodeURIComponent(roomId)}/mute`,
+        errorMessage: '채팅방 알림 설정을 확인하지 못했습니다.',
+    });
     const dateFormat = new Intl.DateTimeFormat('ko-KR', {dateStyle: 'medium', timeStyle: 'short'});
     const more = document.getElementById('chat-search-more');
-    const displayed = new Set();
+    const displayed = new Map();
+    const removed = new Set();
     let nextPage;
     let request;
-    let updatingMute = false;
+
+    window.addEventListener('chat:room-details-change', ({detail}) => {
+        if (!detail?.id || !['DELETED_FOR_ME', 'DELETED_FOR_ALL'].includes(detail.action)) return;
+        removed.add(detail.id);
+        const item = displayed.get(detail.id);
+        if (!item) return;
+        item.remove();
+        displayed.delete(detail.id);
+        if (dialog.open && !request) status.textContent = displayed.size ? `검색 결과 ${displayed.size}개` : '검색 결과가 없습니다.';
+    });
 
     document.getElementById('chat-search-open').addEventListener('click', () => {
         cancelSearch();
         updateDates();
         dialog.showModal();
-        updateMute();
+        loadMute();
     });
     document.getElementById('chat-search-close').addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => {
@@ -100,9 +114,10 @@
             if (current.signal.aborted || !dialog.open) return;
             const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
             for (const match of matches) {
-                if (displayed.has(match.id)) continue;
-                list.append(resultRow(match, pattern));
-                displayed.add(match.id);
+                if (displayed.has(match.id) || removed.has(match.id)) continue;
+                const item = resultRow(match, pattern);
+                list.append(item);
+                displayed.set(match.id, item);
             }
             nextPage = response.headers.get('X-Has-Next') === 'true' ? {params, term, page: page + 1} : null;
             more.hidden = !nextPage;
@@ -152,27 +167,5 @@
             start = match.index + match[0].length;
         }
         excerpt.append(message.slice(start));
-    }
-
-    muted.addEventListener('change', () => updateMute(muted.checked));
-    async function updateMute(enabled) {
-        if (updatingMute) return;
-        updatingMute = true;
-        muted.disabled = true;
-        try {
-            const options = enabled === undefined ? {cache: 'no-store'} : {
-                method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({enabled}),
-            };
-            const response = await fetch(`/api/mobile/push/rooms/${encodeURIComponent(roomId)}/mute`, options);
-            if (!response.ok) throw new Error();
-            muted.checked = (await response.json()).enabled;
-            pushStatus.textContent = '';
-        } catch {
-            if (enabled !== undefined) muted.checked = !enabled;
-            pushStatus.textContent = '채팅방 알림 설정을 확인하지 못했습니다.';
-        } finally {
-            updatingMute = false;
-            muted.disabled = false;
-        }
     }
 })();

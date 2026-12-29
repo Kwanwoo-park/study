@@ -1,8 +1,12 @@
 (() => {
     const list = document.getElementById('device-list');
     const status = document.getElementById('device-status');
-    const preview = document.getElementById('push-preview');
-    const previewStatus = document.getElementById('push-preview-status');
+    const loadPreview = bindPushPreference({
+        toggle: document.getElementById('push-preview'),
+        status: document.getElementById('push-preview-status'),
+        path: 'preview',
+        errorMessage: '푸시 설정을 불러오거나 저장하지 못했습니다.',
+    });
 
     async function load() {
         try {
@@ -43,25 +47,6 @@
         }
     }
 
-    async function setPreview(enabled) {
-        preview.disabled = true;
-        try {
-            const options = enabled === undefined ? {cache: 'no-store'} : {
-                method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({enabled}),
-            };
-            const response = await fetch('/api/mobile/push/preview', options);
-            if (!response.ok) throw new Error();
-            preview.checked = (await response.json()).enabled;
-            previewStatus.textContent = '';
-        } catch (error) {
-            if (enabled !== undefined) preview.checked = !enabled;
-            previewStatus.textContent = '푸시 설정을 불러오거나 저장하지 못했습니다.';
-        } finally {
-            preview.disabled = false;
-        }
-    }
-
-    preview.addEventListener('change', () => setPreview(preview.checked));
     load();
-    setPreview();
+    loadPreview();
 })();
