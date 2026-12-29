@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {Element, run, tick} = require('./admin-fixture.cjs');
 
-function render(page, api, clipboard) {
+function render(page, api, clipboard, initialFilter) {
     const context = {
         URLSearchParams, location: {search:''}, navigator: {clipboard}, confirm: () => true,
         document: {createElement: () => new Element()}
@@ -11,7 +11,7 @@ function render(page, api, clipboard) {
     run(context, 'studio/kit');
     Object.assign(context.Study, {api, notify() {}});
     run(context, 'admin/diagnostics');
-    return context.adminDiagnostics[page]();
+    return context.adminDiagnostics[page](initialFilter);
 }
 
 function find(root, label) {
@@ -59,6 +59,30 @@ test('job filters use the latest snapshot and running tasks stay disabled across
     assert.equal(find(root, 'Redis.sample 수동 실행').disabled, false);
 });
 
+test('overview failures include a running retry, show the result and reset to all jobs', async () => {
+    const jobs = [
+        {name:'retry', running:true, manual:true, last:{error:'Exception', millis:12}, failures:[]},
+        {name:'partial', manual:true, last:{failed:1, succeeded:2, total:3, millis:12}, failures:[]},
+        {name:'ok', last:{millis:11}, failures:[]},
+        {name:'waiting', failures:[]}
+    ];
+    const root = render('jobs', (path, method) => {
+        if (method === 'POST') {
+            assert.equal(path, '/admin/jobs/partial');
+            jobs[1] = {...jobs[1], last:{at:'2026-12-29T00:00:00Z', failed:0, succeeded:3, total:3, millis:20}};
+        } else return jobs;
+    }, null, 'failed');
+    await tick();
+    assert.match(root.textContent, /전체 4개 중 2개 표시/);
+    assert.match(root.textContent, /retry실행 중직전 실패/);
+    assert.equal(find(root, 'retry 수동 실행').disabled, true);
+    await click(root, 'partial 수동 실행');
+    assert.match(root.textContent, /partial 실행 요청을 처리했습니다.*최근 결과 성공 20ms/);
+    assert.match(root.textContent, /전체 4개 중 1개 표시/);
+    await click(root, '필터 초기화');
+    assert.match(root.textContent, /전체 4개 중 4개 표시/);
+});
+
 test('trace details span overlapping steps, distinguish retries and copy the loaded ID', async () => {
     const traceId = '87b25d7c-3429-46d1-aad2-893fd6cfc932';
     const steps = ['FAILED','RETRY','DEAD_LETTER','OK'].map((result, i) =>
@@ -71,12 +95,18 @@ test('trace details span overlapping steps, distinguish retries and copy the loa
     await tick();
     await click(root, '요청 '+traceId+' 조회');
     assert.match(root.textContent, /조회 단계4건기록 구간60ms실패·최종 실패2건재시도1건/);
-    find(root, '요청 ID (X-Study-Request)').value = 'invalid';
+    const input = find(root, '요청 ID (X-Study-Request)');
+    input.value = 'invalid';
+    input.oninput();
+    assert.match(root.textContent, /입력한 ID가 아직 적용되지 않았습니다/);
     await click(root, 'ID 복사');
     assert.equal(copied, traceId);
     await click(root, '조회');
     assert.match(root.textContent, /요청 ID 형식/);
+    assert.ok(root.textContent.includes('조회한 요청 ID'+traceId));
+    assert.equal(input.getAttribute('aria-invalid'), 'true');
     assert.equal(calls, 2);
     await click(root, '최근 50단계');
+    assert.equal(input.getAttribute('aria-invalid'), undefined);
     assert.ok(find(root, '요청 '+traceId+' 조회'));
 });

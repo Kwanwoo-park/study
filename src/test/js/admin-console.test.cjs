@@ -74,6 +74,38 @@ test('the overview distinguishes a pending or delayed check from a healthy sampl
     assert.deepEqual(page.calls, Array(2).fill('/api/studio/admin/ops/overview'));
 });
 
+test('the failed job shortcut opens the matching list and preserves the pending schedule in this page', async () => {
+    const data = {sample:{alerts:[]}, flags:{}, failedJobs:1, maintenance:{}};
+    const page = admin('', path => path.endsWith('/jobs') ? [
+        {name:'Success.run', failures:[], last:{millis:2}},
+        {name:'Alert.run', failures:[], last:{error:'failure', millis:3}}
+    ] : data);
+    await tick();
+    const field = '회원에게 표시할 점검 안내';
+    const note = page.field(field);
+    note.value = '내일 점검 예정';
+    note.oninput();
+    const link = page.find(n => n.attributes.href && n.textContent.includes('직전 실행 실패'));
+    await page.select(link.attributes.href);
+    await tick();
+    assert.deepEqual(page.active(), ['#jobs']);
+    assert.equal(page.field('작업 상태').value, 'failed');
+    assert.match(page.root.textContent, /Alert.run/);
+    assert.doesNotMatch(page.root.textContent, /Success.run/);
+    assert.ok(page.find(n => n.attributes['data-label'] === '상태' && n.textContent === '실패'));
+    await page.select('#overview');
+    assert.equal(page.field(field).value, '내일 점검 예정');
+    const click = text => page.find(n => n.onclick && n.textContent === text).onclick({preventDefault() {}});
+    await click('새로고침');
+    assert.equal(page.field(field).value, '내일 점검 예정');
+    await click('점검 예약');
+    assert.equal(page.field('점검 시작').focused, true);
+    assert.equal(page.field('점검 시작').attributes['aria-invalid'], 'true');
+    await click('수정 취소');
+    assert.equal(page.field(field).value, '');
+    assert.equal(page.field('점검 시작').attributes['aria-invalid'], undefined);
+});
+
 test('audit searches discard stale responses and keep the same filters across a cursor', async () => {
     let complete;
     const delayed = new Promise(resolve => complete = resolve);

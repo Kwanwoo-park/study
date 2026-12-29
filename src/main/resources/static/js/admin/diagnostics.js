@@ -94,33 +94,52 @@
     const badge = (label, tone = '') => el('span', {class:'ops-badge '+tone}, label);
     const empty = message => el('p', {class:'ops-empty'}, message);
 
-    function jobs() {
+    function jobs(initialFilter) {
         const states = ['실행 중','실패','부분 실패','성공','대기'];
         const tones = {'실패':'is-bad','부분 실패':'is-warn','성공':'is-good'};
         const search = field('작업 이름 검색', {type:'search'});
-        const status = select('작업 상태', [['','전체 상태'], ...states.map(s => [s,s])], '');
+        const status = select('작업 상태', [['','전체 상태'], ['failed','직전 실패·부분 실패'],
+            ...states.map(s => [s,s])], '');
+        status.classList.add('ops-job-state');
+        if (initialFilter === 'failed') status.value = 'failed';
         const summary = el('div');
+        const feedback = el('div', {role:'status'});
         const body = el('div', {}, caption('예약 작업을 불러오는 중…'));
         const pending = new Set();
         let data, revision = 0;
 
-        function state(job) {
-            if (job.running || pending.has(job.name)) return '실행 중';
+        const lastFailed = job => Boolean(job.last?.error || job.last?.failed);
+        function lastResult(job) {
             if (!job.last) return '대기';
-            if (!job.last.error && !job.last.failed) return '성공';
+            if (!lastFailed(job)) return '성공';
             return job.last.failed && job.last.succeeded ? '부분 실패' : '실패';
+        }
+        function state(job) {
+            return job.running || pending.has(job.name) ? '실행 중' : lastResult(job);
         }
         function run(job) {
             if (!job.manual) return '조회만';
             const control = button('실행', async () => {
                 if (state(job) === '실행 중' || !confirm(job.name+' 작업을 지금 실행할까요?')) return;
+                if (!pending.size) feedback.replaceChildren();
                 pending.add(job.name);
+                const notice = el('div', {}, caption(job.name+' 실행 요청 중…'));
+                feedback.append(notice);
                 draw();
-                try { await api('/admin/jobs/'+encodeURIComponent(job.name), 'POST'); }
-                finally {
+                try {
+                    await api('/admin/jobs/'+encodeURIComponent(job.name), 'POST');
+                    notice.replaceChildren(caption(job.name+' 실행 요청을 처리했습니다.'));
+                } catch (error) {
+                    notice.replaceChildren(badge('실행 요청 실패', 'is-bad'), ' '+job.name+' · '+error.message);
+                } finally {
                     if (body.isConnected) await load();
                     pending.delete(job.name);
                     draw();
+                    const latest = data?.find(item => item.name === job.name);
+                    if (latest?.last?.at && latest.last.at !== job.last?.at) {
+                        const result = lastResult(latest);
+                        notice.append(' · 최근 결과 ', badge(result, tones[result]), ' '+latest.last.millis+'ms');
+                    }
                 }
             });
             control.setAttribute('aria-label', job.name+' 수동 실행');
@@ -132,20 +151,28 @@
             const current = state(job);
             const errors = failures.length ? el('details', {}, el('summary', {}, failures.length+'건 보기'),
                 failures.map(r => el('div', {}, time(r.at)+' '+r.error))) : '—';
-            return [name, badge(current, tones[current]), time(last?.at),
+            const previous = lastResult(job);
+            const indicator = current === '실행 중' && lastFailed(job)
+                ? row(badge(current), badge('직전 '+previous, tones[previous]))
+                : badge(current, tones[current]);
+            return [name, indicator, time(last?.at),
                 last?.total ? [last.total,last.succeeded,last.failed].join(' / ') : '—',
                 last ? last.millis+'ms' : '—', time(job.next), run(job), errors];
         }
         function draw() {
             if (!data) return;
             const query = search.value.trim().toLowerCase();
-            const matches = data.filter(job => (!status.value || state(job) === status.value)
+            const previousFailures = status.value === 'failed';
+            const matches = data.filter(job => (previousFailures ? lastFailed(job) : !status.value || state(job) === status.value)
                 && job.name.toLowerCase().includes(query));
             const headers = ['작업','상태','마지막 실행','대상 / 성공 / 실패','소요','다음 실행','수동 실행','최근 오류'];
+            let noMatches = '조건에 맞는 작업이 없습니다.';
+            if (!data.length) noMatches = '등록된 예약 작업이 없습니다.';
+            else if (previousFailures && !query) noMatches = '직전 실행에 실패한 작업이 없습니다.';
             summary.replaceChildren(metrics(states.map(s => [s, data.filter(job => state(job) === s).length+'개'])));
-            body.replaceChildren(caption('전체 '+data.length+'개 중 '+matches.length+'개 표시'),
-                matches.length ? table(headers, matches.map(jobRow))
-                    : empty(data.length ? '조건에 맞는 작업이 없습니다.' : '등록된 예약 작업이 없습니다.'));
+            body.replaceChildren(caption('전체 '+data.length+'개 중 '+matches.length+'개 표시'
+                    +(previousFailures ? ' · 부분 실패와 재실행 중인 작업을 포함합니다.' : '')),
+                matches.length ? table(headers, matches.map(jobRow)) : empty(noMatches));
         }
         async function load() {
             const ticket = ++revision;
@@ -168,7 +195,7 @@
             summary, el('div', {class:'ops-tools'}, search, status, button('필터 초기화', () => {
                 search.value = status.value = '';
                 draw();
-            })), body);
+            })), feedback, body);
     }
 
     const failed = step => step.result === 'FAILED' || step.result === 'DEAD_LETTER';
@@ -181,19 +208,27 @@
     }
     function traces() {
         const id = field('요청 ID (X-Study-Request)', {value:new URLSearchParams(location.search).get('trace') || '',
-            maxlength:36, autocomplete:'off', spellcheck:'false'});
+            maxlength:36, autocomplete:'off', spellcheck:'false', 'aria-describedby':'ops-trace-hint'});
+        const hint = el('div', {id:'ops-trace-hint', role:'status', class:'studio-caption'});
         const body = el('div');
-        let revision = 0;
+        let revision = 0, requested = '';
+        id.oninput = () => {
+            id.removeAttribute('aria-invalid');
+            hint.textContent = id.value.trim() === requested ? ''
+                : id.value.trim() ? '입력한 ID가 아직 적용되지 않았습니다. 조회를 누르거나 Enter 키를 누르세요.'
+                : '조회하면 최근 50단계가 표시됩니다.';
+        };
 
         async function copy(code) {
             try {
                 await navigator.clipboard.writeText(code);
                 Study.notify('요청 ID를 복사했습니다.');
             } catch {
-                id.value = code;
-                id.focus();
-                id.select();
-                Study.notify('선택된 요청 ID를 직접 복사해 주세요.');
+                if (id.value === code) {
+                    id.focus();
+                    id.select();
+                    Study.notify('선택된 요청 ID를 직접 복사해 주세요.');
+                } else Study.notify('조회 결과에 표시된 요청 ID를 직접 복사해 주세요.');
             }
         }
         function choose(code) {
@@ -203,9 +238,13 @@
             return control;
         }
         function show(code, {steps, dropped, storageErrors}) {
-            body.replaceChildren(caption('버퍼 초과 '+dropped+'건 · 저장 실패 배치에 포함된 단계 '+storageErrors+'건 (현재 서버)'));
-            if (code) body.append(row(el('strong', {}, code), button('ID 복사', () => copy(code)),
-                button('다시 조회', () => load(code))));
+            body.replaceChildren(code
+                ? row(caption('조회한 요청 ID'), el('strong', {}, code), button('ID 복사', () => copy(code)),
+                    button('다시 조회', () => load(code)))
+                : row(el('h3', {}, '최근 기록'), caption('요청 ID를 누르면 해당 요청의 단계별 기록을 볼 수 있습니다.')));
+            const storage = caption('현재 서버의 버퍼 초과 '+dropped+'건 · 저장 실패 배치에 포함된 단계 '+storageErrors+'건');
+            if (dropped || storageErrors) body.append(row(badge('기록 누락 가능', 'is-warn'), storage));
+            else body.append(storage);
             if (!steps.length) {
                 body.append(empty('기록이 없습니다. 저장까지 15초 이상 걸릴 수 있습니다.'));
                 return;
@@ -222,21 +261,23 @@
             })));
         }
         async function load(code) {
-            const ticket = ++revision;
-            id.value = code;
             if (code && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)) {
                 id.setAttribute('aria-invalid', 'true');
-                body.replaceChildren(empty('요청 ID 형식을 확인해 주세요.'));
+                hint.replaceChildren(badge('요청 ID 형식을 확인해 주세요.', 'is-bad'), ' X-Study-Request의 36자 값을 입력하세요.');
                 id.focus();
                 return;
             }
+            const ticket = ++revision;
+            requested = id.value = code;
             id.removeAttribute('aria-invalid');
-            body.replaceChildren(caption('요청 기록을 불러오는 중…'));
+            hint.textContent = '';
+            body.replaceChildren(caption(code ? '요청 '+code+' 조회 중…' : '최근 기록을 불러오는 중…'));
             try {
                 const data = await api('/admin/traces'+(code ? '?id='+encodeURIComponent(code) : ''));
                 if (ticket === revision) show(code, data);
             } catch (error) {
-                if (ticket === revision) body.replaceChildren(empty(error.message), button('다시 시도', () => load(code)));
+                if (ticket === revision) body.replaceChildren(caption(code ? '요청 '+code : '최근 기록'),
+                    empty(error.message), button('다시 시도', () => load(code)));
             }
         }
         const search = () => load(id.value.trim());
@@ -249,7 +290,7 @@
         search();
         return panel(title('요청 추적'),
             el('div', {class:'ops-tools'}, id, button('조회', search, 'primary'), button('최근 50단계', () => load(''))),
-            caption('24시간 · Outbox 연동 요청과 API 오류 중심 · ID당 최대 250단계 · WebSocket 성공은 서버 전송 기준입니다.'), body);
+            hint, caption('24시간 · Outbox 연동 요청과 API 오류 중심 · ID당 최대 250단계 · WebSocket 성공은 서버 전송 기준입니다.'), body);
     }
     window.adminDiagnostics = {resources: history, jobs, traces};
 })();
