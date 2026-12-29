@@ -183,3 +183,44 @@ test('chat and call signals share a send window and reopen one slot at its deadl
     assert.equal(send(120), 0);
     assert.equal(app.messages.length, 121);
 });
+
+test('a full call pauses read receipts until the existing chat is visible at the latest message', async () => {
+    const through = [];
+    const app = setup(async path => {
+        if (path === '/api/chat/message/check') return accepted;
+        through.push(new URL(path, 'https://example.test').searchParams.get('through'));
+        return accepted;
+    });
+    const {document, callChat} = app.context;
+    document.body.style = {removeProperty() {}};
+    const history = document.querySelector('.container');
+    Object.assign(history, {scrollTop: 400, clientHeight: 200, scrollHeight: 600});
+    const toggle = document.getElementById('audio-call-chat');
+    document.getElementById('new-message-notice').classList = {add() {}};
+    app.context.insertChatMessage = () => {};
+    vm.runInContext('messageView.refresh = () => {}; messageView.isMine = () => false', app.context);
+    app.context.trackRenderedMessage({id: 'a', registerTime: '1'});
+    app.context.refreshPresence();
+    app.input.value = '통화 중에도 전송';
+    callChat.show();
+    app.context.fnDraw({id: 'b', registerTime: '2'});
+    app.context.refreshPresence();
+    assert.deepEqual(through, ['a', null, null]);
+    assert.equal(toggle.textContent, '새 메시지 보기');
+    callChat.toggle();
+    assert.equal(through.at(-1), 'b');
+    assert.equal(toggle.textContent, '통화 크게');
+    await app.context.sendMsg();
+    assert.deepEqual(app.messages.map(message => message.message), ['통화 중에도 전송']);
+    app.input.value = '작성 중';
+    history.scrollTop = 40;
+    callChat.toggle();
+    callChat.toggle();
+    callChat.show(); // A later call status update must not cover the open chat.
+    assert.equal(document.body.dataset.callView, 'chat');
+    assert.equal(through.at(-1), null);
+    callChat.close();
+    assert.equal(document.body.dataset.callView, undefined);
+    assert.equal(history.scrollTop, 40);
+    assert.equal(app.input.value, '작성 중');
+});

@@ -671,7 +671,8 @@ body.dark-mode .chat-image-modal-nav {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
+    overflow-y: auto;
     padding: 28px;
     background:
             radial-gradient(circle at 50% 26%, rgba(59, 130, 246, .28), transparent 35%),
@@ -684,11 +685,6 @@ body.dark-mode .chat-image-modal-nav {
 .audio-call-panel.is-hidden,
 .audio-call-panel .is-hidden {
     display: none;
-}
-
-.video-call-panel {
-    overflow-y: auto;
-    justify-content: safe center;
 }
 
 .video-call-panel .audio-call-status {
@@ -994,4 +990,117 @@ body.dark-mode .chat-image-modal-nav {
     background: var(--surface-muted);
     color: var(--text-primary);
     border: 1px solid var(--border-color);
+}
+
+/* Keep the transcript laid out behind the full call without letting it take focus. */
+[data-call-view="full"] > :is(.chat-room-header, .chat-room-container, #chat-typing,
+        .chat-send-feedback, .chat-reply-draft, .chat-room-controls) {
+    visibility: hidden;
+}
+
+.chat-conversation[data-call-view="chat"] {
+    height: var(--call-chat-height, 100dvh);
+    overflow: hidden;
+}
+[data-call-view="chat"] .chat-room-header { display: none; }
+body[data-call-view="chat"] .chat-room-container { min-height: 0; }
+[data-call-view="chat"] .chat-message-content { max-width: 85%; }
+[data-call-view="chat"] .audio-call-panel { z-index: 10; }
+[data-call-view="chat"] .audio-call-actions .btn {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+}
+.audio-call-actions #audio-call-mute:not(:hover) {
+    border-color: #94a3b8;
+    color: #f1f5f9;
+}
+
+@media (min-width: 800px) {
+    .chat-conversation[data-call-view="chat"] {
+        --conversation-width: clamp(360px, 38vw, 540px);
+        padding-left: calc(100% - var(--conversation-width));
+    }
+    [data-call-view="chat"] .audio-call-panel {
+        right: var(--conversation-width);
+        padding: 18px;
+    }
+}
+
+@media (max-width: 799px) {
+    .chat-conversation[data-call-view="chat"] { container: call-chat / size; }
+    [data-call-view="chat"] .audio-call-panel {
+        position: relative;
+        order: -1;
+        flex: none;
+        padding: max(8px, env(safe-area-inset-top)) 8px 8px;
+        gap: 6px;
+        max-height: 56%;
+    }
+    [data-call-view="chat"] :is(.audio-call-visual, .audio-call-participants, .audio-call-devices) {
+        display: none;
+    }
+    [data-call-view="chat"] .audio-call-status {
+        margin: 0;
+        max-width: 100%;
+        font-size: 15px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        flex: none;
+    }
+    [data-call-view="chat"] .audio-call-meta {
+        width: 100%;
+        margin: 0;
+        font-size: 13px;
+        gap: 6px;
+    }
+    [data-call-view="chat"] .video-call-grid:not(.is-hidden) {
+        display: flex;
+        justify-content: safe center;
+        height: min(calc(var(--call-chat-height, 100dvh) * .18), 144px);
+        flex: 0 1 auto;
+        min-height: 56px;
+        margin: 0;
+    }
+    [data-call-view="chat"] .video-call-tile {
+        flex: none;
+        max-width: 80%;
+        height: 100%;
+        aspect-ratio: 4 / 3;
+    }
+    [data-call-view="chat"] .video-call-tile:has(.video-call-preview) { order: 1; }
+    [data-call-view="chat"] .video-call-tile video { height: 100%; }
+    [data-call-view="chat"] .video-call-tile figcaption {
+        inset: auto 4px 4px;
+        padding: 1px 5px;
+        max-width: calc(100% - 8px);
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    [data-call-view="chat"] .audio-call-actions {
+        gap: 5px;
+        flex: none;
+    }
+    [data-call-view="chat"] .audio-call-actions .btn { padding-inline: 10px; font-size: 14px; }
+    [data-call-view="chat"] .chat-reply-draft span {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+    }
+    [data-call-view="chat"] #chat-reply-cancel { flex: none; }
+}
+
+/* Use the height left after the on-screen keyboard opens. */
+@container call-chat (max-height: 450px) {
+    .audio-call-panel:has(#audio-call-hangup:not(.is-hidden)) .audio-call-status { display: none; }
+    [data-call-view="chat"] .audio-call-panel { padding-block: 4px; gap: 3px; }
+    [data-call-view="chat"] .audio-call-actions .btn { padding-inline: 6px; }
+    [data-call-view="chat"] .chat-room-controls { padding-block: 5px; }
+}
+
+@container call-chat (max-height: 345px) {
+    .audio-call-panel:has(.video-call-grid:not(.is-hidden)) .audio-call-meta { display: none; }
 }

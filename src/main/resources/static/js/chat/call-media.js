@@ -1,4 +1,32 @@
 function callMedia(peers) {
+    async function capture(video, deviceId, listenOnly) {
+        if (listenOnly || !navigator.mediaDevices?.getUserMedia) return new MediaStream();
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: deviceId ? {deviceId: {exact: deviceId}} : true,
+                video: video ? {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}} : false
+            });
+        } catch {
+            // Don't retry an individual device after the combined permission request failed.
+            return new MediaStream();
+        }
+        const live = track => track.readyState !== 'ended';
+        if (stream.getAudioTracks().some(live) && (!video || stream.getVideoTracks().some(live))) return stream;
+        stream.getTracks().forEach(track => track.stop());
+        return new MediaStream();
+    }
+
+    function prepareOffer(connection, video) {
+        // Answers reuse the remote offer's media sections. ICE restarts reuse our existing ones.
+        const existing = connection.getTransceivers();
+        for (const kind of video ? ['audio', 'video'] : ['audio']) {
+            if (!existing.some(item => item.receiver.track.kind === kind)) {
+                connection.addTransceiver(kind, {direction: 'recvonly'});
+            }
+        }
+    }
+
     function cancel(email) {
         const peer = peers.get(email);
         if (!peer || peer.failureTimeout == null) return;
@@ -37,5 +65,5 @@ function callMedia(peers) {
         return true;
     }
 
-    return {close, remove, recover, cancel};
+    return {capture, prepareOffer, close, remove, recover, cancel};
 }

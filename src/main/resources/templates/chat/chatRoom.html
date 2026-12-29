@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/chat/chat.css?v=20261221-grove">
+    <link rel="stylesheet" href="/css/chat/chat.css?v=20261229-call-chat">
     <link rel="stylesheet" href="/css/chat/room-details.css?v=room-polls">
     <link rel="stylesheet" href="/css/chat/search.css?v=20261216-pages">
     <link rel="stylesheet" href="/css/chat/client-tools.css">
@@ -30,9 +30,9 @@
                 <span class="chat-search-icon" aria-hidden="true"></span>
                 <span class="chat-search-trigger-label">대화 검색</span>
             </button>
-            <button th:if="${audioCallAvailable}" type="button" id="audio-call-start"
+            <button th:hidden="${!audioCallAvailable}" th:disabled="${flag}" type="button" id="audio-call-start"
                     class="btn btn-success btn-sm">음성 통화</button>
-            <button th:if="${audioCallAvailable}" type="button" id="video-call-start"
+            <button th:hidden="${!audioCallAvailable}" th:disabled="${flag}" type="button" id="video-call-start"
                     class="btn btn-primary btn-sm">영상 통화</button>
             <button type="button" id="chat-details-open" class="chat-details-icon-button"
                     aria-label="채팅방 상세 열기" aria-controls="chat-details-panel" aria-expanded="false">
@@ -58,40 +58,7 @@
         </button>
     </div>
 
-    <section id="audio-call-panel" class="audio-call-panel is-hidden" role="dialog" aria-labelledby="audio-call-status">
-        <div id="audio-call-visual" class="audio-call-visual" aria-hidden="true">
-            <span>음성 통화</span>
-            <div class="audio-call-phone-icon">
-                <svg viewBox="0 0 24 24">
-                    <path d="M6.6 10.8c1.7 3.3 3.3 4.9 6.6 6.6l2.2-2.2c.3-.3.7-.4 1.1-.2 1.2.4 2.5.7 3.8.7.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.7 21 3 13.3 3 3.7c0-.6.4-1 1-1h3.4c.6 0 1 .4 1 1 0 1.3.2 2.6.7 3.8.1.4 0 .8-.2 1.1l-2.3 2.2z"/>
-                </svg>
-            </div>
-        </div>
-        <p id="audio-call-status" class="audio-call-status" role="status">통화 준비 중</p>
-        <div id="video-call-grid" class="video-call-grid is-hidden" aria-label="참여자 영상"></div>
-        <div id="audio-call-participants" class="audio-call-participants is-hidden"
-             aria-label="그룹 통화 참여자"></div>
-        <div class="audio-call-meta" aria-live="polite">
-            <span id="audio-call-connection" class="audio-call-connection" data-state="idle">대기 중</span>
-            <span id="audio-call-mute-status" class="audio-call-mute-status is-hidden">내 마이크 음소거됨</span>
-            <time id="audio-call-duration" class="audio-call-duration is-hidden">00:00</time>
-        </div>
-        <div id="audio-call-devices" class="audio-call-devices is-hidden">
-            <label for="audio-call-input">마이크</label>
-            <select id="audio-call-input" class="form-select form-select-sm"></select>
-            <label for="audio-call-output">스피커</label>
-            <select id="audio-call-output" class="form-select form-select-sm"></select>
-        </div>
-        <div class="audio-call-actions">
-            <button type="button" id="audio-call-accept" class="btn btn-success is-hidden">받기</button>
-            <button type="button" id="audio-call-reject" class="btn btn-secondary is-hidden">거절</button>
-            <button type="button" id="audio-call-mute" class="btn btn-outline-secondary is-hidden">음소거</button>
-            <button type="button" id="video-call-camera" class="btn btn-outline-light is-hidden">카메라 끄기</button>
-            <button type="button" id="video-call-share" class="btn btn-outline-light is-hidden" aria-pressed="false">화면 공유</button>
-            <button type="button" id="audio-call-hangup" class="btn btn-danger is-hidden">통화 종료</button>
-        </div>
-        <div id="audio-call-remotes" class="audio-call-remotes" aria-hidden="true"></div>
-    </section>
+    <section th:replace="~{fragments/chat-call :: panel}"></section>
     <div id="chat-typing" role="status" hidden></div>
     <div class="chat-send-feedback">
         <span id="chat-send-status" role="status"></span>
@@ -139,8 +106,8 @@
     <script src="/js/chat/room-details.js?v=20261229-parity"></script>
     <script src="/js/chat/polls.js"></script>
     <script src="/js/common/ringtone.js?v=20261216"></script>
-    <script src="/js/chat/call-media.js?v=20261216-recovery"></script>
+    <script src="/js/chat/call-media.js?v=20261229-listen"></script>
     <script src="/js/chat/screen-share.js"></script>
-    <script src="/js/chat/audio-call.js?v=20261228-join"></script>
+    <script src="/js/chat/audio-call.js?v=20261229-review"></script>
 </body>
 </html>

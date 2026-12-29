@@ -4,6 +4,7 @@ const isAdmin = document.querySelector("#isAdmin").value === 'true';
 const flag = document.querySelector("#flag").value;
 
 const newMessageNotice = document.getElementById('new-message-notice');
+const callChatToggle = document.getElementById('audio-call-chat');
 const CHAT_LIMIT = 10;
 const CENSORED_MESSAGE = '<부적절한 내용이 포함되어 검열되었습니다>';
 const PRESENCE_INTERVAL_MS = 60 * 1000;
@@ -17,6 +18,7 @@ let presenceTimer = null;
 let lastKnownReadAt = '';
 let lastReadMarkAt = 0;
 let watchingLatest = false;
+let followCallChat = false;
 let client = null;
 let reconnectTimer = null;
 let reconnectAttempt = 0;
@@ -86,7 +88,8 @@ container.addEventListener('scroll', () => {
         loadHistory({previous: true});
     }
 
-    if (isScrolledToBottom()) hideNewMessageNotice();
+    followCallChat = isScrolledToBottom();
+    if (followCallChat) hideNewMessageNotice();
     markCurrentRoomRead();
 })
 
@@ -202,9 +205,13 @@ function scheduleChatReconnect() {
     }, delay);
 }
 
+function viewingLatestMessage() {
+    return !document.hidden && document.body.dataset.callView !== 'full' && isScrolledToBottom();
+}
+
 function refreshPresence() {
     if (pageLeaving) return;
-    activateChatPresence(!document.hidden && isScrolledToBottom() ? latestMessage?.id : null);
+    activateChatPresence(viewingLatestMessage() ? latestMessage?.id : null);
 }
 
 function activateChatPresence(through) {
@@ -399,6 +406,7 @@ function fnDraw(data) {
     insertChatMessage(msgArea, data, data.list);
     messageView.refresh();
     if (data.status === 'DELETED_FOR_ALL') return;
+    if (!mine && document.body.dataset.callView === 'full') callChatToggle.textContent = '새 메시지 보기';
 
     if (mine || shouldStickToBottom) {
         scrollToBottom();
@@ -484,6 +492,54 @@ function isScrolledToBottom() {
     return container.scrollTop + container.clientHeight >= container.scrollHeight - 8;
 }
 
+// Keep the existing transcript, draft, socket and media elements mounted across both layouts.
+// A remote video can arrive after chat opens and shrink the visible message area.
+const callChatResize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (followCallChat) scrollToBottom();
+});
+
+window.callChat = {
+    show() {
+        if (!document.body.dataset.callView) setCallChatView('full');
+    },
+    toggle() {
+        setCallChatView(document.body.dataset.callView === 'chat' ? 'full' : 'chat');
+    },
+    close() {
+        setCallChatView('');
+    }
+};
+
+function setCallChatView(view) {
+    const body = document.body;
+    if ((body.dataset.callView || '') === view) return;
+    const atBottom = isScrolledToBottom();
+    const open = view === 'chat';
+    if (view) body.dataset.callView = view;
+    else delete body.dataset.callView;
+    document.getElementById('audio-call-panel').setAttribute('role', open ? 'region' : 'dialog');
+    callChatToggle.setAttribute('aria-expanded', String(open));
+    callChatToggle.textContent = open ? '통화 크게' : '채팅 보기';
+    if (open) {
+        followCallChat = atBottom;
+        callChatResize?.observe(container);
+        window.visualViewport?.addEventListener('resize', fitCallChat);
+        fitCallChat();
+    } else {
+        callChatResize?.disconnect();
+        window.visualViewport?.removeEventListener('resize', fitCallChat);
+        body.style.removeProperty('--call-chat-height');
+    }
+    if (atBottom) scrollToBottom();
+    markCurrentRoomRead();
+}
+
+function fitCallChat() {
+    const viewport = window.visualViewport;
+    if (!viewport || viewport.scale !== 1) return;
+    document.body.style.setProperty('--call-chat-height', viewport.height + 'px');
+}
+
 function showNewMessageNotice(data) {
     const senderName = data.member.name || '알 수 없음';
     const message = data.message || '새 메시지가 도착했습니다';
@@ -501,7 +557,7 @@ document.addEventListener('visibilitychange', markCurrentRoomRead);
 function markCurrentRoomRead() {
     clearTimeout(readTimer);
     if (pageLeaving) return;
-    if (document.hidden || !latestMessage?.id || !isScrolledToBottom()) {
+    if (!latestMessage?.id || !viewingLatestMessage()) {
         if (watchingLatest) activateChatPresence();
         return;
     }
