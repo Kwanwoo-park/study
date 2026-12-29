@@ -41,7 +41,7 @@ import static org.mockito.Mockito.*;
 
 @H2JpaTest
 @Import({TraceFlow.class, Marks.class, RoomAccess.class, RoomCollaboration.class,
-        TemplateLibrary.class, ProjectApiFacade.class, CalendarService.class, ActivityHistory.class,
+        TemplateLibrary.class, ProjectApiFacade.class, ProjectDraftService.class, CalendarService.class, ActivityHistory.class,
         ChallengeApiFacade.class, spring.study.studio.activity.ChallengeReminders.class, ProfileApiFacade.class})
 class ProjectPersistenceTest {
     @Autowired EntityManager em;
@@ -266,6 +266,20 @@ class ProjectPersistenceTest {
         assertThat(projects.drafts(other,id)).isEmpty();
         assertThat(projects.history(me,id)).hasSize(2);
         assertThat(projects.detail(me,id).body()).isEqualTo("병합");
+    }
+
+    @Test void draftRetentionIsPerWriterAndReusesTheSameEditKey() {
+        long id = roomProject("retention", "처음");
+        UUID key = UUID.randomUUID();
+        projects.draft(other, id, new ProjectApiFacade.Draft(key, "원본", "", 0, null));
+        projects.draft(other, id, new ProjectApiFacade.Draft(key, "수정", "", 0, null));
+        for (int i = 0; i < 6; i++) {
+            projects.draft(me, id, new ProjectApiFacade.Draft(UUID.randomUUID(), "초안" + i, "", 0, null));
+        }
+
+        assertThat(projects.drafts(me, id)).extracting(ProjectApiFacade.Draft::title)
+                .containsExactly("초안5", "초안4", "초안3", "초안2", "초안1");
+        assertThat(projects.drafts(other, id)).extracting(ProjectApiFacade.Draft::title).containsExactly("수정");
     }
 
     @Test void cardOrderAndTemplateExportPreserveDueOffsetsAndSkipLinkedContent() {

@@ -29,7 +29,9 @@ public class RoomTask {
     @Column(length=36) String requestKey;
     @Version long revision;
 
-    String state() { return done ? "DONE" : inProgress ? "DOING" : "OPEN"; }
+    public String body() { return body; }
+
+    public String state() { return done ? "DONE" : inProgress ? "DOING" : "OPEN"; }
 
     void state(String state) {
         if ("DONE".equals(state) && !done) completedAt = spring.study.common.time.ServiceTime.now();

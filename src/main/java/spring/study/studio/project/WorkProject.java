@@ -33,4 +33,8 @@ public class WorkProject {
     @OnDelete(action = OnDeleteAction.CASCADE)
     @JoinColumn(name = "room_id")
     ChatRoom room;
+
+    boolean managedBy(Member member) {
+        return owner.getId().equals(member.getId()) || (room != null && room.canManage(member));
+    }
 }

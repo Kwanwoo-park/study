@@ -16,7 +16,12 @@ import spring.study.studio.social.*;
 import spring.study.todo.entity.Todo;
 
 import java.time.LocalDate;
-import java.util.*;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 import static spring.study.studio.Checks.*;
 import static spring.study.studio.project.TemplateLibrary.checkRevision;
@@ -29,6 +34,11 @@ public class ProjectApiFacade {
     private final Marks marks;
     private final TemplateLibrary templates;
     private final RoomAccess rooms;
+    private final RoomCollaboration tasks;
+    private final NotificationService notifications;
+    private final VisibilityAccessPolicy visibility;
+    private final ProjectDraftService draftService;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProjectEditors editors;
 
@@ -42,9 +52,6 @@ public class ProjectApiFacade {
         return rooms.people(project.room).stream().filter(person -> ids.contains(person.id()))
                 .map(RoomAccess.Person::name).toList();
     }
-    private final RoomCollaboration tasks;
-    private final NotificationService notifications;
-    private final VisibilityAccessPolicy visibility;
 
     public record Create(UUID key, String title, String body, String room, Long templateId, UUID shareKey,
                          LocalDate start, Long templateRevision) {
@@ -55,8 +62,8 @@ public class ProjectApiFacade {
     public record Note(String title, String body, long revision, UUID draftKey) {
         public Note(String title,String body,long revision) { this(title,body,revision,null); }
     }
-    public record Draft(UUID key, String title, String body, long revision, java.time.LocalDateTime savedAt) {}
-    public record Change(String actor, String text, java.time.LocalDateTime time) {}
+    public record Draft(UUID key, String title, String body, long revision, LocalDateTime savedAt) {}
+    public record Change(String actor, String text, LocalDateTime time) {}
     public record Archive(boolean archived) {}
     public record CardEdit(String description, long itemRevision) {}
     public record Position(long adjacent) {}
@@ -81,13 +88,9 @@ public class ProjectApiFacade {
                 """, Summary.class).setParameter("me", me).getResultList();
     }
 
-    private boolean manages(WorkProject p, Member me) {
-        return p.owner.getId().equals(me.getId()) || (p.room != null && p.room.canManage(me));
-    }
-
     private WorkProject access(Member me, long id, boolean write) {
         WorkProject p = found(em.find(WorkProject.class, id, write ? LockModeType.PESSIMISTIC_WRITE : LockModeType.NONE));
-        if (p.room == null) allowed(manages(p, me));
+        if (p.room == null) allowed(p.managedBy(me));
         else if (write) rooms.lock(me, p.room.getRoomId());
         else rooms.room(me, p.room.getRoomId());
         return p;
@@ -98,18 +101,19 @@ public class ProjectApiFacade {
         WorkProject p = access(me, id, false);
         List<RoomAccess.Person> people = p.room != null
                 ? rooms.people(p.room) : List.of(new RoomAccess.Person(me.getId(), me.getName()));
-        ArrayList<Card> cards = new ArrayList<>();
-        ArrayList<Link> links = new ArrayList<>();
+        boolean manager = p.managedBy(me);
+        List<Card> cards = new ArrayList<>();
+        List<Link> links = new ArrayList<>();
         List<ProjectItem> items = em.createQuery("""
                 select i from ProjectItem i left join fetch i.todo left join fetch i.roomTask t
                 left join fetch t.assignee left join fetch i.memo left join fetch i.board
                 where i.project=:p order by case when i.priorityOrder=0 then i.id else i.priorityOrder end,i.id
                 """, ProjectItem.class).setParameter("p", p).getResultList();
         for (ProjectItem i : items) {
-            boolean remove = manages(p, me) || i.author.getId().equals(me.getId());
+            boolean remove = manager || i.author.getId().equals(me.getId());
             if (i.todo != null) {
                 Todo t = i.todo;
-                cards.add(new Card(i.id, t.getId(), t.getContent(), personalState(i), t.getDueDate(), me.getName(),
+                cards.add(new Card(i.id, t.getId(), t.getContent(), i.taskState(), t.getDueDate(), me.getName(),
                         true, true, i.revision, i.revision, i.description,me.getId()));
             } else if (i.roomTask != null) {
                 RoomCollaboration.Task t = RoomCollaboration.Task.of(i.roomTask, me);
@@ -123,7 +127,7 @@ public class ProjectApiFacade {
             }
         }
         return new Details(p.id, p.title, p.body, p.room == null ? null : p.room.getRoomId(),
-                manages(p, me), p.revision, people, cards, links,p.archived);
+                manager, p.revision, people, cards, links, p.archived);
     }
 
     public long create(Member me, Create input) {
@@ -174,17 +178,17 @@ public class ProjectApiFacade {
         WorkProject p = access(me, id, true);
         checkRevision(p.revision, note.revision);
         if (!p.title.equals(note.title)) {
-            allowed(manages(p, me));
+            allowed(p.managedBy(me));
             p.title = text(note.title, 120);
         }
         p.body = notes(note.body);
-        if (note.draftKey != null) discard(p, me, note.draftKey);
+        if (note.draftKey != null) draftService.discard(p, me, note.draftKey);
         log(p,me,"프로젝트 메모 수정");
     }
 
     public void delete(Member me, long id) {
         WorkProject p = access(me, id, true);
-        allowed(manages(p, me));
+        allowed(p.managedBy(me));
         em.remove(p);
     }
 
@@ -222,10 +226,6 @@ public class ProjectApiFacade {
                 .getSingleResultOrNull());
     }
 
-    private String personalState(ProjectItem item) {
-        return item.todo.isCompleted() ? "DONE" : item.doing ? "DOING" : "OPEN";
-    }
-
     public void move(Member me, long id, long itemId, Move move) {
         require(move.state != null && Set.of("OPEN", "DOING", "DONE").contains(move.state), "진행 상태를 확인해 주세요.");
         WorkProject project = access(me, id, true);
@@ -233,7 +233,7 @@ public class ProjectApiFacade {
         if (i.todo != null) {
             em.refresh(i.todo, LockModeType.PESSIMISTIC_WRITE);
             checkRevision(i.revision, move.revision);
-            if (!personalState(i).equals(move.from)) throw new org.springframework.web.server.ResponseStatusException(
+            if (!i.taskState().equals(move.from)) throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT, "할 일이 변경됐어요. 다시 열어 주세요.");
             i.todo.changeCompleted(move.state.equals("DONE"));
             i.doing = move.state.equals("DOING");
@@ -242,7 +242,7 @@ public class ProjectApiFacade {
             tasks.edit(me, t.id(), new TaskChange(t.body(), t.assigneeId(), t.due(), move.state, move.revision))
                     .ifPresent(n -> n.deliver(notifications));
         }
-        log(project,me, "상태 변경 · " + (i.todo != null ? i.todo.getContent() : RoomCollaboration.Task.of(i.roomTask, me).body())
+        log(project,me, "상태 변경 · " + i.taskTitle()
                 + " → " + switch (move.state) { case "DOING" -> "진행 중"; case "DONE" -> "완료"; default -> "예정"; });
     }
 
@@ -309,7 +309,7 @@ public class ProjectApiFacade {
     public void unlink(Member me, long id, long itemId) {
         WorkProject p = access(me, id, true);
         ProjectItem i = item(p, itemId);
-        allowed(manages(p, me) || i.author.getId().equals(me.getId())
+        allowed(p.managedBy(me) || i.author.getId().equals(me.getId())
                 || (i.roomTask != null && RoomCollaboration.Task.of(i.roomTask, me).removable()));
         String kind = i.memo != null ? "메모" : i.board != null ? "게시글" : "할 일";
         em.remove(i);
@@ -335,7 +335,7 @@ public class ProjectApiFacade {
 
     public void archive(Member me, long id, Archive input) {
         WorkProject p = access(me,id,true);
-        allowed(manages(p,me));
+        allowed(p.managedBy(me));
         if (p.archived != input.archived) {
             p.archived = input.archived;
             log(p,me,p.archived ? "프로젝트 보관" : "프로젝트 복원");
@@ -349,61 +349,35 @@ public class ProjectApiFacade {
         checkRevision(i.revision, input.itemRevision);
         require(input.description != null && input.description.length() <= 4000, "카드 설명은 4,000자까지 입력해 주세요.");
         i.description = input.description;
-        log(p,me,"카드 설명 수정 · " + (i.todo != null ? i.todo.getContent() : RoomCollaboration.Task.of(i.roomTask,me).body()));
+        log(p,me,"카드 설명 수정 · " + i.taskTitle());
     }
 
     public void position(Member me, long id, long itemId, Position input) {
         WorkProject p = access(me,id,true);
         ProjectItem a = item(p,itemId);
         ProjectItem b = item(p,input.adjacent);
-        allowed(a.todo != null && b.todo != null || a.roomTask != null && b.roomTask != null && manages(p,me));
-        String state = a.todo != null ? personalState(a) : RoomCollaboration.Task.of(a.roomTask,me).state();
-        require(state.equals(b.todo != null ? personalState(b) : RoomCollaboration.Task.of(b.roomTask,me).state()),
-                "같은 상태의 카드만 순서를 바꿀 수 있어요.");
-        long first = a.priorityOrder == 0 ? a.id : a.priorityOrder;
-        a.priorityOrder = b.priorityOrder == 0 ? b.id : b.priorityOrder;
-        b.priorityOrder = first;
-        log(p,me,"카드 순서 변경");
+        allowed(a.todo != null && b.todo != null || a.roomTask != null && b.roomTask != null && p.managedBy(me));
+        require(a.taskState().equals(b.taskState()), "같은 상태의 카드만 순서를 바꿀 수 있어요.");
+        a.swapPosition(b);
+        log(p, me, "카드 순서 변경");
     }
 
     @Transactional(readOnly = true)
     public List<Draft> drafts(Member me, long id) {
-        return em.createQuery("""
-                from ProjectDraft d where d.project=:p and d.member=:me order by d.modifiedAt desc
-                """,ProjectDraft.class).setParameter("p",access(me,id,false)).setParameter("me",me)
-                .setMaxResults(5).getResultList().stream().map(d -> new Draft(UUID.fromString(d.editKey), d.title,
-                        d.body, d.baseRevision, d.modifiedAt)).toList();
+        return draftService.recent(access(me, id, false), me).stream()
+                .map(d -> new Draft(UUID.fromString(d.editKey), d.title, d.body, d.baseRevision, d.modifiedAt))
+                .toList();
     }
 
     public void draft(Member me, long id, Draft input) {
-        WorkProject p = access(me,id,true);
+        WorkProject project = access(me, id, true);
         require(input.key != null && input.title != null && input.title.length() <= 120, "초안을 확인해 주세요.");
-        ProjectDraft d = em.createQuery("from ProjectDraft d where d.project=:p and d.member=:me and d.editKey=:key",
-                ProjectDraft.class).setParameter("p",p).setParameter("me",me).setParameter("key",input.key.toString())
-                .getSingleResultOrNull();
-        if (d == null) {
-            d = new ProjectDraft();
-            d.project = p;
-            d.member = me;
-            d.editKey = input.key.toString();
-        }
-        d.title = input.title;
-        d.body = notes(input.body);
-        d.baseRevision = input.revision;
-        d.modifiedAt = ServiceTime.now();
-        if (d.id == null) em.persist(d);
-        List<Long> stale = em.createQuery(
-                "select d.id from ProjectDraft d where d.project=:p and d.member=:me order by d.modifiedAt desc,d.id desc",
-                Long.class).setParameter("me",me).setParameter("p",p).setFirstResult(5).getResultList();
-        if (!stale.isEmpty()) em.createQuery("delete from ProjectDraft d where d.id in :ids").setParameter("ids",stale).executeUpdate();
+        draftService.save(project, me, input.key, input.title, notes(input.body), input.revision);
     }
 
-    private void discard(WorkProject project, Member me, UUID key) {
-        em.createQuery("delete from ProjectDraft d where d.project=:p and d.member=:me and d.editKey=:key")
-                .setParameter("p", project).setParameter("me",me).setParameter("key",key.toString()).executeUpdate();
+    public void discard(Member me, long id, UUID key) {
+        draftService.discard(access(me, id, true), me, key);
     }
-
-    public void discard(Member me, long id, UUID key) { discard(access(me,id,true),me,key); }
 
     public TemplateLibrary.Document export(Member me, long id) {
         Details project = detail(me,id);

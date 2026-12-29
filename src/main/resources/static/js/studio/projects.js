@@ -321,6 +321,20 @@
         try { await load(0); } catch (error) { d.close(); throw error; }
     }
 
+    function boardId(value) {
+        let id=value.trim();
+        if (!/^[1-9]\d*$/.test(id)) {
+            if (!/^(?:https?:\/\/|\/board\/view\?)/i.test(id)) return null;
+            let url;
+            try { url=new URL(id,location.origin); } catch { return null; }
+            if (url.origin!==location.origin || url.username || url.password || url.pathname!=='/board/view') return null;
+            const ids=url.searchParams.getAll('id');
+            if (ids.length!==1 || !/^[1-9]\d*$/.test(ids[0])) return null;
+            id=ids[0];
+        }
+        return Number.isSafeInteger(Number(id)) ? id : null;
+    }
+
     async function attach(p,organizer,change) {
         const [posts,notes]=await Promise.all([organizer('/bookmarks'),p.room?[]:api('/notes')]);
         const picker=select('연결할 자료',[...posts.map(b=>['BOARD/'+b.id,'글 · '+(b.text||b.author||b.id).toString().slice(0,55)]),
@@ -328,7 +342,8 @@
         const url=field('또는 게시글 번호 / 주소',grow);
         const d=dialog('자료 연결',caption(p.room?'게시글은 열람 권한이 있는 참여자에게만 보여요.':'저장한 게시글이나 내 메모를 선택하세요.'),
             row(picker),row(url),button('연결',()=>{
-                const [kind,id]=url.value.trim()?['BOARD',url.value.trim().match(/^(?:https?:\/\/[^/]+)?(?:\/board\/view\?id=)?([1-9]\d*)$/)?.[1]]:picker.value.split('/');
+                const [kind,id]=url.value.trim()?['BOARD',boardId(url.value)]:picker.value.split('/');
+                if (url.value.trim() && !id) throw Error('이 사이트의 게시글 주소나 올바른 게시글 번호를 입력해 주세요.');
                 if (!id) throw Error('연결할 자료를 선택해 주세요.');
                 return change('/links','POST',{kind,sourceId:Number(id)},d);
             },'primary'));

@@ -60,4 +60,23 @@ public class ProjectItem {
         this.project = project;
         this.author = author;
     }
+
+    String taskState() {
+        if (todo == null) return roomTask.state();
+        return todo.isCompleted() ? "DONE" : doing ? "DOING" : "OPEN";
+    }
+
+    String taskTitle() {
+        return todo != null ? todo.getContent() : roomTask.body();
+    }
+
+    private long position() {
+        return priorityOrder == 0 ? id : priorityOrder;
+    }
+
+    void swapPosition(ProjectItem adjacent) {
+        long previous = position();
+        priorityOrder = adjacent.position();
+        adjacent.priorityOrder = previous;
+    }
 }
