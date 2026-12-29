@@ -378,13 +378,56 @@ test('recommendations keep playback, scene notes and sharing with a compact libr
         '.video-screen[data-video-id]':screen, '#video-discover':catalog, 'video-social':actions
     }, url => url.endsWith('/categories') ? ['과학'] : [{id:9, elapsed:37, finished:false}]);
     let position = 0;
-    context.studyVideo.attach({seek(seconds) { position = seconds; }});
+    context.studyVideo.attach({time: () => position, seek(seconds) { position = seconds; }});
     await settle();
     assert.equal(position, 37);
     const order = catalog.all().find(n => n['aria-label'] === '정렬');
     assert.deepEqual(order.children.map(n => n.value), ['latest', 'resume', 'history']);
     assert.match(actions.textContent, /이 장면 기록.*채팅 공유/);
     assert.deepEqual(requests, ['/api/studio/videos/categories', '/api/studio/videos?ids=9']);
+});
+
+test('a late resume point waits for confirmation once playback is underway', async () => {
+    const screen = new Element('section');
+    screen.dataset.videoId = '9';
+    const actions = new Element('section');
+    const history = Promise.withResolvers();
+    const {context} = studioPanel('videos', {
+        '.video-screen[data-video-id]':screen, '#video-discover':new Element('div'), 'video-social':actions
+    }, url => url.endsWith('/categories') ? [] : history.promise);
+    let position = 0;
+    context.studyVideo.attach({time: () => position, seek(seconds) { position = seconds; }});
+    position = 8;
+    history.resolve([{id:9, elapsed:37, finished:false}]);
+    await settle();
+    assert.equal(position, 8);
+    const resume = actions.all().find(node => node.tag === 'button' && node.textContent.endsWith('부터 이어보기'));
+    await click(actions, resume.textContent);
+    assert.equal(position, 37);
+});
+
+test('explicit starts bypass progress reads and an independent scene time can be shared', async () => {
+    const screen = new Element('section'), actions = new Element('section'), sent = [];
+    screen.dataset.videoId='9';
+    const page=loadPage([readScript('studio/videos')], (url,options)=>{
+        if (url.endsWith('/categories')) return [];
+        if (url.endsWith('/token')) return {token:'test'};
+        if (url.endsWith('/rooms')) return [{name:'방',id:'team'}];
+        if (url.endsWith('/share')) { sent.push(JSON.parse(options.body)); return {}; }
+        throw Error(url);
+    }, {search:'?id=9&t=31', elements:{'.video-screen[data-video-id]':screen, '#video-discover':new Element('div'), 'video-social':actions}});
+    let position=0;
+    page.context.studyVideo.attach({seek:at=>{position=at;},length:()=>90});
+    assert.equal(position,31);
+    assert.deepEqual(page.requests,['/api/studio/videos/categories']);
+    page.context.setTimeout=()=>{}; // Toast dismissal is outside the playback test.
+    page.setConfirm(()=>true);
+    await click(actions,'채팅 공유');
+    const time=page.body.all().find(e=>e['aria-label']==='장면 시각 (초)');
+    time.value='12';
+    await click(page.body,'방');
+    assert.equal(sent[0].at,12);
+    assert.equal(position,31);
 });
 
 test('the roof only offers owned decorations for placement', async () => {

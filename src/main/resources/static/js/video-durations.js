@@ -107,7 +107,7 @@
     if (!screen) return;
 
     function duration(value) {
-        remember(screen.dataset.source, value);
+        if (screen.dataset.source) remember(screen.dataset.source, value);
     }
 
     function playing() {
@@ -132,7 +132,8 @@
         video.addEventListener('ended', () => stop('ended'));
         const attach = () => window.studyVideo?.attach({
             time: () => video.currentTime, length: () => video.duration,
-            seek: at => { video.currentTime = at; }, playing: () => !video.paused && !video.ended
+            seek: at => { video.currentTime = at; }, playing: () => !video.paused && !video.ended && video.readyState >= 3,
+            play: () => video.play(), pause: () => video.pause()
         });
         if (video.readyState) attach();
         else video.addEventListener('loadedmetadata', attach, {once:true});
@@ -160,8 +161,9 @@
                     update(event);
                     const p = event.target;
                     window.studyVideo?.attach({time:()=>p.getCurrentTime(),length:()=>p.getDuration(),
-                        playing:()=>p.getPlayerState() === PlayerState.PLAYING,seek:at=>p.seekTo(at,true)});
-                }, onStateChange: update},
+                        playing:()=>p.getPlayerState() === PlayerState.PLAYING,seek:at=>p.seekTo(at,true),
+                        play:()=>p.playVideo(),pause:()=>p.pauseVideo()});
+                }, onStateChange: update, onError: () => window.studyVideo?.failed?.()},
             });
         };
         if (window.YT?.Player) window.onYouTubeIframeAPIReady();
@@ -169,12 +171,16 @@
     } else if (screen.dataset.provider === 'Vimeo') {
         loadSdk('https://player.vimeo.com/api/player.js', () => {
             const player = new window.Vimeo.Player(frame);
-            let time=0, total=0, active=false;
+            let time=0, total=0, active=false, buffering=false;
+            player.on('bufferstart', () => { buffering=true; });
+            player.on('bufferend', () => { buffering=false; });
             player.on('playing', () => { active=true; playing(); });
             player.on('timeupdate', event => { time=event.seconds; total=event.duration; });
             for (const state of ['pause','ended']) player.on(state, () => { active=false; stop(state); });
-            window.studyVideo?.attach({time:()=>time,length:()=>total,playing:()=>active,seek:at=>player.setCurrentTime(at).catch(()=>{})});
-            player.getDuration().then(duration).catch(() => {});
+            window.studyVideo?.attach({time:()=>time,length:()=>total,playing:()=>active && !buffering,seek:at=>player.setCurrentTime(at).catch(()=>{}),
+                play:()=>player.play().catch(()=>{}),pause:()=>player.pause().catch(()=>{})});
+            player.getDuration().then(value => { total=value; duration(value); }).catch(() => window.studyVideo?.failed?.());
+            player.on('error', () => window.studyVideo?.failed?.());
             // Muted autoplay may have started before the SDK was ready.
             player.getPlayed().then(ranges => {
                 if (ranges.length > 0) { playing(); player.getPaused?.().then(paused=>active=!paused); }

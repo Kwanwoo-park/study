@@ -20,27 +20,64 @@
             caption([v.category, '조회수 '+v.views+'회', v.finished?'시청 완료':v.elapsed?clock(v.elapsed)+'까지 봄':''].filter(Boolean).join(' · ')));
     }
 
-    let current = 0;
+    let current = 0, playback;
+    const resume = screen && el('div',{'aria-live':'polite'});
+    const second = value => /^\d+$/.test(value) && Number(value) < 3600000 ? Number(value) : null;
     function attach(player) {
         if (!screen) return;
-        let started = false, finished = false, lastTick = performance.now(), watched = 0, sending = false;
+        let active = player.playing?.() === true, started = active, finished = false;
+        let lastTick = performance.now(), watched = 0, sending = false, pending = false;
         const base = '/videos/'+id+'/progress';
         const stamp = document.getElementById('video-stamp');
-        const saved = api('/videos?ids='+id).then(items => items[0]);
+        let resolved = false;
+        function choose(at) {
+            resolved = true;
+            resume.replaceChildren();
+            if (at != null) {
+                current = at;
+                player.seek(at);
+                if (stamp) stamp.textContent = clock(at);
+            }
+        }
+        playback = {choose, player};
+        async function restore() {
+            resume.replaceChildren(caption('이어볼 위치를 확인하고 있어요.'),button('현재 위치 유지',()=>choose(null)));
+            try {
+                const [video] = await api('/videos?ids='+id);
+                if (resolved) return;
+                const at = video && !video.finished ? second(video.elapsed) : null;
+                if (!at || video.total && at >= video.total) choose(null);
+                else if (player.time() >= 5) resume.replaceChildren(row(
+                    button(clock(at)+'부터 이어보기',()=>choose(at)), button('현재 위치 유지',()=>choose(null))));
+                else choose(at);
+            } catch {
+                if (!resolved) resume.replaceChildren(caption('이어볼 위치를 불러오지 못했어요.'),
+                    row(button('다시 시도',restore),button('처음부터 재생',()=>{ choose(0); return player.play(); }),
+                        button('현재 위치 유지',()=>choose(null))));
+            }
+        }
+        const explicit = second(params.get('t'));
+        if (explicit != null) choose(explicit);
+        else restore();
         async function save(leaving = false) {
-            if (!started || sending && !leaving) return;
+            if (!resolved || !started) return;
+            if (sending && !leaving) { pending = true; return; }
             const seconds = Math.min(60, Math.floor(watched));
             watched -= seconds;
             sending = true;
             try {
                 await api(base,'PUT',{elapsed:current,duration:Math.floor(player.length() || 0),watched:seconds,finished},leaving);
             } catch { watched += seconds; }
-            finally { sending = false; }
+            finally {
+                sending = false;
+                if (pending) { pending = false; save(); }
+            }
         }
         const tick = () => {
             const now = performance.now();
-            if (player.playing()) {
-                watched += Math.min(1.5,(now-lastTick)/1000);
+            if (active) watched += Math.min(1.5,(now-lastTick)/1000);
+            active = player.playing();
+            if (active) {
                 started = true;
                 finished = false;
             }
@@ -49,28 +86,46 @@
             if (Number.isFinite(position)) current = Math.max(0,Math.floor(position));
             if (stamp) stamp.textContent = clock(current);
         };
-        saved.then(video => {
-            const at = params.has('t') ? Number(params.get('t')) : video && !video.finished ? video.elapsed : 0;
-            if (at > 0 && at < 3600000 && current < 5) player.seek(at);
-        }).catch(() => {});
         setInterval(tick, 1000);
         setInterval(() => { if (watched >= 1) save(); },10000);
+        screen.addEventListener('video-playing', tick);
         screen.addEventListener('video-stop', event => {
             tick();
             finished = event.detail === 'ended';
-            if (watched >= 1 || finished) save();
+            save();
         });
         window.addEventListener('pagehide', () => { tick(); if (started) save(true); });
-        document.addEventListener('visibilitychange', () => { if (document.hidden && watched>=1) save(true); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { tick(); save(true); } });
     }
     window.studyVideo = {attach};
 
-    async function share(videoId) {
+    function sceneTime() {
+        const input = field('장면 시각 (초)',{type:'number',value:current,min:0,max:3599999,step:1});
+        function read() {
+            const at = second(input.value);
+            const duration = Math.floor(playback?.player.length() || 0);
+            if (at == null || duration > 0 && at > duration) throw Error('영상 길이 안에서 초 단위로 입력해 주세요.');
+            return at;
+        }
+        const controls = row(el('label',{},'장면 시각 (초) ', input),
+            button('현재 시점',()=>{ input.value = current; }),
+            button('이 시점 재생',()=>{
+                if (!playback) throw Error('플레이어가 준비되지 않았어요.');
+                playback.choose(read());
+                return playback.player.play();
+            }));
+        return {controls,read};
+    }
+    async function share() {
+        const time = sceneTime();
         const rooms = await api('/rooms');
-        const at = videoId === id ? current : 0;
-        const key = crypto.randomUUID?.();
-        const d = dialog('채팅으로 공유 · '+clock(at), ...rooms.map(room => row(button(room.name,async () => {
-            await api('/videos/'+videoId+'/share','POST',{at,room:room.id,messageId:key});
+        const keys = new Map();
+        const d = dialog('채팅으로 공유',time.controls, ...rooms.map(room => row(button(room.name,async () => {
+            const at = time.read();
+            if (!confirm(room.name+'에 '+clock(at)+'부터 시작하는 영상을 보낼까요?')) return;
+            const key = room.id + ':' + at;
+            if (!keys.has(key)) keys.set(key,crypto.randomUUID?.());
+            await api('/videos/'+id+'/share','POST',{at,room:room.id,messageId:keys.get(key)});
             d.close();
             notify('채팅방에 보냈어요.');
         }))));
@@ -80,16 +135,17 @@
         const target = document.getElementById('video-social');
         const stamp = el('strong',{id:'video-stamp'},'0:00');
         const bookmark=button('이 장면 기록',()=>{
-            const at=Math.floor(current);
+            const time = sceneTime();
             const body=el('textarea',{'aria-label':'나만 볼 내용',class:'note-body',maxlength:8000});
             async function save(task) {
-                await api('/videos/'+id+'/notes','POST',{at,body:body.value,task});
+                if (!body.value.trim() || task && body.value.trim().length > 255) throw Error('내용과 글자 수를 확인해 주세요.');
+                await api('/videos/'+id+'/notes','POST',{at:time.read(),body:body.value.trim(),task});
                 d.close();notify(task?'개인 할 일에 추가했어요.':'내 메모에 저장했어요.');
             }
-            const d=dialog('이 장면 기록 · '+clock(at),body,row(button('내 메모',()=>save(false),'primary'),
+            const d=dialog('이 장면 기록',time.controls,body,row(button('내 메모',()=>save(false),'primary'),
                 button('개인 할 일',()=>save(true))),caption('할 일은 255자까지 기록할 수 있어요.'));
         });
-        target.append(row(stamp, bookmark, button('채팅 공유', () => share(id))));
+        target.append(resume,row(stamp, bookmark, button('채팅 공유',share)));
     }
     async function decorate() {
         const covers = [...document.querySelectorAll('.video-card[data-id]')];

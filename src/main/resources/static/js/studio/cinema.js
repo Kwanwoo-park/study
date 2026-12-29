@@ -20,7 +20,8 @@
             el('video',{src:film.file,controls:true,playsinline:true,preload:'metadata'});
         container.replaceChildren(frame);
         if(!film.frame) return {
-            time:()=>frame.currentTime, playing:()=>!frame.paused, seek:s=>{frame.currentTime=s;},
+            time:()=>frame.currentTime, playing:()=>!frame.paused, buffering:()=>frame.readyState < 3,
+            seek:s=>{frame.currentTime=s;},
             play:()=>frame.play(),pause:()=>frame.pause(),destroy:()=>frame.pause()
         };
         await sdk(film.provider);
@@ -34,11 +35,16 @@
                 }});
             });
             return {time:()=>player.getCurrentTime(),playing:()=>[1,3].includes(player.getPlayerState()),
+                buffering:()=>player.getPlayerState()===3,
                 seek:s=>player.seekTo(s,true),play:()=>player.playVideo(),pause:()=>player.pauseVideo(),destroy:()=>player.destroy()};
         }
         const player=new Vimeo.Player(frame);
+        let buffering=false;
+        player.on('bufferstart',()=>{buffering=true;});
+        player.on('bufferend',()=>{buffering=false;});
         await player.ready();
-        return {time:()=>player.getCurrentTime(),playing:async()=>!await player.getPaused(),seek:s=>player.setCurrentTime(s),
+        return {time:()=>player.getCurrentTime(),playing:async()=>!await player.getPaused(),
+            buffering:()=>buffering,seek:s=>player.setCurrentTime(s),
             play:()=>player.play(),pause:()=>player.pause(),destroy:()=>player.destroy()};
     }
 
@@ -122,7 +128,8 @@
             busy=true;
             try {
                 if(state?.host && player) {
-                    const active=await player.playing();
+                    // Freeze the room clock during buffering without pausing the host's player.
+                    const active=await player.playing() && !player.buffering();
                     await draw(await send(active===state.playing?'sync':active?'play':'pause',0,await player.time()));
                 } else await draw(await api(path));
             } catch(e) { status.textContent=e.message;state=null;revision=-1; }
