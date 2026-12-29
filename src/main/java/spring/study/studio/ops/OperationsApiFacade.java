@@ -16,7 +16,11 @@ import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
-public class OpsConsole {
+public class OperationsApiFacade {
+    private static final int BUILD_LIMIT = 15;
+    private static final int SIZE_LIMIT = 72;
+    private static final int AUDIT_LIMIT = 100;
+
     private final OpsStore store;
     private final Maintenance maintenance;
     private final OpsControls controls;
@@ -46,7 +50,7 @@ public class OpsConsole {
 
     public Performance performance() {
         return new Performance(ServiceTime.now(), metrics.snapshot().routes(), searchTimings(),
-                store.list("build", 15), store.list("size", 72).stream().map(e -> new Size(e.at(), e.amount())).toList(),
+                store.list("build", BUILD_LIMIT), store.list("size", SIZE_LIMIT).stream().map(e -> new Size(e.at(), e.amount())).toList(),
                 monitor.pool(), monitor.slow());
     }
 
@@ -59,9 +63,9 @@ public class OpsConsole {
         LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         result.put("search", searchTimings());
         result.put("routes", metrics.snapshot().routes());
-        result.put("builds", store.list("build", 15));
-        result.put("sizes", store.list("size", 72));
-        result.put("audits", store.list("audit", 100));
+        result.put("builds", store.list("build", BUILD_LIMIT));
+        result.put("sizes", store.list("size", SIZE_LIMIT));
+        result.put("audits", store.list("audit", AUDIT_LIMIT));
         result.put("audience", store.audience());
         result.put("maintenance", maintenance.current());
         result.put("chatClients", chatClients.summary());
@@ -70,5 +74,13 @@ public class OpsConsole {
         result.put("pool", monitor.pool());
         result.put("slow", monitor.slow());
         return result;
+    }
+
+    public void schedule(Maintenance.Plan plan) {
+        maintenance.schedule(plan);
+    }
+
+    public void toggle(String name, boolean enabled) {
+        controls.toggle(name, enabled);
     }
 }

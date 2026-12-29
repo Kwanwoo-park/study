@@ -112,7 +112,7 @@ class StudioSecurityTest {
 
     @Configuration @EnableWebSecurity @EnableWebMvc
     @Import({RateLimitTestConfig.class,StudioSecurity.class,StudioPage.class, Operations.class, Diagnostics.class,
-            OpsConsole.class, AuditHistoryController.class})
+            OperationsApiFacade.class, AuditHistoryController.class})
     static class Config {
         @Bean JwtAuthenticationFilter jwt() {return JwtFilterFixture.anonymous(mock(JwtCookieService.class));}
         @Bean Maintenance maintenance() {return mock(Maintenance.class);}

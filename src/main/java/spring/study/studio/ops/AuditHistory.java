@@ -11,7 +11,6 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import static spring.study.studio.Checks.require;
 
@@ -19,16 +18,13 @@ import static spring.study.studio.Checks.require;
 @RequiredArgsConstructor
 public class AuditHistory {
     private static final int LIMIT = 30;
-    private static final Pattern ROUTE = Pattern.compile(
-            "(?:POST|PUT|PATCH|DELETE) (?:/(?:[a-zA-Z][a-zA-Z0-9_-]*|\\{[a-zA-Z][a-zA-Z0-9_]*}))+/?");
-    private static final Pattern IDENTIFIER = Pattern.compile("(?:id|[a-zA-Z]+Id)=[0-9]{1,18}");
     private final EntityManager em;
 
     public record Page(List<Item> items, String nextCursor) {}
     public record Item(LocalDateTime at, Long actor, String label, long status) {}
     private record Row(LocalDateTime at, Long actor, String label, long status, Long id) {
         Item item() {
-            return new Item(at, actor, safeLabel(label), status);
+            return new Item(at, actor, AuditLabel.display(label), status);
         }
     }
 
@@ -64,25 +60,6 @@ public class AuditHistory {
             next = last.at() + "|" + last.id();
         }
         return new Page(rows.stream().limit(LIMIT).map(Row::item).toList(), next);
-    }
-
-    // OpsControls writes request templates. Exclude unexpected legacy labels and arbitrary metadata.
-    static String safeLabel(String label) {
-        if (label == null) return "요청 경로 미기록";
-        String[] parts = label.split(" ");
-        if (parts.length < 2) return "요청 경로 미기록";
-        String route = parts[0] + " " + parts[1];
-        if (!ROUTE.matcher(route).matches()) return "요청 경로 미기록";
-        StringBuilder display = new StringBuilder(route);
-        for (int i = 2; i < parts.length; i++) {
-            String part = parts[i];
-            String name = part.startsWith("name=") ? part.substring(5) : "";
-            if (IDENTIFIER.matcher(part).matches() || part.equals("enabled=true") || part.equals("enabled=false")
-                    || OpsControls.isAuditName(name)) {
-                display.append(' ').append(part);
-            }
-        }
-        return display.toString();
     }
 
     private record Cursor(LocalDateTime at, long id) {

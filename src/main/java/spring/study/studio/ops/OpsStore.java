@@ -41,7 +41,7 @@ public class OpsStore {
     public List<Event> list(String kind,int limit) {
         return em.createQuery("from OpsEntry where kind=:kind order by loggedAt desc,id desc",OpsEntry.class)
                 .setParameter("kind",kind).setMaxResults(limit).getResultList().stream()
-                .map(e -> new Event("audit".equals(kind) ? AuditHistory.safeLabel(e.label) : e.label,
+                .map(e -> new Event("audit".equals(kind) ? AuditLabel.display(e.label) : e.label,
                         e.loggedAt, e.amount, e.errors, e.latency, e.actor, e.peakHeap)).toList();
     }
 

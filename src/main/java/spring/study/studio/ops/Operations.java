@@ -9,42 +9,40 @@ import java.util.Map;
 @RequiredArgsConstructor
 @RequestMapping("/api/studio/admin")
 public class Operations {
-    private final Maintenance maintenance;
-    private final OpsControls controls;
-    private final OpsConsole console;
+    private final OperationsApiFacade operations;
 
     @GetMapping("/ops")
     public Map<String, Object> status() {
-        return console.combined();
+        return operations.combined();
     }
 
     @GetMapping("/ops/overview")
-    public OpsConsole.Overview overview() {
-        return console.overview();
+    public OperationsApiFacade.Overview overview() {
+        return operations.overview();
     }
 
     @GetMapping("/ops/performance")
-    public OpsConsole.Performance performance() {
-        return console.performance();
+    public OperationsApiFacade.Performance performance() {
+        return operations.performance();
     }
 
     @GetMapping("/ops/usage")
-    public OpsConsole.Usage usage() {
-        return console.usage();
+    public OperationsApiFacade.Usage usage() {
+        return operations.usage();
     }
 
     @PutMapping("/maintenance")
     public void schedule(@RequestBody Maintenance.Plan plan) {
-        maintenance.schedule(plan);
+        operations.schedule(plan);
     }
 
     @DeleteMapping("/maintenance")
     public void stop() {
-        maintenance.schedule(null);
+        operations.schedule(null);
     }
 
     @PutMapping("/flags/{name}")
     public void flag(@PathVariable String name, @RequestParam boolean enabled) {
-        controls.toggle(name, enabled);
+        operations.toggle(name, enabled);
     }
 }
