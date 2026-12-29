@@ -39,6 +39,20 @@ test('work review filters only the displayed queue and links to the right incide
     assert.equal(requests, 1);
 });
 
+test('long queues page locally and selecting the failure summary resets the queue filters', async () => {
+    const waiting = Array.from({length:12}, (_, i) => ({...data.waiting[0], id:'queue-' + i, failed:i === 11}));
+    let reads = 0;
+    const {root, find} = setup(async () => { reads++; return Response.json({...data, waiting}); });
+    await tick();
+    assert.doesNotMatch(root.textContent, /queue-11/);
+    await find(n => n.onclick && n.textContent === '다음 10건').onclick({preventDefault() {}});
+    assert.match(root.textContent, /queue-11/);
+    find(n => n.textContent === '작업 실패1건').trigger('click');
+    assert.doesNotMatch(root.textContent, /queue-10/);
+    assert.match(root.textContent, /queue-11/);
+    assert.equal(reads, 1);
+});
+
 test('retry requires confirmation, prevents duplicate writes, and reloads the queue after conflicts', async () => {
     let allow = false, finish;
     const calls = [];

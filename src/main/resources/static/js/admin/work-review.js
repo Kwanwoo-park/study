@@ -7,7 +7,8 @@
     const title = text => el('h2', {}, text);
     const empty = text => el('p', {class: 'ops-empty'}, text);
     const badge = (text, state) => el('span', {class: 'ops-badge is-' + state}, text);
-    const metric = (name, value) => el('div', {}, el('span', {}, name), el('strong', {}, value));
+    const metric = (name, value, action) => el('button', {type:'button', onclick:action},
+        el('span', {}, name), el('strong', {}, value));
     const time = value => value ? value.slice(0, 16).replace('T', ' ') : '—';
     const ratio = (part, total) => total ? Math.round(100 * part / total) + '%' : '표본 없음';
     const incidents = '/admin/system/incidents';
@@ -18,12 +19,18 @@
         return Math.floor(seconds / 3600) + '시간 ' + Math.floor(seconds / 60) % 60 + '분';
     }
 
-    function metrics({waiting, failures, checks}) {
+    function jump(section) {
+        section.setAttribute('tabindex', '-1');
+        section.focus({preventScroll:true});
+        section.scrollIntoView?.({block:'start'});
+    }
+
+    function metrics({waiting, failures, checks}, showQueue, errors, quality) {
         return el('div', {class: 'ops-metrics'},
-            metric('최장 지연', waiting.length ? delay(waiting[0].seconds) : '—'),
-            metric('작업 실패', waiting.filter(item => item.failed).length + '건'),
-            metric('반복 장애', failures.length + '그룹'),
-            metric('데이터 이상', Object.values(checks).filter(count => count > 0).length + '개 항목'));
+            metric('최장 지연', waiting.length ? delay(waiting[0].seconds) : '—', () => showQueue('')),
+            metric('작업 실패', waiting.filter(item => item.failed).length + '건', () => showQueue('failed')),
+            metric('반복 장애', failures.length + '그룹', () => jump(errors)),
+            metric('데이터 이상', Object.values(checks).filter(count => count > 0).length + '개 항목', () => jump(quality)));
     }
 
     function repeated(failures) {
@@ -73,11 +80,14 @@
         const body = el('div');
         const queue = el('div');
         let waiting = [];
+        const pageSize = 10;
+        let offset = 0;
 
         function draw() {
             const items = waiting.filter(item => (!kind.value || item.kind === kind.value)
                 && (!state.value || item.failed === (state.value === 'failed')));
-            const rows = items.map(item => {
+            offset = Math.min(offset, Math.max(0, Math.ceil(items.length / pageSize) - 1) * pageSize);
+            const rows = items.slice(offset, offset + pageSize).map(item => {
                 const label = kinds[item.kind] + ' #' + item.id;
                 const control = button('재시도', () => {
                     if (refresh.disabled || pendingRetry || !waiting.includes(item)) return;
@@ -89,11 +99,22 @@
                 return [kinds[item.kind], item.id, time(item.due), item.failed ? badge('실패', 'bad') : badge('대기', 'warn'),
                     delay(item.seconds), control];
             });
-            queue.replaceChildren(caption('조회한 ' + waiting.length + '건 중 ' + rows.length + '건 표시'),
+            function page(step) {
+                offset += step * pageSize;
+                draw();
+                jump(queue);
+            }
+            const total = items.length;
+            const range = total > pageSize ? ' · ' + (offset + 1) + '–' + (offset + rows.length) + '번째' : '';
+            queue.replaceChildren(caption('조회한 ' + waiting.length + '건 중 ' + total + '건 일치' + range),
                 rows.length ? table(['유형', 'ID', '예정', '상태', '경과', '처리'], rows)
                     : empty(waiting.length ? '조건에 맞는 작업이 없습니다.' : '대기 또는 실패한 작업이 없습니다.'));
+            if (total > pageSize) queue.append(row(
+                offset > 0 && button('이전 10건', () => page(-1)),
+                caption((offset / pageSize + 1) + ' / ' + Math.ceil(total / pageSize)),
+                offset + pageSize < total && button('다음 10건', () => page(1))));
         }
-        kind.onchange = state.onchange = draw;
+        kind.onchange = state.onchange = () => { offset = 0; draw(); };
 
         async function load() {
             if (refresh.disabled) return;
@@ -109,10 +130,17 @@
                 const data = await api('/admin/review');
                 waiting = data.waiting;
                 draw();
-                summary.replaceChildren(metrics(data));
-                body.replaceChildren(
-                    panel(title('대기·실패 작업'), el('div', {class: 'ops-tools'}, kind, state), queue),
-                    repeated(data.failures), dataChecks(data.checks, data.usage));
+                const tasks = panel(title('대기·실패 작업'), el('div', {class: 'ops-tools'}, kind, state), queue);
+                const errors = repeated(data.failures);
+                const quality = dataChecks(data.checks, data.usage);
+                summary.replaceChildren(metrics(data, filter => {
+                    kind.value = '';
+                    state.value = filter;
+                    offset = 0;
+                    draw();
+                    jump(tasks);
+                }, errors, quality));
+                body.replaceChildren(tasks, errors, quality);
             } catch (error) {
                 body.replaceChildren(panel(badge('조회 실패', 'bad'), ' ' + error.message));
             } finally {
@@ -121,6 +149,6 @@
         }
         load();
         return [panel(row(title('운영 점검'), refresh), result, summary,
-            caption('작업은 유형별로 오래된 순서로 최대 20건씩 조회합니다. 요약은 필터 적용 전 조회 결과 기준입니다. 시간은 한국 시간입니다.')), body];
+            caption('요약을 누르면 해당 목록으로 이동합니다. 작업 유형별로 오래된 순서로 최대 20건씩 집계합니다. 한국 시간 기준입니다.')), body];
     };
 })();
