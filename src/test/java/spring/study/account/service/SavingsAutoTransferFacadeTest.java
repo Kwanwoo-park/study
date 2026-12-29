@@ -62,6 +62,7 @@ class SavingsAutoTransferFacadeTest {
         savings.setMaturityAt(LocalDateTime.of(2027, 7, 10, 0, 0));
         savings.configureAutoSavings(source, 100_000L, 10, dueDate.minusMonths(1));
         when(transferService.findSavingsSourceNumber(savings.getAccount())).thenReturn(source.getAccount());
+        when(accountService.lockPair(source.getAccount(), savings.getAccount())).thenCallRealMethod();
         when(accountService.findByAccountForUpdate(savings.getAccount())).thenReturn(savings);
         when(accountService.findByAccountForUpdate(source.getAccount())).thenReturn(source);
         when(transactionRepository.save(any(AccountTransaction.class)))

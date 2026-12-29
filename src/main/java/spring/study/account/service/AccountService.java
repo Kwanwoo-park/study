@@ -35,12 +35,17 @@ public class AccountService {
     private final AccountRepository accountRepository;
     private final PaymentApproval approval;
 
-    @Transactional
-    public Account createAccount(Member member, AccountCreateRequestDto requestDto, Account source) {
-        AccountCreateRequestDto request = requestDto == null ? new AccountCreateRequestDto() : requestDto;
-        AccountType type = request.getAccountType() == null ? AccountType.DEPOSIT_WITHDRAWAL : request.getAccountType();
+    public record OpenedAccount(Account account, Account source) {}
 
-        validateNewAccount(member, request, source, type);
+    @Transactional
+    public OpenedAccount createAccount(Member member, AccountCreateRequestDto input) {
+        AccountCreateRequestDto request = input == null ? new AccountCreateRequestDto() : input;
+        AccountType type = request.getAccountType() == null ? AccountType.DEPOSIT_WITHDRAWAL : request.getAccountType();
+        Account source = switch (type) {
+            case DEPOSIT_WITHDRAWAL -> null;
+            case INSTALLMENT_SAVINGS -> lockSavingsSource(member, request);
+            case TIME_DEPOSIT -> lockDepositSource(member, request);
+        };
 
         Account account = Account.builder()
                 .account(nextAccountNumber())
@@ -50,36 +55,21 @@ public class AccountService {
                 .member(member)
                 .build();
 
+        LocalDate openingDate = account.getOpenedAt().toLocalDate();
         if (type == AccountType.INSTALLMENT_SAVINGS) {
-            account.configureAutoSavings(source, request.getMonthlySavingsAmount(), request.getMonthlySavingsDay(), LocalDate.now());
+            account.configureAutoSavings(source, request.getMonthlySavingsAmount(), request.getMonthlySavingsDay(), openingDate);
         } else if (type == AccountType.TIME_DEPOSIT) {
             account.setDepositTerm(request.getMaturityMonths());
         }
 
-        Account savedAccount = accountRepository.save(account);
-        if (type == AccountType.INSTALLMENT_SAVINGS) {
-            openSavingsAccount(source, savedAccount, request.getMonthlySavingsAmount());
-        } else if (type == AccountType.TIME_DEPOSIT) {
-            openTimeDeposit(source, savedAccount, request.getTimeDepositAmount());
+        Account saved = accountRepository.save(account);
+        if (source != null) {
+            long amount = type == AccountType.INSTALLMENT_SAVINGS ? request.getMonthlySavingsAmount() : request.getTimeDepositAmount();
+            source.subAmount(amount);
+            saved.addAmount(amount);
+            if (type == AccountType.INSTALLMENT_SAVINGS) saved.completeFirstPayment(openingDate);
         }
-        return savedAccount;
-    }
-
-    private void validateNewAccount(Member member, AccountCreateRequestDto request, Account source, AccountType type) {
-        if (!type.isInterestBearing()) return;
-        boolean hasCheckingAccount = accountRepository.existsByMemberAndAccountTypeAndAccountStatus(
-                member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE);
-        if (!hasCheckingAccount) {
-            throw new IllegalArgumentException("예적금 계좌를 만들려면 먼저 활성 상태의 입출금 계좌가 필요합니다");
-        }
-
-        if (type == AccountType.INSTALLMENT_SAVINGS) {
-            validateSavingsRequest(request);
-            validateOpeningSource(source, member, request.getMonthlySavingsAmount(), "적금 납입");
-        } else if (type == AccountType.TIME_DEPOSIT) {
-            validateTimeDeposit(request);
-            validateOpeningSource(source, member, request.getTimeDepositAmount(), "예금");
-        }
+        return new OpenedAccount(saved, source);
     }
 
     private String nextAccountNumber() {
@@ -139,7 +129,7 @@ public class AccountService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void requirePayoutAccount(Member seller, String number) {
         if (number == null || !number.matches("[0-9]{1,32}") ||
-                accountRepository.findByAccount(number).filter(account -> isOwnActiveChecking(account, seller)).isEmpty())
+                accountRepository.findByAccount(number).filter(account -> account.isActiveCheckingFor(seller)).isEmpty())
             throw new BusinessStateException("정산받을 본인 입출금 계좌를 선택해 주세요.");
     }
 
@@ -147,8 +137,8 @@ public class AccountService {
     public void pay(Account source, Member buyer, Account target, Member seller, long price,
                     String description, String reference) {
         if (price <= 0 || buyer.getId().equals(seller.getId())) throw new IllegalArgumentException("결제할 수 없는 거래입니다.");
-        if (!isOwnActiveChecking(source, buyer)) throw new IllegalArgumentException("본인의 활성 입출금 계좌로만 결제할 수 있습니다.");
-        if (!isOwnActiveChecking(target, seller)) throw new BusinessStateException("받는 분의 입출금 계좌를 사용할 수 없습니다.");
+        if (source == null || !source.isActiveCheckingFor(buyer)) throw new IllegalArgumentException("본인의 활성 입출금 계좌로만 결제할 수 있습니다.");
+        if (target == null || !target.isActiveCheckingFor(seller)) throw new BusinessStateException("받는 분의 입출금 계좌를 사용할 수 없습니다.");
         if (source.getAmount() < price) throw new BusinessStateException("결제 계좌의 잔액이 부족합니다.");
         if (target.getAmount() > Long.MAX_VALUE - price) throw new BusinessStateException("정산 계좌의 잔액 한도를 초과합니다.");
         approval.payment(buyer, source.getAccount(), seller, target.getAccount(), price, description, reference);
@@ -372,8 +362,7 @@ public class AccountService {
         }
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Account lockSavingsSource(Member member, AccountCreateRequestDto requestDto) {
+    private Account lockSavingsSource(Member member, AccountCreateRequestDto requestDto) {
         validateSavingsRequest(requestDto);
         Account source = selectAndLockSource(member, requestDto.getSavingsSourceAccount(),
                 "적금 자동이체에 사용할 입출금 계좌를 선택해주세요",
@@ -384,8 +373,7 @@ public class AccountService {
         return source;
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Account lockDepositSource(Member member, AccountCreateRequestDto requestDto) {
+    private Account lockDepositSource(Member member, AccountCreateRequestDto requestDto) {
         validateTimeDeposit(requestDto);
         Account source = selectAndLockSource(member, requestDto.getTimeDepositSourceAccount(),
                 "예금 원금을 출금할 입출금 계좌를 선택해주세요",
@@ -409,52 +397,26 @@ public class AccountService {
         Account lockedSource = accountRepository.findByAccountAndMemberAndAccountTypeAndAccountStatus(
                         selected, member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE)
                 .orElseThrow(() -> new IllegalArgumentException(invalidAccount));
-        if (!isOwnActiveChecking(lockedSource, member)) throw new IllegalArgumentException(invalidAccount);
+        if (!lockedSource.isActiveCheckingFor(member)) throw new IllegalArgumentException(invalidAccount);
         return lockedSource;
     }
 
-    private void openTimeDeposit(Account source, Account timeDeposit, long amount) {
-        source.subAmount(amount);
-        timeDeposit.addAmount(amount);
-    }
-
-    private void openSavingsAccount(Account source, Account savings, long amount) {
-        source.subAmount(amount);
-        savings.addAmount(amount);
-
-        savings.completeFirstPayment(LocalDateTime.now().toLocalDate());
-    }
     private void validateSavingsRequest(AccountCreateRequestDto requestDto) {
-        if (requestDto == null || requestDto.getMonthlySavingsAmount() == null || requestDto.getMonthlySavingsAmount() < 10_000L) {
+        if (requestDto.getMonthlySavingsAmount() == null || requestDto.getMonthlySavingsAmount() < 10_000L) {
             throw new IllegalArgumentException("적금 월 납입액은 1만원 이상이어야 합니다");
         } else if (requestDto.getMonthlySavingsDay() == null || requestDto.getMonthlySavingsDay() < 1 || requestDto.getMonthlySavingsDay() > 31) {
             throw new IllegalArgumentException("적금 자동이체일은 1일부터 31일 사이로 선택해주세요");
         } else if (!Boolean.TRUE.equals(requestDto.getAutoTerminationAcknowledged())) {
             throw new IllegalArgumentException("3일 내 미납 시 적금 계좌가 자동 해지된다는 내용에 동의해주세요");
         }
-
     }
 
     private void validateTimeDeposit(AccountCreateRequestDto requestDto) {
-        if (requestDto == null || requestDto.getTimeDepositAmount() == null || requestDto.getTimeDepositAmount() < 10_000L) {
+        if (requestDto.getTimeDepositAmount() == null || requestDto.getTimeDepositAmount() < 10_000L) {
             throw new IllegalArgumentException("예금 금액은 1만원 이상이어야 합니다");
         } else if (requestDto.getMaturityMonths() == null || requestDto.getMaturityMonths() < 1 || requestDto.getMaturityMonths() > 24) {
             throw new IllegalArgumentException("예금 만기 기간은 1개월부터 24개월까지 선택할 수 있습니다");
         }
-
-    }
-
-    private void validateOpeningSource(Account source, Member member, long amount, String product) {
-        if (!isOwnActiveChecking(source, member))
-            throw new IllegalArgumentException("본인의 활성 입출금 계좌만 출금 계좌로 선택할 수 있습니다");
-        if (source.getAmount() < amount)
-            throw new IllegalArgumentException("선택한 입출금 계좌의 잔액이 " + product + " 금액보다 부족합니다");
-    }
-
-    private boolean isOwnActiveChecking(Account account, Member member) {
-        return account != null && account.isOwnedBy(member)
-                && account.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL
-                && account.getAccountStatus() == AccountStatus.ACTIVE;
     }
 
     private void validateAmount(Long amount) {

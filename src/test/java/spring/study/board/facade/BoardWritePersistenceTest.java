@@ -143,7 +143,7 @@ class BoardWritePersistenceTest {
 
     @Test
     void paidPostRequiresAnOwnedCheckingAccountAndStoresOnlyThePublicIntroForPreview() throws Exception {
-        String number = accounts.createAccount(member, null, null).getAccount();
+        String number = accounts.createAccount(member, null).account().getAccount();
         MockMvc api = mvc(boardImgs);
         for (String invalid : List.of("-1", "0", "1000001", "7.5")) {
             api.perform(paidPost(invalid, number).param("preview", "소개"))

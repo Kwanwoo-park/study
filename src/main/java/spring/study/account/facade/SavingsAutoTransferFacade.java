@@ -9,8 +9,8 @@ import spring.study.account.entity.Account;
 import spring.study.account.entity.AccountStatus;
 import spring.study.account.entity.AccountTransaction;
 import spring.study.account.entity.AccountTransactionType;
-import spring.study.account.entity.AccountType;
 import spring.study.account.service.AccountService;
+import spring.study.account.service.AccountService.LockedAccounts;
 import spring.study.account.service.AccountTransactionService;
 import spring.study.account.service.SavingAutoTransferService;
 
@@ -36,19 +36,12 @@ public class SavingsAutoTransferFacade {
     @Transactional
     public void processDuePayment(String savingsAccountNumber, LocalDate processingDate, LocalDateTime processingTime) {
         String sourceNumber = transferService.findSavingsSourceNumber(savingsAccountNumber);
-        if (sourceNumber == null) return;
-        Account savings;
-        Account source;
-        if (savingsAccountNumber.compareTo(sourceNumber) < 0) {
-            savings = accountService.findByAccountForUpdate(savingsAccountNumber);
-            source = accountService.findByAccountForUpdate(sourceNumber);
-        } else {
-            source = accountService.findByAccountForUpdate(sourceNumber);
-            savings = accountService.findByAccountForUpdate(savingsAccountNumber);
-        }
-        if (!isDue(savings, processingDate) || !isValidSource(savings, source)) {
-            return;
-        }
+        if (sourceNumber == null || sourceNumber.equals(savingsAccountNumber)) return;
+
+        LockedAccounts accounts = accountService.lockPair(sourceNumber, savingsAccountNumber);
+        Account savings = accounts.target();
+        Account source = accounts.source();
+        if (!isDue(savings, processingDate) || !source.isActiveCheckingFor(savings.getMember())) return;
 
         LocalDate dueDate = savings.getNextSavingsPaymentDate();
         LocalDate terminationDate = dueDate.plusDays(PAYMENT_GRACE_DAYS);
@@ -79,13 +72,6 @@ public class SavingsAutoTransferFacade {
         return savings != null && savings.isSavingsAutoTransferConfigured()
                 && (savings.getAccountStatus() == AccountStatus.ACTIVE || savings.getAccountStatus() == AccountStatus.MATURED)
                 && !savings.getNextSavingsPaymentDate().isAfter(processingDate);
-    }
-
-    private boolean isValidSource(Account savings, Account source) {
-        return source != null && source.getAccountType() == AccountType.DEPOSIT_WITHDRAWAL
-                && source.getAccountStatus() == AccountStatus.ACTIVE
-                && source.getMember() != null && savings.getMember() != null
-                && source.getMember().getId().equals(savings.getMember().getId());
     }
 
     private void transferPayment(Account savings, Account source, long paymentAmount, LocalDateTime processingTime) {

@@ -99,6 +99,10 @@ public class Account implements Serializable {
         return viewer != null && viewer.getId() != null && member != null && viewer.getId().equals(member.getId());
     }
 
+    public boolean isActiveCheckingFor(Member owner) {
+        return isOwnedBy(owner) && accountType == AccountType.DEPOSIT_WITHDRAWAL && accountStatus == AccountStatus.ACTIVE;
+    }
+
     public boolean isInterestBearing() {
         return accountType != null && accountType.isInterestBearing();
     }

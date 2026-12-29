@@ -8,6 +8,8 @@ import spring.study.account.entity.AccountStatus;
 import spring.study.account.repository.AccountRepository;
 import spring.study.member.entity.Member;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,7 +25,7 @@ class AccountServiceTest {
     @Test
     void maturitySkipsAnAccountTerminatedAfterTheBatchWasRead() {
         Account account = mock(Account.class);
-        when(accountRepository.findByAccount("already-closed")).thenReturn(java.util.Optional.of(account));
+        when(accountRepository.findByAccount("already-closed")).thenReturn(Optional.of(account));
         when(account.getAccountStatus()).thenReturn(AccountStatus.TERMINATED);
         accountService.markMatured("already-closed", java.time.LocalDateTime.now());
         verify(accountRepository).findByAccount("already-closed");
@@ -40,18 +42,19 @@ class AccountServiceTest {
                 .accountType(AccountType.DEPOSIT_WITHDRAWAL)
                 .member(member)
                 .build();
-        when(accountRepository.existsByMemberAndAccountTypeAndAccountStatus(
-                member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE
-        )).thenReturn(true);
+        when(accountRepository.findByAccountAndMemberAndAccountTypeAndAccountStatus(
+                checking.getAccount(), member, AccountType.DEPOSIT_WITHDRAWAL, AccountStatus.ACTIVE
+        )).thenReturn(Optional.of(checking));
         AccountCreateRequestDto request = new AccountCreateRequestDto();
         request.setAccountType(AccountType.INSTALLMENT_SAVINGS);
+        request.setSavingsSourceAccount(checking.getAccount());
         request.setMonthlySavingsAmount(100_000L);
         request.setMonthlySavingsDay(15);
         request.setAutoTerminationAcknowledged(true);
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> accountService.createAccount(member, request, checking)
+                () -> accountService.createAccount(member, request)
         );
 
         assertEquals("선택한 입출금 계좌의 잔액이 적금 납입 금액보다 부족합니다", exception.getMessage());

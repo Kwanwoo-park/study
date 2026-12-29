@@ -61,9 +61,6 @@ public interface AccountRepository extends JpaRepository<Account, String> {
     List<TransferRecipient> findRecipients(Member member, AccountStatus status, Collection<AccountType> types);
 
     @Transactional(readOnly = true)
-    boolean existsByMemberAndAccountTypeAndAccountStatus(Member member, AccountType accountType, AccountStatus accountStatus);
-
-    @Transactional(readOnly = true)
     List<AccountOption> findOptionsByMemberAndAccountTypeAndAccountStatus(Member member, AccountType type, AccountStatus status);
 
     List<AccountNumberProjection> findFirst2ByMemberAndAccountTypeAndAccountStatus(

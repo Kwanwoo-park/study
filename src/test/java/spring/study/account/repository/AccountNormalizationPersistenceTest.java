@@ -108,12 +108,48 @@ class AccountNormalizationPersistenceTest {
         }
 
         AccountCreateRequestDto request = new AccountCreateRequestDto();
+        request.setAccountType(AccountType.INSTALLMENT_SAVINGS);
         request.setMonthlySavingsAmount(10_000L);
         request.setMonthlySavingsDay(10);
         request.setAutoTerminationAcknowledged(true);
-        assertThat(accountService.lockSavingsSource(member, request).getAccount()).isEqualTo("101");
+        AccountService.OpenedAccount opened = accountService.createAccount(member, request);
+        assertThat(opened.source().getAccount()).isEqualTo("101");
+        assertThat(opened.source().getAmount()).isEqualTo(190_000L);
+        assertThat(opened.account().getAmount()).isEqualTo(10_000L);
         request.setSavingsSourceAccount("102");
-        assertThrows(IllegalArgumentException.class, () -> accountService.lockSavingsSource(member, request));
+        assertThrows(IllegalArgumentException.class, () -> accountService.createAccount(member, request));
+    }
+
+    @Test
+    void timeDepositRecordsTheActualOpeningBalance(
+            @Autowired AccountTransactionService ledger, @Autowired PlatformTransactionManager manager) {
+        Member member = owner();
+        Account checking = account("110", AccountType.DEPOSIT_WITHDRAWAL);
+        checking.setMember(member);
+        checking.setAmount(90_000L);
+        accountRepository.saveAndFlush(checking);
+        AccountCreateRequestDto request = new AccountCreateRequestDto();
+        request.setAccountType(AccountType.TIME_DEPOSIT);
+        request.setTimeDepositSourceAccount("110");
+        request.setTimeDepositAmount(40_000L);
+        request.setMaturityMonths(6);
+
+        AccountApiFacade facade = new AccountApiFacade(accountService, ledger, mock(TransactionAlerts.class),
+                new TransactionRunner(manager));
+        ResponseEntity<?> response = facade.create(member, request);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String number = new ObjectMapper().valueToTree(response.getBody()).path("accountNum").asText();
+        entityManager.flush();
+        entityManager.clear();
+        Account deposit = accountRepository.findById(number).orElseThrow();
+        assertThat(deposit.getMaturityMonths()).isEqualTo(6);
+        assertThat(deposit.getAmount()).isEqualTo(40_000L);
+        assertThat(accountRepository.findById("110").orElseThrow().getAmount()).isEqualTo(50_000L);
+        assertThat(ledger.findByDepositAccount(deposit, 0).getContent()).singleElement().satisfies(entry -> {
+            assertThat(entry.getTransactionType()).isEqualTo(AccountTransactionType.TIME_DEPOSIT_OPENING);
+            assertThat(entry.getAmount()).isEqualTo(deposit.getAmount());
+            assertThat(entry.getBalanceAfterTransaction()).isEqualTo(50_000L);
+        });
     }
 
     @Test
@@ -318,7 +354,16 @@ class AccountNormalizationPersistenceTest {
         request.setTranAccount("200");
         request.setAmount(10_000L);
         Callable<Integer> transfer = () -> facade.tranAccount(request, member).getStatusCode().value();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> facade.transferReceipt(request, member))
+                .isInstanceOf(spring.study.common.exception.BusinessStateException.class);
+        request.setReceiptOnly(true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(transfer::call)
+                .isInstanceOf(spring.study.common.exception.BusinessStateException.class);
+        assertThat(transactions.count()).isEqualTo(initial);
+        request.setReceiptOnly(false);
         assertThat(together(transfer, transfer)).containsExactly(200, 200);
+        assertThat(facade.transferReceipt(request, member).getStatusCode().value()).isEqualTo(200);
+        request.setReceiptOnly(true);
         assertThat(facade.tranAccount(request, member).getStatusCode().value()).isEqualTo(200);
         assertThat(transactions.count()).isEqualTo(initial + 1L);
         assertThat(accountRepository.findById("100").orElseThrow().getAmount()).isEqualTo(90_000L);

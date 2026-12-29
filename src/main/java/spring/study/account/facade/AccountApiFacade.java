@@ -21,6 +21,7 @@ import spring.study.account.entity.AccountType;
 import spring.study.account.entity.CancellationEligibility;
 import spring.study.account.service.AccountService;
 import spring.study.account.service.AccountService.LockedAccounts;
+import spring.study.account.service.AccountService.OpenedAccount;
 import spring.study.account.service.AccountTransactionService;
 import spring.study.common.component.BusinessResponse;
 import spring.study.common.component.TransactionRunner;
@@ -47,21 +48,12 @@ public class AccountApiFacade {
         return create(member, request);
     }
 
-    public ResponseEntity<?> create(Member member, AccountCreateRequestDto input) {
-        AccountCreateRequestDto request = input == null ? new AccountCreateRequestDto() : input;
-
+    public ResponseEntity<?> create(Member member, AccountCreateRequestDto request) {
         return write(() -> {
-            AccountType type = request.getAccountType() == null ? AccountType.DEPOSIT_WITHDRAWAL : request.getAccountType();
-            Account source = switch (type) {
-                case INSTALLMENT_SAVINGS -> accountService.lockSavingsSource(member, request);
-                case TIME_DEPOSIT -> accountService.lockDepositSource(member, request);
-                case DEPOSIT_WITHDRAWAL -> null;
-            };
-            Account account = accountService.createAccount(member, request, source);
-
-            if (type.isInterestBearing()) {
-                long amount = type == AccountType.INSTALLMENT_SAVINGS ? request.getMonthlySavingsAmount() : request.getTimeDepositAmount();
-                alerts.send(accountTransactions.recordOpening(source, account, amount));
+            OpenedAccount opened = accountService.createAccount(member, request);
+            Account account = opened.account();
+            if (opened.source() != null) {
+                alerts.send(accountTransactions.recordOpening(opened.source(), account, account.getAmount()));
             }
 
             return ApiResponses.ok(Map.of(
