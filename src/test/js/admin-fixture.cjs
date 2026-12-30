@@ -49,7 +49,7 @@ class Element {
 function templateElements(page, prefix) {
     const html = read('templates/admin/' + page + '.html');
     // Shared controls declare their element IDs as named Thymeleaf arguments.
-    const ids = new RegExp(`\\b(?:id|autoId|buttonId)\\s*=\\s*["']${prefix}-([^"']+)["']`, 'g');
+    const ids = new RegExp(`\\b(?:id|[a-z]+Id)\\s*=\\s*["']${prefix}-([^"']+)["']`, 'g');
     return Object.fromEntries([...html.matchAll(ids)].map(match => [match[1], new Element()]));
 }
 

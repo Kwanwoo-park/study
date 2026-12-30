@@ -1,6 +1,7 @@
 package spring.study.studio.ops;
 
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 
 import java.util.List;
@@ -26,6 +27,9 @@ public class ResourcePoint {
     Long redisBytes;
     Long kafkaBytes;
     Long sockets;
+    @JsonIgnore
+    @Column(name = "peak_online")
+    Integer peakOnline;
     long gcCount;
     long gcMillis;
 
@@ -44,6 +48,8 @@ public class ResourcePoint {
         p.redisBytes = mean(rows, ResourcePoint::getRedisBytes);
         p.kafkaBytes = mean(rows, ResourcePoint::getKafkaBytes);
         p.sockets = mean(rows, ResourcePoint::getSockets);
+        p.peakOnline = rows.stream().map(ResourcePoint::getPeakOnline).filter(Objects::nonNull)
+                .max(Integer::compareTo).orElse(null);
         p.gcCount = rows.stream().mapToLong(ResourcePoint::getGcCount).sum();
         p.gcMillis = rows.stream().mapToLong(ResourcePoint::getGcMillis).sum();
         return p;

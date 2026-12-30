@@ -2,10 +2,12 @@ package spring.study.studio.ops;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import spring.study.admin.component.*;
 import spring.study.admin.dto.DeploymentInfo;
+import spring.study.common.service.OnlineUserService;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -22,6 +24,7 @@ public class ResourceRecorder {
     private final SystemResourceMonitor system;
     private final RedisMonitor redis;
     private final ChatConnections connections;
+    private final OnlineUserService onlineUsers;
     @Value("${study.metrics.kafka-pid-file:}")
     private String kafkaPidFile;
     private long previousCount;
@@ -49,6 +52,12 @@ public class ResourceRecorder {
         point.rssBytes = rss(ProcessHandle.current().pid());
         point.kafkaBytes = kafkaRss();
         point.sockets = (long) connections.count();
+        try {
+            point.peakOnline = onlineUsers.countOnline();
+        } catch (DataAccessException unavailable) {
+            // Preserve the rest of the resource sample if the shared presence store is unavailable.
+            point.peakOnline = null;
+        }
         point.gcCount = Math.max(0, jvm.gcCount() - previousCount);
         point.gcMillis = Math.max(0, jvm.gcMillis() - previousMillis);
         history.append(point);

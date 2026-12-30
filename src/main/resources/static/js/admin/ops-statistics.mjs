@@ -106,17 +106,87 @@ export function createStatistics({Study}) {
                 data.search.map(s => [area(s.scope), s.calls, s.averageMs.toFixed(1)])))];
     }
 
+    function audienceMetric(label, value, unit) {
+        return el('div', {},
+            el('dt', {}, label),
+            el('dd', {}, value.toLocaleString('ko-KR'), '\u00a0', el('span', {}, unit)));
+    }
+
     function usage() {
-        const audience = el('div');
+        const audience = el('div', {class:'ops-audience'});
         return statistics('/admin/ops/usage', '활성 회원', [audience], data => {
-            const details = chatDetails(data.chatClients);
+            const details = [...usageTrends(data.trends), ...chatDetails(data.chatClients)];
             const stats = data.audience;
-            const feature = Object.entries(stats.usage).sort((a, b) => b[1] - a[1]).map(([name, percent]) => [area(name), percent + '%']);
-            audience.replaceChildren(metrics([['오늘',stats.dau + '명'],['7일',stats.wau + '명'],['30일',stats.mau + '명'],['전날 이용자 중 재방문',stats.returning + '%']]),
-                caption('오늘 이 서버에서 활동한 회원 중 각 기능을 이용한 비율입니다. 서버를 재시작하면 집계가 다시 시작됩니다.'),
-                dataTable(['기능','이용 비율'], feature));
+            const features = Object.entries(stats.usage)
+                .sort((a, b) => b[1] - a[1])
+                .map(([name, percent]) => [area(name), percent + '\u00a0%']);
+            audience.replaceChildren(
+                el('dl', {class:'ops-metrics'},
+                    audienceMetric('오늘', stats.dau, '명'),
+                    audienceMetric('최근 7일', stats.wau, '명'),
+                    audienceMetric('최근 30일', stats.mau, '명'),
+                    audienceMetric('재방문율', stats.returning, '%')),
+                caption('재방문율은 어제 활동한 회원 중 오늘 다시 방문한 비율입니다.'),
+                el('h3', {}, '오늘의 기능별 이용률'),
+                caption('오늘 이 서버에서 활동한 회원 중 각 기능을 이용한 비율입니다.'),
+                features.length ? table(['기능', '이용률'], features) : empty('오늘은 아직 집계된 이용 기록이 없습니다.'),
+                caption('서버를 재시작하면 기능별 이용률을 새로 집계합니다.'));
             return details;
         });
+    }
+
+    function usageTrends(trends) {
+        if (!trends) return [];
+        return [hourlyOnline(trends.hourly), dailyActivity(trends.daily)];
+    }
+
+    function dailyActivity(days) {
+        const heading = row(title('일별 가입 및 활동'), caption('최근 7일 · 한국 시간'));
+        if (!days.length) return panel(heading, empty('집계된 활동이 없습니다.'));
+        const change = new Intl.NumberFormat('ko-KR', {signDisplay:'exceptZero', maximumFractionDigits:1});
+        const columns = ['날짜', '신규 가입', '가입 증감률', '게시글', '댓글', '활성 채팅방', '메시지'];
+        const rows = [...days].reverse().map((day, index) => {
+            const percent = day.signupChangePercent;
+            return el('tr', {},
+                el('th', {scope:'row'}, el('time', {datetime:day.date}, day.date.slice(5).replace('-', '/')),
+                    index === 0 && el('small', {}, '오늘')),
+                el('td', {}, day.signups.toLocaleString('ko-KR')),
+                el('td', {}, percent == null ? '—' : change.format(percent) + '%'),
+                [day.posts, day.comments, day.activeRooms, day.messages].map(value =>
+                    el('td', {}, value.toLocaleString('ko-KR'))));
+        });
+        return panel(heading,
+            caption('오늘은 현재까지의 가입자 수를 전날 하루와 비교합니다. 전날 가입자가 없으면 증감률은 —로 표시합니다.'),
+            el('div', {class:'ops-daily', role:'region', 'aria-label':'일별 가입 및 활동 내역', tabindex:0},
+                el('table', {}, el('thead', {}, el('tr', {}, columns.map(name => el('th', {scope:'col'}, name)))),
+                    el('tbody', {}, rows))),
+            el('details', {class:'ops-trend-details'}, el('summary', {}, '집계 기준'),
+                caption('현재 회원의 가입일과 게시 중인 글, 해당 글에 달린 댓글과 답글을 집계합니다.'),
+                caption('활성 채팅방은 메시지를 한 건 이상 보낸 방입니다. 메시지에는 사진과 게시글 공유를 포함하고 입퇴장, 통화 기록, 전체 삭제된 메시지는 제외합니다.')));
+    }
+
+    function hourlyOnline(hours) {
+        const heading = row(title('시간대별 동시 접속자'), caption('최근 24시간 · 한국 시간'));
+        const measured = hours.filter(hour => hour.peakOnline != null);
+        if (!measured.length) return panel(heading, empty('동시 접속자 수는 5분마다 측정합니다. 아직 측정 기록이 없습니다.'));
+        const peak = measured.reduce((best, item) => item.peakOnline >= best.peakOnline ? item : best);
+        const stamp = hour => hour.slice(5, 16).replace('-', '/').replace('T', ' ');
+        const people = value => value == null ? '미측정' : value.toLocaleString('ko-KR') + '명';
+        const bars = hours.map(({hour, peakOnline}, index) => {
+            const kind = peakOnline == null ? 'missing' : peakOnline === 0 ? 'zero' : 'positive';
+            const height = peakOnline > 0 ? 100 * peakOnline / peak.peakOnline : 0;
+            return el('div', {title:stamp(hour) + ' · ' + people(peakOnline)},
+                el('span', {class:'ops-hour-' + kind, style:'height:' + height + '%'}),
+                (index % 6 === 0 || index === hours.length - 1) && el('small', {}, hour.slice(11, 13) + '시'));
+        });
+        return panel(heading,
+            el('figure', {class:'ops-hourly'},
+                el('figcaption', {}, el('strong', {}, '최대 ' + people(peak.peakOnline)), ' · ', stamp(peak.hour), ' 시간대'),
+                el('div', {class:'ops-hour-bars', 'aria-hidden':'true'}, bars)),
+            caption('5분마다 측정한 인원 중 각 시간대의 최댓값입니다. 빗금은 미측정, 가로선은 0명입니다.'),
+            el('details', {class:'ops-trend-details'}, el('summary', {}, '시간대별 수치 보기'),
+                table(['시간대 시작', '최대 동시 접속자'], [...hours].reverse().map(item =>
+                    [stamp(item.hour), people(item.peakOnline)]))));
     }
 
     function chatDetails(chat) {

@@ -86,10 +86,9 @@ class StudioSecurityTest {
         ChatDevices devices = context.getBean(ChatDevices.class);
         when(monitor.sample()).thenReturn(new OpsMonitor.AlertSample(null, Set.of()));
         when(context.getBean(SystemIncidentService.class).countUnacknowledged()).thenReturn(3L);
-        when(context.getBean(JobMonitor.class).snapshot()).thenReturn(List.of(
-                new JobMonitor.Job("waiting", null, false, false, null, List.of()),
-                new JobMonitor.Job("failed", null, false, true,
-                        new JobMonitor.Run(java.time.Instant.now(), 50, "부분 실패", 2, 1, 1), List.of())));
+        when(context.getBean(JobMonitor.class).failedCount()).thenReturn(1L);
+        UsageStatistics usage = context.getBean(UsageStatistics.class);
+        when(usage.trends(any())).thenReturn(new UsageStatistics.Trends(List.of(), List.of()));
         String path = "/api/studio/admin/ops";
         mvc.perform(get(path + "/overview").with(user(admin))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.unacknowledged").value(3)).andExpect(jsonPath("$.failedJobs").value(1))
@@ -101,13 +100,17 @@ class StudioSecurityTest {
         verify(monitor).slow();
         verifyNoInteractions(devices);
         verify(store, never()).audience();
+        verifyNoInteractions(usage);
         mvc.perform(get(path + "/usage").with(user(admin))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.trends.daily").isArray()).andExpect(jsonPath("$.trends.hourly").isArray())
                 .andExpect(jsonPath("$.chatClients").isMap()).andExpect(jsonPath("$.builds").doesNotExist());
         verify(store, never()).list(eq("audit"), anyInt());
         mvc.perform(get(path).with(user(admin))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.trends").doesNotExist())
                 .andExpect(jsonPath("$.routes").isArray()).andExpect(jsonPath("$.audits").isArray())
                 .andExpect(jsonPath("$.chatClients").isMap()).andExpect(jsonPath("$.alerts").isArray());
         verify(store).list("audit", 100);
+        verify(usage).trends(any());
     }
 
     @Configuration @EnableWebSecurity @EnableWebMvc
@@ -119,6 +122,7 @@ class StudioSecurityTest {
         @Bean OpsControls controls() {return mock(OpsControls.class);}
         @Bean OpsMonitor monitor() {return mock(OpsMonitor.class);}
         @Bean OpsStore store() {return mock(OpsStore.class);}
+        @Bean UsageStatistics usage() {return mock(UsageStatistics.class);}
         @Bean SystemIncidentService incidents() {return mock(SystemIncidentService.class);}
         @Bean AuditHistory audits() {return mock(AuditHistory.class);}
         @Bean ResourceHistory resources() {return mock(ResourceHistory.class);}

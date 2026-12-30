@@ -104,6 +104,10 @@ public class JobMonitor {
         return result;
     }
 
+    public long failedCount() {
+        return snapshot().stream().filter(job -> job.last() != null && job.last().error() != null).count();
+    }
+
     public void trigger(String name) {
         if (!MANUAL.contains(name)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         ScheduledTask task = registered().get(name);

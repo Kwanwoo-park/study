@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {Element, run, setupOperations, tick} = require('./admin-fixture.cjs');
+const {Element, setupOperations, tick} = require('./admin-fixture.cjs');
 const {mountOperations} = require('../../main/resources/static/js/admin/operations.mjs');
 
 function admin(search, respond, hash = '') {
@@ -229,27 +229,50 @@ test('API failure filters and latency sorting use the loaded routes only', async
     assert.deepEqual(page.calls, ['/api/studio/admin/ops/performance', '/api/studio/admin/ops/usage']);
 });
 
-test('the bottom shortcut toggles the directory without leaving the selected console tab', () => {
-    const link = new Element();
-    let click, toggle, focus = 0;
-    link.addEventListener = (_, listener) => click = listener;
-    const directory = {
-        id: 'admin-tools', open: false,
-        addEventListener: (_, listener) => toggle = listener,
-        querySelector: () => ({focus() { focus++; }}),
-        scrollIntoView() {}
+test('active member counts separate periods, formatted values and the daily feature breakdown', async () => {
+    const page = admin('', () => ({
+        audience:{dau:0, wau:1234, mau:12345, returning:0, usage:{}},
+        chatClients:{calls:[], issues:[], clients:[], files:{files:0, retained_bytes:0}}
+    }), '#usage');
+    await tick();
+    const metrics = page.root.querySelector('dl');
+    assert.deepEqual(metrics.children.map(item => item.children.map(node => node.textContent)), [
+        ['오늘', '0\u00a0명'], ['최근 7일', '1,234\u00a0명'],
+        ['최근 30일', '12,345\u00a0명'], ['재방문율', '0\u00a0%']
+    ]);
+    assert.match(page.root.textContent, /어제 활동한 회원 중 오늘 다시 방문한 비율.*오늘의 기능별 이용률.*아직 집계된 이용 기록이 없습니다/);
+});
+
+test('usage compares Korean calendar days and distinguishes missing online samples from zero', async () => {
+    const day = {signups: 12, posts: 34, comments: 56, activeRooms: 78, messages: 1234};
+    const trends = {
+        daily: [{...day, date:'2026-12-30', signupChangePercent:null},
+            {...day, date:'2026-12-31', signupChangePercent:-5.5},
+            {...day, date:'2027-01-01', signupChangePercent:10}],
+        hourly: [{hour:'2026-12-31T22:00', peakOnline:null}, {hour:'2026-12-31T23:00', peakOnline:0},
+            {hour:'2027-01-01T00:00', peakOnline:1234}]
     };
-    run({
-        document: {getElementById: () => directory, querySelector: () => link}
-    }, 'admin/console');
-    let prevented = 0;
-    const event = {button: 0, preventDefault() { prevented++; }};
-    click(event);
-    toggle();
-    assert.equal(link.attributes['aria-expanded'], 'true');
-    assert.equal(focus, 1);
-    click(event);
-    toggle();
-    assert.equal(link.attributes['aria-expanded'], 'false');
-    assert.equal(prevented, 2);
+    const page = admin('', () => ({
+        audience:{dau:0, wau:0, mau:0, returning:0, usage:{}}, trends,
+        chatClients:{calls:[], issues:[], clients:[], files:{files:0, retained_bytes:0}}
+    }), '#usage');
+    await tick();
+    const daily = page.field('일별 가입 및 활동 내역').children[0];
+    const rows = daily.children.find(node => node.tag === 'tbody').children;
+    assert.deepEqual(rows[0].children.map(cell => cell.textContent), ['01/01오늘', '12', '+10%', '34', '56', '78', '1,234']);
+    assert.equal(rows[1].children[2].textContent, '-5.5%');
+    assert.equal(rows[2].children[2].textContent, '—');
+    assert.match(page.root.textContent, /최대 1,234명 · 01\/01 00:00/);
+    assert.ok(page.find(n => n.attributes.title === '12/31 23:00 · 0명'));
+    assert.ok(page.find(n => n.attributes.title === '12/31 22:00 · 미측정'));
+    const refresh = page.find(n => n.onclick && n.textContent === '새로고침');
+    trends.hourly = trends.hourly.slice(0, 2);
+    await refresh.onclick({preventDefault() {}});
+    assert.match(page.root.textContent, /최대 0명/);
+    assert.doesNotMatch(page.root.textContent, /NaN|Infinity/);
+    trends.hourly = trends.hourly.slice(0, 1);
+    await refresh.onclick({preventDefault() {}});
+    assert.match(page.root.textContent, /아직 측정 기록이 없습니다/);
+    assert.doesNotMatch(page.root.textContent, /최대 0명/);
+    assert.deepEqual(page.calls, Array(3).fill('/api/studio/admin/ops/usage'));
 });

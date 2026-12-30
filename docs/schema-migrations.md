@@ -96,3 +96,9 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml up -d app
 기존 서버의 쓰기를 중지하고 백업 후 [독후감 종료 SQL](../src/main/resources/db/mysql/V20261222_02__retire_book_reviews.sql)을 적용합니다. 기존 `book_review` 테이블이 있으면 Hibernate 자동 DDL을 사용하는 환경에서도 새 서버 시작 전에 이 변경이 필요합니다.
 
 이전 데이터는 그대로 두고 작성자 외래 키에 `ON DELETE CASCADE`를 설정합니다. 회원 탈퇴 시 이전 서버가 처리하던 해당 회원의 독후감 삭제를 MySQL이 수행합니다. 테이블이 없는 환경에서는 새로 만들지 않습니다. 이전 앱의 메뉴가 남지 않도록 앱도 함께 업데이트합니다.
+
+## 20261230_05 관리자 대시보드와 이용 통계
+
+[대시보드와 이용 통계 SQL](../src/main/resources/db/mysql/V20261230_05__admin_dashboard_and_usage.sql)은 배포 시 `migrateDatabase`에서 실행됩니다. `resource_point.peak_online`은 기존 기록에 `NULL`을 유지합니다. 배포 후 새로 수집한 접속자 수부터 표시하며 0명도 실제 측정값으로 보관합니다.
+
+회원·댓글·답글의 등록 시각과 신고·장애의 상태별 최신순 조회를 위한 인덱스를 추가합니다. 데이터가 많다면 복원본에서 인덱스 생성 시간과 디스크 여유 공간을 먼저 확인합니다.

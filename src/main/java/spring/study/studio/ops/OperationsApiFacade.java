@@ -29,17 +29,17 @@ public class OperationsApiFacade {
     private final JobMonitor jobs;
     private final SystemIncidentService incidents;
     private final ChatDevices chatClients;
+    private final UsageStatistics usageStatistics;
 
     public record Overview(LocalDateTime at, OpsMonitor.AlertSample sample, long unacknowledged,
                            int recentFailures, long failedJobs, Map<String, Boolean> flags, Maintenance.Plan maintenance) {}
     public record Size(LocalDateTime at, long amount) {}
     public record Performance(LocalDateTime at, List<ApiMetrics.Row> routes, List<SearchScope.Timing> search,
                               List<OpsStore.Event> builds, List<Size> sizes, OpsMonitor.Pool pool, List<OpsMonitor.Slow> slow) {}
-    public record Usage(OpsStore.Audience audience, Map<String, Object> chatClients) {}
+    public record Usage(OpsStore.Audience audience, Map<String, Object> chatClients, UsageStatistics.Trends trends) {}
 
     public Overview overview() {
-        long failed = jobs.snapshot().stream()
-                .filter(job -> job.last() != null && job.last().error() != null).count();
+        long failed = jobs.failedCount();
         return new Overview(ServiceTime.now(), monitor.sample(), incidents.countUnacknowledged(),
                 metrics.lifetime().recentFailures(), failed, controls.flags(), maintenance.current());
     }
@@ -55,7 +55,7 @@ public class OperationsApiFacade {
     }
 
     public Usage usage() {
-        return new Usage(store.audience(), chatClients.summary());
+        return new Usage(store.audience(), chatClients.summary(), usageStatistics.trends(ServiceTime.now()));
     }
 
     // The native clients still read the original aggregate, including the full size and audit event shapes.
