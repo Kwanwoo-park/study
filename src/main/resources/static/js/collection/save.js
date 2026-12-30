@@ -33,9 +33,8 @@ const collectionImage = ImageUpload.singleImage({
     showPreview: showCollectionPreview,
 });
 let nextCursor = 1;
-let listRequest = null;
+const listRequest = StudyClient.latestRead();
 let searchQuery = '';
-let searchTimer;
 let deleteTarget = null;
 let isDeletingCollection = false;
 const collectionCards = new Map();
@@ -68,16 +67,9 @@ window.addEventListener('load', loadMoreCollections);
 
 btn.addEventListener('click', openImagePicker);
 reselectBtn.addEventListener('click', openImagePicker);
-searchInput.addEventListener('input', scheduleSearch);
-searchInput.addEventListener('compositionend', scheduleSearch);
-searchForm.addEventListener('submit', event => {
-    event.preventDefault();
-    searchCollections(true);
-});
-searchClear.addEventListener('click', () => {
-    searchInput.value = '';
-    searchCollections();
-    searchInput.focus();
+const searchCollections = StudyUI.bindListSearch({
+    form: searchForm, input: searchInput, clear: searchClear, search: startQuery,
+    showClear(visible) { searchClear.hidden = !visible; }
 });
 deleteConfirm.addEventListener('click', deleteCollection);
 deleteCancel.addEventListener('click', () => deleteDialog.close());
@@ -92,21 +84,11 @@ deleteDialog.addEventListener('close', () => {
 });
 container.addEventListener('scroll', loadMoreAtBottom);
 
-function scheduleSearch(event) {
-    window.clearTimeout(searchTimer);
-    searchClear.hidden = !searchInput.value;
-    if (!event.isComposing) searchTimer = window.setTimeout(searchCollections, 250);
-}
-
-function searchCollections(force = false) {
-    window.clearTimeout(searchTimer);
-    searchClear.hidden = !searchInput.value;
-    const query = searchInput.value.trim();
+function startQuery(query, force) {
     if (deleteDialog.open || (!force && query === searchQuery)) return;
 
     if (selecting) setSelecting(false);
-    listRequest?.abort();
-    listRequest = null;
+    listRequest.cancel();
     searchQuery = query;
     nextCursor = 1;
     collectionCards.clear();
@@ -120,29 +102,28 @@ function loadMoreAtBottom() {
 }
 
 async function loadMoreCollections() {
-    if (!nextCursor || listRequest || isDeletingCollection) return;
+    if (!nextCursor || listRequest.active || isDeletingCollection) return;
 
-    const request = new AbortController();
-    listRequest = request;
+    const signal = listRequest.start();
 
     try {
         const filter = searchQuery ? `&query=${encodeURIComponent(searchQuery)}` : '';
-        const response = await fetch(`/api/collection/load?cursor=${nextCursor - 1}&limit=${COLLECTION_LIMIT}${filter}`, {
+        const response = await StudyClient.request(`/api/collection/load?cursor=${nextCursor - 1}&limit=${COLLECTION_LIMIT}${filter}`, {
             credentials: 'include',
-            signal: request.signal,
+            signal,
         });
 
         const json = await response.json();
-        if (request.signal.aborted) return;
+        if (signal.aborted) return;
         if (!response.ok || json.result <= 0) throw new Error(json.message || '소장본을 불러오지 못했습니다.');
 
         drawCollections(json.collection);
         nextCursor = json.nextCursor;
         updateListStatus();
     } catch (error) {
-        if (!request.signal.aborted) listStatus.textContent = error.message || '소장본을 불러오지 못했습니다.';
+        if (!signal.aborted) listStatus.textContent = error.message || '소장본을 불러오지 못했습니다.';
     } finally {
-        if (listRequest === request) listRequest = null;
+        listRequest.finish(signal);
     }
 }
 
@@ -240,12 +221,9 @@ async function saveCollection(file) {
 
     try {
         const data = {url: address, description: text, imgSrc};
-        const response = await fetch(`/api/collection/save/collection`, {
+        const response = await StudyClient.request(`/api/collection/save/collection`, {
             method: 'POST',
-            headers: {
-                "Content-Type": "application/json; charset=utf-8",
-            },
-            body: JSON.stringify(data),
+            jsonBody: data,
             credentials: "include",
         });
 
@@ -268,7 +246,7 @@ async function fnImgSave() {
 async function uploadCollectionImage(file) {
     if (uploadedCollectionImages.has(file)) return uploadedCollectionImages.get(file);
     try {
-        const response = await fetch(`/api/collection/save/img`, {
+        const response = await StudyClient.request(`/api/collection/save/img`, {
             method: 'POST',
             body: ImageUpload.buildFormData([file]),
             credentials: "include",
@@ -309,16 +287,12 @@ async function deleteCollection() {
     deleteCancel.disabled = deleteConfirm.disabled = true;
     deleteConfirm.textContent = '삭제 중…';
     deleteError.textContent = '';
-    listRequest?.abort();
-    listRequest = null;
+    listRequest.cancel();
 
     try {
-        const response = await fetch('/api/collection/delete', {
+        const response = await StudyClient.request('/api/collection/delete', {
             method: 'DELETE',
-            headers: {
-                "Content-Type": "application/json; charset=utf-8",
-            },
-            body: JSON.stringify(ids),
+            jsonBody: ids,
             credentials: 'include',
         });
 
