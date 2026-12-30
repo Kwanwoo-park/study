@@ -20,6 +20,8 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -77,6 +79,23 @@ class ChatMessageServiceTest {
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         assertEquals(original, message.getMessage());
         assertFalse(message.isEdited());
+    }
+
+    @Test
+    void callRecordsCanOnlyBeDeliveredFromTheStoredOriginal() {
+        message.setType(MessageType.CALL);
+        message.setMessage("음성 통화 · 03:12");
+        assertThrows(ResponseStatusException.class, () -> service.edit(message, "수정", owner));
+        assertThrows(ResponseStatusException.class, () -> service.deleteForAll(message, owner));
+        var rooms = Map.of("room-1", message.getRoom());
+        var members = Map.of(owner.getEmail(), owner);
+        var event = ChatMessageRequestDto.builder().id(message.getId()).type(MessageType.CALL)
+                .email(owner.getEmail()).roomId("room-1").message("잘못된 내용").build();
+        assertTrue(service.saveBatch(rooms, members, Map.of(), List.of(event)).isEmpty());
+        var delivered = service.saveBatch(rooms, members, Map.of(message.getId(), message), List.of(event));
+        assertEquals(message.getMessage(), delivered.get(0).getMessage());
+        event.setType(MessageType.TALK);
+        assertTrue(service.saveBatch(rooms, members, Map.of(message.getId(), message), List.of(event)).isEmpty());
     }
 
     @Test

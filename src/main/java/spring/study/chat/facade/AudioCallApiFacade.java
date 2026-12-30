@@ -2,12 +2,14 @@ package spring.study.chat.facade;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
+import spring.study.chat.client.CallLedger;
 import spring.study.chat.domain.AudioCall;
 import spring.study.chat.domain.AudioCallMutation;
 import spring.study.chat.domain.AudioCallParticipant;
@@ -33,7 +35,10 @@ import spring.study.notification.service.NotificationService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -41,8 +46,13 @@ import java.util.UUID;
 public class AudioCallApiFacade {
     private static final String AUDIO_QUEUE = "/queue/audio-call";
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private spring.study.chat.client.CallLedger ledger;
+    private static final Set<AudioCallSignalType> SERVER_EVENTS = Set.of(
+            AudioCallSignalType.DISCONNECTED, AudioCallSignalType.ADMIN_TERMINATED,
+            AudioCallSignalType.RESUMED, AudioCallSignalType.ACCEPTED,
+            AudioCallSignalType.PARTICIPANT_LEFT, AudioCallSignalType.PARTICIPANT_REJECTED);
+
+    @Autowired
+    private CallLedger ledger;
     private final AudioCallSignalingService signaling;
     private final MemberService memberService;
     private final ChatRoomService roomService;
@@ -56,51 +66,46 @@ public class AudioCallApiFacade {
             validateRequest(signal, sessionId);
 
             if (signal.type() == AudioCallSignalType.CALL) {
-                Member sender = memberService.findMember(email);
-                ChatRoom room = roomService.find(signal.roomId());
-
-                if (room == null)
-                    throw new IllegalArgumentException("채팅방이 존재하지 않습니다.");
-
-                if (!roomMemberService.exist(sender, room))
-                    throw new IllegalArgumentException("채팅방 참여자만 통화할 수 있습니다.");
-
-                startCall(sender, room, sessionId, signal);
-                return;
-            }
-
-            AudioCall call = signaling.requireCall(signal, email);
-
-            switch (signal.type()) {
-                case JOIN, TAKEOVER -> enter(call,email,sessionId,signal);
-                case MEDIA -> {
-                    if(!call.ownsSession(email,sessionId) || signal.sdp()==null || !signal.sdp().matches("[01]{3}"))
-                        throw new IllegalArgumentException("미디어 상태 오류");
-                    sendToJoined(call,email,new AudioCallSignalResponse(call.callId(),call.roomId(),signal.type(),email,
-                            call.nameOf(email),signal.sdp(),null,null,null,null,null,call.video(),null));
-                }
-                case ACCEPT -> accept(call, email, sessionId, signal);
-                case REJECT -> reject(call, email);
-                case OFFER, ANSWER, ICE_CANDIDATE -> forwardPeerSignal(call, email, sessionId, signal);
-                case HANGUP -> hangup(call, email, sessionId);
-                case RESUME -> {
-                    forward(email,sessionId,AudioCallSignalResponse.resumed(signaling.resume(call,email,sessionId,signal.resumeKey())));
-                    if(ledger!=null) ledger.refresh(call,memberService.findMember(email),true);
-                }
-                case KEEP_ALIVE -> {
-                    signaling.keepAlive(call,email,sessionId);
-                    if(ledger!=null) ledger.refresh(call,memberService.findMember(email),false);
-                }
-                default -> throw new IllegalArgumentException("잘못된 통화 요청입니다.");
+                startCall(email, sessionId, signal);
+            } else {
+                handleSignal(signaling.requireCall(signal, email), email, sessionId, signal);
             }
         } catch (IllegalArgumentException | IllegalStateException exception) {
             forward(email, sessionId, AudioCallSignalResponse.error(signal, exception.getMessage()));
         }
     }
 
+    private void handleSignal(AudioCall call, String email, String sessionId, AudioCallSignalRequest signal) {
+        switch (signal.type()) {
+            case JOIN, TAKEOVER -> enter(call, email, sessionId, signal);
+            case MEDIA -> shareMediaState(call, email, sessionId, signal.sdp());
+            case ACCEPT -> accept(call, email, sessionId, signal);
+            case REJECT -> reject(call, email);
+            case OFFER, ANSWER, ICE_CANDIDATE -> forwardPeerSignal(call, email, sessionId, signal);
+            case HANGUP -> hangup(call, email, sessionId);
+            case RESUME -> {
+                AudioCall resumed = signaling.resume(call, email, sessionId, signal.resumeKey());
+                forward(email, sessionId, AudioCallSignalResponse.resumed(resumed));
+                if (ledger != null) ledger.refresh(call, memberService.findMember(email), true);
+            }
+            case KEEP_ALIVE -> {
+                signaling.keepAlive(call, email, sessionId);
+                if (ledger != null) ledger.refresh(call, memberService.findMember(email), false);
+            }
+            default -> throw new IllegalArgumentException("잘못된 통화 요청입니다.");
+        }
+    }
+
+    private void shareMediaState(AudioCall call, String email, String sessionId, String state) {
+        if (!call.ownsSession(email, sessionId) || state == null || !state.matches("[01]{3}")) {
+            throw new IllegalArgumentException("미디어 상태 오류");
+        }
+        sendToJoined(call, email, AudioCallSignalResponse.media(call, email, state));
+    }
+
     public void handleDisconnect(String memberEmail, String sessionId) {
         if (signaling.canResume(memberEmail, sessionId)) {
-            java.util.concurrent.CompletableFuture.delayedExecutor(10, java.util.concurrent.TimeUnit.SECONDS)
+            CompletableFuture.delayedExecutor(10, TimeUnit.SECONDS)
                     .execute(() -> leaveDisconnected(memberEmail, sessionId));
         } else {
             leaveDisconnected(memberEmail, sessionId);
@@ -110,23 +115,18 @@ public class AudioCallApiFacade {
     private void leaveDisconnected(String memberEmail, String sessionId) {
         signaling.handleDisconnect(memberEmail, sessionId).ifPresent(result -> {
             AudioCall call = result.call();
-            if(ledger!=null) ledger.leave(call,memberService.findMember(memberEmail),result.callEnded(),"DISCONNECTED");
+            recordDeparture(call, memberEmail, result.callEnded(), "DISCONNECTED");
             AudioCallSignalResponse response = result.callEnded()
                     ? AudioCallSignalResponse.disconnected(call, memberEmail)
                     : AudioCallSignalResponse.participantEvent(call, AudioCallSignalType.PARTICIPANT_LEFT, memberEmail, call.nameOf(memberEmail));
 
-            if (result.callEnded()) {
-                closeCallAlerts(call);
-                sendToAvailable(call, memberEmail, response);
-            } else {
-                sendToJoined(call, memberEmail, response);
-            }
+            notifyDeparture(call, result, memberEmail, response);
         });
     }
 
     public void forceTerminate(String callId) {
         AudioCall call = signaling.forceTerminate(callId);
-        if(ledger!=null) ledger.leave(call,null,true,"ENDED");
+        recordDeparture(call, null, true, "ENDED");
 
         closeCallAlerts(call);
         sendToAvailable(call, null, AudioCallSignalResponse.adminTerminated(call));
@@ -188,7 +188,32 @@ public class AudioCallApiFacade {
         return ApiResponses.ok(Map.of("result", 1L));
     }
 
-    private void startCall(Member sender, ChatRoom room, String sessionId, AudioCallSignalRequest request) {
+    private void startCall(String email, String sessionId, AudioCallSignalRequest request) {
+        Member sender = memberService.findMember(email);
+        ChatRoom room = roomService.find(request.roomId());
+        if (room == null)
+            throw new IllegalArgumentException("채팅방이 존재하지 않습니다.");
+        if (!roomMemberService.exist(sender, room))
+            throw new IllegalArgumentException("채팅방 참여자만 통화할 수 있습니다.");
+
+        List<Member> receivers = availableReceivers(sender, room);
+        AudioCall call = ringingCall(sender, receivers, room, sessionId, request);
+        signaling.startCall(call);
+        try {
+            if (ledger != null) ledger.start(call, sender, receivers);
+        } catch (RuntimeException failure) {
+            signaling.forceTerminate(call.callId());
+            throw new IllegalStateException("통화를 시작할 수 없습니다.");
+        }
+
+        AudioCallSignalResponse incoming = AudioCallSignalResponse.incoming(call);
+        for (AudioCallParticipant participant : call.invitedParticipants()) {
+            forward(participant.email(), null, incoming);
+        }
+        notifyInvitees(call, receivers, call.initiatorName());
+    }
+
+    private List<Member> availableReceivers(Member sender, ChatRoom room) {
         List<ChatRoomMember> roomMembers = roomMemberService.find(room);
 
         if (roomMembers.size() < 2)
@@ -208,7 +233,11 @@ public class AudioCallApiFacade {
                     ? "상대방이 통화 알림을 허용하지 않았거나 다른 통화 중입니다."
                     : "통화에 참여할 수 있는 회원이 없습니다.");
         }
+        return receivers;
+    }
 
+    private AudioCall ringingCall(Member sender, List<Member> receivers, ChatRoom room, String sessionId,
+                                   AudioCallSignalRequest request) {
         String callerName = sender.displayName();
         List<AudioCallParticipant> participants = new ArrayList<>(receivers.size() + 1);
         participants.add(new AudioCallParticipant(sender.getEmail(), callerName, sessionId, AudioCallParticipantStatus.JOINED,
@@ -218,42 +247,34 @@ public class AudioCallApiFacade {
         }
 
         String callId = request.callId() == null || request.callId().isBlank() ? UUID.randomUUID().toString() : request.callId();
-        AudioCall call = new AudioCall(callId, room.getRoomId(), sender.getEmail(), callerName,
+        if (!callId.matches("[0-9a-zA-Z_-]{1,128}"))
+            throw new IllegalArgumentException("통화 ID 오류");
+
+        return new AudioCall(callId, room.getRoomId(), sender.getEmail(), callerName,
                 participants, AudioCallState.RINGING, request.video());
-
-        if(!callId.matches("[0-9a-zA-Z_-]{1,128}")) throw new IllegalArgumentException("통화 ID 오류");
-        signaling.startCall(call);
-        try { if(ledger!=null) ledger.start(call,sender,receivers); }
-        catch(RuntimeException failure) {
-            signaling.forceTerminate(callId);
-            throw new IllegalStateException("통화를 시작할 수 없습니다.");
-        }
-
-        AudioCallSignalResponse signal = AudioCallSignalResponse.incoming(call);
-
-        for (AudioCallParticipant participant : call.invitedParticipants()) {
-            forward(participant.email(), null, signal);
-        }
-
-        notifyInvitees(call, receivers, callerName);
     }
 
-    private void enter(AudioCall call,String email,String session,AudioCallSignalRequest request) {
-        Member me=memberService.findMember(email);
-        boolean transfer=request.type()==AudioCallSignalType.TAKEOVER;
+    private void enter(AudioCall call, String email, String session, AudioCallSignalRequest request) {
+        Member member = memberService.findMember(email);
         AudioCallParticipant seat = call.participant(email).orElseThrow();
-        if(!roomMemberService.exist(me,roomService.find(call.roomId())) || !call.video().equals(Boolean.TRUE.equals(request.video()))
-           || transfer!=(seat.status()==AudioCallParticipantStatus.JOINED))
+        boolean transfer = request.type() == AudioCallSignalType.TAKEOVER;
+        boolean joined = seat.status() == AudioCallParticipantStatus.JOINED;
+        if (!roomMemberService.exist(member, roomService.find(call.roomId()))
+                || !call.video().equals(Boolean.TRUE.equals(request.video())) || transfer != joined) {
             throw new IllegalArgumentException("통화 상태를 다시 확인해 주세요.");
-        AudioCall updated=signaling.enter(call,email,session,request.resumeKey(),transfer?seat.sessionId():null);
-        if(ledger!=null) ledger.answer(updated,me,transfer);
-        closeCallAlert(call,email);
-        if(transfer) {
-            forward(email,seat.sessionId(),AudioCallSignalResponse.participantEvent(call,AudioCallSignalType.TRANSFERRED,email,me.displayName()));
-
         }
-        forward(email,session,AudioCallSignalResponse.accepted(updated));
-        sendToJoined(updated,email,AudioCallSignalResponse.participantEvent(updated,transfer?AudioCallSignalType.REPLACED:AudioCallSignalType.REJOIN,email,me.displayName()));
+
+        AudioCall updated = signaling.enter(call, email, session, request.resumeKey(), transfer ? seat.sessionId() : null);
+        if (ledger != null) ledger.answer(updated, member, transfer);
+        closeCallAlert(call, email);
+
+        if (transfer) {
+            forward(email, seat.sessionId(), AudioCallSignalResponse.participantEvent(
+                    call, AudioCallSignalType.TRANSFERRED, email, member.displayName()));
+        }
+        forward(email, session, AudioCallSignalResponse.accepted(updated));
+        AudioCallSignalType event = transfer ? AudioCallSignalType.REPLACED : AudioCallSignalType.REJOIN;
+        sendToJoined(updated, email, AudioCallSignalResponse.participantEvent(updated, event, email, member.displayName()));
     }
 
     private void accept(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
@@ -263,7 +284,7 @@ public class AudioCallApiFacade {
         AudioCall updated = signaling.accept(call, senderEmail, sessionId, request.resumeKey());
         closeCallAlert(call, senderEmail);
 
-        if(ledger!=null) ledger.answer(updated,memberService.findMember(senderEmail),false);
+        if (ledger != null) ledger.answer(updated, memberService.findMember(senderEmail), false);
         AudioCallSignalResponse accepted = AudioCallSignalResponse.from(request, updated, senderEmail);
         sendToJoined(updated, senderEmail, accepted);
         forward(senderEmail, sessionId, AudioCallSignalResponse.accepted(updated));
@@ -271,7 +292,7 @@ public class AudioCallApiFacade {
 
     private void reject(AudioCall call, String senderEmail) {
         AudioCallMutation result = signaling.reject(call, senderEmail);
-        if(ledger!=null) ledger.leave(call,memberService.findMember(senderEmail),result.callEnded(),"REJECTED");
+        recordDeparture(call, senderEmail, result.callEnded(), "REJECTED");
         closeCallAlert(call, senderEmail);
 
         AudioCallSignalType type = result.callEnded()
@@ -295,18 +316,34 @@ public class AudioCallApiFacade {
         }
 
         AudioCallMutation result = signaling.leave(call, senderEmail, sessionId);
-        if(ledger!=null) ledger.leave(call,memberService.findMember(senderEmail),result.callEnded(),
-                call.state()==AudioCallState.RINGING?"CANCELED":"ENDED");
+        recordDeparture(call, senderEmail, result.callEnded(),
+                call.state() == AudioCallState.RINGING ? "CANCELED" : "ENDED");
         AudioCallSignalType type = result.callEnded()
                 ? AudioCallSignalType.HANGUP
                 : AudioCallSignalType.PARTICIPANT_LEFT;
         AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call, type, senderEmail, call.nameOf(senderEmail));
 
+        notifyDeparture(call, result, senderEmail, response);
+    }
+
+    private void notifyDeparture(AudioCall call, AudioCallMutation result, String senderEmail,
+                                 AudioCallSignalResponse response) {
         if (result.callEnded()) {
             closeCallAlerts(call);
             sendToAvailable(result.call(), senderEmail, response);
         } else {
             sendToJoined(result.call(), senderEmail, response);
+        }
+    }
+
+    private void recordDeparture(AudioCall call, String email, boolean ended, String reason) {
+        if (ledger == null) return;
+        try {
+            ledger.leave(call, email == null ? null : memberService.findMember(email), ended, reason);
+        } catch (RuntimeException failure) {
+            // Redis has already applied the departure. Keep sending the end signal.
+            // The expiry job retries calls left open by a rolled-back transaction.
+            log.warn("통화 종료 기록 저장 실패", failure);
         }
     }
 
@@ -350,16 +387,9 @@ public class AudioCallApiFacade {
     }
 
     private void validateRequest(AudioCallSignalRequest request, String sessionId) {
-        if ((request == null || request.type() == null || request.roomId() == null || request.roomId().isBlank())
-                || (sessionId == null || sessionId.isBlank()))
-            throw new IllegalArgumentException("잘못된 통화 요청입니다.");
-
-        if (request.type() == AudioCallSignalType.DISCONNECTED
-                || request.type() == AudioCallSignalType.ADMIN_TERMINATED
-                || request.type() == AudioCallSignalType.RESUMED
-                || request.type() == AudioCallSignalType.ACCEPTED
-                || request.type() == AudioCallSignalType.PARTICIPANT_LEFT
-                || request.type() == AudioCallSignalType.PARTICIPANT_REJECTED)
+        if (request == null || request.type() == null || SERVER_EVENTS.contains(request.type())
+                || request.roomId() == null || request.roomId().isBlank()
+                || sessionId == null || sessionId.isBlank())
             throw new IllegalArgumentException("잘못된 통화 요청입니다.");
 
         if (request.type() != AudioCallSignalType.CALL && (request.callId() == null || request.callId().isBlank()))

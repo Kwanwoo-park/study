@@ -16,17 +16,26 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.*;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.chat.domain.*;
+import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.entity.*;
 import spring.study.chat.facade.ChatSendApiFacade;
 import spring.study.chat.repository.AudioCallStateStore;
+import spring.study.chat.repository.ChatMessageRepository;
+import spring.study.chat.repository.ChatRoomRepository;
 import spring.study.chat.service.*;
+import spring.study.common.component.TransactionRunner;
 import spring.study.common.service.JwtManager;
 import spring.study.jwt.component.JwtAuthenticationFilter;
+import spring.study.kafka.component.MessageProducer;
 import spring.study.member.entity.Member;
+import spring.study.member.repository.MemberRepository;
 import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -144,7 +153,7 @@ class ChatClientTest {
             context.register(TransactionalEventListenerFactory.class);
             context.registerBean(ChatChanges.class, () -> changes);
             context.refresh();
-            CallLedger ledger = new CallLedger(db, context, mock(AudioCallStateStore.class));
+            CallLedger ledger = new CallLedger(db, context, mock(AudioCallStateStore.class), new TransactionRunner(tx.getTransactionManager()));
             AudioCall call = new AudioCall("call", "room", me.getEmail(), "One", "s",
                     other.getEmail(), "Two", null, AudioCallState.RINGING);
             ledger.start(call, me, List.of(other));
@@ -165,7 +174,8 @@ class ChatClientTest {
 
     @Test void historyKeepsMissedAndAnsweredCallsSeparate() {
         AudioCallStateStore store = mock(AudioCallStateStore.class);
-        CallLedger ledger = new CallLedger(db,mock(org.springframework.context.ApplicationEventPublisher.class),store);
+        CallLedger ledger = new CallLedger(db,mock(org.springframework.context.ApplicationEventPublisher.class),store,
+                new TransactionRunner(tx.getTransactionManager()));
         AudioCall call = new AudioCall("call","room",me.getEmail(),"One","s",other.getEmail(),"Two",null,AudioCallState.RINGING);
         ledger.start(call,me,List.of(other));
         ledger.leave(call,me,true,"CANCELED");
@@ -187,6 +197,62 @@ class ChatClientTest {
         assertNotNull(row.answeredAt());
         assertNotNull(row.endedAt());
         assertThrows(IllegalArgumentException.class,()->ledger.quality(other,"next",new CallLedger.Quality(-2,101.0)));
+    }
+
+    @Test void onlyFinalDeparturePostsACallAndTimeoutIsRecordedOnce() {
+        ChatRoomRepository roomRepo = mock(ChatRoomRepository.class);
+        MemberRepository memberRepo = mock(MemberRepository.class);
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        MessageProducer producer = mock(MessageProducer.class);
+        ChatChanges sync = mock(ChatChanges.class);
+        when(roomRepo.findForUpdateByRoomId("room")).thenReturn(room);
+        when(memberRepo.findById(1L)).thenReturn(Optional.of(me));
+        when(messages.save(any(ChatMessage.class))).thenAnswer(invocation -> {
+            ChatMessage message = invocation.getArgument(0);
+            message.changeRegisterTime(LocalDateTime.now());
+            return message;
+        });
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(CallRoomHistory.class, () -> new CallRoomHistory(roomRepo, memberRepo, messages, producer, sync));
+            context.refresh();
+            CallLedger ledger = new CallLedger(db, context, mock(AudioCallStateStore.class),
+                    new TransactionRunner(tx.getTransactionManager()));
+            Member third = mock(Member.class);
+            when(third.getId()).thenReturn(3L);
+            AudioCall video = new AudioCall("video", "room", me.getEmail(), "One", List.of(), AudioCallState.ACTIVE, true);
+            ledger.start(video, me, List.of(other, third));
+            ledger.answer(video, other, false);
+            long firstAnswer = System.currentTimeMillis() - 3_723_000;
+            db.update("update chat_call_log set answered_at=? where answered_at is not null", firstAnswer);
+            ledger.answer(video, third, false);
+            ledger.leave(video, me, false, "ENDED");
+            ledger.answer(video, other, true);
+            verifyNoInteractions(messages, producer, sync);
+            tx.executeWithoutResult(s -> ledger.leave(video, third, true, "ENDED"));
+            ledger.answer(video, third, true);
+            ledger.leave(video, third, true, "ENDED");
+            long seconds = (ledger.history(third).get(0).endedAt() - firstAnswer) / 1000;
+            String summary = "영상 통화 · " + LocalTime.ofSecondOfDay(seconds)
+                    .format(DateTimeFormatter.ofPattern("H:mm:ss", Locale.ROOT));
+            verify(messages).save(argThat(m -> m.getType() == MessageType.CALL && m.getMember() == me
+                    && m.getRoom() == room && m.getMessage().equals(summary)));
+            verify(room).setLastMessage(summary);
+            verify(sync).room(eq(room), eq(me), eq("POSTED"), anyString());
+
+            AudioCall voice = new AudioCall("voice", "room", me.getEmail(), "One", List.of(), AudioCallState.RINGING, false);
+            ledger.start(voice, me, List.of(other));
+            db.update("update chat_call_log set started_at=started_at-60000,last_seen=last_seen-60000 where call_key='voice'");
+            ledger.expire();
+            ledger.expire();
+            var sent = org.mockito.ArgumentCaptor.forClass(ChatMessageRequestDto.class);
+            verify(producer, times(2)).sendMessage(sent.capture());
+            assertEquals(List.of(summary, "음성 통화 · 응답 없음"),
+                    sent.getAllValues().stream().map(ChatMessageRequestDto::getMessage).toList());
+            assertEquals(MessageType.CALL, sent.getValue().getType());
+            assertEquals(me.getEmail(), sent.getValue().getEmail());
+            assertEquals("room", sent.getValue().getRoomId());
+            assertNotNull(sent.getValue().getRegisterTime());
+        }
     }
 
     @Test void filesResumeOnceAndRespectVisibility(@TempDir Path root) throws Exception {

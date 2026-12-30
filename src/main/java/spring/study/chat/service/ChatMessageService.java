@@ -70,6 +70,8 @@ public class ChatMessageService {
                 continue;
 
             ChatMessage saved = existing.get(message.getId());
+            // A call event only delivers a record already written at call completion.
+            if (message.getType() == MessageType.CALL && saved == null) continue;
             if (saved != null && !restoreStoredMessage(message, saved)) continue;
 
             ChatRoom room = rooms.get(message.getRoomId());
@@ -103,6 +105,7 @@ public class ChatMessageService {
     private boolean restoreStoredMessage(ChatMessageRequestDto event, ChatMessage stored) {
         // A replay of the creation event must not reveal deleted or edited text.
         if (stored.isEdited() || stored.getStatus() == ChatMessageStatus.DELETED_FOR_ALL) return false;
+        if (stored.getType() != event.getType()) return false;
         if (!stored.getRoom().getRoomId().equals(event.getRoomId())) return false;
         if (!stored.getMember().getEmail().equals(event.getEmail())) return false;
 
@@ -210,8 +213,8 @@ public class ChatMessageService {
         if (!admin && !message.getMember().getId().equals(member.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "본인이 작성한 메시지만 모두에게 삭제할 수 있습니다.");
         }
-        if (message.getType() == MessageType.ENTER || message.getType() == MessageType.QUIT) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입장 및 퇴장 메시지는 삭제할 수 없습니다.");
+        if (message.getType() != MessageType.TALK && message.getType() != MessageType.IMAGE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입장·퇴장 및 통화 기록은 삭제할 수 없습니다.");
         }
         LocalDateTime sentAt = message.getRegisterTime();
         if (!admin && (sentAt == null || !sentAt.isAfter(LocalDateTime.now().minusMinutes(30)))) {

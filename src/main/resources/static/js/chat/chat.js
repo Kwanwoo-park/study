@@ -535,7 +535,7 @@ function fitCallChat() {
 
 function showNewMessageNotice(data) {
     const senderName = data.member.name || '알 수 없음';
-    const message = data.message || '새 메시지가 도착했습니다';
+    const message = messageView.displayText(data) || '새 메시지가 도착했습니다';
 
     newMessageNotice.innerText = `${senderName}: ${message}`;
     newMessageNotice.classList.remove('is-hidden');

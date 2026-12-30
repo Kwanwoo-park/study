@@ -129,6 +129,7 @@ public class ChatSendApiFacade {
             case ENTER -> join(dto, member, room, participant);
             case QUIT -> leave(dto, member, room);
             case TALK, IMAGE -> persistMessage(dto, member, room);
+            case CALL -> failure(HttpStatus.BAD_REQUEST, "통화 기록은 직접 전송할 수 없습니다.");
         };
     }
 

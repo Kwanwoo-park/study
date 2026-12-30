@@ -73,6 +73,14 @@ class ChatSendFacadeTest {
     }
 
     @Test
+    void membersCannotSendCallRecords() {
+        ChatMessageRequestDto dto = ChatMessageRequestDto.builder().roomId("room").message("음성 통화 · 01:23")
+                .type(MessageType.CALL).email(sender.getEmail()).build();
+        assertThat(chatSendApiFacade.messageSend(dto).getStatusCode().value()).isEqualTo(400);
+        verifyNoInteractions(messageService, producer, notificationService);
+    }
+
+    @Test
     void socketUsesAuthenticatedSender() {
         ChatMessageRequestDto dto = ChatMessageRequestDto.builder().roomId("room").message("hello")
                 .type(MessageType.TALK).email("forged@test.com").build();

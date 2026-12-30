@@ -121,7 +121,9 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
         const body = document.createElement('div');
         body.className = 'chat-message-body';
 
-        if (data.sharedBoardId && data.type === 'TALK' && previews) {
+        if (data.type === 'CALL') {
+            body.append(callCard(data));
+        } else if (data.sharedBoardId && data.type === 'TALK' && previews) {
             body.append(previews.card(data.sharedBoardId));
         } else if (data.type === 'IMAGE' && imageSources.length > 0) {
             const image = document.createElement('img');
@@ -140,6 +142,34 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
         }
 
         messageMain.append(body);
+    }
+
+    function displayText(data) {
+        const text = data.message || '';
+        return data.type === 'CALL' && !isMine(data) ? text.replace(/ · 응답 없음$/, ' · 부재중') : text;
+    }
+
+    function callCard(data) {
+        const [title, detail] = displayText(data).split(' · ');
+        const card = document.createElement('div');
+        card.className = 'chat-call-card';
+        card.dataset.unanswered = String(detail === '응답 없음' || detail === '부재중');
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', title === '영상 통화'
+            ? 'M4 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 10l6-4v12l-6-4z'
+            : 'M4 3h4l2 5-3 2a16 16 0 0 0 7 7l2-3 5 2v4a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1z');
+        svg.append(path);
+
+        const label = document.createElement('strong');
+        label.textContent = title || '통화 기록';
+        const summary = document.createElement('small');
+        summary.textContent = detail || '';
+        card.append(svg, label, summary);
+        return card;
     }
 
     function renderMessageText(text, data, type) {
@@ -204,7 +234,7 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
 
         const actions = document.createElement('div');
         const toggle = document.createElement('button');
-        const menu = document.createElement('div');
+        const menu = messageMenu(data);
 
         actions.className = 'chat-message-actions';
         toggle.type = 'button';
@@ -212,34 +242,6 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
         toggle.setAttribute('aria-label', '메시지 메뉴 열기');
         toggle.setAttribute('aria-expanded', 'false');
         toggle.innerText = '⋮';
-        menu.className = 'chat-message-actions-menu';
-        if (window.studyReactions) menu.append(createActionButton('반응 · 저장 · 고정', () => window.studyReactions('chat',data.id)));
-        if (window.ChatQuotes) menu.append(createActionButton('답장', () => window.ChatQuotes.select(data.id)));
-        menu.append(createActionButton('할 일로 저장', () => {
-            const source = new URLSearchParams({roomId, messageId: data.id});
-            window.location.href = `/todo?${source}`;
-        }));
-
-        if (canEditMessage(data)) {
-            menu.append(createActionButton('수정', () => editChatMessage(data.id)));
-        }
-
-        if (!isMine(data)) {
-            menu.append(createActionButton('신고', () => {
-                window.location.href = `/report?targetType=CHAT_MESSAGE&targetId=${encodeURIComponent(data.id)}&roomId=${encodeURIComponent(roomId)}`;
-            }));
-        }
-
-        menu.append(createActionButton('나만 삭제', () => deleteChatMessage(data.id, 'ME')));
-
-        if (isAdmin || (isMine(data) && withinLimit(data, DELETE_FOR_ALL_LIMIT_MS))) {
-            menu.append(createActionButton(
-                    '모두에게 삭제',
-                    () => deleteChatMessage(data.id, 'ALL'),
-                    'danger'
-            ));
-        }
-
         toggle.addEventListener('click', (event) => {
             event.stopPropagation();
             const shouldOpen = !actions.classList.contains('open');
@@ -251,6 +253,35 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
 
         actions.append(toggle, menu);
         messageArea.append(actions);
+    }
+
+    function messageMenu(data) {
+        const menu = document.createElement('div');
+        const mine = isMine(data);
+        menu.className = 'chat-message-actions-menu';
+        if (window.studyReactions) menu.append(createActionButton('반응 · 저장 · 고정', () => window.studyReactions('chat', data.id)));
+        if (window.ChatQuotes) menu.append(createActionButton('답장', () => window.ChatQuotes.select(data.id)));
+        menu.append(createActionButton('할 일로 저장', () => {
+            const source = new URLSearchParams({roomId, messageId: data.id});
+            window.location.href = `/todo?${source}`;
+        }));
+
+        if (canEditMessage(data)) {
+            menu.append(createActionButton('수정', () => editChatMessage(data.id)));
+        }
+
+        if (!mine) {
+            menu.append(createActionButton('신고', () => {
+                window.location.href = `/report?targetType=CHAT_MESSAGE&targetId=${encodeURIComponent(data.id)}&roomId=${encodeURIComponent(roomId)}`;
+            }));
+        }
+
+        menu.append(createActionButton('나만 삭제', () => deleteChatMessage(data.id, 'ME')));
+
+        if (isAdmin || (mine && withinLimit(data, DELETE_FOR_ALL_LIMIT_MS))) {
+            menu.append(createActionButton('모두에게 삭제', () => deleteChatMessage(data.id, 'ALL'), 'danger'));
+        }
+        return menu;
     }
 
     function withinLimit(data, limit) {
@@ -293,7 +324,7 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
 
     async function editChatMessage(messageId) {
         const row = document.getElementById('chat-message-' + messageId);
-        const messageText = row ? row.querySelector('.chat-message-text') : null;
+        const messageText = row?.querySelector('.chat-message-text');
         if (!messageText) return;
 
         const editedMessage = window.prompt('수정할 메시지를 입력해 주세요.', messageText.dataset.original ?? messageText.textContent);
@@ -339,25 +370,16 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
         if (!window.confirm(confirmation)) return;
 
         try {
-            const response = await StudyClient.request(
-                    `/api/chat/message/${encodeURIComponent(messageId)}?scope=${encodeURIComponent(scope)}`,
-                    {
-                        method: 'DELETE',
-                        credentials: 'include',
-                    }
-            );
+            const url = '/api/chat/message/' + encodeURIComponent(messageId) + '?scope=' + encodeURIComponent(scope);
+            const response = await StudyClient.request(url, {method: 'DELETE', credentials: 'include'});
             const json = await response.json();
             if (!response.ok) {
                 alert(json.message || '메시지 삭제에 실패했습니다.');
                 return;
             }
-
-            if (scope === 'ME') {
-                applyEvent({id: messageId, action: 'HIDDEN'});
-            } else if (json.event) {
-                applyEvent(json.event);
-            }
-        } catch (error) {
+            if (scope === 'ME') applyEvent({id: messageId, action: 'HIDDEN'});
+            else if (json.event) applyEvent(json.event);
+        } catch {
             alert('메시지 삭제에 실패했습니다.');
         }
     }
@@ -514,5 +536,5 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
         return date;
     }
 
-    return {createRow, isMine, applyEvent, refresh, closeMenus};
+    return {createRow, isMine, displayText, applyEvent, refresh, closeMenus};
 }

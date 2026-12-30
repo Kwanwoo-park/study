@@ -15,6 +15,11 @@ public record AudioCallSignalResponse(String callId, String roomId, AudioCallSig
                 call.joinedParticipants().stream().map(p -> new Peer(p.email(), p.name())).toList());
     }
 
+    public static AudioCallSignalResponse media(AudioCall call, String email, String state) {
+        return new AudioCallSignalResponse(call.callId(), call.roomId(), AudioCallSignalType.MEDIA, email,
+                call.nameOf(email), state, null, null, null, null, null, call.video(), null);
+    }
+
     public static AudioCallSignalResponse incoming(AudioCall call) {
         return new AudioCallSignalResponse(call.callId(), call.roomId(), AudioCallSignalType.CALL,
                 call.initiatorEmail(), call.initiatorName(), null, null, null, null, null, null, call.video(), null);

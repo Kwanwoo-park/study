@@ -1,6 +1,7 @@
 package spring.study.chat.client;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -9,21 +10,25 @@ import org.springframework.transaction.annotation.Transactional;
 import spring.study.chat.domain.*;
 import spring.study.chat.dto.CallTakenEvent;
 import spring.study.chat.repository.AudioCallStateStore;
+import spring.study.common.component.TransactionRunner;
 import spring.study.member.entity.Member;
 import java.util.*;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CallLedger {
     private final JdbcTemplate db;
     private final ApplicationEventPublisher events;
     private final AudioCallStateStore calls;
+    private final TransactionRunner transactions;
 
     public record Entry(String id, String roomId, boolean video, boolean outgoing, String outcome,
                         long startedAt, Long answeredAt, Long endedAt, int recoveries, int transfers,
                         Integer rttMs, Double lossPercent) {}
     public record Active(String id, boolean video, boolean takeover, List<String> joined) {}
     public record Quality(Integer rttMs, Double lossPercent) {}
+    public record Finished(String roomId, long callerId, boolean video, Long answeredAt, long endedAt) {}
 
     @Transactional
     public void start(AudioCall call, Member from, List<Member> to) {
@@ -43,6 +48,9 @@ public class CallLedger {
 
     @Transactional
     public void answer(AudioCall call, Member m, boolean transfer) {
+        // A delayed JOIN or device handoff must not reopen a completed call.
+        if (db.queryForList("select owner_id from chat_call_log where call_key=? and ended_at is null for update",
+                Long.class, call.callId()).isEmpty()) return;
         long now=System.currentTimeMillis();
         db.update("""
             update chat_call_log set outcome='ACTIVE',answered_at=coalesce(answered_at,?),ended_at=null,
@@ -56,20 +64,41 @@ public class CallLedger {
     }
 
     @Transactional
-    public void leave(AudioCall call,Member m,boolean ended,String reason) {
-        if(m!=null) {
+    public void leave(AudioCall call, Member m, boolean ended, String reason) {
+        if (ended) {
+            finish(call.callId(), m == null ? null : m.getId(), reason, false);
+        } else if (m != null) {
             db.update("update chat_call_log set outcome=?, ended_at=? where call_key=? and owner_id=? and ended_at is null",
-                    reason,System.currentTimeMillis(),call.callId(),m.getId());
-            silence(call,m);
+                    reason, System.currentTimeMillis(), call.callId(), m.getId());
         }
-        if(ended) finish(call.callId());
+        if (m != null) silence(call, m);
     }
 
-    private void finish(String id) {
-        db.update("""
-            update chat_call_log set ended_at=?,outcome=case when outcome='INVITED' then 'MISSED'
-            when outcome='DIALING' then 'UNANSWERED' else 'ENDED' end where call_key=? and ended_at is null
-            """,System.currentTimeMillis(),id);
+    private boolean finish(String id, Long actor, String reason, boolean expired) {
+        long now = System.currentTimeMillis();
+        // Close the last participant in this same update. Only the transaction
+        // that closes an open row can write the room message, even on retry.
+        int closed = db.update("""
+                update chat_call_log set ended_at=?, outcome=case
+                    when owner_id=? then ?
+                    when outcome='INVITED' then 'MISSED'
+                    when outcome='DIALING' then 'UNANSWERED'
+                    else 'ENDED' end
+                where call_key=? and ended_at is null
+                """, now, actor, reason, id);
+        if (closed == 0) return false;
+
+        // The original caller can leave a group before the other participants.
+        db.query("""
+                select caller.room_key, caller.owner_id, caller.video,
+                       min(p.answered_at) as answered_at, max(p.last_seen) as last_seen
+                from chat_call_log caller join chat_call_log p on p.call_key=caller.call_key
+                where caller.call_key=? and caller.outgoing=true
+                group by caller.room_key, caller.owner_id, caller.video
+                """, (row, index) -> new Finished(row.getString("room_key"), row.getLong("owner_id"),
+                row.getBoolean("video"), row.getObject("answered_at", Long.class),
+                expired ? row.getLong("last_seen") : now), id).forEach(events::publishEvent);
+        return true;
     }
 
     public void refresh(AudioCall call,Member m,boolean recovered) {
@@ -113,7 +142,12 @@ public class CallLedger {
         long now=System.currentTimeMillis();
         db.update("update chat_call_log set outcome='MISSED',ended_at=started_at+45000 where outcome='INVITED' and started_at<?",now-45000);
         for(String id:db.queryForList("select distinct call_key from chat_call_log where ended_at is null and last_seen<? limit 500",String.class,now-45000)) {
-            if(calls.find(id).isEmpty()) finish(id);
+            if (calls.find(id).isPresent()) continue;
+            try {
+                transactions.write(() -> finish(id, null, null, true));
+            } catch (RuntimeException failure) {
+                log.warn("만료된 통화의 기록 저장 실패", failure);
+            }
         }
         db.update("delete from chat_call_log where ended_at<?",now-90L*86400000);
         db.update("delete from chat_call_identity where started_at<? and not exists (select 1 from chat_call_log l where l.call_key=chat_call_identity.call_key)",now-90L*86400000);

@@ -4,8 +4,8 @@ const vm = require('node:vm');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 
-const code = ['call-media', 'screen-share', 'audio-call']
-    .map(name => readFileSync(join(__dirname, '../../main/resources/static/js/chat', name + '.js'), 'utf8'))
+const code = ['core/client', 'chat/call-media', 'chat/screen-share', 'common/rtc', 'chat/audio-call']
+    .map(name => readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8'))
     .join('\n');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 

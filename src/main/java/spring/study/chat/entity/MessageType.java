@@ -6,7 +6,8 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 public enum MessageType {
-    ENTER("enter"), TALK("talk"), IMAGE("image"), QUIT("quit");
+    // Stored by ordinal in message.type. Append new types at the end.
+    ENTER("enter"), TALK("talk"), IMAGE("image"), QUIT("quit"), CALL("call");
 
     private String value;
 }
