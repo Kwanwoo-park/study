@@ -189,31 +189,35 @@ export function createCommentPanel({list, input, submit, cancel, scrollArea = li
             if (env.confirm('답글을 삭제할까요?')) save('/api/reply/' + id, 'DELETE', null, () => showReplies(parent));
             return;
         }
+        editReply(row, id, action === 'cancel-edit');
+    }
+
+    function editReply(row, id, cancel) {
         const editor = row.querySelector('textarea');
         const text = row.querySelector('.comment-modal-reply-text');
         const button = row.querySelector('[data-comment-action="edit-reply"]');
         const cancelEdit = row.querySelector('[data-comment-action="cancel-edit"]');
-        function finish() {
-            editor.hidden = cancelEdit.hidden = true;
-            text.hidden = false;
-            button.textContent = '수정';
+        function setEditing(active) {
+            editor.hidden = cancelEdit.hidden = !active;
+            text.hidden = active;
+            button.textContent = active ? '저장' : '수정';
         }
-        if (action === 'cancel-edit') {
+
+        if (cancel) {
             editor.value = editor.defaultValue;
-            finish();
-        } else if (editor.hidden) {
-            editor.hidden = cancelEdit.hidden = false;
-            text.hidden = true;
-            button.textContent = '저장';
-            editor.focus();
-        } else if (editor.value.trim()) {
-            const reply = editor.value;
-            save('/api/reply/' + id, 'PATCH', {reply}, () => {
-                row.querySelector('[data-reply-text]').textContent = reply;
-                editor.defaultValue = reply;
-                if (editor.value === reply) finish();
-            });
-        } else editor.focus();
+            return setEditing(false);
+        }
+        if (editor.hidden) {
+            setEditing(true);
+            return editor.focus();
+        }
+        const reply = editor.value;
+        if (!reply.trim()) return editor.focus();
+        save('/api/reply/' + id, 'PATCH', {reply}, () => {
+            row.querySelector('[data-reply-text]').textContent = reply;
+            editor.defaultValue = reply;
+            if (editor.value === reply) setEditing(false);
+        });
     }
 
     function showReplies(row, target) {
@@ -238,21 +242,7 @@ export function createCommentPanel({list, input, submit, cancel, scrollArea = li
         try {
             const data = await pageFor('reply', id, cursor, target, pages.current.controller.signal);
             if (!list.contains(area)) return;
-            const parent = area.closest('[data-comment-id]');
-            setRepliesExpanded(parent, data.totalCount > 0, data.totalCount);
-            if (!data.totalCount) {
-                if (data.missing) missingTarget(area, '답글');
-                else area.remove();
-                return;
-            }
-            if (data.earlierPages) area.append(moreButton('처음 답글부터 보기', () => showReplies(parent)));
-            button?.remove();
-            for (const item of data.list) area.append(replyRow(item, data));
-            if (data.missing) missingTarget(area, '답글');
-            else if (target) highlight(area.querySelector(`[data-reply-id="${target}"]`));
-            if (data.nextCursor) {
-                area.append(moreButton('답글 더 보기', next => loadReplies(area, id, data.nextCursor, next)));
-            }
+            renderReplies(area, id, data, button, target);
         } catch (error) {
             if (!list.contains(area)) return;
             console.error(error);
@@ -262,6 +252,24 @@ export function createCommentPanel({list, input, submit, cancel, scrollArea = li
             } else {
                 area.replaceChildren(moreButton('답글 다시 불러오기', () => showReplies(area.closest('[data-comment-id]'), target)));
             }
+        }
+    }
+
+    function renderReplies(area, id, data, button, target) {
+        const parent = area.closest('[data-comment-id]');
+        setRepliesExpanded(parent, data.totalCount > 0, data.totalCount);
+        if (!data.totalCount) {
+            if (data.missing) missingTarget(area, '답글');
+            else area.remove();
+            return;
+        }
+        if (data.earlierPages) area.append(moreButton('처음 답글부터 보기', () => showReplies(parent)));
+        button?.remove();
+        for (const item of data.list) area.append(replyRow(item, data));
+        if (data.missing) missingTarget(area, '답글');
+        else if (target) highlight(area.querySelector(`[data-reply-id="${target}"]`));
+        if (data.nextCursor) {
+            area.append(moreButton('답글 더 보기', next => loadReplies(area, id, data.nextCursor, next)));
         }
     }
 
@@ -279,7 +287,9 @@ export function createCommentPanel({list, input, submit, cancel, scrollArea = li
             const mid = Math.floor((low + high) / 2);
             const data = await read(mid);
             if (data.list.some(item => item.id === target)) return {...data, earlierPages: true};
-            if (!data.list.length || (type === 'comment' ? target > data.list[0].id : target < data.list[0].id)) high = mid - 1;
+            const firstId = data.list[0]?.id;
+            const beforePage = type === 'comment' ? target > firstId : target < firstId;
+            if (!data.list.length || beforePage) high = mid - 1;
             else low = mid + 1;
         }
         return {...first, missing: true};

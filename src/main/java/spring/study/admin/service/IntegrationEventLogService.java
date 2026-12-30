@@ -38,6 +38,12 @@ import java.util.concurrent.atomic.AtomicLong;
 @Service
 @RequiredArgsConstructor
 public class IntegrationEventLogService {
+    private static final int MAX_CAPACITY = 30;
+    private static final int WRITE_BATCH_SIZE = 100;
+    private static final int DELETE_BATCH_SIZE = 1_000;
+    private static final int MAX_DELETE_BATCHES = 10;
+    private static final long WARNING_INTERVAL_MS = 60_000;
+
     @Value("${admin.event-log.enabled:true}")
     private boolean enabled;
     @Value("${admin.event-log.capacity:30}")
@@ -59,7 +65,7 @@ public class IntegrationEventLogService {
 
     @PostConstruct
     void init() {
-        queue = new ArrayBlockingQueue<>(Math.max(1, Math.min(capacity, 30)));
+        queue = new ArrayBlockingQueue<>(Math.max(1, Math.min(capacity, MAX_CAPACITY)));
         instanceId = UUID.randomUUID().toString();
         dropped = new AtomicLong();
         storageFailures = new AtomicLong();
@@ -67,47 +73,54 @@ public class IntegrationEventLogService {
         pending = List.of();
     }
 
-    public void record(IntegrationEventLogRoute route, IntegrationEventLogOperation operation, IntegrationEventLogOutcome outcome, Long referenceId, int count, Throwable error) {
+    public void record(IntegrationEventLogRoute route, IntegrationEventLogOperation operation,
+                       IntegrationEventLogOutcome outcome, Long referenceId, int count, Throwable error) {
         record(route, operation, outcome, referenceId, count, null, null, error);
     }
 
-    public void record(IntegrationEventLogRoute route, IntegrationEventLogOperation operation, IntegrationEventLogOutcome outcome, Long referenceId, int count, Integer attempt, Long subscribers, Throwable error) {
+    public void record(IntegrationEventLogRoute route, IntegrationEventLogOperation operation,
+                       IntegrationEventLogOutcome outcome, Long referenceId, int count,
+                       Integer attempt, Long subscribers, Throwable error) {
         if (!enabled) return;
 
-        IntegrationEventLogEntry entry = entry(route, operation, outcome, referenceId, count, attempt, subscribers, error);
-
-        offer(entry);
+        offer(entry(route, operation, outcome, referenceId, count, attempt, subscribers, error));
     }
 
-    public void afterCommit(IntegrationEventLogRoute route, IntegrationEventLogOperation operation, IntegrationEventLogOutcome outcome, Long referenceId, int count,
+    public void afterCommit(IntegrationEventLogRoute route, IntegrationEventLogOperation operation,
+                            IntegrationEventLogOutcome outcome, Long referenceId, int count,
                             Integer attempt, Throwable error) {
         if (!enabled) return;
 
         IntegrationEventLogEntry entry = entry(route, operation, outcome, referenceId, count, attempt, null, error);
 
-        if (TransactionSynchronizationManager.isActualTransactionActive() && TransactionSynchronizationManager.isSynchronizationActive())
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() {
-                    offer(entry);
-                }
-            });
-        else
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
             offer(entry);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                offer(entry);
+            }
+        });
+    }
+
+    private void collectBatch() {
+        // Retry an unsaved batch before taking any more entries off the queue.
+        if (!pending.isEmpty()) return;
+        List<IntegrationEventLogEntry> batch = new ArrayList<>(WRITE_BATCH_SIZE);
+        queue.drainTo(batch, WRITE_BATCH_SIZE);
+        pending = batch;
+        pendingCount = batch.size();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public synchronized void flush() {
         if (!enabled) return;
 
-        if (pending.isEmpty()) {
-            List<IntegrationEventLogEntry> batch = new ArrayList<>(100);
-
-            queue.drainTo(batch, 100);
-            pending = batch;
-            pendingCount = batch.size();
-
-            if (pending.isEmpty()) return;
-        }
+        collectBatch();
+        if (pending.isEmpty()) return;
 
         try {
             integrationEventLogRepository.saveAllAndFlush(pending.stream().map(IntegrationEventLog::new).toList());
@@ -116,7 +129,8 @@ public class IntegrationEventLogService {
             pendingCount = 0;
             lastSavedAt = LocalDateTime.now();
         } catch (RuntimeException exception) {
-            storageFailures.incrementAndGet(); warn("storage-unavailable");
+            storageFailures.incrementAndGet();
+            warn("storage-unavailable");
         }
     }
 
@@ -127,15 +141,15 @@ public class IntegrationEventLogService {
         try {
             LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
 
-            for (int batch = 0; batch < 10; batch++) {
-                List<Long> ids = integrationEventLogRepository.findByOccurredAtBeforeOrderByOccurredAtAscIdAsc(cutoff, PageRequest.of(0, 1000))
+            PageRequest oldest = PageRequest.of(0, DELETE_BATCH_SIZE);
+            for (int batch = 0; batch < MAX_DELETE_BATCHES; batch++) {
+                List<Long> ids = integrationEventLogRepository
+                        .findByOccurredAtBeforeOrderByOccurredAtAscIdAsc(cutoff, oldest)
                         .stream().map(EntityIdProjection::id).toList();
 
-                if (!ids.isEmpty())
-                    integrationEventLogRepository.deleteAllByIdInBatch(ids);
-
-                if (ids.size() < 1000)
-                    break;
+                if (ids.isEmpty()) break;
+                integrationEventLogRepository.deleteAllByIdInBatch(ids);
+                if (ids.size() < DELETE_BATCH_SIZE) break;
             }
         } catch (RuntimeException exception) {
             storageFailures.incrementAndGet();
@@ -154,7 +168,8 @@ public class IntegrationEventLogService {
     }
 
     @Transactional(readOnly = true)
-    public IntegrationEventLogResponse find(IntegrationEventLogBroker broker, IntegrationEventLogOperation operation, IntegrationEventLogOutcome outcome, Long beforeId, int hours) {
+    public IntegrationEventLogResponse find(IntegrationEventLogBroker broker, IntegrationEventLogOperation operation,
+                                             IntegrationEventLogOutcome outcome, Long beforeId, int hours) {
         if ((beforeId != null && beforeId < 1) || hours < 1 || hours > 720) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간과 페이지를 확인해 주세요");
         }
@@ -171,13 +186,16 @@ public class IntegrationEventLogService {
         return new IntegrationEventLogDiagnostics(enabled, instanceId, queue.size() + pendingCount, dropped.get(), storageFailures.get(), lastSavedAt);
     }
 
-    private IntegrationEventLogEntry entry(IntegrationEventLogRoute route, IntegrationEventLogOperation operation, IntegrationEventLogOutcome outcome, Long referenceId, int count, Integer attempt, Long subscribers,Throwable error) {
+    private IntegrationEventLogEntry entry(IntegrationEventLogRoute route, IntegrationEventLogOperation operation,
+                                           IntegrationEventLogOutcome outcome, Long referenceId, int count,
+                                           Integer attempt, Long subscribers, Throwable error) {
         String errorType = error == null ? null : NestedExceptionUtils.getMostSpecificCause(error).getClass().getName();
 
         if (errorType != null && errorType.length() > 255)
             errorType = errorType.substring(0, 255);
 
-        return new IntegrationEventLogEntry(LocalDateTime.now(), instanceId, route, operation, outcome, referenceId, Math.max(0, count), attempt, subscribers, errorType);
+        return new IntegrationEventLogEntry(LocalDateTime.now(), instanceId, route, operation, outcome,
+                referenceId, Math.max(0, count), attempt, subscribers, errorType);
     }
 
     private void offer(IntegrationEventLogEntry entry) {
@@ -190,7 +208,7 @@ public class IntegrationEventLogService {
     private void warn(String reason) {
         long now = System.currentTimeMillis(), previous = nextWarningAt.get();
 
-        if (now >= previous && nextWarningAt.compareAndSet(previous, now + 60000)) {
+        if (now >= previous && nextWarningAt.compareAndSet(previous, now + WARNING_INTERVAL_MS)) {
             log.warn("Integration event log degraded: reason={}, dropped={}, storageFailures={}", reason, dropped.get(), storageFailures.get());
         }
     }

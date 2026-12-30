@@ -37,12 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-async function loadNotification() {
-    if (notificationLoading) return;
-    notificationError.textContent = '';
-    fnSetHistoryLoading(true);
-
-    const period = notificationPeriods[inboxPeriodIndex];
+function inboxQuery(period) {
     const params = new URLSearchParams({period: period.value});
     if (notificationGroup) params.set('group', notificationGroup);
     if (inboxCursor.asOf) params.set('asOf', inboxCursor.asOf);
@@ -50,9 +45,31 @@ async function loadNotification() {
         params.set('beforeTime', inboxCursor.nextBeforeTime);
         params.set('beforeId', inboxCursor.nextBeforeId);
     }
+    return params;
+}
 
+function resetUnreadCounts() {
+    for (const group of Object.keys(inboxGroupButtons)) unreadByGroup[group] = 0;
+}
+
+function appendInboxItem(original) {
+    const key = String(original.id);
+    if (deletedInboxIds.has(key)) return;
+    const item = fnApplyReadWatermarks(original);
+    const previous = inboxItemsById.get(key);
+    if (previous && fnNotificationRevision(previous) > fnNotificationRevision(item)) return;
+    inboxItemsById.set(key, item);
+    fnDrawNotification(item);
+}
+
+async function loadNotification() {
+    if (notificationLoading) return;
+    notificationError.textContent = '';
+    fnSetHistoryLoading(true);
+
+    const period = notificationPeriods[inboxPeriodIndex];
     try {
-        const response = await fetchRead(`/api/notification/history?${params}`);
+        const response = await fetchRead(`/api/notification/history?${inboxQuery(period)}`);
         if (response.status === 429) {
             const seconds = Number(response.headers.get('Retry-After'));
             const wait = Number.isSafeInteger(seconds) && seconds > 0 ? seconds + '초 후' : '잠시 후';
@@ -64,18 +81,10 @@ async function loadNotification() {
 
         const {asOf, nextBeforeTime, nextBeforeId, hasMore} = data;
         inboxCursor = {asOf, nextBeforeTime, nextBeforeId, hasMore};
-        Object.keys(inboxGroupButtons).forEach(group => unreadByGroup[group] = 0);
+        resetUnreadCounts();
         data.unreadCounts.forEach(item => unreadByGroup[item.group] = item.count);
         fnRenderUnreadCounts();
-        data.list.forEach(original => {
-            const key = String(original.id);
-            if (deletedInboxIds.has(key)) return;
-            const item = fnApplyReadWatermarks(original);
-            const previous = inboxItemsById.get(key);
-            if (previous && fnNotificationRevision(previous) > fnNotificationRevision(item)) return;
-            inboxItemsById.set(key, item);
-            fnDrawNotification(item);
-        });
+        data.list.forEach(appendInboxItem);
         notificationRange.textContent = `${period.label} 알림`;
     } catch {
         notificationError.textContent = '알림을 불러오지 못했습니다. 다시 시도해주세요.';
@@ -130,6 +139,15 @@ function fnDrawNotification(item, prepend = false) {
     card.className = 'notification-card';
     card.classList.toggle('is-read', item.readStatus === 'READ');
 
+    card.append(inboxContent(item), inboxActions(item));
+
+    const previousCard = document.getElementById(card.id);
+    if (previousCard) previousCard.replaceWith(card);
+    else if (prepend) notificationList.prepend(card);
+    else notificationList.append(card);
+}
+
+function inboxContent(item) {
     const content = document.createElement('button');
     content.type = 'button';
     content.className = 'notification-content';
@@ -146,40 +164,41 @@ function fnDrawNotification(item, prepend = false) {
     time.dateTime = item.updateTime;
     time.textContent = new Date(item.updateTime).toLocaleString('ko-KR');
     content.append(message, time);
+    return content;
+}
 
+function canReplyToAlert(item) {
+    return item.notiGroup === 'CHAT' && item.readStatus === 'UNREAD' && item.id > 0 && item.targetId &&
+        typeof item.url === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(item.url);
+}
+
+function inboxAction(className, label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn ' + className;
+    button.textContent = label;
+    button.onclick = () => action(button);
+    return button;
+}
+
+function inboxActions(item) {
     const actions = document.createElement('div');
     actions.className = 'notification-actions';
-    const readButton = document.createElement('button');
-    readButton.type = 'button';
-    readButton.className = 'btn btn-outline-dark mark-as-read-button';
-    readButton.disabled = item.readStatus === 'READ';
-    readButton.textContent = readButton.disabled ? '읽음' : '읽음으로 표시';
-    readButton.onclick = () => fnRead(item.id);
+    const read = item.readStatus === 'READ';
+    const chat = canReplyToAlert(item);
+    const label = chat ? '여기까지 읽음' : read ? '읽음' : '읽음으로 표시';
+    const readButton = inboxAction('btn-outline-dark mark-as-read-button', label,
+        button => chat ? fnReadChatAlert(item, button) : fnRead(item.id));
+    readButton.disabled = read;
 
-    const deleteButton = document.createElement('button');
-    deleteButton.type = 'button';
-    deleteButton.className = 'btn btn-outline-danger notification-delete';
-    deleteButton.textContent = '삭제';
-    deleteButton.setAttribute('aria-label', `${item.message} 알림 삭제`);
-    deleteButton.onclick = () => fnDeleteNotification(item.id, deleteButton);
-    if (item.notiGroup === 'CHAT' && item.readStatus === 'UNREAD' && item.id > 0 && item.targetId &&
-            typeof item.url === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(item.url)) {
-        readButton.textContent = '여기까지 읽음';
-        readButton.onclick = () => fnReadChatAlert(item, readButton);
-        const reply = document.createElement('button');
-        reply.type = 'button';
-        reply.className = 'btn btn-outline-primary inbox-reply-button';
-        reply.textContent = '답장';
-        reply.onclick = () => fnReplyToAlert(item);
-        actions.append(reply);
+    const deleteButton = inboxAction('btn-outline-danger notification-delete', '삭제',
+        button => fnDeleteNotification(item.id, button));
+    deleteButton.setAttribute('aria-label', item.message + ' 알림 삭제');
+    if (chat) {
+        actions.append(inboxAction('btn-outline-primary inbox-reply-button', '답장', () => fnReplyToAlert(item)));
     }
     actions.append(readButton, deleteButton);
-    card.append(content, actions);
-
-    const previousCard = document.getElementById(card.id);
-    if (previousCard) previousCard.replaceWith(card);
-    else if (prepend) notificationList.prepend(card);
-    else notificationList.append(card);
+    return actions;
 }
 
 function fnChatAlert(item) {
@@ -340,7 +359,7 @@ function fnApplyInboxReadEvent(read) {
         if (fnMatchesRead(item, read)) fnMarkInboxItemRead(item.id);
     });
     if (read.notificationId == null && read.notiGroup == null) {
-        Object.keys(inboxGroupButtons).forEach(group => unreadByGroup[group] = 0);
+        resetUnreadCounts();
         inboxItemsById.forEach(item => {
             if (item.readStatus === 'UNREAD') unreadByGroup[item.notiGroup]++;
         });

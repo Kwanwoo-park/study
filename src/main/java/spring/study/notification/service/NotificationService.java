@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -32,11 +31,15 @@ import spring.study.common.exception.ResourceNotFoundException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
+    private static final String UNREAD_KEY = "unread:";
+    private static final String GROUPS_KEY = "groups:";
+    private static final int COUNT_TTL_SECONDS = 20;
+
     private final NotificationRepository notificationRepository;
     private final ApplicationEventPublisher events;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -52,8 +55,8 @@ public class NotificationService {
 
     private void invalidate(long id) {
         if (cache == null) return;
-        cache.invalidate("unread:" + id);
-        cache.invalidate("groups:" + id);
+        cache.invalidate(UNREAD_KEY + id);
+        cache.invalidate(GROUPS_KEY + id);
     }
 
     private boolean cacheable() {
@@ -72,12 +75,24 @@ public class NotificationService {
 
     @Transactional
     public Notification createNotification(Member member, String message, Group group, String url, Long commentId, Long replyId) {
-        return saveAndSend(member, message, group, url, findGroupNotification(member, group, url), commentId, replyId);
+        Notification unread = findGroupNotification(member, group, url).orElse(null);
+        return saveAndSend(member, message, group, url, unread, commentId, replyId);
     }
 
     @Transactional
     public Notification createUngrouped(Member member, String message, Group group, String url) {
         return saveAndSend(member, message, group, url, null, null, null);
+    }
+
+    @Transactional
+    public void notifyDiscussion(Member recipient, Member writer, Long boardId, Long commentId, Long replyId) {
+        if (writer.getId().equals(recipient.getId())) return;
+
+        Group group = replyId == null ? Group.COMMENT : Group.REPLY;
+        String message = writer.getName() + (group == Group.COMMENT
+                ? "님이 게시물에 댓글을 작성하였습니다"
+                : "님이 회원님의 댓글에 답글을 작성하였습니다");
+        createNotification(recipient, message, group, boardId.toString(), commentId, replyId).addMember(recipient);
     }
 
     @Transactional
@@ -134,12 +149,8 @@ public class NotificationService {
 
     @Transactional
     public void closeRealtime(Member member, Group group, String url) {
-        if (url == null || url.isBlank())
-            return;
-
-        notificationRepository.findFirstByMemberAndNotiGroupAndUrlAndReadStatusOrderByIdDesc(member, group, url, Status.UNREAD).ifPresent(notification -> {
+        findGroupNotification(member, group, url).ifPresent(notification -> {
             markAsRead(notification);
-
             requestDispatch(notification);
         });
     }
@@ -155,11 +166,15 @@ public class NotificationService {
 
     @Transactional
     public boolean markReadIfOwner(Long id, Member member) {
-        Notification notification = notificationRepository.findForReadById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("알림을 찾을 수 없습니다"));
+        Notification notification = requireForRead(id);
         if (notification.getMember() == null || !notification.getMember().getId().equals(member.getId())) return false;
         markAsRead(notification);
         return true;
+    }
+
+    private Notification requireForRead(Long id) {
+        return notificationRepository.findForReadById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("알림을 찾을 수 없습니다"));
     }
 
     private void markAsRead(Notification notification) {
@@ -200,15 +215,19 @@ public class NotificationService {
         }
 
         return new NotificationHistoryResponse(10L, list, page.hasNext(), asOf, beforeTime, beforeId,
-                cacheable() ? cache.read("groups:" + member.getId(), 20, Groups.class,
-                        () -> new Groups(notificationRepository.countUnreadByGroup(member, Status.UNREAD))).rows()
-                        : notificationRepository.countUnreadByGroup(member, Status.UNREAD));
+                unreadGroups(member));
+    }
+
+    private List<NotificationGroupCount> unreadGroups(Member member) {
+        if (!cacheable()) return notificationRepository.countUnreadByGroup(member, Status.UNREAD);
+
+        return cache.read(GROUPS_KEY + member.getId(), COUNT_TTL_SECONDS, Groups.class,
+                () -> new Groups(notificationRepository.countUnreadByGroup(member, Status.UNREAD))).rows();
     }
 
     @Transactional
     public void delete(Long id, Member member) {
-        Notification notification = notificationRepository.findForReadById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("알림을 찾을 수 없습니다"));
+        Notification notification = requireForRead(id);
 
         if (!notification.getMember().getId().equals(member.getId()))
             throw new AccessDeniedException("본인의 알림만 삭제할 수 있습니다");
@@ -219,9 +238,10 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public Long countUnread(Member member) {
-        if (cacheable()) return cache.read("unread:" + member.getId(), 20, Long.class,
+        if (!cacheable()) return notificationRepository.countByMemberAndReadStatus(member, Status.UNREAD);
+
+        return cache.read(UNREAD_KEY + member.getId(), COUNT_TTL_SECONDS, Long.class,
                 () -> notificationRepository.countByMemberAndReadStatus(member, Status.UNREAD));
-        return notificationRepository.countByMemberAndReadStatus(member, Status.UNREAD);
     }
 
     @Transactional(readOnly = true)
@@ -275,11 +295,10 @@ public class NotificationService {
         events.publishEvent(new NotificationDispatch(notification.getId(), notification.getMember().getId()));
     }
 
-    private Notification findGroupNotification(Member member, Group group, String url) {
-        if (url == null || url.isBlank()) {
-            return null;
-        }
+    private Optional<Notification> findGroupNotification(Member member, Group group, String url) {
+        if (url == null || url.isBlank()) return Optional.empty();
 
-        return notificationRepository.findFirstByMemberAndNotiGroupAndUrlAndReadStatusOrderByIdDesc(member, group, url, Status.UNREAD).orElse(null);
+        return notificationRepository.findFirstByMemberAndNotiGroupAndUrlAndReadStatusOrderByIdDesc(
+                member, group, url, Status.UNREAD);
     }
 }

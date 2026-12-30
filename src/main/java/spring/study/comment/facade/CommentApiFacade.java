@@ -15,7 +15,6 @@ import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-import spring.study.notification.entity.Group;
 import spring.study.notification.service.NotificationService;
 import spring.study.reply.service.ReplyService;
 
@@ -43,23 +42,13 @@ public class CommentApiFacade {
             return forbiddenBoard();
         }
 
-        Member otherMember = board.getMember();
-
         dto.setBoard(board);
         dto.setMember(member);
 
         Comment comment = commentService.save(dto.toEntity());
 
-        if (!member.getId().equals(otherMember.getId()))
-            notificationService.createNotification(otherMember,
-                    member.getName() + "님이 게시물에 댓글을 작성하였습니다",
-                    Group.COMMENT,
-                    board.getId().toString(), comment.getId(), null
-            ).addMember(otherMember);
-
-        return ApiResponses.ok(Map.of(
-                "result", comment.getId()
-        ));
+        notificationService.notifyDiscussion(board.getMember(), member, board.getId(), comment.getId(), null);
+        return ApiResponses.ok(Map.of("result", comment.getId()));
     }
 
     public ResponseEntity<?> validateUpdate(Long id, Member member) {

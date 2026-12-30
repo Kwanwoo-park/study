@@ -2,6 +2,7 @@ package spring.study.kafka.component;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.header.Headers;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
@@ -28,6 +29,7 @@ import spring.study.notification.entity.Notification;
 import spring.study.notification.push.PushDelivery;
 import spring.study.notification.service.NotificationService;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -85,22 +87,34 @@ public class MessageConsumer {
 
     @KafkaListener(topics = KafkaTopics.NOTIFICATION, containerFactory = "notificationKafkaListenerContainerFactory")
     public void consumeNotification(ConsumerRecord<String, Notification> record) {
-        deliver(record, false);
+        deliver(record, Delivery.WEB);
     }
 
     @KafkaListener(topics = KafkaTopics.NOTIFICATION, groupId = "${group-id}.push",
             properties = {"auto.offset.reset=earliest", "max.poll.records=10"}, containerFactory = "pushKafkaListenerContainerFactory")
     public void consumePush(ConsumerRecord<String, Notification> record) {
-        deliver(record, true);
+        deliver(record, Delivery.PUSH);
     }
 
-    private void deliver(ConsumerRecord<String, Notification> record, boolean push) {
-        org.apache.kafka.common.header.Header channel = record.headers().lastHeader(KafkaTopics.REPLAY_CHANNEL);
-        // The existing group owns unsplit records. A newly created push group must not resend history.
-        boolean legacy = channel == null && record.headers().lastHeader(KafkaTopics.SPLIT_DELIVERY) == null;
-        if (legacy && push) return;
-        if (channel != null && !(push ? "PUSH" : "WEB").equals(
-                new String(channel.value(), java.nio.charset.StandardCharsets.UTF_8))) return;
+    private enum Delivery {
+        WEB, PUSH, ALL, SKIP;
+
+        static Delivery route(Headers headers, Delivery listener) {
+            var replay = headers.lastHeader(KafkaTopics.REPLAY_CHANNEL);
+            if (replay != null) {
+                String target = new String(replay.value(), StandardCharsets.UTF_8);
+                return listener.name().equals(target) ? listener : SKIP;
+            }
+            if (headers.lastHeader(KafkaTopics.SPLIT_DELIVERY) != null) return listener;
+            // Only the original group handles legacy records, including their push delivery.
+            return listener == WEB ? ALL : SKIP;
+        }
+    }
+
+    private void deliver(ConsumerRecord<String, Notification> record, Delivery listener) {
+        Delivery target = Delivery.route(record.headers(), listener);
+        if (target == Delivery.SKIP) return;
+
         Notification notification = record.value();
         long start = System.currentTimeMillis();
         String id = KafkaEventHeaders.traceId(record.headers());
@@ -109,18 +123,24 @@ public class MessageConsumer {
             Notification current = notificationService.findForDelivery(notification.getId());
             if (current == null) {
                 traces.add(start, Stage.KAFKA_NOTIFICATION, Result.SKIPPED);
-                eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SKIPPED, notification.getId(), 1, null);
+                logNotification(notification, IntegrationEventLogOutcome.SKIPPED, null);
                 return;
             }
-            if (!push) liveNotifications.publish(current, KafkaEventHeaders.eventId(record.headers()));
-            if (push || legacy) pushDelivery.deliver(current);
+            if (target == Delivery.WEB || target == Delivery.ALL) {
+                liveNotifications.publish(current, KafkaEventHeaders.eventId(record.headers()));
+            }
+            if (target == Delivery.PUSH || target == Delivery.ALL) pushDelivery.deliver(current);
             traces.add(start, Stage.KAFKA_NOTIFICATION, Result.OK);
-            eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.SUCCESS, notification.getId(), 1, null);
+            logNotification(notification, IntegrationEventLogOutcome.SUCCESS, null);
         } catch (RuntimeException exception) {
             traces.add(id, start, Stage.KAFKA_NOTIFICATION, Result.FAILED);
-            eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, IntegrationEventLogOutcome.FAILED, notification == null ? null : notification.getId(), 1, exception);
+            logNotification(notification, IntegrationEventLogOutcome.FAILED, exception);
             throw exception;
         }
     }
 
+    private void logNotification(Notification notification, IntegrationEventLogOutcome outcome, RuntimeException failure) {
+        Long id = notification == null ? null : notification.getId();
+        eventLogs.record(IntegrationEventLogRoute.NOTIFICATION, IntegrationEventLogOperation.CONSUME, outcome, id, 1, failure);
+    }
 }
