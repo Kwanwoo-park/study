@@ -1,4 +1,7 @@
-(function() {
+import {bindCounter, bindSubmit, messageFor} from '../core/forms.mjs';
+
+export function mountReport(window, format) {
+    const {document, StudyClient} = window;
     const form = document.getElementById('reportForm');
     const targetTypeDisplay = document.getElementById('targetTypeDisplay');
     const targetIdDisplay = document.getElementById('targetIdDisplay');
@@ -12,24 +15,18 @@
     const descriptionCount = document.getElementById('descriptionCount');
     const message = document.getElementById('reportMessage');
     const submitButton = document.getElementById('submitButton');
-    const submitLabel = submitButton.textContent;
+    const showMessage = messageFor(message);
     const cancelButton = document.getElementById('cancelButton');
 
-    targetTypeDisplay.textContent = ReportFormat.target(targetTypeDisplay.dataset.value);
+    targetTypeDisplay.textContent = format.target(targetTypeDisplay.dataset.value);
     if (targetTypeDisplay.dataset.value === 'CHAT_MESSAGE') loadChatSnapshot();
+    const updateReasonDetailCount = bindCounter(reasonDetail, reasonDetailCount);
+    bindCounter(description, descriptionCount);
     toggleReasonDetail();
-    updateReasonDetailCount();
-    updateDescriptionCount();
 
     reason.addEventListener('change', toggleReasonDetail);
-    reasonDetail.addEventListener('input', updateReasonDetailCount);
-    description.addEventListener('input', updateDescriptionCount);
     cancelButton.addEventListener('click', moveToOriginalPage);
-
-    form.addEventListener('submit', function(event) {
-        event.preventDefault();
-        submitReport();
-    });
+    bindSubmit(form, {button: submitButton, busyLabel: '제출 중', read: readReport, send: submitReport});
 
     async function loadChatSnapshot() {
         const room = new URLSearchParams(window.location.search).get('roomId');
@@ -40,21 +37,11 @@
         snapshot.addEventListener('input', () => { edited = true; }, {once: true});
         try {
             // Recheck room membership and message visibility without putting the text in the URL.
-            const response = await fetch('/api/chat/message/' + id + '/reference?roomId=' + room,
+            const {message: source} = await StudyClient.getJson('/api/chat/message/' + id + '/reference?roomId=' + room,
                 {cache: 'no-store', redirect: 'error'});
-            if (!response.ok) return;
-            const {message: source} = await response.json();
             if (edited || snapshot.value || submitButton.disabled || source?.id !== id || source.status !== 'ACTIVE') return;
             if (typeof source.message === 'string') snapshot.value = source.message.slice(0, 2000);
         } catch { /* The optional snapshot can still be entered by hand. */ }
-    }
-
-    function updateDescriptionCount() {
-        descriptionCount.textContent = String(description.value.length);
-    }
-
-    function updateReasonDetailCount() {
-        reasonDetailCount.textContent = String(reasonDetail.value.length);
     }
 
     function toggleReasonDetail() {
@@ -68,7 +55,7 @@
         }
     }
 
-    async function submitReport() {
+    function readReport() {
         const payload = {
             targetType: targetTypeDisplay.dataset.value || '',
             targetId: word ? word.value.trim() : (targetIdDisplay.dataset.value || '').trim(),
@@ -84,19 +71,15 @@
             return;
         }
 
-        setLoading(true);
+        return payload;
+    }
+
+    async function submitReport(payload) {
         showMessage('신고를 제출하는 중입니다.', '');
-
         try {
-            const response = await fetch('/api/report', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8'
-                },
-                credentials: 'include',
-                body: JSON.stringify(payload)
+            const response = await StudyClient.request('/api/report', {
+                method: 'POST', credentials: 'include', jsonBody: payload
             });
-
             const json = await response.json().catch(() => ({}));
 
             if (response.status === 401) {
@@ -129,8 +112,6 @@
         } catch (error) {
             console.error(error);
             showMessage('신고 제출에 실패했습니다. 다시 시도해주세요.', 'error');
-        } finally {
-            setLoading(false);
         }
     }
 
@@ -144,17 +125,6 @@
         if (payload.description.length > 1000) return '상세 내용은 1000자 이하로 입력해주세요.';
         if (payload.targetId.length > 100) return word ? '단어는 100자 이하로 입력해주세요.' : '대상 ID는 100자 이하로 입력해주세요.';
         return '';
-    }
-
-    function setLoading(isLoading) {
-        submitButton.disabled = isLoading;
-        submitButton.textContent = isLoading ? '제출 중' : submitLabel;
-    }
-
-    function showMessage(text, type) {
-        message.textContent = text;
-        message.classList.remove('error', 'success');
-        if (type) message.classList.add(type);
     }
 
     function moveToOriginalPage() {
@@ -198,4 +168,6 @@
             return null;
         }
     }
-})();
+}
+
+if (typeof window !== 'undefined') mountReport(window, ReportFormat);

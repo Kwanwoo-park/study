@@ -4,14 +4,13 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
+const {TemplateElement} = require('./template-fixture.cjs');
+
 function element(tag) {
-    return {
-        tag, children: [], classList: {add() {}},
-        append(...items) { this.children.push(...items); },
-        replaceChildren(...items) { this.children = items; },
-        addEventListener(event, listener) { this[event] = listener; },
-        set innerHTML(_) { assert.fail('Report values must be rendered as text'); }
-    };
+    const node = new TemplateElement(tag);
+    node.addEventListener = function(event, listener) { this[event] = listener; };
+    Object.defineProperty(node, 'innerHTML', {set() { assert.fail('Report values must be rendered as text'); }});
+    return node;
 }
 
 function setup(page, fetch) {
@@ -22,12 +21,15 @@ function setup(page, fetch) {
         return nodes.get(id);
     }
     const window = element('window');
-    const context = vm.createContext({document: {createElement: element, getElementById},
-        window, fetch, URLSearchParams, alert: text => alerts.push(text)});
-    for (const file of ['common/format', 'report/format', 'admin/report-list', 'admin/' + page]) {
+    Object.assign(window, {document: {createElement: element, getElementById},
+        fetch, alert: text => alerts.push(text), confirm: () => true});
+    const env = vm.createContext(window);
+    for (const file of ['core/client', 'core/ui', 'common/format', 'report/format']) {
         const code = readFileSync(join(__dirname, '../../main/resources/static/js', file + '.js'), 'utf8');
-        vm.runInContext(code, context);
+        vm.runInContext(code, env);
     }
+    const {mountReports} = require('../../main/resources/static/js/admin/' + page + '.mjs');
+    const context = mountReports(window, vm.runInContext('ReportFormat', env));
     return {context, window, getElementById, alerts};
 }
 
@@ -39,7 +41,7 @@ test('a late history response cannot overwrite the selected filter or pagination
     const requests = new Map();
     const app = setup('reportHistory', path => new Promise(resolve => requests.set(path, resolve)));
     const first = app.context.loadReportHistory();
-    vm.runInContext("historyState.status = 'RESOLVED'", app.context);
+    app.context.historyState.status = 'RESOLVED';
     const second = app.context.loadReportHistory();
 
     requests.get('/api/admin/report/history?page=0&size=10&status=RESOLVED')(
@@ -83,7 +85,6 @@ test('a failed content deletion leaves the report open and allows another submis
         requests.push([path, options.method, JSON.parse(options.body)]);
         return response({result: -1, message: '삭제할 수 없습니다.'});
     });
-    app.context.confirm = () => true;
     const submit = {};
     await app.context.processReport({
         dataset: {reportId: '7', targetType: 'COMMENT', canDelete: 'true'},

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
+const {mountReport} = require('../../main/resources/static/js/report/form.mjs');
 
 function reportForm(type, status = 200, source) {
     const requests = [];
@@ -20,21 +21,21 @@ function reportForm(type, status = 200, source) {
     if (type !== 'FORBIDDEN_WORD') getElementById('targetIdDisplay').dataset.value = '42';
     const location = {origin: 'https://example.test', search: source ? '?roomId=team' : '?returnUrl=/board/main'};
     const context = vm.createContext({
-        URL, URLSearchParams, window: {location}, document: {getElementById},
+        location, history: {length: 1}, document: {getElementById},
         async fetch(path, options) {
             if (source && path === '/api/chat/message/42/reference?roomId=team') return Response.json({message: source});
             requests.push({path, method: options.method, body: JSON.parse(options.body)});
             return {ok: status === 200, status, json: async () => ({result: status === 200 ? 7 : -1})};
         }
     });
-    for (const script of ['format', 'form']) {
-        vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/report', script + '.js'), 'utf8'), context);
+    for (const script of ['core/client', 'report/format']) {
+        vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js', script + '.js'), 'utf8'), context);
     }
+    mountReport(context, vm.runInContext('ReportFormat', context));
     nodes.reason.value = 'ABUSE';
     nodes.description.value = ' 신청 이유 ';
     async function submit() {
-        nodes.reportForm.submit({preventDefault() {}});
-        await new Promise(resolve => setImmediate(resolve));
+        await nodes.reportForm.submit({preventDefault() {}});
     }
     return {requests, nodes, location, submit};
 }
@@ -86,4 +87,14 @@ test('only the active chat message prefills a snapshot and edits take priority',
     report.nodes.snapshot.value = '직접 입력';
     await report.submit();
     assert.equal(report.requests[0].body.snapshot, '직접 입력');
+});
+
+test('concurrent submits send one report and restore the button after the response', async () => {
+    const {requests, submit, nodes} = reportForm('BOARD');
+    const first = submit();
+    assert.equal(nodes.submitButton.disabled, true);
+    await submit();
+    await first;
+    assert.equal(requests.length, 1);
+    assert.equal(nodes.submitButton.disabled, false);
 });

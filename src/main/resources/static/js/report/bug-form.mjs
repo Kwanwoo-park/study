@@ -1,4 +1,7 @@
-(() => {
+import {bindCounter, bindSubmit} from '../core/forms.mjs';
+
+export function mountBugReport(window) {
+    const {document, StudyClient, location} = window;
     const form = document.getElementById('bugReportForm');
     const fields = form.querySelector('fieldset');
     const submit = form.querySelector('button[type="submit"]');
@@ -9,29 +12,28 @@
 
     const historyPanel = document.getElementById('history');
     const historyList = document.getElementById('bugHistory');
-    let historyRequest;
+    const historyRequest = StudyClient.latestRead();
     async function refreshHistory() {
-        historyRequest?.abort();
-        if (!historyPanel?.open) return;
-        const controller = historyRequest = new AbortController();
+        if (!historyPanel?.open) return historyRequest.cancel();
+        const signal = historyRequest.start();
         historyList.textContent = '불러오는 중…';
         try {
-            const response = await fetch('/api/organizer', {cache:'no-store', signal:controller.signal});
-            if (!response.ok) throw Error();
-            const {reports} = await response.json();
-            if (controller.signal.aborted) return;
+            const {reports} = await StudyClient.getJson('/api/organizer', {cache:'no-store', signal});
+            if (signal.aborted) return;
             historyList.replaceChildren(...reports.map(report => {
                 const entry = document.createElement('article');
                 const details = document.createElement('small');
                 entry.textContent = report.title;
-                details.textContent = [report.state, report.updated?.slice(0,16).replace('T', ' '),
+                details.textContent = [report.state, window.StudyUI.stamp(report.updated),
                     report.build && '수정 버전 ' + report.build].filter(Boolean).join(' · ');
                 entry.append(details);
                 return entry;
             }));
             if (!reports.length) historyList.textContent = '접수한 버그 신고가 없어요.';
         } catch {
-            if (!controller.signal.aborted) historyList.textContent = '내역을 불러오지 못했어요. 닫았다 다시 열어 주세요.';
+            if (!signal.aborted) historyList.textContent = '내역을 불러오지 못했어요. 닫았다 다시 열어 주세요.';
+        } finally {
+            historyRequest.finish(signal);
         }
     }
     if (historyPanel) {
@@ -41,23 +43,18 @@
 
     let traceId;
     try {
-        const last=JSON.parse(sessionStorage.getItem('study.lastFailure'));
+        const last=JSON.parse(window.sessionStorage.getItem('study.lastFailure'));
         if(last && Date.now()-last.at<86400000 && /^[0-9a-f-]{36}$/i.test(last.id)) {
             traceId=last.id;document.getElementById('traceChoice').hidden=false;
         }
     } catch { /* Storage can be disabled. */ }
 
-    function updateCount() {
-        count.textContent = description.value.length.toLocaleString('ko-KR') + ' / 2,000';
-    }
+    const updateCount = bindCounter(description, count, size => size.toLocaleString('ko-KR') + ' / 2,000');
+    bindSubmit(form, {
+        button: submit, lock: fields, busyLabel: '보내는 중…', read: readBugReport, send: submitBugReport
+    });
 
-    description.addEventListener('input', updateCount);
-    updateCount();
-
-    form.addEventListener('submit', async event => {
-        event.preventDefault();
-        if (fields.disabled || form.hidden) return;
-
+    function readBugReport() {
         error.textContent = '';
         for (const field of [title, description]) {
             if (!field.value.trim()) {
@@ -73,14 +70,12 @@
             description: description.value.trim()
         };
         if(traceId && form.elements.attachTrace?.checked) report.traceId=traceId;
-        fields.disabled = true;
-        submit.textContent = '보내는 중…';
+        return report;
+    }
+
+    async function submitBugReport(report) {
         try {
-            const response = await fetch(form.action, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify(report)
-            });
+            const response = await StudyClient.request(form.action, {method: 'POST', jsonBody: report});
             if (response.status !== 204) {
                 if (response.status === 401 || response.redirected) {
                     error.textContent = '로그인 후 다시 신고해 주세요.';
@@ -100,15 +95,14 @@
             refreshHistory();
         } catch {
             error.textContent = '신고 접수를 확인할 수 없습니다. 연결 상태를 확인해 주세요.';
-        } finally {
-            fields.disabled = false;
-            submit.textContent = '신고 보내기';
         }
-    });
+    }
 
     document.getElementById('newReport').addEventListener('click', () => {
         success.hidden = true;
         form.hidden = false;
         title.focus();
     });
-})();
+}
+
+if (typeof window !== 'undefined') mountBugReport(window);

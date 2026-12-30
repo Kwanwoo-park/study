@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/report/bug-form.js'), 'utf8');
+const client = ['core/client.js', 'core/ui.js'].map(file =>
+    readFileSync(join(__dirname, '../../main/resources/static/js', file), 'utf8')).join('\n');
+const {mountBugReport} = require('../../main/resources/static/js/report/bug-form.mjs');
 
 function openForm(fetch, hash = '') {
     const element = (value = '') => ({
@@ -20,10 +22,13 @@ function openForm(fetch, hash = '') {
     const ids = {bugReportForm: form, bugCount: element(), bugError: element(), bugSuccess: element(), newReport: element()};
     ids.history = element();
     ids.bugHistory = element();
-    vm.runInNewContext(script, {
+    const context = vm.createContext({
+        AbortController,
         document: {getElementById: id => ids[id], createElement: () => element()},
-        fetch, AbortController, location: {hash}
+        fetch, location: {hash}
     });
+    vm.runInContext(client, context);
+    mountBugReport(context);
     return {...ids, fields, fieldset, send: () => form.submit({preventDefault() {}})};
 }
 
