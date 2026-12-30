@@ -3,9 +3,8 @@
     const link = document.getElementById('chat-organize');
     if (!list.length && !link) return;
     try {
-        const response = await fetch('/api/organizer/rooms', {cache:'no-store'});
-        if (!response.ok) return;
-        const rooms = new Map((await response.json()).map(room => [room.roomId, room]));
+        const items = await StudyClient.getJson('/api/organizer/rooms', {cache: 'no-store'});
+        const rooms = new Map(items.map(room => [room.roomId, room]));
         if (link) {
             const room = rooms.get(document.getElementById('room').value);
             if (room?.notice) {

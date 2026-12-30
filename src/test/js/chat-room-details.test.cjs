@@ -1,9 +1,9 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {join} = require('node:path');
-const vm = require('node:vm');
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/chat/room-details.js'), 'utf8');
+const {roomApi, withCore} = require('./chat-room-fixture.cjs');
+const {bindRoomDetails} = require('../../main/resources/static/js/chat/room-details.mjs');
+const {createChatPreviews} = require('../../main/resources/static/js/chat/previews.mjs');
+const {TemplateElement} = require('./template-fixture.cjs');
 
 class Element extends EventTarget {
     children = [];
@@ -32,14 +32,15 @@ async function openRoom(reply) {
     window.location = {origin: 'https://example.test'};
     window.openChatImageModal = (sources, index) => previews.push({sources: Array.from(sources), index});
     getElementById('room').value = 'room-a';
-    vm.runInNewContext(script, {
+    Object.assign(window, {
         document: {body: new Element(), getElementById, createElement: () => new Element(), addEventListener() {}},
-        window, URL, AbortController, clearTimeout,
+        clearTimeout, setTimeout,
         fetch: async path => {
             const {status = 200, body} = reply(path);
             return {status, ok: status === 200, json: async () => body};
         },
     });
+    bindRoomDetails(window, roomApi(window), {refresh() {}, close() {}});
     async function click(name) {
         element(name).click();
         await new Promise(setImmediate);
@@ -73,4 +74,42 @@ test('access denial clears previously loaded participants and photos', async () 
     assert.equal(element('members').children.length, 0);
     assert.equal(element('images').children.length, 0);
     assert.ok(element('members-status').textContent);
+});
+
+test('poll votes use the encoded room, accept 204 and never replay on throttling', async () => {
+    const requests = [];
+    const api = roomApi({
+        document: {getElementById: () => ({value: 'one/two'})},
+        fetch: async (url, options) => {
+            requests.push([url, options.method, JSON.parse(options.body)]);
+            if (requests.length === 1) return new Response(null, {status: 204});
+            return Response.json({message: '잠시 기다리세요.'}, {status: 429, headers: {'Retry-After': '1'}});
+        }
+    });
+    const vote = optionIndex => api.polls('/8/vote', {method: 'PUT', jsonBody: {optionIndex}});
+    await vote(0);
+    await assert.rejects(vote(1), /잠시 기다리세요/);
+    assert.deepEqual(requests, [0, 1].map(optionIndex => ['/api/chat/rooms/one%2Ftwo/polls/8/vote', 'PUT', {optionIndex}]));
+});
+
+test('chat batches duplicate links but rechecks board access on the next request', async () => {
+    const requests = [];
+    const window = {
+        document: {getElementById: () => ({value: 'team'}), createElement: tag => new TemplateElement(tag)},
+        fetch: async url => {
+            const ids = new URL(url, 'https://example.test').searchParams.get('ids').split(',');
+            requests.push(ids);
+            return Response.json(requests.length === 1 ? [{boardId: 7, author: '회원'}] : []);
+        }
+    };
+    const previews = createChatPreviews(withCore(window));
+    const links = [7, 7, 9].map(id => previews.card(id));
+    await new Promise(setImmediate);
+    assert.match(links[0].textContent, /회원님의 게시글/);
+    assert.equal(links[1].textContent, links[0].textContent);
+    assert.equal(links[2].getAttribute('href'), null);
+    const later = previews.card(7);
+    await new Promise(setImmediate);
+    assert.equal(later.getAttribute('href'), null);
+    assert.deepEqual(requests, [['7', '9'], ['7']]);
 });

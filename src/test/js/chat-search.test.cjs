@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const source = path => readFileSync(join(__dirname, '../../main/resources/static/js', path), 'utf8');
-const pushPreference = source('common/push-preference.js');
+const pushPreference = source('core/client.js') + '\n' + source('core/ui.js') + '\n' + source('common/push-preference.js');
 const script = source('chat/search.js');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 

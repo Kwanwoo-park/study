@@ -1,11 +1,10 @@
-(() => {
-    'use strict';
+export function bindRoomDetails(window, api, tools) {
+    const {document, StudyUI} = window;
+    const {room} = api;
     const get = name => document.getElementById(`chat-details-${name}`);
     const overlay = get('overlay');
     const panel = get('panel');
     const opener = get('open');
-    const room = document.getElementById('room').value;
-    const api = `/api/chat/rooms/${encodeURIComponent(room)}`;
     const members = get('members');
     const gallery = get('images');
     const membersStatus = get('members-status');
@@ -13,10 +12,9 @@
     const more = get('more');
     const update = get('update');
     let opened = false;
-    let generation = 0;
     let hideTimer = null;
-    let membersRequest = null;
-    let imagesRequest = null;
+    const membersRequest = window.StudyClient.latestRead();
+    const imagesRequest = window.StudyClient.latestRead();
     let photos = [];
     let nextCursor = null;
     let galleryPreview = false;
@@ -27,7 +25,7 @@
         document.getElementById('room-invite-copy').onclick = async () => {
             const result = document.getElementById('room-invite-status');
             try {
-                await navigator.clipboard.writeText(invite.value);
+                await window.navigator.clipboard.writeText(invite.value);
                 result.textContent = '초대 링크를 복사했어요.';
             } catch {
                 invite.select();
@@ -36,12 +34,7 @@
         };
     }
 
-    function textElement(tag, text, className) {
-        const element = document.createElement(tag);
-        element.textContent = text;
-        if (className) element.className = className;
-        return element;
-    }
+    const label = (text, className) => StudyUI.el('span', {class: className}, text);
 
     function safeImageUrl(value) {
         if (!value) return null;
@@ -56,37 +49,24 @@
         element.classList.toggle('error', error);
     }
 
-    async function request(path, signal) {
-        const response = await fetch(api + path, {credentials: 'include', cache: 'no-store', signal});
-        const body = await response.json().catch(() => null);
-        if (!response.ok) {
-            const error = new Error(response.status === 401 ? '로그인이 필요합니다. 다시 로그인해 주세요.'
-                : response.status === 403 ? '참여 중인 채팅방만 조회할 수 있습니다.'
-                : body?.message || '불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.');
-            error.denied = [401, 403, 404].includes(response.status);
-            throw error;
-        }
-        if (!body) throw new Error('서버 응답을 확인할 수 없습니다. 다시 시도해 주세요.');
-        return body;
-    }
-
     function closePreview() {
         if (galleryPreview) window.closeChatImageModal();
         galleryPreview = false;
     }
 
-    function accessDenied(error) {
-        if (!error.denied) return;
+    function clearDetails() {
         closePreview();
-        generation++;
-        membersRequest?.abort();
-        imagesRequest?.abort();
-        membersRequest = null;
-        imagesRequest = null;
+        membersRequest.cancel();
+        imagesRequest.cancel();
         photos = [];
         nextCursor = null;
         members.replaceChildren();
         gallery.replaceChildren();
+    }
+
+    function accessDenied(error) {
+        if (![401, 403, 404].includes(error.status)) return;
+        clearDetails();
         get('member-count').textContent = '';
         more.hidden = true;
         status(membersStatus, error.message, true);
@@ -94,14 +74,11 @@
     }
 
     async function loadMembers() {
-        membersRequest?.abort();
-        const controller = new AbortController();
-        membersRequest = controller;
-        const version = generation;
+        const signal = membersRequest.start();
         status(membersStatus, '참여자를 불러오는 중입니다…');
         try {
-            const data = await request('/details', controller.signal);
-            if (!opened || version !== generation || controller !== membersRequest) return;
+            const data = await api.read('/details', signal);
+            if (!opened || signal.aborted) return;
             members.replaceChildren();
             get('room-name').textContent = data.name || '채팅방';
             get('member-count').textContent = `(${data.participants.length}명)`;
@@ -112,7 +89,7 @@
                 link.href = member.me
                     ? `/member/detail?email=${encodeURIComponent(member.email)}`
                     : `/member/search/detail?email=${encodeURIComponent(member.email)}&source=chat`;
-                const avatar = textElement('span', (member.name || '?').slice(0, 1), 'chat-details-avatar');
+                const avatar = label((member.name || '?').slice(0, 1), 'chat-details-avatar');
                 const source = safeImageUrl(member.profile);
                 if (source) {
                     const image = document.createElement('img');
@@ -122,18 +99,18 @@
                     image.addEventListener('error', () => image.remove());
                     avatar.append(image);
                 }
-                link.append(avatar, textElement('span', member.name || '알 수 없는 회원', 'chat-details-member-name'));
-                if (member.me) link.append(textElement('span', '나', 'chat-details-me'));
+                link.append(avatar, label(member.name || '알 수 없는 회원', 'chat-details-member-name'));
+                if (member.me) link.append(label('나', 'chat-details-me'));
                 row.append(link);
                 members.append(row);
             }
             status(membersStatus, data.participants.length ? '' : '참여자가 없습니다.');
         } catch (error) {
-            if (!opened || version !== generation || controller !== membersRequest || error.name === 'AbortError') return;
+            if (!opened || signal.aborted || error.name === 'AbortError') return;
             accessDenied(error);
             status(membersStatus, error.message, true);
         } finally {
-            if (membersRequest === controller) membersRequest = null;
+            membersRequest.finish(signal);
         }
     }
 
@@ -169,23 +146,20 @@
     }
 
     async function loadPhotos(reset = false) {
-        if (imagesRequest && !reset) return;
+        if (imagesRequest.active && !reset) return;
         if (reset) {
-            imagesRequest?.abort();
             photos = [];
             nextCursor = null;
             gallery.replaceChildren();
             more.hidden = true;
         }
-        const controller = new AbortController();
-        imagesRequest = controller;
-        const version = generation;
+        const signal = imagesRequest.start();
         status(imagesStatus, '사진을 불러오는 중입니다…');
         more.disabled = true;
         const requestedCursor = nextCursor;
         try {
-            const data = await request(`/images${requestedCursor ? `?cursor=${encodeURIComponent(requestedCursor)}` : ''}`, controller.signal);
-            if (!opened || version !== generation || controller !== imagesRequest) return;
+            const data = await api.read(`/images${requestedCursor ? `?cursor=${encodeURIComponent(requestedCursor)}` : ''}`, signal);
+            if (!opened || signal.aborted) return;
             const known = new Set(photos.map(photo => photo.id));
             for (const photo of data.images) {
                 const source = safeImageUrl(photo.imgSrc);
@@ -197,14 +171,12 @@
             nextCursor = data.nextCursor;
             renderPhotos();
         } catch (error) {
-            if (!opened || version !== generation || controller !== imagesRequest || error.name === 'AbortError') return;
+            if (!opened || signal.aborted || error.name === 'AbortError') return;
             accessDenied(error);
             status(imagesStatus, error.message, true);
         } finally {
-            if (imagesRequest === controller) {
-                imagesRequest = null;
-                more.disabled = false;
-            }
+            imagesRequest.finish(signal);
+            if (!signal.aborted) more.disabled = false;
         }
     }
 
@@ -214,14 +186,13 @@
         update.hidden = true;
         loadMembers();
         loadPhotos(true);
-        window.chatRoomTools?.refresh();
+        tools.refresh();
     }
 
     function open() {
         if (opened) return;
-        clearTimeout(hideTimer);
+        window.clearTimeout(hideTimer);
         opened = true;
-        generation++;
         overlay.hidden = false;
         overlay.inert = false;
         panel.getBoundingClientRect();
@@ -235,23 +206,14 @@
     function close() {
         if (!opened) return;
         opened = false;
-        window.chatRoomTools?.close();
-        generation++;
-        closePreview();
-        membersRequest?.abort();
-        imagesRequest?.abort();
-        membersRequest = null;
-        imagesRequest = null;
+        tools.close();
+        clearDetails();
         overlay.classList.remove('is-open');
         overlay.inert = true;
         document.body.classList.remove('chat-details-open');
         opener.setAttribute('aria-expanded', 'false');
         opener.focus();
-        hideTimer = setTimeout(() => { overlay.hidden = true; }, 210);
-        members.replaceChildren();
-        gallery.replaceChildren();
-        photos = [];
-        nextCursor = null;
+        hideTimer = window.setTimeout(() => { overlay.hidden = true; }, 210);
     }
 
     function imagePreviewOpen() {
@@ -307,4 +269,4 @@
         }
     });
     window.addEventListener('pagehide', close);
-})();
+}

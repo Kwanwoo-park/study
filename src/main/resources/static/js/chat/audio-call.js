@@ -393,7 +393,7 @@
     async function restoreIncomingCall() {
         if (activeCallId || !stompClient?.connected) return;
         if (!autoAcceptCallId && (await loadDeviceAlerts()).calls !== true) return;
-        const response = await fetch(
+        const response = await StudyClient.request(
             `/api/chat/audio/incoming?roomId=${encodeURIComponent(roomId)}`,
             {credentials: 'include'}
         );
@@ -436,16 +436,7 @@
     }
 
     async function ensureRtcConfig() {
-        if (rtcConfig) return rtcConfig;
-        const response = await fetch('/api/chat/audio/ice-servers', {
-            credentials: 'include'
-        });
-        if (!response.ok) throw new Error('ICE_CONFIG');
-        const data = await response.json();
-        if (!Array.isArray(data.iceServers) || data.iceServers.length === 0) {
-            throw new Error('ICE_CONFIG');
-        }
-        rtcConfig = {iceServers: data.iceServers};
+        if (!rtcConfig) rtcConfig = await StudyRTC.loadConfig({credentials: 'include'});
         return rtcConfig;
     }
 
@@ -841,9 +832,8 @@
             if (quality.lossPercent != null) labels.push('패킷 손실 ' + quality.lossPercent.toFixed(1) + '%');
             if (!labels.length) return alert('아직 측정된 품질 정보가 없습니다.');
             if (!confirm(labels.join(' · ') + '\n이 수치만 서버로 전송해 내 통화 기록에 남길까요?')) return;
-            const response = await fetch('/api/chat/client/calls/' + encodeURIComponent(id), {
-                method: 'PATCH', headers: {'Content-Type': 'application/json'}, redirect: 'error',
-                body: JSON.stringify(quality)
+            const response = await StudyClient.request('/api/chat/client/calls/' + encodeURIComponent(id), {
+                method: 'PATCH', redirect: 'error', jsonBody: quality,
             });
             if (!response.ok) throw new Error();
             if (activeCallId === id) connectionText.textContent = '기록 완료 · 품질 확인';

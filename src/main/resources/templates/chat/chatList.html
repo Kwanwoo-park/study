@@ -21,7 +21,7 @@
             <input type="search" class="form-control" id="room-filter" aria-label="채팅방 또는 참여자 이름 검색" placeholder="채팅방 또는 참여자 이름으로 검색">
         </header>
         <th:block th:replace="~{fragments/chat-directory :: tools}"></th:block>
-        <script defer src="/js/chat/organize.js?v=20261229-archive"></script>
+        <script defer src="/js/chat/organize.js?v=20261230-modules"></script>
         <div class="room" th:each="row : ${roomList}"
              th:attr="data-room-code=${row.room.roomId},data-participants=${row.searchNames()}" th:with="room=${row.room}, unread=${row.unreadCount}">
             <a class="chat-room-list-item"

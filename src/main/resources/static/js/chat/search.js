@@ -19,7 +19,7 @@
     const displayed = new Map();
     const removed = new Set();
     let nextPage;
-    let request;
+    const request = StudyClient.latestRead();
 
     window.addEventListener('chat:room-details-change', ({detail}) => {
         if (!detail?.id || !['DELETED_FOR_ME', 'DELETED_FOR_ALL'].includes(detail.action)) return;
@@ -28,7 +28,7 @@
         if (!item) return;
         item.remove();
         displayed.delete(detail.id);
-        if (dialog.open && !request) status.textContent = displayed.size ? `검색 결과 ${displayed.size}개` : '검색 결과가 없습니다.';
+        if (dialog.open && !request.active) status.textContent = displayed.size ? `검색 결과 ${displayed.size}개` : '검색 결과가 없습니다.';
     });
 
     document.getElementById('chat-search-open').addEventListener('click', () => {
@@ -43,10 +43,9 @@
     });
 
     function cancelSearch() {
-        if (!request) return;
-        request.abort();
+        if (!request.active) return;
+        request.cancel();
         more.disabled = false;
-        request = null;
         list.removeAttribute('aria-busy');
         status.textContent = '';
     }
@@ -94,24 +93,23 @@
     });
 
     more.addEventListener('click', () => {
-        if (nextPage && !request) loadPage(nextPage);
+        if (nextPage && !request.active) loadPage(nextPage);
     });
 
     async function loadPage({params, term, page}) {
-        const current = new AbortController();
-        request = current;
+        const signal = request.start();
         more.disabled = true;
         params.set('page', page);
         list.setAttribute('aria-busy', 'true');
         status.textContent = '검색 중입니다.';
 
         try {
-            const response = await fetch(`/api/chat/messages/search?${params}`, {
-                cache: 'no-store', signal: current.signal,
+            const response = await StudyClient.request(`/api/chat/messages/search?${params}`, {
+                cache: 'no-store', signal,
             });
             if (!response.ok) throw new Error();
             const matches = await response.json();
-            if (current.signal.aborted || !dialog.open) return;
+            if (signal.aborted || !dialog.open) return;
             const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
             for (const match of matches) {
                 if (displayed.has(match.id) || removed.has(match.id)) continue;
@@ -123,13 +121,13 @@
             more.hidden = !nextPage;
             status.textContent = displayed.size ? `검색 결과 ${displayed.size}개` : '검색 결과가 없습니다.';
         } catch {
-            if (!current.signal.aborted && dialog.open) status.textContent = '검색 결과를 불러오지 못했습니다.';
+            if (!signal.aborted && dialog.open) status.textContent = '검색 결과를 불러오지 못했습니다.';
         } finally {
-            if (request === current) {
+            if (!signal.aborted) {
                 more.disabled = false;
                 list.removeAttribute('aria-busy');
                 if (!dialog.open) status.textContent = '';
-                request = null;
+                request.finish(signal);
             }
         }
     }

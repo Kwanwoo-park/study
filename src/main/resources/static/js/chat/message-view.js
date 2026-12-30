@@ -22,43 +22,7 @@ function* chatWebLinks(message) {
     }
 }
 
-function createMessageView({roomId, email, isAdmin, censoredMessage, openReference, getReadAt, getReadId = () => ''}) {
-    // Batch a page of shared videos so chat history uses at most one catalog read per 100 titles.
-    const previews = new Map();
-    const pendingVideos = new Map();
-    let previewTimer;
-    function videoPreview(id, link) {
-        function show(video) {
-            if (!video?.cover) return;
-            const cover = document.createElement('img');
-            cover.src = video.cover;
-            cover.alt = '';
-            cover.loading = 'lazy';
-            cover.referrerPolicy = 'no-referrer';
-            cover.style.cssText = 'display:block;max-width:100%;width:220px;border-radius:10px';
-            link.prepend(cover);
-        }
-        if (previews.has(id)) return show(previews.get(id));
-        if (!pendingVideos.has(id)) pendingVideos.set(id, []);
-        pendingVideos.get(id).push(show);
-        previewTimer ??= setTimeout(loadPreviews, 30);
-    }
-
-    async function loadPreviews() {
-        const batch = new Map([...pendingVideos].slice(0, 100));
-        for (const id of batch.keys()) pendingVideos.delete(id);
-        try {
-            const response = await fetch('/api/studio/videos?ids=' + [...batch.keys()].join(','));
-            if (response.ok) for (const v of await response.json()) {
-                const id = String(v.id);
-                previews.set(id, v);
-                batch.get(id)?.forEach(show => show(v));
-                if (previews.size > 200) previews.delete(previews.keys().next().value);
-            }
-        } catch { /* The time link is already usable. */ }
-        finally { previewTimer = pendingVideos.size ? setTimeout(loadPreviews, 150) : null; }
-    }
-
+function createMessageView({roomId, email, isAdmin, previews, censoredMessage, openReference, getReadAt, getReadId = () => ''}) {
     const DELETE_FOR_ALL_LIMIT_MS = 30 * 60 * 1000;
     const EDIT_MESSAGE_LIMIT_MS = 24 * 60 * 60 * 1000;
     const messageTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
@@ -157,8 +121,8 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         const body = document.createElement('div');
         body.className = 'chat-message-body';
 
-        if (data.sharedBoardId && data.type === 'TALK') {
-            body.append(window.ChatSharedBoards.card(data.sharedBoardId));
+        if (data.sharedBoardId && data.type === 'TALK' && previews) {
+            body.append(previews.card(data.sharedBoardId));
         } else if (data.type === 'IMAGE' && imageSources.length > 0) {
             const image = document.createElement('img');
             image.src = imageSources[0];
@@ -197,7 +161,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
             if (video) {
                 link.href = '/recommendation?id='+share[2]+'&t='+share[3];
                 link.textContent = '▶ '+share[1]+' · '+Math.floor(share[3]/60)+':'+String(share[3]%60).padStart(2,'0');
-                videoPreview(share[2], link);
+                previews?.cover(share[2], link);
             } else {
                 link.href = '/playground';
                 link.textContent = '옥상 놀이터에 초대합니다 · 입장하기';
@@ -340,12 +304,9 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         }
 
         try {
-            const response = await fetch(`/api/chat/message/${encodeURIComponent(messageId)}`, {
+            const response = await StudyClient.request(`/api/chat/message/${encodeURIComponent(messageId)}`, {
                 method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8',
-                },
-                body: JSON.stringify({ message: editedMessage.trim() }),
+                jsonBody: {message: editedMessage.trim()},
                 credentials: 'include',
             });
             const json = await response.json();
@@ -378,7 +339,7 @@ function createMessageView({roomId, email, isAdmin, censoredMessage, openReferen
         if (!window.confirm(confirmation)) return;
 
         try {
-            const response = await fetch(
+            const response = await StudyClient.request(
                     `/api/chat/message/${encodeURIComponent(messageId)}?scope=${encodeURIComponent(scope)}`,
                     {
                         method: 'DELETE',

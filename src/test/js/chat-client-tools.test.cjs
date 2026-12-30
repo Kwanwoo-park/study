@@ -1,10 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {resolve} = require('node:path');
-const vm = require('node:vm');
-
-const source = readFileSync(resolve(__dirname, '../../main/resources/static/js/chat/client-tools.js'), 'utf8');
+const {roomApi} = require('./chat-room-fixture.cjs');
+const {createClientTools} = require('../../main/resources/static/js/chat/client-tools.mjs');
 
 function room(fetch) {
     const elements = new Map();
@@ -19,8 +16,8 @@ function room(fetch) {
     const window = new EventTarget();
     const document = Object.assign(new EventTarget(), {getElementById: get, querySelectorAll: () => []});
     const timers = new Map();
-    vm.runInNewContext(source, {
-        window, document, fetch, Blob, crypto: require('node:crypto').webcrypto,
+    Object.assign(window, {
+        document, fetch, crypto: require('node:crypto').webcrypto,
         confirm: () => true, clearTimeout() {},
         setInterval(callback, millis) { timers.set(millis, callback); return millis; },
         clearInterval(millis) { timers.delete(millis); },
@@ -29,6 +26,7 @@ function room(fetch) {
             if (millis < 3500) callback();
         }
     });
+    window.chatRoomTools = createClientTools(window, roomApi(window));
     return {get, window, document, timers, delays};
 }
 

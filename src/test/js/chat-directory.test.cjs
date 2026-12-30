@@ -70,7 +70,9 @@ test('the archive toggle scopes the existing room and participant search', async
         querySelectorAll: () => rows
     };
     const fetch = async () => Response.json([{roomId: 'archive', placement: 'ARCHIVED'}]);
-    await vm.runInNewContext(readFileSync('src/main/resources/static/js/chat/organize.js', 'utf8'), {document, fetch});
+    const context = vm.createContext({document, fetch});
+    vm.runInContext(readFileSync('src/main/resources/static/js/core/client.js', 'utf8'), context);
+    await vm.runInContext(readFileSync('src/main/resources/static/js/chat/organize.js', 'utf8'), context);
     assert.deepEqual(rows.map(row => row.hidden), [false, true]);
     toggle.dispatchEvent(new Event('click'));
     assert.deepEqual(rows.map(row => row.hidden), [true, false]);
@@ -84,7 +86,9 @@ test('presence heartbeats outside chat require opt-in and a visible page', async
         const window = new EventTarget();
         let beat;
         let requests = 0;
-        vm.runInNewContext(readFileSync('src/main/resources/static/js/chat/devices.js', 'utf8'), {
+        const scripts = ['core/client.js', 'core/ui.js', 'chat/devices.js'].map(name =>
+            readFileSync('src/main/resources/static/js/' + name, 'utf8'));
+        vm.runInNewContext(scripts.join('\n'), {
             document, window, loadDeviceAlerts: async () => ({online}), useDeviceAlerts() {},
             setInterval(callback, ms) { assert.equal(ms, 45000); beat = callback; },
             async fetch() { requests++; return Response.json([{current: true, online}]); }

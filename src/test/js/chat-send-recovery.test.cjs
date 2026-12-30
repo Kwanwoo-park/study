@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const scripts = ['../common/read.js', 'message-view.js', 'sender.js', 'chat.js'].map(file =>
+const scripts = ['../core/client.js', '../common/read.js', 'message-view.js', 'sender.js', 'chat.js'].map(file =>
     readFileSync(join(__dirname, '../../main/resources/static/js/chat', file), 'utf8'));
 
 const accepted = {ok: true, json: async () => ({result: 1})};

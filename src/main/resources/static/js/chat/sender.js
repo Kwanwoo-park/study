@@ -68,7 +68,7 @@ function createChatSender({roomId, censoredMessage, connected, sendFrame, onRece
         const currentAttempt = attempt;
         const id = encodeURIComponent(pending.id);
         try {
-            const response = await fetch(`/api/chat/message/${id}/receipt?roomId=${encodeURIComponent(roomId)}`,
+            const response = await StudyClient.request(`/api/chat/message/${id}/receipt?roomId=${encodeURIComponent(roomId)}`,
                 {credentials: 'include'});
             if (response.ok) {
                 onReceipt(await response.json());
@@ -94,10 +94,9 @@ function createChatSender({roomId, censoredMessage, connected, sendFrame, onRece
 
         preparing = true;
         try {
-            const response = await fetch('/api/chat/message/check', {
+            const response = await StudyClient.request('/api/chat/message/check', {
                 method: 'POST', credentials: 'include',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({message: content})
+                jsonBody: {message: content}
             });
             const data = await response.json();
             if (data.result === -3) {
@@ -138,7 +137,7 @@ function createChatSender({roomId, censoredMessage, connected, sendFrame, onRece
         try {
             const files = await ImageUpload.snapshotFiles(selectedFiles.slice(0, MAX_IMAGES));
             input.value = '';
-            const response = await fetch(`/api/chat/sendImage?roomId=${encodeURIComponent(roomId)}`, {
+            const response = await StudyClient.request(`/api/chat/sendImage?roomId=${encodeURIComponent(roomId)}`, {
                 method: 'POST',
                 body: ImageUpload.buildFormData(files),
                 credentials: "include",

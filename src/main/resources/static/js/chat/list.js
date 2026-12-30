@@ -41,10 +41,9 @@
         button.disabled = true;
         status.textContent = '채팅방을 만들고 있어요.';
         try {
-            const response = await fetch('/api/chat/createRoom?name=' + encodeURIComponent(name),
+            const room = await StudyClient.json('/api/chat/createRoom?name=' + encodeURIComponent(name),
                 {method: 'POST', redirect: 'error'});
-            if (!response.ok) throw new Error();
-            openRoom((await response.json()).roomId);
+            openRoom(room.roomId);
         } catch {
             status.textContent = '채팅방을 만들지 못했어요. 목록을 확인한 뒤 다시 시도해 주세요.';
         } finally { button.disabled = false; }

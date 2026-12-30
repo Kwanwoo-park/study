@@ -10,7 +10,7 @@
         button.disabled = true;
         result.textContent = '통화를 종료하고 있습니다.';
         try {
-            const response = await fetch('/api/admin/chat/audio-call/' + encodeURIComponent(id),
+            const response = await StudyClient.request('/api/admin/chat/audio-call/' + encodeURIComponent(id),
                 {method: 'DELETE', redirect: 'error'});
             const body = await response.json().catch(() => ({}));
             if (!response.ok || body.result !== 1) {

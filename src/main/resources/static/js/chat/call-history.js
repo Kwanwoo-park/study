@@ -10,11 +10,7 @@
     const outcome = {DIALING:'발신 중', INVITED:'수신 중', ACTIVE:'통화 중', MISSED:'부재중', REJECTED:'거절',
         UNANSWERED:'응답 없음', CANCELED:'취소', ENDED:'종료', LEFT:'나감', DISCONNECTED:'연결 끊김', REJECT:'거절'};
 
-    async function read(path) {
-        const response = await fetch('/api/chat/' + path, {cache: 'no-store', redirect: 'error'});
-        if (!response.ok) throw new Error();
-        return response.json();
-    }
+    const read = path => StudyClient.getJson('/api/chat/' + path, {cache: 'no-store', redirect: 'error'});
 
     function entry(call, titles) {
         const row = document.createElement('div');
@@ -59,9 +55,9 @@
         if (button.disabled || !confirm('선택한 오류 유형과 웹 버전을 전송할까요?')) return;
         button.disabled = true;
         try {
-            const response = await fetch('/api/chat/client/issue', {
-                method:'POST', redirect:'error', headers:{'Content-Type':'application/json', 'X-Chat-Platform':'WEB'},
-                body: JSON.stringify({category: issue.elements.category.value, version})
+            const response = await StudyClient.request('/api/chat/client/issue', {
+                method:'POST', redirect:'error', headers:{'X-Chat-Platform':'WEB'},
+                jsonBody: {category: issue.elements.category.value, version}
             });
             if (!response.ok) throw new Error();
             result.textContent = '오류를 보고했어요. 보고는 1분에 한 번 등록됩니다.';

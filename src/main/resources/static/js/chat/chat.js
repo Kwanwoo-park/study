@@ -31,6 +31,7 @@ let socketBlockedUntil = 0;
 
 const messageView = createMessageView({
     roomId, email, isAdmin,
+    previews: window.chatRoomTools?.previews,
     censoredMessage: CENSORED_MESSAGE,
     openReference: jumpToChatReference,
     getReadAt: () => lastKnownReadAt,
@@ -125,8 +126,13 @@ function applyAccountChange(event, replay) {
     }
 }
 
+function messageReference(id, retryBurst = false) {
+    return StudyClient.request(`/api/chat/message/${encodeURIComponent(id)}/reference?roomId=${encodeURIComponent(roomId)}`,
+        {credentials: 'include', cache: 'no-store', retryBurst});
+}
+
 async function refreshEditedMessage(id) {
-    const response = await fetchRead('/api/chat/message/' + encodeURIComponent(id) + '/reference?roomId=' + encodeURIComponent(roomId));
+    const response = await messageReference(id, true);
     if (response.status === 404) return;
     if (!response.ok) throw new Error('수정된 메시지를 불러오지 못했습니다.');
     const {message} = await response.json();
@@ -218,7 +224,7 @@ function activateChatPresence(through) {
     watchingLatest = Boolean(through);
     const query = new URLSearchParams({roomId});
     if (through) query.set('through', through);
-    fetch('/api/chat/presence/active?' + query, {
+    StudyClient.request('/api/chat/presence/active?' + query, {
         method: 'POST',
         headers: {
             "Content-Type": "application/json; charset=utf-8",
@@ -234,7 +240,7 @@ function deactivateChatPresence() {
     clearTimeout(readTimer);
 
     const url = `/api/chat/presence/inactive?roomId=${encodeURIComponent(roomId)}`;
-    fetch(url, {
+    StudyClient.request(url, {
         method: 'POST',
         credentials: "include",
         keepalive: true,
@@ -352,7 +358,7 @@ async function recoverMessages(after) {
 
 async function updateMembership(method) {
     try {
-        const response = await fetch(`/api/chat/rooms/${encodeURIComponent(roomId)}/membership`,
+        const response = await StudyClient.request(`/api/chat/rooms/${encodeURIComponent(roomId)}/membership`,
             {method, credentials: 'include'});
         if (response.ok) return true;
         const result = await response.json().catch(() => ({}));
@@ -429,8 +435,7 @@ function insertChatMessage(list, data, images) {
 
 async function jumpToChatReference(id) {
     try {
-        const response = await fetch(`/api/chat/message/${encodeURIComponent(id)}/reference?roomId=${encodeURIComponent(roomId)}`,
-            {credentials: 'include', cache: 'no-store'});
+        const response = await messageReference(id);
         if (response.status === 404 || response.status === 403) {
             window.ChatQuotes?.invalidate(id);
             return;
