@@ -8,10 +8,10 @@
     <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <main class="container todo-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/common :: recordLinks('week')}"></nav>
+    <nav th:replace="~{fragments/member-navigation :: recordLinks('week')}"></nav>
     <header class="todo-page-header">
         <div>
             <h1 class="simple-page-title">주간 회고</h1>

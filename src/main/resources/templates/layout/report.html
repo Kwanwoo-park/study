@@ -8,7 +8,7 @@
     <th:block th:replace="${styles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <th:block th:replace="${content}"></th:block>
 </body>
 </html>

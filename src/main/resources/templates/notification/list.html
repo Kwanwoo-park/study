@@ -1,15 +1,11 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>알림</title>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!--부트스트랩 css 추가-->
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead('알림')}"></th:block>
     <link rel="stylesheet" href="/css/notification/list.css?v=20261229-reply">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${member.email}, ${member.profile})}"></th:block>
 <div class="container notification-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="page-header">
@@ -53,8 +49,8 @@
 </dialog>
 <!--부트스트랩 js, jquery 추가-->
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/notification/list.js?v=20261230-components"></script>
+<script src="/js/notification/list.js?v=20261230-refactor"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-</body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
 </html>

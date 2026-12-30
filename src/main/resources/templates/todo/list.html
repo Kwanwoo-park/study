@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <main id="todoPage" class="container todo-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <div class="studio-main workspace-links">

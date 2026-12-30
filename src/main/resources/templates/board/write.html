@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-    <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+    <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
     <main class="container board-composer">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <h1 class="simple-page-title">게시글 작성</h1>

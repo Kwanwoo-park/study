@@ -1,27 +1,15 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/standalone-list :: page('반응한 사람들', 'favorite-list-page', ~{::link}, ~{::main},
+                     ~{fragments/member-list :: listScripts})}">
 <head>
-  <title>반응한 사람들</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/favorite/list.css?v=20260830">
   <link rel="stylesheet" href="/css/member/list.css?v=20261230-components">
 </head>
-<body class="standalone-page standalone-list-page favorite-list-page" th:classappend="${isMobile} ? ' mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<body>
 <main class="container" th:attr="data-board-id=${boardId},data-member-email=${email}">
-  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-  <header class="standalone-page-header">
-    <th:block th:replace="~{fragments/common :: pageBack(@{/board/view(id=${boardId})})}"></th:block>
-    <h1 class="simple-page-title">반응한 사람들</h1>
-  </header>
+  <th:block th:replace="~{fragments/common :: listHeading(${pageTitle}, @{/board/view(id=${boardId})})}"></th:block>
   <ul class="list-group-flush standalone-list" id="favoriteList" data-member-list></ul>
 </main>
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<template th:replace="~{fragments/member-list :: row}"></template>
-<script type="module" src="/js/member/list-page.mjs?v=20261230-shared"></script>
-<script th:replace="~{fragments/common :: commonScript}"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

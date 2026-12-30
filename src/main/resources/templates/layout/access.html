@@ -1,10 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org" th:fragment="page(pageTitle, content, scripts, styles)">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="|${pageTitle} · Kwanwoo Study|"></title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead(|${pageTitle} · Kwanwoo Study|)}"></th:block>
     <th:block th:replace="${styles}"></th:block>
 </head>
 <body class="access-page" th:classappend="${isMobile} ? 'mobile-view' : ''">

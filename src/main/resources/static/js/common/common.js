@@ -109,11 +109,11 @@ function initNotificationUi() {
         const links = nav.querySelectorAll('a[data-nav-replace]');
         function markPage() {
             const record = currentRecord();
+            const currentPath = location.pathname === '/collection' ? '/studio' : location.pathname;
             for (const link of links) {
                 const active = record ? link.hasAttribute('data-records-open')
-                    : link.pathname === location.pathname && (!link.search || link.search === location.search);
-                if (active) link.setAttribute('aria-current', 'page');
-                else link.removeAttribute('aria-current');
+                    : link.pathname === currentPath && (!link.search || link.search === location.search);
+                markCurrentLink(link, active);
             }
         }
         markPage();
@@ -147,34 +147,69 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+function createFeedStatus() {
+    if (notificationTitleOnly) return null;
+    const button = document.getElementById('notification-connection') || document.createElement?.('button');
+    if (!button) return null;
+    button.id = 'notification-connection';
+    button.type = 'button';
+    button.disabled = true;
+    button.setAttribute('aria-live', 'polite');
+    button.className = 'position-fixed top-0 start-50 translate-middle-x badge text-bg-warning';
+    button.style.zIndex = '1080';
+    button.hidden = true;
+    document.body?.append?.(button);
+    return button;
+}
+
+function feedListener(handle, errorMessage) {
+    if (notificationTitleOnly) return fnQueueUnreadDot;
+    return event => {
+        try {
+            handle(JSON.parse(event.data));
+        } catch (error) {
+            console.error(errorMessage, error);
+        }
+    };
+}
+
 function startNotificationFeed() {
     let closed = false;
     let stream = null;
     let retryTimer;
     let failures = 0;
-    const state = notificationTitleOnly ? null :
-        document.getElementById('notification-connection') || document.createElement?.('button');
-    if (state) {
-        state.id = 'notification-connection';
-        state.type = 'button';
-        state.disabled = true;
-        state.setAttribute('aria-live', 'polite');
-        state.className = 'position-fixed top-0 start-50 translate-middle-x badge text-bg-warning';
-        state.style.zIndex = '1080';
-        state.hidden = true;
-        document.body?.append?.(state);
-    }
+    const state = createFeedStatus();
     callAlerts?.restore().catch(() => {});
 
-    function listener(handle, errorMessage) {
-        if (notificationTitleOnly) return fnQueueUnreadDot;
-        return event => {
-            try {
-                handle(JSON.parse(event.data));
-            } catch (error) {
-                console.error(errorMessage, error);
+    function retry() {
+        if (closed || retryTimer) return;
+        stream.close();
+        if (state) {
+            state.hidden = false;
+            state.textContent = '알림 다시 연결 중';
+        }
+        if (failures >= 5) {
+            if (state) {
+                state.disabled = false;
+                state.textContent = '알림 연결 끊김 · 다시 연결';
+                state.onclick = reconnect;
             }
-        };
+            return;
+        }
+
+        const delay = Math.min(60_000, 3_000 * 2 ** failures);
+        failures++;
+        retryTimer = setTimeout(() => {
+            retryTimer = null;
+            if (!closed) connect();
+        }, delay);
+    }
+
+    function reconnect() {
+        state.disabled = true;
+        state.textContent = '알림 다시 연결 중';
+        failures = 0;
+        if (!closed) connect();
     }
 
     async function connect() {
@@ -182,41 +217,15 @@ function startNotificationFeed() {
         await fnUpdateUnreadDot();
         if (closed) return;
         stream = new EventSource('/api/notification/stream');
-        stream.addEventListener('notification-read', listener(fnHandleReadEvent, '알림 읽음 동기화 오류:'));
-        stream.addEventListener('notification', listener(fnReceiveNotification, 'SSE 메시지 처리 오류:'));
+        stream.addEventListener('notification-read', feedListener(fnHandleReadEvent, '알림 읽음 동기화 오류:'));
+        stream.addEventListener('notification', feedListener(fnReceiveNotification, 'SSE 메시지 처리 오류:'));
         stream.onopen = () => {
             if (closed) return;
             if (state) state.hidden = true;
             if (failures) fnQueueUnreadDot();
             failures = 0;
         };
-        stream.onerror = () => {
-            if (closed) return;
-            if (state) {
-                state.textContent = '알림 다시 연결 중';
-                state.hidden = false;
-            }
-            if (retryTimer) return;
-            stream.close();
-            if (failures >= 5) {
-                if (state) {
-                    state.disabled = false;
-                    state.textContent = '알림 연결 끊김 · 다시 연결';
-                    state.onclick = () => {
-                        state.disabled = true;
-                        failures = 0;
-                        state.textContent = '알림 다시 연결 중';
-                        if (!closed) connect();
-                    };
-                }
-                return;
-            }
-            const delay = Math.min(60000, 3000 * 2 ** failures++);
-            retryTimer = setTimeout(() => {
-                retryTimer = null;
-                if (!closed) connect();
-            }, delay);
-        };
+        stream.onerror = retry;
     }
 
     connect();
@@ -254,16 +263,13 @@ function fnReceiveNotification(event) {
         }).catch(error => console.error('통화 알림 처리 오류:', error));
         return;
     }
-    if (!notification.readStatus || notification.readStatus === 'UNREAD') {
-        if (notification.notiGroup === 'CHAT') {
-            loadDeviceAlerts().then(alerts => {
-                if (alerts.messages === true && fnApplyReadWatermarks(notification).readStatus !== 'READ')
-                    fnShowBanner(notification);
-            });
-            return;
+    if (notification.readStatus && notification.readStatus !== 'UNREAD') return;
+    if (notification.notiGroup !== 'CHAT') return fnShowBanner(notification);
+    loadDeviceAlerts().then(alerts => {
+        if (alerts.messages === true && fnApplyReadWatermarks(notification).readStatus !== 'READ') {
+            fnShowBanner(notification);
         }
-        fnShowBanner(notification);
-    }
+    });
 }
 
 function fnShowBanner(notification) {
@@ -300,6 +306,26 @@ function renderSettingSwitch(control, enabled) {
     control.querySelector('[data-switch-state]').textContent = enabled ? control.dataset.on : control.dataset.off;
 }
 
+function bindMobileLinks(settings, shortcuts, mobile, close) {
+    // Move the actual links so the active page, avatar and navigation behavior stay in sync.
+    const nav = settings.parentElement;
+    const rail = Array.from(nav.children);
+    const records = nav.querySelector('.nav-records');
+    const extras = rail.filter(item => item !== records && item.hasAttribute('data-nav-more'));
+    function layout() {
+        close();
+        if (mobile.matches) {
+            shortcuts.prepend(records, ...extras);
+            nav.querySelector('.notification-dot').before(nav.querySelector('.nav-write'));
+        } else {
+            nav.append(...rail);
+        }
+    }
+    if (mobile.matches) layout();
+    if (mobile.addEventListener) mobile.addEventListener('change', layout);
+    else mobile.addListener(layout);
+}
+
 function fnInitSettingsMenu() {
     const settings = document.querySelector('.nav-settings');
     const toggle = document.getElementById('navSettingsToggle');
@@ -328,25 +354,7 @@ function fnInitSettingsMenu() {
         if (settings.classList.contains('open')) close();
     });
 
-    // Move the actual links so the active page, avatar and navigation behavior stay in sync.
-    if (mobile && shortcuts) {
-        const nav = settings.parentElement;
-        const rail = Array.from(nav.children);
-        const records = nav.querySelector('.nav-records');
-        const extras = rail.filter(item => item !== records && item.hasAttribute('data-nav-more'));
-        function layout() {
-            close();
-            if (mobile.matches) {
-                shortcuts.prepend(records, ...extras);
-                nav.querySelector('.notification-dot').before(nav.querySelector('.nav-write'));
-            } else {
-                nav.append(...rail);
-            }
-        }
-        if (mobile.matches) layout();
-        if (mobile.addEventListener) mobile.addEventListener('change', layout);
-        else mobile.addListener(layout);
-    }
+    if (mobile && shortcuts) bindMobileLinks(settings, shortcuts, mobile, close);
 
     function loadPreferences() {
         fnLoadMemberVisibility();
@@ -462,6 +470,7 @@ async function fnMarkRead(id) {
 }
 
 // Only the next matching page in this tab can acknowledge a successful open.
+const readOnArrivalGroups = new Set(['FAVORITE', 'COMMENT', 'REPLY', 'CHAT']);
 const pendingOpenKey = 'study:open-notification';
 let pendingOpenId = takePendingOpen();
 
@@ -482,7 +491,7 @@ function fnNotificationArrived() {
 }
 
 function fnOpenAfterRead(id, group, url, targetId, commentId, replyId) {
-    if (['FAVORITE', 'COMMENT', 'REPLY', 'CHAT'].includes(group)) {
+    if (readOnArrivalGroups.has(group)) {
         return fnNotificationMove(group, url, targetId, commentId, replyId, id);
     }
     return fnMarkRead(id).then(updated => {
@@ -492,6 +501,11 @@ function fnOpenAfterRead(id, group, url, targetId, commentId, replyId) {
         }
         fnNotificationMove(group, url, targetId, commentId, replyId);
     });
+}
+
+function markCurrentLink(link, active) {
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
 }
 
 function currentRecord() {
@@ -513,8 +527,7 @@ function followNavLink(event) {
             event.preventDefault();
             const active = currentRecord();
             for (const item of menu.querySelectorAll('a')) {
-                if (item.getAttribute('href') === active) item.setAttribute('aria-current', 'page');
-                else item.removeAttribute('aria-current');
+                markCurrentLink(item, item.getAttribute('href') === active);
             }
             menu.showModal();
             return;
@@ -589,49 +602,67 @@ function fnDetail(email) {
     location.replace(`/member/detail?email=` + email);
 }
 
+function fnPaymentDestination(url) {
+    if (url === 'support-received' || url === 'support-sent') {
+        return '/account/payments?tab=' + url.slice(8);
+    }
+    if (/^split-[1-9]\d*$/.test(url)) return '/account/payments?bill=' + url.slice(6);
+    if (url === 'template-sales') return '/studio?orders=sales#store';
+    if (url === 'template-orders') return '/studio?orders=purchases#store';
+    return '/account/transactions?account=' + encodeURIComponent(url);
+}
+
+function fnAdminDestination(url, targetId) {
+    if (typeof url !== 'string') return;
+    if (url === '/todo') return /^[1-9]\d*$/.test(targetId) ? '/todo?task=' + targetId : url;
+    if (url === '/studio#ops' || url === '/admin/operations') return url;
+    if (url.startsWith('/admin/report') || url.startsWith('/admin/appeal')) return url;
+    if (/^\/studio#challenges\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(url)) return url;
+}
+
+function fnNotificationDestination(group, url, targetId, commentId, replyId) {
+    switch (group) {
+        case 'TASK':
+        case 'MEETING': {
+            const query = new URLSearchParams({room: url});
+            if (targetId) query.set(group.toLowerCase(), targetId);
+            return '/studio?' + query + '#rooms';
+        }
+        case 'CHAT': {
+            const message = targetId ? '&messageId=' + encodeURIComponent(targetId) : '';
+            return '/chat/chatRoom?roomId=' + encodeURIComponent(url) + '&joinedOnly=true' + message;
+        }
+        case 'CALL':
+            return callAlerts.parseUrl(url)?.url;
+        case 'FOLLOW':
+            return '/follow/follower';
+        case 'COMMENT':
+        case 'REPLY': {
+            if (!/^[1-9]\d*$/.test(url)) return;
+            const query = new URLSearchParams({id: url});
+            if (/^[1-9]\d*$/.test(commentId)) {
+                query.set('commentId', commentId);
+                if (group === 'REPLY' && /^[1-9]\d*$/.test(replyId)) query.set('replyId', replyId);
+            }
+            return '/comment?' + query;
+        }
+        case 'FAVORITE':
+            return '/board/view?id=' + encodeURIComponent(url);
+        case 'TRAN':
+            return fnPaymentDestination(url);
+        case 'ADMIN':
+            return fnAdminDestination(url, targetId);
+    }
+}
+
 function fnNotificationMove(group, url, targetId, commentId, replyId, readOnArrival) {
-    function navigate(href) {
-        if (readOnArrival) {
-            try {
-                sessionStorage.setItem(pendingOpenKey, JSON.stringify({id: readOnArrival, href, expires: Date.now() + 60000}));
-            } catch { /* Navigation is still available with storage disabled. */ }
-        }
-        window.location.href = href;
+    const href = fnNotificationDestination(group, url, targetId, commentId, replyId);
+    if (!href) return;
+    if (readOnArrival && readOnArrivalGroups.has(group)) {
+        const pending = {id: readOnArrival, href, expires: Date.now() + 60_000};
+        try {
+            sessionStorage.setItem(pendingOpenKey, JSON.stringify(pending));
+        } catch { /* Navigation is still available with storage disabled. */ }
     }
-    if (group === 'TASK' || group === 'MEETING') {
-        const query = new URLSearchParams({room:url});
-        if (targetId) query.set(group.toLowerCase(),targetId);
-        window.location.href = '/studio?' + query + '#rooms';
-        return;
-    }
-    if (group == "CHAT")
-        navigate('/chat/chatRoom?roomId=' + encodeURIComponent(url) + '&joinedOnly=true' + (targetId ? '&messageId=' + encodeURIComponent(targetId) : ''));
-    else if (group == "CALL") {
-        const call = callAlerts.parseUrl(url);
-        if (call) window.location.href = call.url;
-    }
-    else if (group === 'FOLLOW') window.location.href = '/follow/follower';
-    else if ((group === 'COMMENT' || group === 'REPLY') && /^[1-9]\d*$/.test(url)) {
-        const query = new URLSearchParams({id: url});
-        if (/^[1-9]\d*$/.test(commentId)) {
-            query.set('commentId', commentId);
-            if (group === 'REPLY' && /^[1-9]\d*$/.test(replyId)) query.set('replyId', replyId);
-        }
-        navigate('/comment?' + query);
-    }
-    else if (group == "FAVORITE")
-        navigate('/board/view?id=' + encodeURIComponent(url));
-    else if (group === "TRAN" && (url === 'support-received' || url === 'support-sent'))
-        window.location.href = '/account/payments?tab=' + url.slice(8);
-    else if (group === "TRAN" && /^split-[1-9][0-9]*$/.test(url))
-        window.location.href = '/account/payments?bill=' + url.slice(6);
-    else if (group === 'TRAN' && (url === 'template-sales' || url === 'template-orders'))
-        window.location.href = '/studio?orders=' + (url === 'template-sales' ? 'sales' : 'purchases') + '#store';
-    else if (group == "TRAN")
-        window.location.href = `/account/transactions?account=` + encodeURIComponent(url);
-    else if (group === 'ADMIN' && url === '/todo' && /^[1-9][0-9]*$/.test(targetId))
-        window.location.href = '/todo?task=' + targetId;
-    else if (group == "ADMIN" && typeof url === 'string'
-            && (/^\/studio#challenges\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(url) || url === '/todo' || url === '/studio#ops' || url === '/admin/operations' || url.startsWith('/admin/report') || url.startsWith('/admin/appeal')))
-        window.location.href = url;
+    window.location.href = href;
 }

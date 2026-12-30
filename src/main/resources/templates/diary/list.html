@@ -8,10 +8,10 @@
     <link rel="stylesheet" href="/css/diary/list.css?v=20261221-grove">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <main class="container diary-list-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/common :: recordLinks('diary')}"></nav>
+    <nav th:replace="~{fragments/member-navigation :: recordLinks('diary')}"></nav>
     <header class="d-flex align-items-center justify-content-between mb-4">
         <div>
             <h1 class="simple-page-title mb-1">내 일기</h1>

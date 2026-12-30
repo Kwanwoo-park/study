@@ -1,44 +1,14 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>개인 정보</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/board-modal :: profileStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${member.email}, ${member.profile})}"></th:block>
-<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-<div class="container" th:attr="data-member-email=${member.email}">
-  <form method="dialog" enctype="multipart/form-data">
-    <div class="profileDiv">
-      <img th:src="${member.profile}" class="profile-image-large" id="profile" alt="프로필 사진">
-      <div class="profileInfo">
-        <div class="profileNameRow">
-          <h1 class="profileName" th:text="${member.name}"></h1>
-          <div class="profileActions">
-            <button type="button" class="btn btn-primary is-hidden" id="save" onclick="fnSave()">사진 변경</button>
-            <button type="button" class="btn btn-outline-secondary profileMenuToggle" aria-label="메뉴 열기" aria-expanded="false">☰</button>
-            <div class="profileActionMenu">
-              <a class="btn btn-primary" href="/account">계좌 조회</a>
-              <a class="btn btn-primary" href="/account/payments?tab=settings">후원받기 설정</a>
-              <a class="btn btn-primary" href="/studio#folders">보관함</a>
-              <a class="btn btn-primary" href="/report/my">고객센터</a>
-              <a th:if="${#strings.equals(member.role, 'ADMIN')}" class="btn btn-primary" href="/admin/report">신고 접수 내역</a>
-            </div>
-          </div>
-        </div>
-        <input type="file" name="file" accept="image/*" onchange="fnLoad(this)" class="is-hidden" id="upload">
-        <div th:replace="~{fragments/member-list :: profileStats}"></div>
-      </div>
-    </div>
-  </form>
-  <th:block th:replace="~{fragments/board-modal :: profilePosts(null)}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/profile :: page(pageTitle='개인 정보', ownProfile=true, actions=~{::actions}, entry=~{::script})}">
+<body>
+<div th:fragment="actions" class="profileActionMenu">
+  <a class="btn btn-primary" href="/account">계좌 조회</a>
+  <a class="btn btn-primary" href="/account/payments?tab=settings">후원받기 설정</a>
+  <a class="btn btn-primary" href="/studio#folders">보관함</a>
+  <a class="btn btn-primary" href="/report/my">고객센터</a>
+  <a th:if="${#strings.equals(member.role, 'ADMIN')}" class="btn btn-primary" href="/admin/report">신고 접수 내역</a>
 </div>
-<th:block th:replace="~{fragments/board-modal :: profileGallery}"></th:block>
-<script src="/js/studio/activity.js?v=20261230-components"></script>
 <script src="/js/member/detail.js?v=20261230-components"></script>
-<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </html>

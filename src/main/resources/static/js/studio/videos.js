@@ -1,23 +1,37 @@
 (() => {
-    const {api,el,row,panel,button,caption,field,select,dialog,notify,clock} = Study;
+    const {api, el, row, button, caption, field, select, dialog, notify, clock} = Study;
     const screen = document.querySelector('.video-screen[data-video-id]');
     const id = Number(screen?.dataset.videoId);
     const catalog = document.querySelector('#video-discover');
     const params = new URLSearchParams(location.search);
     const embedded = params.get('embedded') === 'true';
     const watch = (key, at) => '/recommendation?id=' + key + '&embedded=' + embedded + (at == null ? '' : '&t=' + at);
-    const progress = (cover, video) => {
-        if (video.total && (video.elapsed || video.finished)) {
-            cover.append(el('progress',{class:'video-progress',max:video.total,value:video.finished?video.total:video.elapsed,'aria-label':'시청 진행률'}));
+    function progress(cover, video) {
+        if (!video.total || !(video.elapsed || video.finished)) return;
+        cover.append(el('progress', {
+            class: 'video-progress', max: video.total,
+            value: video.finished ? video.total : video.elapsed,
+            'aria-label': '시청 진행률'
+        }));
+    }
+
+    function watchStatus(video) {
+        if (video.finished) return '시청 완료';
+        return video.elapsed ? clock(video.elapsed) + '까지 봄' : '';
+    }
+
+    function card(video) {
+        const cover = el('span', {class: 'video-cover'});
+        if (video.cover) {
+            cover.append(el('img', {alt: '', loading: 'lazy', src: video.cover, referrerpolicy: 'no-referrer'}));
         }
-    };
-    function card(v) {
-        const cover = el('span',{class:'video-cover'});
-        if (v.cover) cover.append(el('img',{alt:'',loading:'lazy',src:v.cover,referrerpolicy:'no-referrer'}));
-        if (v.duration || v.total) cover.append(el('time',{class:'video-duration'},v.duration || clock(v.total)));
-        progress(cover,v);
-        return el('div',{},el('a',{class:'video-card',href:watch(v.id)},cover,el('strong',{},v.title)),
-            caption([v.category, '조회수 '+v.views+'회', v.finished?'시청 완료':v.elapsed?clock(v.elapsed)+'까지 봄':''].filter(Boolean).join(' · ')));
+        if (video.duration || video.total) {
+            cover.append(el('time', {class: 'video-duration'}, video.duration || clock(video.total)));
+        }
+        progress(cover, video);
+        const details = [video.category, '조회수 ' + video.views + '회', watchStatus(video)];
+        const link = el('a', {class: 'video-card', href: watch(video.id)}, cover, el('strong', {}, video.title));
+        return el('div', {}, link, caption(details.filter(Boolean).join(' · ')));
     }
 
     let current = 0, playback;

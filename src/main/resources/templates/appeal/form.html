@@ -14,7 +14,7 @@
       class="appeal-page"
       th:attr="data-authenticated=${authenticated},data-member-name=${name}">
   <th:block th:if="${authenticated}">
-    <nav th:replace="~{fragments/common :: support('appeal')}"></nav>
+    <nav th:replace="~{fragments/member-navigation :: support('appeal')}"></nav>
   </th:block>
   <header class="appeal-header">
     <button type="button" id="appealBack" class="btn btn-outline-secondary">← 뒤로 가기</button>

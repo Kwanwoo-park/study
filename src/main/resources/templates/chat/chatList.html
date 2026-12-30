@@ -9,7 +9,7 @@
     <title>채팅 · Kwanwoo Study</title>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
     <main class="container chat-directory">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <header class="directory-header">

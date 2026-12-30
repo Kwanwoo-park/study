@@ -9,7 +9,7 @@
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-    <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+    <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
     <main class="container board-home">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <header class="feed-header">

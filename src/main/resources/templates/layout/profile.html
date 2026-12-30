@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="page(pageTitle, ownProfile, actions, entry)">
+<head>
+  <th:block th:replace="~{fragments/common :: pageHead(${pageTitle})}"></th:block>
+  <link rel="stylesheet" href="/css/follow/modal.css?v=20261230-components">
+  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261230-paging">
+  <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
+  <link rel="stylesheet" href="/css/studio/activity.css?v=20261224-studio">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''" th:with="fromChat=${!ownProfile and chatEntry == true}">
+<th:block th:unless="${fromChat}">
+  <th:block th:replace="~{fragments/member-navigation :: menu(${ownProfile ? member.email : email}, ${ownProfile ? member.profile : profile})}"></th:block>
+</th:block>
+<nav class="member-detail-back-bar" th:if="${fromChat}" aria-label="채팅방으로 돌아가기">
+  <button type="button" id="chatMemberDetailBack" class="btn btn-outline-secondary">← 뒤로 가기</button>
+</nav>
+<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+<div class="container" th:attr="data-member-email=${member.email}">
+  <form th:remove="${ownProfile} ? none : tag" method="dialog" enctype="multipart/form-data">
+    <div class="profileDiv">
+      <img th:src="${member.profile}" class="profile-image-large" id="profile" alt="프로필 사진">
+      <div class="profileInfo">
+        <div class="profileNameRow">
+          <h1 class="profileName" th:text="${member.name}"></h1>
+          <div class="profileActions">
+            <button th:if="${ownProfile}" type="button" class="btn btn-primary is-hidden"
+                    id="save" onclick="fnSave()">사진 변경</button>
+            <button type="button" class="btn btn-outline-secondary profileMenuToggle"
+                    aria-label="메뉴 열기" aria-expanded="false">☰</button>
+            <div th:replace="${actions}"></div>
+          </div>
+        </div>
+        <input th:if="${ownProfile}" type="file" name="file" accept="image/*"
+               onchange="fnLoad(this)" class="is-hidden" id="upload">
+        <div th:replace="~{fragments/member-list :: profileStats}"></div>
+        <a th:if="${!ownProfile and member.acceptsSupport()}" class="btn btn-outline-primary btn-sm mt-2"
+           th:href="@{/account/payments(support=${member.id})}">후원하기</a>
+      </div>
+    </div>
+  </form>
+  <th:block th:replace="~{fragments/board-modal :: profilePosts(${ownProfile ? null : member.id})}"></th:block>
+</div>
+<th:block th:replace="~{fragments/board-modal :: profileGallery}"></th:block>
+<script src="/js/studio/activity.js?v=20261230-refactor"></script>
+<script th:replace="${entry}"></script>
+<script th:replace="~{fragments/common :: commonScript}"></script>
+<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
+</html>

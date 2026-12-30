@@ -1,21 +1,14 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/standalone-list :: page('댓글', 'comment-list-page', ~{::link}, ~{::main},
+                     ~{::scripts})}">
 <head>
-  <title>댓글</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
   <link rel="stylesheet" href="/css/comment/modal.css?v=20261229-review">
   <link rel="stylesheet" href="/css/comment/list.css?v=20261118-thread">
 </head>
-<body class="standalone-page standalone-list-page comment-list-page" th:classappend="${isMobile} ? ' mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<body>
 <main class="container" th:attr="data-board-id=${boardId},data-member-email=${member}">
-  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-  <header class="standalone-page-header">
-    <th:block th:replace="~{fragments/common :: pageBack(@{/board/view(id=${boardId})})}"></th:block>
-    <h1 class="simple-page-title">댓글</h1>
-  </header>
+  <th:block th:replace="~{fragments/common :: listHeading(${pageTitle}, @{/board/view(id=${boardId})})}"></th:block>
   <ul class="list-group-flush standalone-list" id="commentList"></ul>
   <div class="comment-composer">
     <button type="button" class="btn btn-link btn-sm is-hidden" id="cancel">답글 달기 취소</button>
@@ -25,10 +18,11 @@
     </div>
   </div>
 </main>
-<th:block th:replace="~{fragments/comment-modal :: discussionRows}"></th:block>
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script th:replace="~{fragments/common :: commonScript}"></script>
-<script type="module" src="/js/comment/list.mjs?v=20261230-shared"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+<th:block th:fragment="scripts">
+  <th:block th:replace="~{fragments/comment-modal :: discussionRows}"></th:block>
+  <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
+  <script th:replace="~{fragments/common :: commonScript}"></script>
+  <script type="module" src="/js/comment/list.mjs?v=20261230-shared"></script>
+</th:block>
 </body>
 </html>

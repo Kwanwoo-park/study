@@ -9,7 +9,7 @@
   <title>채팅방 목록 · Kwanwoo Study</title>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <div class="container admin-chat-list">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <h1 id="admin-chat-list-title" class="simple-page-title">채팅방 목록</h1>

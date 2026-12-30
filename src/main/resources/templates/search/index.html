@@ -1,14 +1,11 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>통합 검색 · Kwanwoo Study</title>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead('통합 검색 · Kwanwoo Study')}"></th:block>
     <link rel="stylesheet" href="/css/search.css?v=20261228-history">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-    <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+    <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
     <main class="container search-page">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <header class="search-header">

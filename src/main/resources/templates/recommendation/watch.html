@@ -1,10 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="${selected == null ? '관리자의 추천' : selected.displayTitle() + ' · 관리자의 추천'}">관리자의 추천</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead(${selected == null ? '관리자의 추천' : selected.displayTitle() + ' · 관리자의 추천'})}"></th:block>
     <link rel="stylesheet" href="/css/recommendation.css?v=20261222-navy">
     <meta name="video-csrf" th:content="${_csrf.token}">
     <script type="module" src="/js/recommendation/watch.mjs?v=20261230-components"></script>
@@ -12,7 +9,7 @@
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:unless="${embedded}">
-    <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+    <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 </th:block>
 <th:block th:if="${embedded}">
     <script th:replace="~{fragments/common :: themeScript}"></script>

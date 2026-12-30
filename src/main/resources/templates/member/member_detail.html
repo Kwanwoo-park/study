@@ -1,55 +1,22 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <title>회원 프로필 · Kwanwoo Study</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/board-modal :: profileStyles}"></th:block>
-</head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:unless="${chatEntry}">
-  <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
-</th:block>
-<nav class="member-detail-back-bar" th:if="${chatEntry}" aria-label="채팅방으로 돌아가기">
-  <button type="button" id="chatMemberDetailBack" class="btn btn-outline-secondary">← 뒤로 가기</button>
-</nav>
-<div class="container" th:attr="data-member-email=${member.email}">
-  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <div class="profileDiv">
-      <img th:src="${member.profile}" class="profile-image-large" id="profile" alt="프로필 사진">
-      <div class="profileInfo">
-        <div class="profileNameRow">
-          <h1 class="profileName" th:text="${member.name}"></h1>
-          <div class="profileActions">
-            <button type="button" class="btn btn-outline-secondary profileMenuToggle" aria-label="메뉴 열기" aria-expanded="false">☰</button>
-            <div class="profileActionMenu">
-              <button type="button" id="follow" class="btn btn-outline-primary"
-                      th:attr="data-following=${status}" th:text="${status} ? '팔로우 취소' : '팔로우'"></button>
-              <button type="button" th:unless="${chatEntry}" id="chatting" class="btn btn-primary">채팅하기</button>
-              <a class="btn btn-outline-danger"
-                 th:href="@{/report(targetType='MEMBER',targetId=${member.email})}">
-                신고
-              </a>
-              <a id="memberTransferBtn"
-                 class="btn btn-primary"
-                 th:if="${canTransfer}"
-                 th:href="@{/account/transfer(email=${member.email})}">
-                계좌이체
-              </a>
-            </div>
-          </div>
-        </div>
-        <div th:replace="~{fragments/member-list :: profileStats}"></div>
-        <a th:if="${member.acceptsSupport()}" class="btn btn-outline-primary btn-sm mt-2"
-           th:href="@{/account/payments(support=${member.id})}">후원하기</a>
-      </div>
-    </div>
-    <th:block th:replace="~{fragments/board-modal :: profilePosts(${member.id})}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/profile :: page(pageTitle='회원 프로필 · Kwanwoo Study', ownProfile=false, actions=~{::actions}, entry=~{::script})}">
+<body>
+<div th:fragment="actions" class="profileActionMenu">
+  <button type="button" id="follow" class="btn btn-outline-primary"
+          th:attr="data-following=${status}" th:text="${status} ? '팔로우 취소' : '팔로우'"></button>
+  <button type="button" th:unless="${chatEntry}" id="chatting" class="btn btn-primary">채팅하기</button>
+  <a class="btn btn-outline-danger"
+     th:href="@{/report(targetType='MEMBER',targetId=${member.email})}">
+    신고
+  </a>
+  <a id="memberTransferBtn"
+     class="btn btn-primary"
+     th:if="${canTransfer}"
+     th:href="@{/account/transfer(email=${member.email})}">
+    계좌이체
+  </a>
 </div>
-<th:block th:replace="~{fragments/board-modal :: profileGallery}"></th:block>
-<script src="/js/studio/activity.js?v=20261230-components"></script>
 <script type="module" src="/js/member/member-detail.mjs?v=20261230-shared"></script>
-<script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </html>

@@ -1,5 +1,12 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="listScripts">
+  <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
+  <template th:replace="~{fragments/member-list :: row}"></template>
+  <script type="module" src="/js/member/list-page.mjs?v=20261230-shared"></script>
+  <script th:replace="~{fragments/common :: commonScript}"></script>
+</th:block>
+
 <div th:fragment="profileStats" class="profileStats">
   <span>게시글 <strong th:text="${board_count}"></strong></span>
   <button type="button" data-follow-list="follower">

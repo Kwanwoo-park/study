@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/diary/write.css?v=20261229-review">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <main class="container py-4">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="d-flex align-items-center justify-content-between mb-4">

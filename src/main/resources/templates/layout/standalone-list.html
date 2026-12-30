@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="page(pageTitle, pageClass, styles, content, scripts)">
+<head>
+  <th:block th:replace="~{fragments/common :: pageHead(${pageTitle})}"></th:block>
+  <th:block th:replace="${styles}"></th:block>
+</head>
+<body class="standalone-page standalone-list-page"
+      th:classappend="${pageClass + (isMobile == true ? ' mobile-view' : '')}">
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<main th:replace="${content}"></main>
+<th:block th:replace="${scripts}"></th:block>
+<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
+</html>

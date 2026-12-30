@@ -10,7 +10,7 @@
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body class="standalone-page board-view-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 	<div class="container">
 		<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <div class="board-view-toolbar">

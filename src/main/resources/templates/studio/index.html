@@ -16,7 +16,7 @@
 </head>
 <body>
 <th:block th:if="${param.embedded == null}">
-    <th:block th:replace="~{fragments/common :: memberNavi(${email},${profile})}"></th:block>
+    <th:block th:replace="~{fragments/member-navigation :: menu(${email},${profile})}"></th:block>
 </th:block>
 <main class="studio studio-main">
     <header class="studio-row">
@@ -32,7 +32,7 @@
     </header>
     <nav th:replace="~{fragments/workspace :: planner(null)}"></nav>
     <div id="month-records" hidden>
-        <nav th:replace="~{fragments/common :: recordLinks('month')}"></nav>
+        <nav th:replace="~{fragments/member-navigation :: recordLinks('month')}"></nav>
     </div>
     <div id="workspace" aria-live="polite" th:attr="data-owner=${draftOwnerId}"></div>
 </main>

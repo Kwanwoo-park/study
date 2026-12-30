@@ -10,7 +10,7 @@
 <body>
 <th:block th:fragment="support(section)">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/common :: support(${section})}"></nav>
+    <nav th:replace="~{fragments/member-navigation :: support(${section})}"></nav>
 </th:block>
 
 <div th:fragment="heading(heading, description)">
