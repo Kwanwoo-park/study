@@ -191,25 +191,25 @@ public class AccountService {
     }
 
     @Transactional
-    public void tranAccount(Account account, Account tranAccount, Long amount, LocalDateTime transactionTime,
-                            String operationKey) {
+    public void tranAccount(Account source, Account target, Long amount, LocalDateTime time, String operationKey) {
         validateAmount(amount);
-        validateWithdrawal(account);
-        validateDeposit(tranAccount);
+        validateWithdrawal(source);
+        validateDeposit(target);
+        prepareBalanceChange(source, time);
+        prepareBalanceChange(target, time);
 
-        prepareBalanceChange(account, transactionTime);
-        prepareBalanceChange(tranAccount, transactionTime);
-
-        if (account.getAmount() - amount < 0)
+        if (source.getAmount() - amount < 0) {
             throw new IllegalArgumentException("이체 금액이 계좌 잔액보다 큽니다");
-        if (tranAccount.getMember() == null) throw new IllegalArgumentException("받는 계좌를 확인해 주세요.");
-        if (tranAccount.getAmount() > Long.MAX_VALUE - amount)
+        }
+        if (target.getMember() == null) throw new IllegalArgumentException("받는 계좌를 확인해 주세요.");
+        if (target.getAmount() > Long.MAX_VALUE - amount) {
             throw new IllegalArgumentException("받는 계좌의 잔액 한도를 초과합니다.");
-        approval.payment(account.getMember(), account.getAccount(), tranAccount.getMember(), tranAccount.getAccount(),
-                amount, "계좌 이체", operationKey);
+        }
 
-        account.subAmount(amount);
-        tranAccount.addAmount(amount);
+        approval.payment(source.getMember(), source.getAccount(), target.getMember(), target.getAccount(),
+                amount, "계좌 이체", operationKey);
+        source.subAmount(amount);
+        target.addAmount(amount);
     }
 
     @Transactional
@@ -222,9 +222,9 @@ public class AccountService {
 
     @Transactional
     public AccountSettlementResult closeInterestAccount(Account source, Account settlementAccount, Member member,
-                                                            LocalDateTime time) {
+                                                       LocalDateTime time) {
         validateSettlement(source, settlementAccount, member);
-        boolean matured = source.getMaturityAt() != null && !time.isBefore(source.getMaturityAt());
+        boolean matured = hasMatured(source, time);
         long principal = source.getAmount();
         long interest = source.terminateAndGetInterest(time);
         long settlementAmount = Math.addExact(principal, interest);
@@ -232,7 +232,8 @@ public class AccountService {
         source.clearAmount();
         settlementAccount.addAmount(settlementAmount);
 
-        return new AccountSettlementResult(source.getAccount(), settlementAccount.getAccount(), principal, interest, settlementAmount, matured);
+        return new AccountSettlementResult(source.getAccount(), settlementAccount.getAccount(),
+                principal, interest, settlementAmount, matured);
     }
 
     @Transactional(readOnly = true)
@@ -244,7 +245,7 @@ public class AccountService {
         long interest = source.estimatePayableInterest(time);
         long total = Math.addExact(principal, interest);
         Math.addExact(settlement.getAmount(), total);
-        boolean matured = source.getMaturityAt() != null && !time.isBefore(source.getMaturityAt());
+        boolean matured = hasMatured(source, time);
         return new AccountSettlementResult(number, settlementNumber, principal, interest, total, matured);
     }
 
@@ -256,7 +257,7 @@ public class AccountService {
     @Transactional
     public void markMatured(String number, LocalDateTime now) {
         Account account = findByAccountForUpdate(number);
-        if (account.getAccountStatus() != AccountStatus.ACTIVE || account.getMaturityAt() == null || account.getMaturityAt().isAfter(now)) return;
+        if (account.getAccountStatus() != AccountStatus.ACTIVE || !hasMatured(account, now)) return;
         account.accrueInterestUntil(now);
     }
 
@@ -345,6 +346,11 @@ public class AccountService {
     private void prepareBalanceChange(Account account, LocalDateTime calculationTime) {
         account.accrueInterestUntil(calculationTime);
         validateActive(account);
+    }
+
+    private static boolean hasMatured(Account account, LocalDateTime time) {
+        LocalDateTime maturity = account.getMaturityAt();
+        return maturity != null && !time.isBefore(maturity);
     }
 
     private void validateSettlement(Account source, Account settlementAccount, Member member) {

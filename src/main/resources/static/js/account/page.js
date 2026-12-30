@@ -127,6 +127,14 @@
         }
     }
 
+    function isActiveChecking(account) {
+        return account.accountType === 'DEPOSIT_WITHDRAWAL' && account.accountStatus === 'ACTIVE';
+    }
+
+    function allowsTransfer(account) {
+        return account.accountStatus === 'ACTIVE' && account.outgoingTransferAllowed === true;
+    }
+
     function canDelete(account) {
         return account.amount === 0 &&
             (account.accountType === 'DEPOSIT_WITHDRAWAL' || account.accountStatus === 'TERMINATED');
@@ -202,8 +210,7 @@
         const requiresCheckingAccount = accountType === 'INSTALLMENT_SAVINGS' || accountType === 'TIME_DEPOSIT';
         if (!requiresCheckingAccount) return {accountType};
 
-        const hasCheckingAccount = loadedAccounts.some(account =>
-            account.accountType === 'DEPOSIT_WITHDRAWAL' && account.accountStatus === 'ACTIVE');
+        const hasCheckingAccount = loadedAccounts.some(isActiveChecking);
         if (!hasCheckingAccount) {
             alert('예적금 계좌를 만들려면 먼저 입출금 계좌를 생성해주세요');
             return null;
@@ -276,12 +283,7 @@
     function renderAccounts(data) {
         loadedAccounts = data.list;
         updateAccountOptions();
-        const accounts = loadedAccounts.filter((account) =>
-            !isTransferPage || (
-                account.accountStatus === 'ACTIVE'
-                && account.outgoingTransferAllowed === true
-            )
-        );
+        const accounts = isTransferPage ? loadedAccounts.filter(allowsTransfer) : loadedAccounts;
 
         title.innerText = isTransferPage
             ? `${transferTarget.name}님에게 이체`
@@ -297,19 +299,12 @@
 
         const list = document.createElement('ul');
         list.className = 'account-page-list';
-        const checkingAccounts = accounts.filter((account) =>
-            account.accountType === 'DEPOSIT_WITHDRAWAL'
-            && account.accountStatus === 'ACTIVE'
-        );
+        const checkingAccounts = accounts.filter(isActiveChecking);
 
         accounts.forEach((account) => {
-            const accountId = escapeHtml(account.account);
-            const canTransfer = account.accountStatus === 'ACTIVE' && account.outgoingTransferAllowed === true;
             const item = document.createElement('li');
             item.className = 'account-page-item';
-            item.innerHTML = isTransferPage
-                ? renderTransferAccount(account, accountId)
-                : renderOwnAccount(account, accountId, canTransfer, checkingAccounts);
+            item.innerHTML = renderAccount(account, checkingAccounts);
             list.append(item);
         });
 
@@ -317,74 +312,68 @@
         body.append(list);
     }
 
-    function renderTransferAccount(account, accountId) {
-        const receiptOnly = account.amount < 10000;
-        return `
-            <div class="account-page-row">
-                <div>
-                    <div class="account-page-name">${escapeHtml(account.name || '계좌')}</div>
-                    <div class="account-type-badge">${escapeHtml(getAccountTypeName(account))}</div>
-                    <div class="account-page-number">${escapeHtml(formatAccountNumber(account.account))}</div>
-                </div>
-                <div class="account-page-amount">${formatAmount(account.amount)}원</div>
-                <div class="account-action-group">
-                    <button type="button" class="btn btn-outline-primary" data-action="deposit-toggle" data-account="${accountId}">입금</button>
-                    <button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">${receiptOnly ? '이체 결과 확인' : '선택'}</button>
-                </div>
-            </div>
-            <div class="account-transfer-form hidden" id="depositForm${accountId}">
-                <input type="number" class="form-control account-transfer-input" id="depositAmount${accountId}" min="10000" step="10000" placeholder="입금 금액">
-                <button type="button" class="btn btn-primary" data-action="deposit-submit" data-account="${accountId}">입금</button>
-            </div>
-            <div class="account-transfer-form hidden" id="transferForm${accountId}">
-                <input type="number" class="form-control account-transfer-input" id="transferAmount${accountId}" min="10000" step="10000" placeholder="이체 금액">
-                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-receipt-only="${receiptOnly}" data-tran-account="${escapeHtml(transferTarget.account)}">${receiptOnly ? '결과 확인' : '이체'}</button>
-            </div>`;
-    }
-
-    function renderOwnAccount(account, accountId, canTransfer, checkingAccounts) {
+    function renderAccount(account, checkingAccounts) {
+        const accountId = escapeHtml(account.account);
         const receiptOnly = account.amount < 10000;
         const accountStatus = account.accountStatus;
         const isActive = accountStatus === 'ACTIVE';
-        const canDeposit = isActive && account.depositAllowed === true;
+        const canDeposit = isTransferPage || (isActive && account.depositAllowed === true);
+        const canTransfer = allowsTransfer(account);
+        const transferLabel = isTransferPage ? '선택' : '계좌이체';
         const isInterestAccount = account.accountType === 'INSTALLMENT_SAVINGS'
             || account.accountType === 'TIME_DEPOSIT';
-        const canTerminate = isInterestAccount && accountStatus !== 'TERMINATED';
+        const canTerminate = !isTransferPage && isInterestAccount && accountStatus !== 'TERMINATED';
 
         return `
             <div class="account-page-row">
                 <div>
                     <div class="account-page-name">${escapeHtml(account.name || '계좌')}</div>
                     <div class="account-type-badge">${escapeHtml(getAccountTypeName(account))}</div>
-                    <div class="account-status-badge ${accountStatus.toLowerCase()}">${escapeHtml(getAccountStatusName(accountStatus))}</div>
+                    ${isTransferPage ? '' : `<div class="account-status-badge ${accountStatus.toLowerCase()}">${escapeHtml(getAccountStatusName(accountStatus))}</div>`}
                     <div class="account-page-number">${escapeHtml(formatAccountNumber(account.account))}</div>
-                    ${renderInterestDetails(account)}
+                    ${isTransferPage ? '' : renderInterestDetails(account)}
                 </div>
                 <div class="account-page-amount">${formatAmount(account.amount)}원</div>
                 <div class="account-action-group">
-                    <button type="button" class="btn btn-outline-secondary" data-action="transactions" data-account="${accountId}">거래 내역</button>
+                    ${isTransferPage ? '' : `<button type="button" class="btn btn-outline-secondary" data-action="transactions" data-account="${accountId}">거래 내역</button>`}
                     ${canDeposit ? `<button type="button" class="btn btn-outline-primary" data-action="deposit-toggle" data-account="${accountId}">입금</button>` : ''}
-                    ${canTransfer ? `<button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">${receiptOnly ? '이체 결과 확인' : '계좌이체'}</button>` : ''}
+                    ${canTransfer ? `<button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">${receiptOnly ? '이체 결과 확인' : transferLabel}</button>` : ''}
                     ${canTerminate ? renderTerminationButton(accountId, checkingAccounts, accountStatus) : ''}
                 </div>
             </div>
+            ${isTransferPage ? '' : renderManagement(account, accountId)}
+            ${canDeposit ? renderDepositForm(accountId) : ''}
+            ${canTransfer ? renderTransferForm(accountId, receiptOnly) : ''}
+            ${canTerminate && checkingAccounts.length > 1 ? renderTerminationForm(accountId, checkingAccounts, accountStatus) : ''}`;
+    }
+
+    function renderManagement(account, accountId) {
+        return `
             <details class="mt-2">
                 <summary>계좌 관리</summary>
                 <div class="account-action-group mt-2">
                     <button type="button" class="btn btn-outline-secondary" data-action="rename" data-account="${accountId}">이름 변경</button>
                     ${canDelete(account) ? `<button type="button" class="btn btn-outline-danger" data-action="delete" data-account="${accountId}">계좌 삭제</button>` : ''}
                 </div>
-            </details>
-            ${canDeposit ? `<div class="account-transfer-form hidden" id="depositForm${accountId}">
+            </details>`;
+    }
+
+    function renderDepositForm(accountId) {
+        return `
+            <div class="account-transfer-form hidden" id="depositForm${accountId}">
                 <input type="number" class="form-control account-transfer-input" id="depositAmount${accountId}" min="10000" step="10000" placeholder="입금 금액">
                 <button type="button" class="btn btn-primary" data-action="deposit-submit" data-account="${accountId}">입금</button>
-            </div>` : ''}
-            ${canTransfer ? `<div class="account-transfer-form hidden" id="transferForm${accountId}">
-                <input type="text" class="form-control account-transfer-input" id="transferAccount${accountId}" placeholder="받는 계좌번호">
+            </div>`;
+    }
+
+    function renderTransferForm(accountId, receiptOnly) {
+        const target = isTransferPage ? ` data-tran-account="${escapeHtml(transferTarget.account)}"` : '';
+        return `
+            <div class="account-transfer-form hidden" id="transferForm${accountId}">
+                ${isTransferPage ? '' : `<input type="text" class="form-control account-transfer-input" id="transferAccount${accountId}" placeholder="받는 계좌번호">`}
                 <input type="number" class="form-control account-transfer-input" id="transferAmount${accountId}" min="10000" step="10000" placeholder="이체 금액">
-                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-receipt-only="${receiptOnly}">${receiptOnly ? '결과 확인' : '이체'}</button>
-            </div>` : ''}
-            ${canTerminate && checkingAccounts.length > 1 ? renderTerminationForm(accountId, checkingAccounts, accountStatus) : ''}`;
+                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-receipt-only="${receiptOnly}"${target}>${receiptOnly ? '결과 확인' : '이체'}</button>
+            </div>`;
     }
 
     function renderTerminationButton(accountId, checkingAccounts, accountStatus) {
@@ -444,10 +433,7 @@
         savingsCreateOptions.classList.toggle('hidden', !isSavings);
         depositOptions.classList.toggle('hidden', !isTimeDeposit);
 
-        const checkingAccounts = loadedAccounts.filter((account) =>
-            account.accountType === 'DEPOSIT_WITHDRAWAL'
-            && account.accountStatus === 'ACTIVE'
-        );
+        const checkingAccounts = loadedAccounts.filter(isActiveChecking);
         if (isSavings) {
             setDefaultSavingsDay();
             configureSourceSelect(
@@ -493,8 +479,7 @@
         const selectedAccount = select.value;
         return loadedAccounts.find((account) =>
             account.account === selectedAccount
-            && account.accountType === 'DEPOSIT_WITHDRAWAL'
-            && account.accountStatus === 'ACTIVE'
+            && isActiveChecking(account)
         );
     }
 
