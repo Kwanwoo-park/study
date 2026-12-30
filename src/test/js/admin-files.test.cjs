@@ -26,7 +26,7 @@ async function loadPage({status = 200, content = [], uploadStatus = 201} = {}) {
                 ? {headerName: 'X-XSRF-TOKEN', token: 'masked-token', maxFileSize: 100}
                 : {content, number: 0, totalElements: content.length, totalPages: 1, first: true, last: true},
         }),
-    }, 'admin/files');
+    }, 'core/client', 'admin/files');
     await tick();
     return {element, requests};
 }

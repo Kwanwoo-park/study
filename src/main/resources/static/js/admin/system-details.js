@@ -1,4 +1,4 @@
-const systemDetailsState = {type: null, root: 'project', path: '', page: 0, request: null, previousFocus: null};
+const systemDetailsState = {type: null, root: 'project', path: '', page: 0, request: StudyClient.latestRead(), previousFocus: null};
 
 function systemDetailsElement(id) {
     return document.getElementById(id);
@@ -41,33 +41,28 @@ function openSystemDetails(type) {
 }
 
 function closeSystemDetails() {
-    systemDetailsState.request?.abort();
-    systemDetailsState.request = null;
+    systemDetailsState.request.cancel();
     systemDetailsElement('system-details').hidden = true;
     if (systemDetailsState.previousFocus?.isConnected) systemDetailsState.previousFocus.focus();
 }
 
 async function loadSystemDetails(diskLocation = systemDetailsState) {
-    systemDetailsState.request?.abort();
-    const request = new AbortController();
-    systemDetailsState.request = request;
+    const signal = systemDetailsState.request.start();
     const type = systemDetailsState.type;
     diagnosticsMessage('불러오는 중입니다.');
     const query = new URLSearchParams({root: diskLocation.root, path: diskLocation.path, page: String(diskLocation.page)});
     const url = type === 'processes' ? '/api/admin/system/processes' : `/api/admin/system/disk?${query}`;
     try {
-        const response = await fetch(url, {credentials: 'include', signal: request.signal});
-        if (!response.ok) throw new Error('상세 정보를 불러오지 못했습니다.');
-        const data = await response.json();
-        if (request !== systemDetailsState.request || systemDetailsElement('system-details').hidden) return;
+        const data = await StudyClient.getJson(url, {signal});
+        if (signal.aborted || systemDetailsElement('system-details').hidden) return;
         if (type === 'processes') renderSystemProcesses(data);
         else renderSystemDisk(data);
     } catch (error) {
-        if (request === systemDetailsState.request && error.name !== 'AbortError') {
-            diagnosticsMessage(error.message || '상세 정보를 불러오지 못했습니다.', true);
+        if (!signal.aborted && error.name !== 'AbortError') {
+            diagnosticsMessage(error.status || !error.message ? '상세 정보를 불러오지 못했습니다.' : error.message, true);
         }
     } finally {
-        if (request === systemDetailsState.request) systemDetailsState.request = null;
+        systemDetailsState.request.finish(signal);
     }
 }
 

@@ -1,6 +1,8 @@
-(() => {
-    'use strict';
-    const el = name => document.getElementById('redis-' + name);
+import {autoRefresh, monitorView} from './monitor.mjs';
+
+export function mountRedis(env) {
+    const {document, StudyClient} = env;
+    const {el, tableRow} = monitorView(env, 'redis');
     const missing = '—';
     const numeric = Number.isFinite;
     const number = (value, digits = 0) => numeric(value)
@@ -81,14 +83,7 @@
         }
         let keys = 0, expires = 0;
         for (const db of rows ?? []) {
-            const row = document.createElement('tr');
-            const columns = ['DB ' + db.index, number(db.keys), number(db.expires), number(db.keys - db.expires)];
-            for (const value of columns) {
-                const cell = document.createElement('td');
-                cell.textContent = value;
-                row.append(cell);
-            }
-            list.append(row);
+            list.append(tableRow(['DB ' + db.index, number(db.keys), number(db.expires), number(db.keys - db.expires)]));
             keys += db.keys;
             expires += db.expires;
         }
@@ -170,19 +165,12 @@
         if (!features?.open || target !== 'SERVICE') return;
         const labels = {unread:'안 읽은 알림',groups:'알림 그룹',active:'활동',chat:'채팅',people:'팔로우 추천',interests:'관심 게시글'};
         try {
-            const response = await fetch('/api/admin/redis/features',{cache:'no-store'});
-            if (!response.ok) throw Error();
-            const stats = Object.entries(await response.json());
+            const stats = Object.entries(await StudyClient.getJson('/api/admin/redis/features', {cache:'no-store'}));
+            if (!features.open || target !== 'SERVICE') return;
             el('feature-rows').replaceChildren(...stats.map(([name,s]) => {
-                const row = document.createElement('tr');
                 const total = s.hits + s.misses;
                 const ratio = total ? number(100*s.hits/total,1)+'%' : missing;
-                for (const value of [labels[name] || name,ratio,number(s.misses),number(s.failures),bytes(s.sampleBytes)]) {
-                    const cell = document.createElement('td');
-                    cell.textContent = value;
-                    row.append(cell);
-                }
-                return row;
+                return tableRow([labels[name] || name, ratio, number(s.misses), number(s.failures), bytes(s.sampleBytes)]);
             }));
             show('feature-status',stats.length ? '' : '아직 캐시 조회가 없습니다.');
         } catch { show('feature-status','캐시 통계를 불러오지 못했습니다.'); }
@@ -197,7 +185,7 @@
         el('data').setAttribute('aria-busy', 'true');
         const timer = setTimeout(() => controller.abort(), 10000);
         try {
-            const response = await fetch('/api/admin/redis/overview?target=' + target, {
+            const response = await StudyClient.request('/api/admin/redis/overview?target=' + target, {
                 credentials: 'same-origin', cache: 'no-store', signal: controller.signal
             });
             if (controller !== request) return;
@@ -246,14 +234,15 @@
     el('service').addEventListener('click', () => select('SERVICE'));
     el('memo').addEventListener('click', () => select('MEMO'));
     el('refresh').addEventListener('click', load);
-    function autoRefresh() { if (el('auto').checked) load(); }
-    el('auto').addEventListener('change', autoRefresh);
-    document.addEventListener('visibilitychange', autoRefresh);
-    window.addEventListener('pageshow', event => { if (event.persisted) load(); });
-    window.addEventListener('pagehide', () => {
+    const refresh = autoRefresh(env, el('auto'), 15000, load);
+    el('auto').addEventListener('change', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    env.addEventListener('pageshow', event => { if (event.persisted) load(); });
+    env.addEventListener('pagehide', () => {
         request?.abort();
         request = null;
     });
-    setInterval(autoRefresh, 15000);
     load();
-})();
+}
+
+if (typeof window !== 'undefined') mountRedis(window);

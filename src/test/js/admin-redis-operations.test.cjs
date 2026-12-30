@@ -1,4 +1,5 @@
 const {test} = require('node:test');
+const {mountRedis} = require('../../main/resources/static/js/admin/redis-operations.mjs');
 const assert = require('node:assert/strict');
 const {Element, run, templateElements, tick} = require('./admin-fixture.cjs');
 
@@ -12,14 +13,15 @@ function setup(respond) {
     });
     const calls = [];
     let refresh;
-    run({
-        document, window: new Element(), AbortController, setTimeout, clearTimeout,
+    const context = {
+        document, addEventListener() {}, clearInterval() {},
         setInterval(callback) { refresh = callback; },
         fetch(url, options) {
             calls.push({url, options});
             return respond(calls.length);
         },
-    }, 'admin/redis-operations');
+    };
+    mountRedis(run(context, 'core/client', 'core/ui'));
     return {el, calls, document, refresh};
 }
 

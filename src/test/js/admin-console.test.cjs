@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {Element, run, tick} = require('./admin-fixture.cjs');
+const {Element, run, setupOperations, tick} = require('./admin-fixture.cjs');
+const {mountOperations} = require('../../main/resources/static/js/admin/operations.mjs');
 
 function admin(search, respond, hash = '') {
     const root = new Element();
@@ -9,28 +10,30 @@ function admin(search, respond, hash = '') {
     const calls = [];
     const location = {search, hash};
     const context = {
-        location, URLSearchParams,
+        location, URLSearchParams, FormData, confirm: () => true,
         document: {
             getElementById: id => id === 'admin-operations' && root,
             querySelectorAll: () => links,
-            createElement: () => new Element()
+            createElement: tag => Object.assign(new Element(), {tag, scrollIntoView() {}})
         },
         async fetch(path, options) {
             calls.push(path);
-            assert.equal(options.method, 'GET');
+            assert.equal(options.method, path.endsWith('/maintenance') ? 'PUT' : 'GET');
+            if (path.endsWith('/token')) return Response.json({token: 'test'});
             return Response.json(await respond(path));
         }
     };
-    context.window = context;
     context.addEventListener = (name, callback) => context[name] = callback;
-    run(context, 'studio/kit', 'admin/diagnostics', 'admin/work-review', 'admin/audit-history', 'admin/ops-statistics', 'admin/operations');
+    setupOperations(context);
     const nodes = node => [node, ...node.children.filter(child => child instanceof Element).flatMap(nodes)];
+    root.querySelector = tag => nodes(root).find(node => node.tag === tag);
+    mountOperations(context);
     return {
         root, calls,
         find: test => nodes(root).find(test),
         field: label => nodes(root).find(n => n.attributes['aria-label'] === label),
         active: () => links.filter(link => link.attributes['aria-current']).map(link => link.hash),
-        select(hash) { location.hash = hash; return context.hashchange(); }
+        select(hash) { location.hash = hash; return context.hashchange({type:'hashchange'}); }
     };
 }
 
@@ -47,7 +50,10 @@ test('switching admin tabs ignores a late response and does not launch unrelated
     let complete;
     const delayed = new Promise(resolve => complete = resolve);
     const console = admin('', path => path.endsWith('/ops/overview') ? delayed : []);
+    assert.equal(console.root.getAttribute('aria-busy'), 'true');
     await console.select('#jobs');
+    assert.ok(console.root.querySelector('h2').focused);
+    assert.equal(console.root.getAttribute('aria-busy'), undefined);
     await tick();
     assert.match(console.root.textContent, /등록된 예약 작업이 없습니다/);
     complete({
@@ -57,6 +63,21 @@ test('switching admin tabs ignores a late response and does not launch unrelated
     assert.deepEqual(console.active(), ['#jobs']);
     assert.match(console.root.textContent, /스케줄러/);
     assert.deepEqual(console.calls, ['/api/studio/admin/ops/overview', '/api/studio/admin/jobs']);
+});
+
+test('an unknown tab uses the overview and its retry clears the failed state', async () => {
+    let attempts = 0;
+    const page = admin('', () => {
+        if (++attempts === 1) throw new Error('연결 실패');
+        return {sample:{alerts:[]}, flags:{}, maintenance:{}};
+    }, '#not-a-page');
+    await tick();
+    assert.deepEqual(page.active(), ['#overview']);
+    assert.equal(page.find(node => node.attributes.role === 'alert').textContent, '연결 실패');
+    assert.equal(page.root.getAttribute('aria-busy'), undefined);
+    await page.find(node => node.onclick && node.textContent === '다시 시도').onclick({preventDefault() {}});
+    assert.match(page.root.textContent, /첫 점검 대기/);
+    assert.equal(attempts, 2);
 });
 
 test('the overview distinguishes a pending or delayed check from a healthy sample', async () => {
@@ -104,6 +125,59 @@ test('the failed job shortcut opens the matching list and preserves the pending 
     await click('수정 취소');
     assert.equal(page.field(field).value, '');
     assert.equal(page.field('점검 시작').attributes['aria-invalid'], undefined);
+});
+
+function reserve(page) {
+    for (const [label, value] of [['회원에게 표시할 점검 안내', '첫 점검'], ['점검 시작', '2099-01-01T09:00'], ['점검 종료', '2099-01-01T11:00']]) {
+        const input = page.field(label);
+        input.value = value;
+        input.oninput();
+    }
+    return page.find(n => n.onclick && n.textContent === '점검 예약').onclick({preventDefault() {}});
+}
+
+test('a late overview cannot consume the schedule confirmation before the next visit', async () => {
+    const pending = Promise.withResolvers();
+    const overview = {sample:{alerts:[]}, flags:{}, maintenance:{}};
+    let reads = 0;
+    const page = admin('', path => {
+        if (path.endsWith('/jobs')) return [];
+        if (path.endsWith('/maintenance')) return {};
+        return ++reads === 2 ? pending.promise : overview;
+    });
+    await tick();
+    const saving = reserve(page);
+    await tick();
+    assert.equal(reads, 2);
+    await page.select('#jobs');
+    pending.resolve(overview);
+    await saving;
+    await page.select('#overview');
+    assert.match(page.root.textContent, /점검 일정을 저장했습니다/);
+    await page.select('#overview');
+    assert.doesNotMatch(page.root.textContent, /점검 일정을 저장했습니다/);
+});
+
+test('a late maintenance save preserves edits from a newer overview', async () => {
+    const pending = Promise.withResolvers();
+    const page = admin('', path => {
+        if (path.endsWith('/jobs')) return [];
+        if (path.endsWith('/maintenance')) return pending.promise;
+        return {sample:{alerts:[]}, flags:{}, maintenance:{}};
+    });
+    await tick();
+    const saving = reserve(page);
+    await tick();
+    assert.equal(page.calls.at(-1), '/api/studio/admin/maintenance');
+    await page.select('#jobs');
+    await page.select('#overview');
+    const message = page.field('회원에게 표시할 점검 안내');
+    message.value = '새 일정 초안';
+    message.oninput();
+    pending.resolve({});
+    await saving;
+    await page.select('#overview');
+    assert.equal(page.field('회원에게 표시할 점검 안내').value, '새 일정 초안');
 });
 
 test('audit searches discard stale responses and keep the same filters across a cursor', async () => {

@@ -1,37 +1,38 @@
-(() => {
-    'use strict';
-    const el = id => document.getElementById(`kafka-${id}`);
+import {autoRefresh, monitorView} from './monitor.mjs';
+import {bindEventPages} from './event-pages.mjs';
+
+export function mountKafka(env) {
+    const {StudyUI, StudyClient} = env;
+    const {el, node, tableRow, cardHeader} = monitorView(env, 'kafka');
     const states = {NEW: '미처리', REPLAY_PENDING: '재발행 대기', REPLAYED: '재발행됨', REPLAY_FAILED: '재발행 실패'};
     const groupStates = {STABLE: '안정', EMPTY: '연결된 소비자 없음', DEAD: '종료', UNKNOWN: '미확인',
         PREPARING_REBALANCE: '리밸런싱 준비', COMPLETING_REBALANCE: '리밸런싱 중'};
-    let page = 0, cursors = [null], next = null, listLoading = false, overviewLoading = false, replaying = false;
+    let overviewLoading = false, replaying = false;
     let outboxCursor = null, outboxNext = null, outboxLoading = false;
     let snapshot = null, selectedTopic = null, selectedConsumer = null;
-    const node = (tag, text, className) => { const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n; };
     const time = value => value ? new Date(value).toLocaleString('ko-KR') : '-';
     const count = value => value == null ? '미확인' : `${value}건`;
     const joined = values => values?.length ? values.join(', ') : '-';
     async function request(url, options = {}) {
-        const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', ...options});
-        const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.message || (response.status === 401 || response.status === 403 ? '관리자 인증 또는 요청 확인 정보가 만료되었습니다. 페이지를 새로고침해 주세요.' : '조회에 실패했습니다.'));
-        return body;
+        try {
+            return await StudyClient.json(url, {credentials: 'same-origin', cache: 'no-store', ...options},
+                {fallback: '조회에 실패했습니다.'});
+        } catch (error) {
+            if (!error.data?.message && (error.status === 401 || error.status === 403)) {
+                throw new Error('관리자 인증 또는 요청 확인 정보가 만료되었습니다. 페이지를 새로고침해 주세요.');
+            }
+            throw error;
+        }
+    }
+    async function post(path) {
+        const csrf = await request('/api/admin/kafka/csrf');
+        return request(path, {method: 'POST', headers: {[csrf.headerName]: csrf.token}});
     }
     function table(id, headers, rows, empty = '조회할 수 있는 정보가 없습니다.') {
         if (!rows.length) { el(id).replaceChildren(node('p', empty, 'kafka-empty')); return; }
-        const t = document.createElement('table'), head = document.createElement('thead'), tr = document.createElement('tr'), body = document.createElement('tbody');
-        headers.forEach(h => { const th = node('th', h); th.setAttribute('scope', 'col'); tr.append(th); }); head.append(tr);
-        rows.forEach(values => {
-            const row = document.createElement('tr');
-            values.forEach(value => {
-                const td = document.createElement('td');
-                if (value && typeof value.addEventListener === 'function') td.append(value);
-                else td.textContent = value ?? '미확인';
-                row.append(td);
-            });
-            body.append(row);
-        });
-        t.append(head, body); el(id).replaceChildren(t);
+        const head = StudyUI.el('thead', {}, tableRow(headers, true));
+        const body = StudyUI.el('tbody', {}, rows.map(values => tableRow(values)));
+        el(id).replaceChildren(StudyUI.el('table', {}, head, body));
     }
     function detailLink(text, action) {
         const button = node('button', text, 'kafka-topic-link');
@@ -44,7 +45,7 @@
     }
     function renderTopics() {
         const search = el('topic-search').value.trim();
-        const matches = window.KeyboardSearch.matcher(search);
+        const matches = env.KeyboardSearch.matcher(search);
         const topics = (snapshot?.topics || []).filter(topic => matches(topic.topic));
         table('topics', ['토픽 · 상세 보기', '파티션 / 설정', '복제 수', '복제 지연 파티션', '보관 기간', '상태'],
             topics.map(topic => [
@@ -69,7 +70,7 @@
     }
     function renderConsumers() {
         const search = el('consumer-search').value.trim();
-        const matches = window.KeyboardSearch.matcher(search);
+        const matches = env.KeyboardSearch.matcher(search);
         const groups = (snapshot?.consumerGroups || []).filter(group => matches(group.groupId));
         table('consumers', ['그룹 · 상세 보기', '상태', '연결된 소비자', '코디네이터', '할당 방식', '지연'],
             groups.map(group => [
@@ -133,11 +134,10 @@
         finally { activityLoading = false; }
     }
     el('recover').addEventListener('click', async () => {
-        if (activityLoading || el('recover').disabled || !window.confirm('보관 중인 활동을 다시 읽고 공개 게시글 검색어를 재생성할까요?')) return;
+        if (activityLoading || el('recover').disabled || !env.confirm('보관 중인 활동을 다시 읽고 공개 게시글 검색어를 재생성할까요?')) return;
         el('recover').disabled = true;
         try {
-            const csrf = await request('/api/admin/kafka/csrf');
-            recoveryState(await request(activityPath + '/replay', {method:'POST', headers:{[csrf.headerName]:csrf.token}}));
+            recoveryState(await post(activityPath + '/replay'));
         } catch (error) {
             el('recovery-state').textContent = error.message;
             el('recover').disabled = false;
@@ -177,19 +177,15 @@
         } finally { overviewLoading = false; controls(); }
     }
     function controls() {
-        el('prev').disabled = listLoading || replaying || page === 0;
-        el('next').disabled = listLoading || replaying || next == null;
-        el('filter').disabled = listLoading || replaying;
-        el('refresh').disabled = listLoading || replaying || overviewLoading || outboxLoading;
+        pages.controls();
         el('outbox-latest').disabled = outboxLoading || replaying || outboxCursor == null;
         el('outbox-next').disabled = outboxLoading || replaying || outboxNext == null;
     }
     async function replay(path, button, status, reload) {
-        if (replaying || !window.confirm('이 이벤트를 다시 발행할까요? 원래 발생 순서와 다르게 처리될 수 있습니다.')) return;
+        if (replaying || !env.confirm('이 이벤트를 다시 발행할까요? 원래 발생 순서와 다르게 처리될 수 있습니다.')) return;
         replaying = true; button.disabled = true; controls();
         try {
-            const csrf = await request('/api/admin/kafka/csrf');
-            const result = await request(path, {method: 'POST', headers: {[csrf.headerName]: csrf.token}});
+            const result = await post(path);
             await reload(); await overview(); el(status).textContent = result.message;
         } catch (error) { el(status).textContent = error.message; button.disabled = false; }
         finally { replaying = false; controls(); }
@@ -219,9 +215,9 @@
         } finally { outboxLoading = false; controls(); }
     }
     function card(entry) {
-        const item = node('article', '', 'event-log-card'), header = node('div', '', 'event-log-card-header');
+        const item = node('article', '', 'event-log-card');
         const channel = entry.channel && entry.channel !== 'ALL' ? ' · ' + entry.channel : '';
-        header.append(node('h2', `#${entry.id} · ${entry.topic}${channel}`), node('span', states[entry.status], 'event-log-badge'));
+        const header = cardHeader(`#${entry.id} · ${entry.topic}${channel}`, states[entry.status]);
         item.append(header, node('p', `파티션 ${entry.partition} · offset ${entry.offset} · 기록 ${time(entry.createdAt)}`));
         if (entry.errorType) item.append(node('p', `오류 유형: ${entry.errorType}`, 'event-log-meta'));
         item.append(node('p', `재발행 시도 ${entry.attempts}회 · 다음 시도 ${time(entry.nextAttemptAt)} · 발행 완료 ${time(entry.replayedAt)}`, 'event-log-meta'));
@@ -229,38 +225,35 @@
             const button = node('button', '재발행 요청', 'btn btn-outline-primary');
             button.type = 'button';
             button.addEventListener('click', () => replay(`/api/admin/kafka/dead-letters/${entry.id}/replay`,
-                button, 'list-status', () => load(page, cursors[page])));
+                button, 'list-status', pages.reload));
             item.append(button);
         }
         return item;
     }
-    async function load(target = 0, before = null) {
-        if (listLoading) return;
-        listLoading = true; controls(); el('list-status').textContent = '불러오는 중…';
-        try {
-            const query = new URLSearchParams();
-            if (el('filter').value) query.set('status', el('filter').value);
-            if (before != null) query.set('beforeId', before);
-            const data = await request(`/api/admin/kafka/dead-letters?${query}`);
-            page = target; cursors[page] = before; cursors.length = page + 1; next = data.nextBeforeId;
-            el('page').textContent = `${page + 1} 페이지`;
-            el('dead-letters').replaceChildren(...data.entries.map(card));
-            el('list-status').textContent = data.entries.length ? `${data.entries.length}건 표시` : '해당 조건의 실패 기록이 없습니다.';
-        } catch (error) { el('list-status').textContent = error.message; el('dead-letters').replaceChildren(); next = null; }
-        finally { listLoading = false; controls(); }
-    }
-    el('prev').addEventListener('click', () => { if (page > 0) load(page - 1, cursors[page - 1]); });
-    el('next').addEventListener('click', () => { if (next != null) load(page + 1, next); });
-    el('filter').addEventListener('change', () => load());
+    const pages = bindEventPages({
+        el, list: el('dead-letters'), status: el('list-status'), filters: {status: el('filter')},
+        request: query => request('/api/admin/kafka/dead-letters?' + query),
+        pending: '불러오는 중…',
+        blockNavigation: () => replaying,
+        blockRefresh: () => overviewLoading || outboxLoading,
+        render({entries}) {
+            el('dead-letters').replaceChildren(...entries.map(card));
+            el('list-status').textContent = entries.length ? `${entries.length}건 표시` : '해당 조건의 실패 기록이 없습니다.';
+        }
+    });
     el('outbox-latest').addEventListener('click', () => loadOutbox());
     el('outbox-next').addEventListener('click', () => { if (outboxNext != null) loadOutbox(outboxNext); });
     el('refresh').addEventListener('click', () => {
-        overview(); load(page, cursors[page]);
+        overview(); pages.reload();
         activity();
         if (!el('panel-failures').hidden) loadOutbox(outboxCursor);
     });
-    const timer = setInterval(() => { if (!document.hidden && !replaying && el('auto-refresh').checked) { overview(); activity(); if (page === 0) load(); } }, 15000);
-    window.addEventListener('pagehide', () => clearInterval(timer));
+    autoRefresh(env, el('auto-refresh'), 15000, () => {
+        if (replaying) return;
+        overview();
+        activity();
+        if (pages.first) pages.reset();
+    });
     const tabs = ['overview', 'brokers', 'topics', 'consumers', 'activity', 'failures'];
     function selectTab(selected, focus = false) {
         tabs.forEach(tab => {
@@ -288,6 +281,8 @@
     el('consumer-search').addEventListener('input', renderConsumers);
     el('topic-back').addEventListener('click', () => { selectedTopic = null; renderTopics(); el('topic-search').focus(); });
     el('consumer-back').addEventListener('click', () => { selectedConsumer = null; renderConsumers(); el('consumer-search').focus(); });
-    selectTab(window.location?.hash === '#activity' ? 'activity' : 'overview');
-    overview(); load();
-})();
+    selectTab(env.location?.hash === '#activity' ? 'activity' : 'overview');
+    overview(); pages.reset();
+}
+
+if (typeof window !== 'undefined') mountKafka(window);

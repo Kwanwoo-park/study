@@ -31,13 +31,10 @@ changes.forEach(button => button.addEventListener('click', () => {
     saveWords('change/' + status, 'PATCH', {idList: selectedIds()});
 }));
 
-async function saveWords(path, method, body) {
+async function saveWords(path, method, jsonBody) {
     try {
-        const response = await fetch('/api/admin/forbidden/word/' + path, {
-            method,
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
-            credentials: 'include',
-            body: JSON.stringify(body)
+        const response = await StudyClient.request('/api/admin/forbidden/word/' + path, {
+            method, credentials: 'include', jsonBody
         });
         const data = await response.json();
         if (!response.ok || !(data.result > 0)) {

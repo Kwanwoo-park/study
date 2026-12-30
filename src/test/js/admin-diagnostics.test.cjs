@@ -1,17 +1,16 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {Element, run, tick} = require('./admin-fixture.cjs');
+const {Element, setupOperations, tick} = require('./admin-fixture.cjs');
+const {createDiagnostics} = require('../../main/resources/static/js/admin/diagnostics.mjs');
 
 function render(page, api, clipboard, initialFilter) {
     const context = {
         URLSearchParams, location: {search:''}, navigator: {clipboard}, confirm: () => true,
         document: {createElement: () => new Element()}
     };
-    context.window = context;
-    run(context, 'studio/kit');
+    setupOperations(context);
     Object.assign(context.Study, {api, notify() {}});
-    run(context, 'admin/diagnostics');
-    return context.adminDiagnostics[page](initialFilter);
+    return createDiagnostics(context)[page](initialFilter);
 }
 
 function find(root, label) {

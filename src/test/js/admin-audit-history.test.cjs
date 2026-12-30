@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {Element, run, tick} = require('./admin-fixture.cjs');
+const {Element, setupOperations, tick} = require('./admin-fixture.cjs');
+const {createAuditHistory} = require('../../main/resources/static/js/admin/audit-history.mjs');
 
 function history(respond) {
     const calls = [];
@@ -11,9 +12,9 @@ function history(respond) {
             return respond(path);
         }
     };
-    context.window = context;
-    run(context, 'studio/kit', 'admin/audit-history');
-    const [root] = context.adminAuditHistory();
+    setupOperations(context);
+    const render = createAuditHistory(context);
+    const [root] = render();
     const nodes = node => [node, ...node.children.filter(child => child instanceof Element).flatMap(nodes)];
     const find = test => nodes(root).find(test);
     const buttons = name => nodes(root).filter(node => node.onclick && node.textContent === name);

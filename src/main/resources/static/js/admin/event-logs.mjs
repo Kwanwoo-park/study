@@ -1,20 +1,28 @@
-(() => {
-    'use strict';
-    const el = name => document.getElementById(`event-${name}`);
+import {autoRefresh, monitorView} from './monitor.mjs';
+import {bindEventPages} from './event-pages.mjs';
+import {at} from './ops-components.mjs';
+
+export function mountEventLogs(env) {
+    const {StudyClient} = env;
+    const {el, node, cardHeader} = monitorView(env, 'event');
     const list = el('list'), status = el('status');
     const filters = ['broker', 'operation', 'outcome', 'hours'];
     const operations = {QUEUE: '발행 대기열', PUBLISH: '발행', CONSUME: '수신 처리', CONSUMER_RETRY: '소비자 오류 처리', REPLAY: '실패 이벤트 재발행'};
     const outcomes = {QUEUED: '발행 대기', SUCCESS: '성공', FAILED: '실패', RETRY_SCHEDULED: '재시도 예정', DEAD_LETTER: 'Outbox 최종 실패', DLT_PUBLISHED: '소비 실패 토픽에 보관', DUPLICATE: '중복 전달 방지', SKIPPED: '원본 알림 없음 · 건너뜀', NO_SUBSCRIBERS: 'Redis 구독자 없음', DISCARDED: '소비자 처리 포기 (이전 정책)'};
     const routes = {CHAT: '채팅 메시지', NOTIFICATION: '알림 이벤트', REALTIME_NOTIFICATION: '실시간 알림', UNKNOWN_KAFKA: '분류되지 않은 Kafka 경로'};
     const detail = el('detail');
-    let detailRequest, detailVersion = 0, selectedId, detailOpener;
-    let cursors = [null], position = 0, next = null, loading = false;
-    function node(tag, text, className) {
-        const result = document.createElement(tag); result.textContent = text;
-        if (className) result.className = className;
-        return result;
+    const detailRequest = StudyClient.latestRead();
+    let selectedId, detailOpener;
+    const readEvents = (suffix, signal) => StudyClient.getJson('/api/admin/event-logs' + suffix,
+        {credentials: 'same-origin', cache: 'no-store', signal});
+    function eventError(error, isDetail = false) {
+        if (error.status === 401) return '로그인이 만료되었습니다. 관리자 계정으로 다시 로그인해 주세요.';
+        if (error.status === 403) return '관리자만 조회할 수 있습니다.';
+        if (isDetail && error.status === 404) return '기록이 없거나 보관 기간이 지나 삭제되었습니다.';
+        if (error.status) return error.data?.message || (isDetail ? '상세 정보를 불러오지 못했습니다.' : '이벤트 로그 조회에 실패했습니다.');
+        return error.message || '서버 연결을 확인해 주세요.';
     }
-    function time(value) { return value ? String(value).replace('T', ' ').slice(0, 19) : '없음'; }
+    const time = value => value ? at(String(value)) : '없음';
     function referenceKind(entry) {
         if (entry.operation === 'REPLAY') return '소비 실패 기록 ID';
         if (entry.broker === 'KAFKA' && ['QUEUE', 'PUBLISH'].includes(entry.operation)) return 'Outbox ID';
@@ -56,33 +64,27 @@
         if (entry.errorType) explanation.append(node('p', '오류 클래스만 기록되어 있어 정확한 예외 원문은 확인할 수 없습니다. 발생 시각과 서버 인스턴스를 기준으로 서버 로그를 함께 확인해 주세요.'));
         if (entry.broker === 'KAFKA' && ['FAILED', 'RETRY_SCHEDULED', 'DEAD_LETTER', 'DLT_PUBLISHED'].includes(entry.outcome)) {
             const link = node('button', 'Kafka 운영 · 실패 재처리', 'btn btn-outline-primary');
-            link.type = 'button'; link.addEventListener('click', () => window.location.href = '/admin/kafka'); explanation.append(link);
+            link.type = 'button'; link.addEventListener('click', () => env.location.href = '/admin/kafka'); explanation.append(link);
         }
         el('detail-content').replaceChildren(explanation, fields);
     }
     async function loadDetail(id) {
-        detailRequest?.abort();
-        const request = new AbortController(), version = ++detailVersion;
-        detailRequest = request;
+        const signal = detailRequest.start();
         el('detail-content').replaceChildren(); el('detail-content').setAttribute('aria-busy', 'true');
         el('detail-status').classList.remove('error'); el('detail-status').textContent = '상세 정보를 불러오는 중…';
         el('detail-retry').hidden = true;
         try {
-            const response = await fetch(`/api/admin/event-logs/${encodeURIComponent(id)}`, {credentials: 'same-origin', cache: 'no-store', signal: request.signal});
-            const body = await response.json().catch(() => null);
-            if (version !== detailVersion || !detail.open) return;
-            if (response.status === 401) throw new Error('로그인이 만료되었습니다. 관리자 계정으로 다시 로그인해 주세요.');
-            if (response.status === 403) throw new Error('관리자만 조회할 수 있습니다.');
-            if (response.status === 404) throw new Error('기록이 없거나 보관 기간이 지나 삭제되었습니다.');
-            if (!response.ok) throw new Error(body?.message || '상세 정보를 불러오지 못했습니다.');
+            const body = await readEvents('/' + encodeURIComponent(id), signal);
+            if (signal.aborted || !detail.open) return;
             if (!body || String(body.id) !== String(id) || !body.operation || !body.outcome) throw new Error('서버 응답을 확인할 수 없습니다.');
             renderDetail(body); el('detail-status').textContent = '저장된 이벤트 정보입니다.';
         } catch (error) {
-            if (version !== detailVersion || !detail.open || error.name === 'AbortError') return;
-            el('detail-status').classList.add('error'); el('detail-status').textContent = error.message || '서버 연결을 확인해 주세요.';
+            if (signal.aborted || !detail.open || error.name === 'AbortError') return;
+            el('detail-status').classList.add('error'); el('detail-status').textContent = eventError(error, true);
             el('detail-retry').hidden = false;
         } finally {
-            if (version === detailVersion) { detailRequest = null; el('detail-content').setAttribute('aria-busy', 'false'); }
+            detailRequest.finish(signal);
+            if (!signal.aborted) el('detail-content').setAttribute('aria-busy', 'false');
         }
     }
     function openDetail(entry, opener) {
@@ -99,10 +101,9 @@
         article.addEventListener('keydown', event => {
             if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openDetail(entry, article); }
         });
-        const heading = node('div', '', 'event-log-card-header');
         const tone = entry.outcome === 'SUCCESS' ? 'success' : ['FAILED', 'DEAD_LETTER', 'DISCARDED'].includes(entry.outcome) ? 'failure' : 'warning';
-        heading.append(node('h2', `${entry.broker} · ${operations[entry.operation] || entry.operation}`));
-        heading.append(node('span', outcomes[entry.outcome] || entry.outcome, `event-log-badge ${tone}`));
+        const heading = cardHeader(`${entry.broker} · ${operations[entry.operation] || entry.operation}`,
+            outcomes[entry.outcome] || entry.outcome, tone);
         heading.append(node('span', '상세 보기 ›', 'event-log-detail-hint'));
         article.append(heading);
         article.append(node('p', `${entry.destination} · ${entry.itemCount}건 · 발생 ${time(entry.occurredAt)} (서버 시각)`));
@@ -117,28 +118,13 @@
         if (entry.outcome === 'DEAD_LETTER') article.append(node('p', 'Outbox에 보존된 최종 실패입니다. 별도 Kafka DLT 전송을 의미하지 않습니다.', 'event-log-meta'));
         return article;
     }
-    function controls() {
-        el('prev').disabled = loading || position === 0;
-        el('next').disabled = loading || next == null;
-        el('refresh').disabled = loading;
-        filters.forEach(name => { el(name).disabled = loading; });
-        list.setAttribute('aria-busy', String(loading));
-    }
-    async function load(targetPosition = 0, beforeId = null) {
-        if (loading) return;
-        loading = true; controls(); status.classList.remove('error'); status.textContent = '이벤트 로그를 불러오는 중…';
-        try {
-            const query = new URLSearchParams();
-            filters.forEach(name => { if (el(name).value) query.set(name, el(name).value); });
-            if (beforeId != null) query.set('beforeId', String(beforeId));
-            const response = await fetch(`/api/admin/event-logs?${query}`, {credentials: 'same-origin', cache: 'no-store'});
-            const body = await response.json().catch(() => null);
-            if (response.status === 401) throw new Error('로그인이 만료되었습니다. 관리자 계정으로 다시 로그인해 주세요.');
-            if (response.status === 403) throw new Error('관리자만 조회할 수 있습니다.');
-            if (!response.ok) throw new Error(body?.message || '이벤트 로그 조회에 실패했습니다.');
-            if (!body || !Array.isArray(body.entries)) throw new Error('서버 응답을 확인할 수 없습니다. 다시 로그인해 주세요.');
-            position = targetPosition; cursors[position] = beforeId; cursors.length = position + 1;
-            next = body.nextBeforeId; el('page').textContent = `${position + 1} 페이지`;
+    const pages = bindEventPages({
+        el, list, status,
+        filters: Object.fromEntries(filters.map(name => [name, el(name)])),
+        request: query => readEvents('?' + query),
+        errorText: eventError,
+        pending: '이벤트 로그를 불러오는 중…',
+        render(body) {
             list.replaceChildren();
             if (body.entries.length) list.append(...body.entries.map(card));
             else list.append(node('p', '해당 조건의 이벤트 기록이 없습니다. 기능 적용 이후 발생한 이벤트부터 기록됩니다.', 'event-log-note'));
@@ -147,28 +133,25 @@
             if (health.enabled === false) el('diagnostics').textContent += ' · 이벤트 로그 수집이 꺼져 있습니다.';
             el('diagnostics').classList.toggle('warning-text', health.enabled === false || health.dropped > 0 || health.storageFailures > 0);
             status.textContent = `${body.entries.length}건 표시 · 기록 반영에는 수 초가 걸릴 수 있습니다.`;
-        } catch (error) {
-            status.classList.add('error'); status.textContent = error.message || '서버 연결을 확인해 주세요.';
-            list.replaceChildren(); next = null;
-        } finally { loading = false; controls(); }
-    }
-    function reset() { if (!loading) { cursors = [null]; position = 0; next = null; el('page').textContent = '1 페이지'; return load(); } }
-    filters.forEach(name => el(name).addEventListener('change', reset));
-    el('refresh').addEventListener('click', reset);
-    el('prev').addEventListener('click', () => { if (!loading && position > 0) load(position - 1, cursors[position - 1]); });
-    el('next').addEventListener('click', () => { if (!loading && next != null) load(position + 1, next); });
+        }
+    });
+    el('refresh').addEventListener('click', pages.reset);
     el('detail-close').addEventListener('click', () => detail.close());
     el('detail-retry').addEventListener('click', () => loadDetail(selectedId));
     detail.addEventListener('click', event => { if (event.target === detail) detail.close(); });
     detail.addEventListener('close', () => {
         if (detail.open) return;
-        detailVersion++; detailRequest?.abort(); detailRequest = null;
+        detailRequest.cancel();
         el('detail-content').replaceChildren(); el('detail-content').setAttribute('aria-busy', 'false');
         if (detailOpener?.isConnected) detailOpener.focus({preventScroll: true});
         else el('refresh').focus({preventScroll: true});
     });
-    const timer = setInterval(() => { if (el('auto').checked && !document.hidden && !loading && !detail.open && position === 0) reset(); }, 10000);
-    window.addEventListener('pagehide', () => { clearInterval(timer); detailVersion++; detailRequest?.abort(); });
-    if (new URLSearchParams(window.location?.search).get('broker') === 'REDIS') el('broker').value = 'REDIS';
-    load();
-})();
+    autoRefresh(env, el('auto'), 10000, () => {
+        if (!detail.open && pages.first) return pages.reset();
+    });
+    env.addEventListener('pagehide', detailRequest.cancel);
+    if (new URLSearchParams(env.location?.search).get('broker') === 'REDIS') el('broker').value = 'REDIS';
+    pages.reset();
+}
+
+if (typeof window !== 'undefined') mountEventLogs(window);

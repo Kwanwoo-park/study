@@ -1,17 +1,17 @@
-(() => {
+import {opsComponents, incidents} from './ops-components.mjs';
+
+export function createWorkReview(target) {
+    const {Study} = target;
     const {api, el, panel, row, caption, button, select, table} = Study;
+    const {title, empty, badge} = opsComponents(Study);
     const kinds = {
         CHAT: '예약 메시지', POST: '예약 글', MEETING: '약속 알림',
         RSVP: '미응답 알림', TASK: '그룹 기한 알림', TODO: '개인 알림'
     };
-    const title = text => el('h2', {}, text);
-    const empty = text => el('p', {class: 'ops-empty'}, text);
-    const badge = (text, state) => el('span', {class: 'ops-badge is-' + state}, text);
     const metric = (name, value, action) => el('button', {type:'button', onclick:action},
         el('span', {}, name), el('strong', {}, value));
-    const time = value => value ? value.slice(0, 16).replace('T', ' ') : '—';
+    const time = value => target.StudyUI.stamp(value) || '—';
     const ratio = (part, total) => total ? Math.round(100 * part / total) + '%' : '표본 없음';
-    const incidents = '/admin/system/incidents';
 
     function delay(seconds) {
         if (seconds < 60) return seconds + '초';
@@ -71,7 +71,7 @@
         }
     }
 
-    window.adminWorkReview = () => {
+    return function workReview() {
         const kind = select('작업 유형', [['', '모든 유형'], ...Object.entries(kinds)], '');
         const state = select('작업 상태', [['', '모든 상태'], ['failed', '실패만'], ['waiting', '대기만']], '');
         const refresh = el('button', {type: 'button', class: 'studio-btn', onclick: load}, '새로고침');
@@ -91,7 +91,7 @@
                 const label = kinds[item.kind] + ' #' + item.id;
                 const control = button('재시도', () => {
                     if (refresh.disabled || pendingRetry || !waiting.includes(item)) return;
-                    if (!confirm(label + ' 한 건을 지금 다시 실행할까요?')) return;
+                    if (!target.confirm(label + ' 한 건을 지금 다시 실행할까요?')) return;
                     pendingRetry = retry(item, label);
                     return load();
                 });
@@ -151,4 +151,4 @@
         return [panel(row(title('운영 점검'), refresh), result, summary,
             caption('요약을 누르면 해당 목록으로 이동합니다. 작업 유형별로 오래된 순서로 최대 20건씩 집계합니다. 한국 시간 기준입니다.')), body];
     };
-})();
+}

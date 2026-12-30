@@ -1,6 +1,8 @@
-(() => {
+import {opsComponents, at} from './ops-components.mjs';
+
+export function createAuditHistory({Study}) {
     const {api, el, panel, row, field, select, button, caption} = Study;
-    const at = stamp => stamp.slice(0, 19).replace('T', ' ');
+    const {title, badge} = opsComponents(Study);
 
     function entry(item) {
         const tone = item.status >= 500 ? 'bad' : item.status >= 400 ? 'warn' : 'good';
@@ -8,10 +10,10 @@
             el('time', {datetime:item.at}, at(item.at)),
             el('span', {}, item.actor == null ? '관리자 미기록' : '관리자 #' + item.actor),
             el('code', {}, item.label),
-            el('span', {class:'ops-badge is-' + tone}, 'HTTP ' + item.status));
+            badge('HTTP ' + item.status, tone));
     }
 
-    window.adminAuditHistory = () => {
+    return function auditHistory() {
         const days = select('조회 기간', [['1','최근 1일'], ['7','최근 7일'], ['30','최근 30일']], '7');
         const outcome = select('처리 결과', [['all','결과 전체'], ['success','성공 · 2xx/3xx'], ['failed','실패 · 4xx/5xx']], 'all');
         const actor = field('관리자 ID', {inputmode:'numeric', maxlength:19, autocomplete:'off'});
@@ -105,7 +107,7 @@
                     result.replaceChildren();
                     summary.textContent = '';
                 }
-                feedback.replaceChildren(row(el('span', {class:'ops-badge is-bad'}, '조회 실패'), error.message,
+                feedback.replaceChildren(row(badge('조회 실패', 'bad'), error.message,
                     button('다시 시도', () => load(filters, cursors, move))));
             } finally {
                 if (ticket === revision) {
@@ -155,7 +157,7 @@
             button('초기화', reset));
         filters.oninput = edited;
         reset();
-        return [panel(el('h2', {}, '관리 이력'), caption('관리자 변경 요청을 최신순으로 30건씩 표시합니다. 한국 시간 기준입니다.'),
+        return [panel(title('관리 이력'), caption('관리자 변경 요청을 최신순으로 30건씩 표시합니다. 한국 시간 기준입니다.'),
             filters, notice, feedback, summary, result)];
     };
-})();
+}

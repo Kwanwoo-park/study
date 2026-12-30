@@ -20,7 +20,9 @@ async function loadIncidentLocation(buttons) {
     let retry = '지역 확인 불가 · 다시 조회';
     try {
         const id = encodeURIComponent(buttons[0].dataset.incidentId);
-        const response = await fetchRead(`/api/admin/system/incidents/${id}/location`);
+        const response = await StudyClient.request(`/api/admin/system/incidents/${id}/location`, {
+            credentials: 'include', retryBurst: true
+        });
         if (response.status === 429) retry = '요청 제한 · 잠시 후 다시 조회';
         if (response.ok) {
             const location = await response.json();
@@ -47,7 +49,7 @@ async function acknowledgeIncident(button) {
     button.disabled = true;
     try {
         const path = all ? 'acknowledge-all' : `${encodeURIComponent(target)}/acknowledge`;
-        const response = await fetch(`/api/admin/system/incidents/${path}`, {method: 'PATCH', credentials: 'include'});
+        const response = await StudyClient.request(`/api/admin/system/incidents/${path}`, {method: 'PATCH', credentials: 'include'});
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error(data.message || '장애 기록을 확인 처리하지 못했습니다.');
         window.location.reload();

@@ -1,13 +1,11 @@
-(() => {
+import {opsComponents, at} from './ops-components.mjs';
+
+export function createStatistics({Study}) {
     const {api, el, row, panel, button, field, select, caption, table} = Study;
-    const title = name => el('h2', {}, name);
-    const at = stamp => stamp.slice(0, 19).replace('T', ' ');
+    const {title, empty, badge, metrics} = opsComponents(Study);
     const mb = bytes => (bytes / 1048576).toFixed(1) + ' MB';
-    const empty = message => el('p', {class:'ops-empty'}, message);
     const dataTable = (columns, items) => items.length ? table(columns, items) : empty('조회된 데이터가 없습니다.');
-    const metrics = pairs => el('div', {class:'ops-metrics'}, pairs.map(([name, value]) =>
-        el('div', {}, el('span', {}, name), el('strong', {}, value))));
-    const count = (value, tone) => value ? el('span', {class:'ops-badge is-' + tone}, value) : '0';
+    const count = (value, tone) => value ? badge(value, tone) : '0';
     const areaNames = {chat:'채팅', board:'게시글', todo:'할 일', memos:'메모', organizer:'일정', diary:'일기',
         comment:'댓글', favorite:'좋아요', reply:'답글', collection:'보관함', playground:'놀이터', recommendation:'추천 영상',
         account:'계좌', studio:'작업실', saved:'저장한 글', member:'회원', memo:'메모', video:'영상', all:'전체'};
@@ -34,7 +32,7 @@
                     main.replaceChildren();
                     details.replaceChildren();
                 }
-                message.replaceChildren(el('span', {class:'ops-badge is-warn'}, hasResults ? '이전 결과 표시 중' : '조회 실패'),
+                message.replaceChildren(badge(hasResults ? '이전 결과 표시 중' : '조회 실패', 'warn'),
                     ' ', caption(error.message));
                 control.textContent = '다시 시도';
                 return;
@@ -138,5 +136,5 @@
                     dataTable(['플랫폼','버전','기기'], chat.clients.map(c => [c.platform, c.app_version, c.clients]))))];
     }
 
-    window.adminStatistics = {performance, usage};
-})();
+    return {performance, usage};
+}

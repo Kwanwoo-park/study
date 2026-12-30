@@ -1,6 +1,9 @@
-(() => {
+import {opsComponents} from './ops-components.mjs';
+
+export function createDiagnostics(target) {
+    const {Study, location, navigator} = target;
     const {api, el, panel, row, caption, button, select, field, table} = Study;
-    const title = name => el('h2', {}, name);
+    const {title, empty, badge, metrics} = opsComponents(Study);
     const format = new Intl.DateTimeFormat('ko-KR', {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul',hour12:false});
     const time = at => at ? format.format(new Date(at)) : '—';
     const units = {usedBytes:'서버 메모리',rssBytes:'JVM RSS',heapBytes:'힙',nonHeapBytes:'비힙',swapBytes:'스왑',
@@ -89,14 +92,10 @@
             title('배포별 자원 평균 · GC 합계'),builds);
     }
 
-    const metrics = entries => el('div', {class:'ops-metrics'}, entries.map(([name, value]) =>
-        el('div', {}, el('span', {}, name), el('strong', {}, value))));
-    const badge = (label, tone = '') => el('span', {class:'ops-badge '+tone}, label);
-    const empty = message => el('p', {class:'ops-empty'}, message);
 
     function jobs(initialFilter) {
         const states = ['실행 중','실패','부분 실패','성공','대기'];
-        const tones = {'실패':'is-bad','부분 실패':'is-warn','성공':'is-good'};
+        const tones = {'실패':'bad','부분 실패':'warn','성공':'good'};
         const search = field('작업 이름 검색', {type:'search'});
         const status = select('작업 상태', [['','전체 상태'], ['failed','직전 실패·부분 실패'],
             ...states.map(s => [s,s])], '');
@@ -120,7 +119,7 @@
         function run(job) {
             if (!job.manual) return '조회만';
             const control = button('실행', async () => {
-                if (state(job) === '실행 중' || !confirm(job.name+' 작업을 지금 실행할까요?')) return;
+                if (state(job) === '실행 중' || !target.confirm(job.name+' 작업을 지금 실행할까요?')) return;
                 if (!pending.size) feedback.replaceChildren();
                 pending.add(job.name);
                 const notice = el('div', {}, caption(job.name+' 실행 요청 중…'));
@@ -130,7 +129,7 @@
                     await api('/admin/jobs/'+encodeURIComponent(job.name), 'POST');
                     notice.replaceChildren(caption(job.name+' 실행 요청을 처리했습니다.'));
                 } catch (error) {
-                    notice.replaceChildren(badge('실행 요청 실패', 'is-bad'), ' '+job.name+' · '+error.message);
+                    notice.replaceChildren(badge('실행 요청 실패', 'bad'), ' '+job.name+' · '+error.message);
                 } finally {
                     if (body.isConnected) await load();
                     pending.delete(job.name);
@@ -243,7 +242,7 @@
                     button('다시 조회', () => load(code)))
                 : row(el('h3', {}, '최근 기록'), caption('요청 ID를 누르면 해당 요청의 단계별 기록을 볼 수 있습니다.')));
             const storage = caption('현재 서버의 버퍼 초과 '+dropped+'건 · 저장 실패 배치에 포함된 단계 '+storageErrors+'건');
-            if (dropped || storageErrors) body.append(row(badge('기록 누락 가능', 'is-warn'), storage));
+            if (dropped || storageErrors) body.append(row(badge('기록 누락 가능', 'warn'), storage));
             else body.append(storage);
             if (!steps.length) {
                 body.append(empty('기록이 없습니다. 저장까지 15초 이상 걸릴 수 있습니다.'));
@@ -256,14 +255,14 @@
             body.append(table(headers, steps.map(step => {
                 const fields = code ? [step.stage, '+'+(step.startedAt-start)+'ms']
                     : [choose(step.traceId), time(step.startedAt), step.stage];
-                const tone = failed(step) ? 'is-bad' : step.result === 'RETRY' ? 'is-warn' : step.result === 'OK' ? 'is-good' : '';
+                const tone = failed(step) ? 'bad' : step.result === 'RETRY' ? 'warn' : step.result === 'OK' ? 'good' : '';
                 return [...fields, badge(step.result, tone), step.elapsedMs+'ms'];
             })));
         }
         async function load(code) {
             if (code && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)) {
                 id.setAttribute('aria-invalid', 'true');
-                hint.replaceChildren(badge('요청 ID 형식을 확인해 주세요.', 'is-bad'), ' X-Study-Request의 36자 값을 입력하세요.');
+                hint.replaceChildren(badge('요청 ID 형식을 확인해 주세요.', 'bad'), ' X-Study-Request의 36자 값을 입력하세요.');
                 id.focus();
                 return;
             }
@@ -292,5 +291,5 @@
             el('div', {class:'ops-tools'}, id, button('조회', search, 'primary'), button('최근 50단계', () => load(''))),
             hint, caption('24시간 · Outbox 연동 요청과 API 오류 중심 · ID당 최대 250단계 · WebSocket 성공은 서버 전송 기준입니다.'), body);
     }
-    window.adminDiagnostics = {resources: history, jobs, traces};
-})();
+    return {resources: history, jobs, traces};
+}

@@ -56,7 +56,7 @@ class StudioSecurityTest {
                 .andExpect(content().string(not(containsString("data-admin-console"))));
         mvc.perform(get("/studio").with(user(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-admin-console")))
-                .andExpect(content().string(not(containsString("/js/admin/operations.js"))));
+                .andExpect(content().string(not(containsString("/js/admin/operations.mjs"))));
         mvc.perform(get("/api/studio/admin/ops").with(user(me))).andExpect(status().isForbidden());
     }
 

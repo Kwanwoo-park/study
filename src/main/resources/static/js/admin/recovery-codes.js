@@ -40,17 +40,14 @@
         error.textContent = result.message || '페이지를 새로고침하고 관리자 로그인을 확인해 주세요.';
     }
 
-    async function updateAuth(path, method, body) {
+    async function updateAuth(path, method, jsonBody) {
         if (pending) return;
         setBusy(true);
         error.textContent = '';
         try {
-            const options = {method, cache: 'no-store'};
-            if (body) {
-                options.headers = {'Content-Type': 'application/json'};
-                options.body = JSON.stringify(body);
-            }
-            const response = await fetch(path, options);
+            const options = {method, cache: 'no-store', jsonBody};
+            if (jsonBody) options.headers = {'Content-Type': 'application/json'};
+            const response = await StudyClient.request(path, options);
             if (leaving) return;
             if (!response.ok) {
                 report(await response.json());
@@ -122,7 +119,7 @@
         setBusy(true);
         error.textContent = '';
         try {
-            const response = await fetch('/api/admin/recovery-codes', {
+            const response = await StudyClient.request('/api/admin/recovery-codes', {
                 method: discard ? 'DELETE' : 'POST', cache: 'no-store'
             });
             if (!response.ok) {

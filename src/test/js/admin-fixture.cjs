@@ -14,6 +14,11 @@ function run(globals, ...scripts) {
     return context;
 }
 
+function setupOperations(globals) {
+    globals.window = globals;
+    return run(globals, 'core/client', 'core/ui', 'studio/kit');
+}
+
 // Only the DOM operations exercised by the admin pages. Never interpret response data as HTML.
 class Element {
     children = [];
@@ -48,4 +53,4 @@ function templateElements(page, prefix) {
     return Object.fromEntries([...html.matchAll(ids)].map(match => [match[1], new Element()]));
 }
 
-module.exports = {Element, run, templateElements, tick};
+module.exports = {Element, run, setupOperations, templateElements, tick};

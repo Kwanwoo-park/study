@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {Element, run, tick} = require('./admin-fixture.cjs');
+const {Element, setupOperations, tick} = require('./admin-fixture.cjs');
+const {createStatistics} = require('../../main/resources/static/js/admin/ops-statistics.mjs');
 
 test('refresh retains filters and the latest results while a failed refresh is retried', async () => {
     const route = {calls:5, failed:1, limited:0, averageMs:9, p95:12, p99:30};
@@ -19,10 +20,9 @@ test('refresh retains filters and the latest results while a failed refresh is r
             return new Promise(resolve => { finish = resolve; });
         }
     };
-    context.window = context;
-    run(context, 'studio/kit', 'admin/ops-statistics');
+    setupOperations(context);
     const root = new Element();
-    root.append(...await context.adminStatistics.performance());
+    root.append(...await createStatistics(context).performance());
     const nodes = node => [node, ...node.children.filter(n => n instanceof Element).flatMap(nodes)];
     const field = label => nodes(root).find(n => n.attributes['aria-label'] === label);
     const refresh = nodes(root).find(n => n.onclick && n.textContent === '새로고침');

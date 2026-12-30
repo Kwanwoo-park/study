@@ -1,4 +1,5 @@
 const {test} = require('node:test');
+const {mountEventLogs} = require('../../main/resources/static/js/admin/event-logs.mjs');
 const assert = require('node:assert/strict');
 const {Element, run, templateElements, tick} = require('./admin-fixture.cjs');
 
@@ -7,13 +8,14 @@ function setup(respond, search = '') {
     elements.hours.value = '24';
     elements.detail.showModal = () => elements.detail.open = true;
     elements.detail.close = () => { elements.detail.open = false; elements.detail.trigger('close'); };
-    const calls = [], options = []; let interval;
+    const calls = [], options = [], timers = new Set();
+    const lifecycle = new EventTarget();
     const document = {hidden:false, getElementById:id => elements[id.replace('event-','')], createElement:() => new Element()};
-    const context = {document, window:{location:{search}, addEventListener(){}}, URLSearchParams, AbortController,
-        setInterval: fn => {interval = fn; return 1;}, clearInterval(){},
+    const context = {document, AbortController, location:{search}, addEventListener: lifecycle.addEventListener.bind(lifecycle),
+        setInterval(fn) { const timer = {fn}; timers.add(timer); return timer; }, clearInterval: timer => timers.delete(timer),
         fetch:async (url, requestOptions) => {calls.push(url); options.push(requestOptions); return respond(url, calls.length);} };
-    run(context, 'admin/event-logs');
-    return {elements,calls,options,document,refresh:() => interval()};
+    mountEventLogs(run(context, 'core/client', 'core/ui'));
+    return {elements,calls,options,document,lifecycle,timers,refresh:() => timers.forEach(timer => timer.fn())};
 }
 const response = (entries=[], nextBeforeId=null) => ({ok:true,status:200,json:async()=>({entries,nextBeforeId,retentionDays:7,diagnostics:{enabled:true}})});
 
@@ -42,4 +44,23 @@ test('Redis link filters logs, loading details pauses refresh and preserves list
     assert.equal(app.elements.detail.open,false); assert.equal(row.focused,true);
     assert.equal(app.elements.list.children[0],row);
     app.refresh(); await tick(); assert.equal(app.calls.length,3);
+});
+
+test('monitor restores exactly one polling interval after a cached page returns', async () => {
+    const app = setup(() => response());
+    await tick();
+    app.elements.auto.checked = true;
+    app.lifecycle.dispatchEvent(new Event('pagehide'));
+    assert.equal(app.timers.size, 0);
+    for (let i = 0; i < 2; i++) {
+        app.lifecycle.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+    }
+    assert.equal(app.timers.size, 1);
+    app.document.hidden = true;
+    app.refresh();
+    assert.equal(app.calls.length, 1);
+    app.document.hidden = false;
+    app.refresh();
+    await tick();
+    assert.equal(app.calls.length, 2);
 });

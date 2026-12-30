@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {Element, run, tick} = require('./admin-fixture.cjs');
+const {Element, setupOperations, tick} = require('./admin-fixture.cjs');
+const {createWorkReview} = require('../../main/resources/static/js/admin/work-review.mjs');
 
 const data = {
     waiting: [
@@ -13,10 +14,10 @@ const data = {
 
 function setup(fetch, confirm = () => true) {
     const context = {fetch, confirm, document: {createElement: () => new Element()}};
-    context.window = context;
-    run(context, 'studio/kit', 'admin/work-review');
+    setupOperations(context);
     const root = new Element();
-    root.append(...context.adminWorkReview());
+    const render = createWorkReview(context);
+    root.append(...render());
     const walk = node => node instanceof Element ? [node, ...node.children.flatMap(walk)] : [];
     return {root, find: test => walk(root).find(test)};
 }

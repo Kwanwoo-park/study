@@ -20,9 +20,9 @@ function setup(respond) {
         fetch: async url => {
             calls.push(url);
             const body = respond(url);
-            return {ok: body !== null, json: async () => body};
+            return {ok: body !== null, status: body === null ? 403 : 200, json: async () => body};
         }};
-    run(context, 'admin/system-details');
+    run(context, 'core/client', 'admin/system-details');
     return {context, elements, calls};
 }
 

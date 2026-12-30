@@ -12,7 +12,7 @@ function historyPage(ips, fetch) {
     run({
         document: {querySelectorAll: selector => selector.includes('[data-request-group]') ? rows : []},
         fetch,
-    }, 'common/read', 'admin/system-incident-history');
+    }, 'core/client', 'admin/system-incident-history');
     return rows;
 }
 
@@ -64,7 +64,7 @@ test('incident history acknowledges one or all records and reloads the current f
             requests.push([url, options.method]);
             return {ok, json: async () => ok ? {result: 1} : {result: -1, message: '확인 처리 실패'}};
         },
-    }, 'admin/system-incident-history');
+    }, 'core/client', 'admin/system-incident-history');
     await all.click();
     assert.equal(requests.length, 0);
     await single.click();
@@ -88,13 +88,15 @@ test('automatic admin reads wait for Retry-After and retry at most once', async 
     const delays = [];
     const limited = {status: 429, headers: new Map([['Retry-After', '1']])};
     const unavailable = {status: 503};
-    const responses = [limited, limited, unavailable];
+    const responses = [limited, limited, unavailable, limited];
     const context = run({
         fetch: async () => responses.shift(),
         setTimeout(callback, delay) { delays.push(delay); callback(); }
-    }, 'common/read');
+    }, 'core/client', 'common/read');
     assert.equal(await context.fetchRead('/api/admin/report'), limited);
     assert.equal(await context.fetchRead('/api/admin/report'), unavailable);
+    assert.equal(await context.StudyClient.request('/api/admin/system/incidents/1/acknowledge',
+        {method: 'PATCH', retryBurst: true}), limited);
     assert.deepEqual(delays, [1000]);
     assert.equal(responses.length, 0);
 });

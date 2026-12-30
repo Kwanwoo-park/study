@@ -1,4 +1,5 @@
 const {test} = require('node:test');
+const {mountKafka} = require('../../main/resources/static/js/admin/kafka-operations.mjs');
 const assert = require('node:assert/strict');
 const {Element, run, templateElements, tick} = require('./admin-fixture.cjs');
 
@@ -9,14 +10,15 @@ function setup(respond, overview = {observedAt: null, totalLag: null, warnings: 
     elements['auto-refresh'].checked = true;
     const calls = []; let interval;
     const document = {hidden: false, getElementById: id => elements[id.replace('kafka-', '')], createElement: () => new Element()};
-    const context = {document, window: {addEventListener(){}, confirm: () => true}, URLSearchParams,
+    const context = {document, addEventListener(){}, confirm: () => true,
         setInterval: fn => { interval = fn; return 1; }, clearInterval(){},
         fetch: async (url, options) => {
             calls.push({url, options});
             if (url.endsWith('/overview')) return response(overview);
             return respond(url, options);
         }};
-    run(context, 'common/keyboard-search', 'admin/kafka-operations');
+    context.window = context;
+    mountKafka(run(context, 'core/client', 'core/ui', 'common/keyboard-search'));
     return {elements, calls, refresh: () => interval()};
 }
 

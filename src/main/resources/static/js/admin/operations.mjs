@@ -1,10 +1,15 @@
-(() => {
+import {createRouter} from '../core/router.mjs';
+import {createAuditHistory} from './audit-history.mjs';
+import {createDiagnostics} from './diagnostics.mjs';
+import {createStatistics} from './ops-statistics.mjs';
+import {createWorkReview} from './work-review.mjs';
+import {opsComponents, at, incidents} from './ops-components.mjs';
+
+export function mountOperations(target) {
+    const {Study, document, location} = target;
     const {api, el, row, panel, button, caption, field} = Study;
-    const title = name => el('h2', {}, name);
-    const at = stamp => stamp ? stamp.slice(0, 19).replace('T', ' ') : '—';
-    const badge = (value, tone) => el('span', {class:'ops-badge is-' + tone}, value);
+    const {title, badge} = opsComponents(Study);
     const labels = {club:'옥상 클럽 전체', cinema:'상영회', videos:'영상 기록·참여', groups:'그룹 할 일·고정', sharing:'메모 폴더·공유'};
-    const incidents = '/admin/system/incidents';
 
     function signal(label, count, href, unit='건') {
         return el(href ? 'a' : 'div', {href, class: count ? 'ops-attention' : ''},
@@ -50,7 +55,7 @@
                 const control = button(action, async () => {
                     if (updating || blocked) return;
                     const note = name === 'club' && enabled ? ' 상영회도 함께 중지됩니다.' : '';
-                    if (!confirm(text + ' 기능을 ' + action + '할까요?' + note)) return;
+                    if (!target.confirm(text + ' 기능을 ' + action + '할까요?' + note)) return;
                     updating = true;
                     feedback.dataset.state = 'pending';
                     feedback.textContent = text + ' 설정을 변경하고 있습니다…';
@@ -100,6 +105,9 @@
         function edited() {
             const values = {message:message.value, start:start.value, end:end.value};
             draft = changed(values) ? {base:draft?.base || original, values} : null;
+            showDraft();
+        }
+        function showDraft() {
             reset.hidden = !draft;
             for (const input of Object.values(inputs)) {
                 input.removeAttribute('aria-invalid');
@@ -111,7 +119,8 @@
                 : '저장하지 않은 변경 사항이 있습니다.';
         }
         for (const input of Object.values(inputs)) input.oninput = edited;
-        edited();
+        if (draft && !changed(draft.values)) draft = null;
+        showDraft();
         function invalid(input, reason) {
             feedback.dataset.state = 'error';
             feedback.textContent = reason;
@@ -129,23 +138,25 @@
             if (!Number.isFinite(ends)) return invalid(end, '점검 종료 시각을 선택하세요.');
             if (ends <= begins) return invalid(end, '종료 시각은 시작 시각보다 늦어야 합니다.');
             if (ends <= Date.now()) return invalid(end, '종료 시각은 현재 시각보다 늦어야 합니다.');
-            if (draft && changed(draft.base) && !confirm('편집 중 서버의 점검 일정이 바뀌었습니다. 최신 일정을 덮어쓸까요?')) return;
+            if (draft && changed(draft.base) && !target.confirm('편집 중 서버의 점검 일정이 바뀌었습니다. 최신 일정을 덮어쓸까요?')) return;
             const notice = begins <= Date.now() ? '지금부터 쓰기가 중지됩니다.' : '예약 시각부터 쓰기가 중지됩니다.';
-            if (confirm(at(value.start) + ' ~ ' + at(value.end) + ' (한국 시간)\n' + value.message + '\n' + notice + ' 저장할까요?')) {
+            if (target.confirm(at(value.start) + ' ~ ' + at(value.end) + ' (한국 시간)\n' + value.message + '\n' + notice + ' 저장할까요?')) {
                 await change('PUT', value);
             }
         }, 'primary');
         const stop = button(cancel, async () => {
             const note = draft ? '저장하지 않은 수정 사항도 삭제됩니다. ' : '';
-            if (confirm(note + (plan.active ? '점검을 종료하고 회원의 쓰기를 재개할까요?' : '예약된 점검을 취소할까요?'))) {
+            if (target.confirm(note + (plan.active ? '점검을 종료하고 회원의 쓰기를 재개할까요?' : '예약된 점검을 취소할까요?'))) {
                 await change('DELETE');
             }
         }, 'danger');
         async function change(method, value) {
+            const submitted = draft;
             const controls = [save, stop, reset, ...Object.values(inputs)];
             controls.forEach(control => control.disabled = true);
             try {
                 await api('/admin/maintenance', method, value);
+                if (draft !== submitted) return;
                 draft = null;
                 scheduleNotice = method === 'DELETE' ? (plan.active ? '점검을 종료했습니다.' : '예약을 취소했습니다.') : '점검 일정을 저장했습니다.';
                 if (save.isConnected) await render();
@@ -173,44 +184,45 @@
 
     const root = document.getElementById('admin-operations');
     const links = document.querySelectorAll('.admin-ops-links a');
+    const diagnostics = createDiagnostics(target);
     const pages = {
-        overview: async () => overview(await api('/admin/ops/overview')),
-        review: () => window.adminWorkReview(),
-        audits: () => window.adminAuditHistory(),
-        performance: () => window.adminStatistics.performance(),
-        usage: () => window.adminStatistics.usage(),
-        resources: () => [window.adminDiagnostics.resources()],
-        jobs: filter => [window.adminDiagnostics.jobs(filter)],
-        traces: () => [window.adminDiagnostics.traces()]
+        overview: () => api('/admin/ops/overview'),
+        review: createWorkReview(target),
+        audits: createAuditHistory(target),
+        ...createStatistics(target),
+        resources: () => [diagnostics.resources()],
+        jobs: filter => [diagnostics.jobs(filter)],
+        traces: () => [diagnostics.traces()]
     };
-    let revision = 0;
-    async function render(event) {
-        const requested = location.hash.slice(1) || (new URLSearchParams(location.search).has('trace') ? 'traces' : '');
-        const failedJobs = requested === 'jobs/failed';
-        const tab = failedJobs ? 'jobs' : Object.hasOwn(pages, requested) ? requested : 'overview';
-        const ticket = ++revision;
-        for (const link of links) {
-            if (link.hash === '#' + tab) link.setAttribute('aria-current', 'page');
-            else link.removeAttribute('aria-current');
-        }
-        root.replaceChildren(el('p', {class:'ops-empty', role:'status'}, '불러오는 중…'));
-        try {
-            const nodes = await pages[tab](failedJobs ? 'failed' : '');
-            if (ticket !== revision) return;
-            root.replaceChildren(...nodes);
-            if (event?.type === 'hashchange') {
-                const heading = root.querySelector('h2');
-                heading?.setAttribute('tabindex', '-1');
-                heading?.focus({preventScroll:true});
-                heading?.scrollIntoView({block:'nearest'});
+    const render = createRouter({
+        target, root,
+        resolve() {
+            const requested = location.hash.slice(1) || (new URLSearchParams(location.search).has('trace') ? 'traces' : '');
+            if (requested === 'jobs/failed') return {tab:'jobs', filter:'failed'};
+            return {tab:Object.hasOwn(pages, requested) ? requested : 'overview', filter:''};
+        },
+        pending({tab}) {
+            for (const link of links) {
+                if (link.hash === '#' + tab) link.setAttribute('aria-current', 'page');
+                else link.removeAttribute('aria-current');
             }
-        } catch (error) {
-            if (ticket === revision) {
-                if (error.status === 401 || error.status === 403) draft = null;
-                root.replaceChildren(panel(el('p', {role:'alert'}, error.message), button('다시 시도', render)));
-            }
+            return [el('p', {class:'ops-empty', role:'status'}, '불러오는 중…')];
+        },
+        load: ({tab, filter}) => pages[tab](filter),
+        view: (data, {tab}) => tab === 'overview' ? overview(data) : data,
+        after(_, event) {
+            if (event?.type !== 'hashchange') return;
+            const heading = root.querySelector('h2');
+            heading?.setAttribute('tabindex', '-1');
+            heading?.focus({preventScroll:true});
+            heading?.scrollIntoView({block:'nearest'});
+        },
+        error(error) {
+            if (error.status === 401 || error.status === 403) draft = null;
+            return [panel(el('p', {role:'alert'}, error.message), button('다시 시도', render))];
         }
-    }
-    window.addEventListener('hashchange', render);
-    render();
-})();
+    });
+    return render();
+}
+
+if (typeof window !== 'undefined') mountOperations(window);

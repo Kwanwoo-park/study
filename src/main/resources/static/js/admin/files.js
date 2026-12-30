@@ -33,7 +33,7 @@
     }
 
     async function getJson(url) {
-        const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
+        const response = await StudyClient.request(url, {credentials: 'same-origin', cache: 'no-store'});
         const body = await response.json().catch(() => null);
         if (!response.ok) throw new Error(errorMessage(response.status, body));
         if (!body) throw new Error('서버 응답을 확인할 수 없습니다. 다시 로그인해 주세요.');
