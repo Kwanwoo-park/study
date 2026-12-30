@@ -33,10 +33,7 @@
     margin-bottom: 1rem;
 }
 
-.icon[src$="ic_favorite.png"] { opacity: 1; filter: brightness(0) saturate(100%) invert(43%) sepia(85%) saturate(1129%) hue-rotate(322deg) brightness(98%); }
-
-body.dark-mode .icon[src$="ic_chat_black.png"],
-body.dark-mode .icon[src$="ic_favorite_border.png"] {
+body.dark-mode .icon[src$="ic_chat_black.png"] {
     filter: invert(1);
 }
 
