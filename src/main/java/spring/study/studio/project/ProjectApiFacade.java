@@ -3,8 +3,10 @@ package spring.study.studio.project;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.entity.Board;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.time.ServiceTime;
@@ -69,11 +71,32 @@ public class ProjectApiFacade {
     public record Position(long adjacent) {}
     public record Candidate(long id, String body, LocalDate due) {}
     public record NewCard(String body, LocalDate due, Long assignee) {}
-    public record Move(String state, String from, long revision) {}
+    public record Move(String state, String from, long revision) {
+        private String label() {
+            return switch (state) {
+                case "DOING" -> "진행 중";
+                case "DONE" -> "완료";
+                default -> "예정";
+            };
+        }
+    }
     public record Attach(String kind, long sourceId) {}
     public record Summary(long id, String title, String room, boolean archived) {}
     public record Card(long id, long taskId, String body, String state, LocalDate due, String assignee,
-                       boolean editable, boolean removable, long revision, long itemRevision, String description, long assigneeId) {}
+                       boolean editable, boolean removable, long revision, long itemRevision, String description, long assigneeId) {
+        private static Card personal(ProjectItem item, Member me) {
+            Todo todo = item.todo;
+            return new Card(item.id, todo.getId(), todo.getContent(), item.taskState(), todo.getDueDate(), me.getName(),
+                    true, true, item.revision, item.revision, item.description, me.getId());
+        }
+
+        private static Card shared(ProjectItem item, Member me, boolean removable) {
+            RoomCollaboration.Task task = RoomCollaboration.Task.of(item.roomTask, me);
+            return new Card(item.id, task.id(), task.body(), task.state(), task.due(), task.assignee(),
+                    task.editable(), removable || task.removable(), task.revision(), item.revision,
+                    item.description, task.assigneeId());
+        }
+    }
     public record Link(long id, String kind, long sourceId, String title, boolean removable) {}
     public record Details(long id, String title, String body, String room, boolean manage, long revision,
                           List<RoomAccess.Person> people, List<Card> cards, List<Link> links, boolean archived) {}
@@ -98,36 +121,37 @@ public class ProjectApiFacade {
 
     @Transactional(readOnly = true)
     public Details detail(Member me, long id) {
-        WorkProject p = access(me, id, false);
-        List<RoomAccess.Person> people = p.room != null
-                ? rooms.people(p.room) : List.of(new RoomAccess.Person(me.getId(), me.getName()));
-        boolean manager = p.managedBy(me);
+        WorkProject project = access(me, id, false);
+        List<RoomAccess.Person> people = project.room != null
+                ? rooms.people(project.room) : List.of(new RoomAccess.Person(me.getId(), me.getName()));
+        boolean manager = project.managedBy(me);
         List<Card> cards = new ArrayList<>();
         List<Link> links = new ArrayList<>();
-        List<ProjectItem> items = em.createQuery("""
+        for (ProjectItem item : items(project)) {
+            boolean removable = manager || item.author.getId().equals(me.getId());
+            if (item.todo != null) {
+                cards.add(Card.personal(item, me));
+            } else if (item.roomTask != null) {
+                cards.add(Card.shared(item, me, removable));
+            } else if (item.memo != null && project.room == null && item.memo.getOwner().getId().equals(me.getId())) {
+                links.add(new Link(item.id, "MEMO", item.memo.getId(), item.memo.getTitle(), removable));
+            } else if (item.board != null && visibility.canViewBoard(item.board, me)) {
+                String content = Objects.requireNonNullElse(item.board.getContent(), "");
+                String title = content.lines().findFirst().orElse("게시글");
+                links.add(new Link(item.id, "BOARD", item.board.getId(), title, removable));
+            }
+        }
+        String roomId = project.room == null ? null : project.room.getRoomId();
+        return new Details(project.id, project.title, project.body, roomId, manager, project.revision, people,
+                cards, links, project.archived);
+    }
+
+    private List<ProjectItem> items(WorkProject project) {
+        return em.createQuery("""
                 select i from ProjectItem i left join fetch i.todo left join fetch i.roomTask t
                 left join fetch t.assignee left join fetch i.memo left join fetch i.board
                 where i.project=:p order by case when i.priorityOrder=0 then i.id else i.priorityOrder end,i.id
-                """, ProjectItem.class).setParameter("p", p).getResultList();
-        for (ProjectItem i : items) {
-            boolean remove = manager || i.author.getId().equals(me.getId());
-            if (i.todo != null) {
-                Todo t = i.todo;
-                cards.add(new Card(i.id, t.getId(), t.getContent(), i.taskState(), t.getDueDate(), me.getName(),
-                        true, true, i.revision, i.revision, i.description,me.getId()));
-            } else if (i.roomTask != null) {
-                RoomCollaboration.Task t = RoomCollaboration.Task.of(i.roomTask, me);
-                cards.add(new Card(i.id, t.id(), t.body(), t.state(), t.due(), t.assignee(),
-                        t.editable(), remove || t.removable(), t.revision(),i.revision,i.description,t.assigneeId()));
-            } else if (i.memo != null && p.room == null && i.memo.getOwner().getId().equals(me.getId())) {
-                links.add(new Link(i.id, "MEMO", i.memo.getId(), i.memo.getTitle(), remove));
-            } else if (i.board != null && visibility.canViewBoard(i.board, me)) {
-                String value = Objects.requireNonNullElse(i.board.getContent(), "");
-                links.add(new Link(i.id, "BOARD", i.board.getId(), value.lines().findFirst().orElse("게시글"), remove));
-            }
-        }
-        return new Details(p.id, p.title, p.body, p.room == null ? null : p.room.getRoomId(),
-                manager, p.revision, people, cards, links, p.archived);
+                """, ProjectItem.class).setParameter("p", project).getResultList();
     }
 
     public long create(Member me, Create input) {
@@ -142,19 +166,7 @@ public class ProjectApiFacade {
         p.requestKey = input.key.toString();
         List<TemplatePlan.Step> steps = List.of();
         if (input.templateId != null || input.shareKey != null) {
-            require(input.room == null && (input.templateId == null || input.shareKey == null), "개인 프로젝트로 복제해 주세요.");
-            TemplateLibrary.Document doc;
-            if (input.templateId != null) {
-                doc = templates.own(me, input.templateId);
-                if (input.templateRevision != null) checkRevision(doc.revision(), input.templateRevision);
-            } else {
-                // A purchase keeps its source id even after the seller rotates or revokes the public URL.
-                TemplateLibrary.Offer offer = templates.offerForCopy(me, input.shareKey);
-                doc = new TemplateLibrary.Document(offer.title(), offer.body(), offer.revision());
-                if (offer.sourceId() > 0) em.createQuery("""
-                        update PlanTemplate t set t.copies=t.copies+1 where t.id=:id and t.owner<>:me
-                        """).setParameter("id",offer.sourceId()).setParameter("me",me).executeUpdate();
-            }
+            TemplateLibrary.Document doc = templateForCopy(me, input);
             TemplatePlan plan = TemplatePlan.read(doc.body(), input.start != null ? input.start : ServiceTime.today());
             p.title = doc.title();
             p.body = plan.notes();
@@ -167,6 +179,24 @@ public class ProjectApiFacade {
         em.persist(p);
         for (TemplatePlan.Step step : steps) personalCard(p, me, step.body(), step.due());
         return p.id;
+    }
+
+    private TemplateLibrary.Document templateForCopy(Member me, Create input) {
+        require(input.room == null && (input.templateId == null || input.shareKey == null), "개인 프로젝트로 복제해 주세요.");
+        if (input.templateId != null) {
+            TemplateLibrary.Document doc = templates.own(me, input.templateId);
+            if (input.templateRevision != null) checkRevision(doc.revision(), input.templateRevision);
+            return doc;
+        }
+
+        // A purchase keeps its source id even after the seller rotates or revokes the public URL.
+        TemplateLibrary.Offer offer = templates.offerForCopy(me, input.shareKey);
+        if (offer.sourceId() > 0) {
+            em.createQuery("""
+                    update PlanTemplate t set t.copies=t.copies+1 where t.id=:id and t.owner<>:me
+                    """).setParameter("id", offer.sourceId()).setParameter("me", me).executeUpdate();
+        }
+        return new TemplateLibrary.Document(offer.title(), offer.body(), offer.revision());
     }
 
     private String notes(String body) {
@@ -229,21 +259,25 @@ public class ProjectApiFacade {
     public void move(Member me, long id, long itemId, Move move) {
         require(move.state != null && Set.of("OPEN", "DOING", "DONE").contains(move.state), "진행 상태를 확인해 주세요.");
         WorkProject project = access(me, id, true);
-        ProjectItem i = item(project, itemId);
-        if (i.todo != null) {
-            em.refresh(i.todo, LockModeType.PESSIMISTIC_WRITE);
-            checkRevision(i.revision, move.revision);
-            if (!i.taskState().equals(move.from)) throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT, "할 일이 변경됐어요. 다시 열어 주세요.");
-            i.todo.changeCompleted(move.state.equals("DONE"));
-            i.doing = move.state.equals("DOING");
+        ProjectItem item = item(project, itemId);
+        if (item.todo != null) {
+            movePersonalCard(item, move);
         } else {
-            RoomCollaboration.Task t = RoomCollaboration.Task.of(found(i.roomTask), me);
-            tasks.edit(me, t.id(), new TaskChange(t.body(), t.assigneeId(), t.due(), move.state, move.revision))
-                    .ifPresent(n -> n.deliver(notifications));
+            RoomCollaboration.Task task = RoomCollaboration.Task.of(found(item.roomTask), me);
+            TaskChange change = new TaskChange(task.body(), task.assigneeId(), task.due(), move.state, move.revision);
+            tasks.edit(me, task.id(), change).ifPresent(notice -> notice.deliver(notifications));
         }
-        log(project,me, "상태 변경 · " + i.taskTitle()
-                + " → " + switch (move.state) { case "DOING" -> "진행 중"; case "DONE" -> "완료"; default -> "예정"; });
+        log(project, me, "상태 변경 · " + item.taskTitle() + " → " + move.label());
+    }
+
+    private void movePersonalCard(ProjectItem item, Move move) {
+        em.refresh(item.todo, LockModeType.PESSIMISTIC_WRITE);
+        checkRevision(item.revision, move.revision);
+        if (!item.taskState().equals(move.from)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "할 일이 변경됐어요. 다시 열어 주세요.");
+        }
+        item.todo.changeCompleted(move.state.equals("DONE"));
+        item.doing = move.state.equals("DOING");
     }
 
     private static final String PERSONAL = """
@@ -353,13 +387,15 @@ public class ProjectApiFacade {
     }
 
     public void position(Member me, long id, long itemId, Position input) {
-        WorkProject p = access(me,id,true);
-        ProjectItem a = item(p,itemId);
-        ProjectItem b = item(p,input.adjacent);
-        allowed(a.todo != null && b.todo != null || a.roomTask != null && b.roomTask != null && p.managedBy(me));
-        require(a.taskState().equals(b.taskState()), "같은 상태의 카드만 순서를 바꿀 수 있어요.");
-        a.swapPosition(b);
-        log(p, me, "카드 순서 변경");
+        WorkProject project = access(me, id, true);
+        ProjectItem current = item(project, itemId);
+        ProjectItem adjacent = item(project, input.adjacent);
+        boolean personal = current.todo != null && adjacent.todo != null;
+        boolean shared = current.roomTask != null && adjacent.roomTask != null;
+        allowed(personal || (shared && project.managedBy(me)));
+        require(current.taskState().equals(adjacent.taskState()), "같은 상태의 카드만 순서를 바꿀 수 있어요.");
+        current.swapPosition(adjacent);
+        log(project, me, "카드 순서 변경");
     }
 
     @Transactional(readOnly = true)

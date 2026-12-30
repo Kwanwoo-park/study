@@ -1,3 +1,5 @@
+import {compareLines} from './line-diff.mjs';
+
 export function createProjects(env, {store, link, title}) {
     const {Study, location} = env;
     const {api,el,button,row,panel,caption,field,select,dialog,notify}=Study;
@@ -7,40 +9,6 @@ export function createProjects(env, {store, link, title}) {
     const states=[['OPEN','예정'],['DOING','진행 중'],['DONE','완료']];
     const bodyField=(value='')=>el('textarea',{class:'note-body',maxlength:20000,'aria-label':'내용',
         placeholder:'한 줄에 한 블록씩 입력하세요. /를 누르면 블록을 선택할 수 있어요.'},value);
-
-    // Align matching lines. Bound the matrix for long notes and still preserve matching edges.
-    function compareLines(first,second) {
-        const a=first?first.split('\n'):[], b=second?second.split('\n'):[];
-        let i=0,j=0,m=a.length,n=b.length;
-        const parts=[], merged=[];
-        function emit(kind,lines) {
-            if(!lines.length)return;
-            parts.push({kind,text:lines.join('\n')});
-            merged.push(...lines);
-        }
-        while(i<m && j<n && a[i]===b[j]){i++;j++;}
-        emit(0,a.slice(0,i));
-        while(m>i && n>j && a[m-1]===b[n-1]){m--;n--;}
-        const width=n-j+1, size=(m-i+1)*width, offset=i*width+j;
-        const cells=size<=250000?new Uint16Array(size):null;
-        const at=(x,y)=>x*width+y-offset;
-        if(cells)for(let x=m-1;x>=i;x--)for(let y=n-1;y>=j;y--)
-            cells[at(x,y)]=a[x]===b[y]?1+cells[at(x+1,y+1)]:Math.max(cells[at(x+1,y)],cells[at(x,y+1)]);
-        while(i<m || j<n) {
-            const start=i, other=j;
-            while(i<m && j<n && a[i]===b[j]){i++;j++;}
-            if(i>start){emit(0,a.slice(start,i));continue;}
-            while((i<m || j<n) && !(i<m && j<n && a[i]===b[j])) {
-                if(j===n || i<m && (!cells || cells[at(i+1,j)]>=cells[at(i,j+1)]))i++;
-                else j++;
-            }
-            emit(-1,a.slice(start,i));
-            if(i>start && j>other)merged.push('');
-            emit(1,b.slice(other,j));
-        }
-        emit(0,a.slice(m));
-        return {parts,merged:merged.join('\n')};
-    }
 
     function differences(first,second,left,right) {
         if(first===second)return caption('본문이 같아요.');
