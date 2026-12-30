@@ -101,14 +101,11 @@ export function rooftopVoice(send) {
                 call.checkingMic = false;
                 render();
             }
-            const response = await fetch('/api/chat/audio/ice-servers', {
+            const config = await StudyRTC.loadConfig({
                 credentials: 'same-origin', cache: 'no-store', signal: call.abort.signal,
             });
-            if (!response.ok) throw new Error();
-            const {iceServers} = await response.json();
             if (session !== call) return;
-            if (!Array.isArray(iceServers) || !iceServers.length) throw new Error();
-            call.config = {iceServers};
+            call.config = config;
             enqueue('voiceJoin', {round: call.round});
         } catch {
             if (session !== call) return;

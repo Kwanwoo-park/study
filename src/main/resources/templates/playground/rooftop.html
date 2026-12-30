@@ -2,6 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <script src="/js/common/web-write.js?v=20261225-approval"></script>
+    <th:block th:replace="~{fragments/common :: clientScripts}"></th:block>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f6f3e9" data-dark="#12141d">
@@ -197,10 +198,11 @@
     <div class="dialog-foot"><span id="report-status" role="status"></span><button type="button" id="report-send">관리자에게 신고</button></div>
 </dialog>
 <th:block th:replace="~{playground/battle :: battle}"></th:block>
-<script src="/js/studio/kit.js?v=20261219-collab"></script>
+<script src="/js/studio/kit.js?v=20261230-components"></script>
 <script src="/js/studio/cinema.js?v=20261229-review"></script>
-<script src="/js/studio/roof.js?v=20261222-simple"></script>
-<script type="module" src="/js/playground/rooftop.mjs?v=20261229-listen"></script>
+<script src="/js/studio/roof.js?v=20261230-components"></script>
+<script src="/js/common/rtc.js?v=20261230-rtc"></script>
+<script type="module" src="/js/playground/rooftop.mjs?v=20261230-rtc"></script>
 <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
 </body>
 </html>

@@ -9,7 +9,7 @@
     const bossQuest = 2;
     const furniture = () => [[0, '비우기'], ...data.shop.flatMap((item, index) =>
         item.owned && index >= firstFurniture ? [[index, item.icon]] : [])];
-    let session;
+    const session = StudyClient.latestRead();
     let tab='quests';
     let furnishing=0;
     let data;
@@ -86,7 +86,7 @@
         const visit=el('div'),entries=el('div');
         async function load() {
             const visitors=await api('/roof/guests');
-            entries.replaceChildren(...visitors.map(g=>row(g.name,caption(g.at.slice(0,16).replace('T',' ')),g.body||'방문',
+            entries.replaceChildren(...visitors.map(g=>row(g.name,caption(StudyUI.stamp(g.at)),g.body||'방문',
                 button('지우기',async()=>{await api('/roof/guests/'+g.id,'DELETE');await load();}))));
             if(!visitors.length) entries.append(caption('아직 방문 기록이 없어요.'));
         }
@@ -105,9 +105,7 @@
             heading('최근 방문과 방명록'),entries);
     }
     async function render(next=tab) {
-        session?.abort();
-        session=new AbortController();
-        const {signal}=session;
+        const signal = session.start();
         tab=next;
         const target=el('div');
         const name=heading('옥상 클럽');
@@ -132,10 +130,10 @@
     open.onclick=()=>{
         container.hidden=!container.hidden;
         open.setAttribute('aria-expanded',String(!container.hidden));
-        if(container.hidden) {session?.abort();container.replaceChildren();}
+        if(container.hidden) {session.cancel();container.replaceChildren();}
         else render().catch(notify);
     };
-    window.addEventListener('pagehide',()=>session?.abort());
+    window.addEventListener('pagehide',()=>session.cancel());
     window.addEventListener('roof-ready',()=>api(path).catch(()=>{}));
     if (new URLSearchParams(location.search).get('club') === 'watch') {
         window.addEventListener('roof-ready', () => {

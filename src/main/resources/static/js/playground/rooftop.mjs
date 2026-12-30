@@ -4,7 +4,7 @@ import {growthLog} from './growth.mjs?v=20261219-collab';
 import {movement} from './controls.mjs';
 import {wardrobe} from './wardrobe.mjs?v=20261219-collab';
 import {chatHistory} from './chat-history.mjs';
-import {rooftopVoice} from './voice.mjs?v=20261229-listen';
+import {rooftopVoice} from './voice.mjs?v=20261230-rtc';
 
 const el = id => document.getElementById(id);
 const canvas = el('world'), feedback = el('feedback'), joinState = el('join-state');

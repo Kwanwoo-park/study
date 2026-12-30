@@ -4,11 +4,13 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const code = readFileSync(join(__dirname, '../../main/resources/static/js/playground/voice.mjs'), 'utf8');
+const source = path => readFileSync(join(__dirname, '../../main/resources/static/js', path), 'utf8');
+const code = [source('core/client.js'), source('common/rtc.js'),
+    source('playground/voice.mjs').replace('export ', ''), 'rooftopVoice'].join('\n');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function room(mediaDevices) {
-    const elements = {}, peers = [], messages = [];
+    const elements = {}, peers = [], messages = [], requests = [];
     const document = {
         getElementById(id) {
             return elements[id] = {
@@ -20,7 +22,7 @@ function room(mediaDevices) {
         createElement() { return {play() { this.played = true; }, pause() {}, remove() {}}; }
     };
     class Peer {
-        constructor() { peers.push(this); this.iceGatheringState = 'complete'; }
+        constructor(config) { this.config = config; peers.push(this); this.iceGatheringState = 'complete'; }
         addTrack(track) { this.track = track; }
         addTransceiver(kind, options) { this.transceiver = [kind, options.direction]; }
         createOffer() { return {type: 'offer', sdp: 'a=candidate:1'}; }
@@ -29,15 +31,18 @@ function room(mediaDevices) {
         setRemoteDescription(desc) { this.remoteDescription = desc; }
         close() { this.closed = true; }
     }
-    const createVoice = vm.runInNewContext(code.replace('export ', '') + '\nrooftopVoice', {
+    const createVoice = vm.runInNewContext(code, {
         document, navigator: {mediaDevices}, window: {RTCPeerConnection: Peer}, RTCPeerConnection: Peer,
         MediaStream: class {constructor(tracks) {this.tracks = tracks;}},
         AbortController, clearTimeout, setTimeout, performance,
-        fetch: async () => ({ok: true, json: async () => ({iceServers: [{urls: 'stun:example.test'}]})})
+        fetch: async (url, options) => {
+            requests.push({url, options});
+            return Response.json({iceServers: [{urls: 'stun:example.test'}]});
+        }
     });
     const voice = createVoice((type, data) => messages.push({type, ...data}));
     voice.connect('b');
-    return {voice, peers, messages, elements};
+    return {voice, peers, messages, elements, requests};
 }
 
 test('missing or denied microphone still negotiates incoming audio and plays the remote track', async () => {
@@ -64,16 +69,25 @@ test('missing or denied microphone still negotiates incoming audio and plays the
 });
 
 test('listen button skips capture and answers using the existing audio section', async () => {
-    let requests = 0;
-    const {voice, peers, messages, elements} = room({getUserMedia() { requests++; }});
+    let captures = 0;
+    const {voice, peers, messages, elements, requests} = room({getUserMedia() { captures++; }});
     await elements['voice-listen'].click();
     voice.roster([{voiceId: 'a.1'}, {voiceId: 'b.1'}]);
     voice.signal({from: 'a.1', to: 'b.1', kind: 'offer', sdp: 'm=audio'});
     await tick();
-    assert.equal(requests, 0);
+    assert.equal(captures, 0);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, '/api/chat/audio/ice-servers');
+    const {signal, credentials, cache} = requests[0].options;
+    assert.equal(credentials, 'same-origin');
+    assert.equal(cache, 'no-store');
+    assert.equal(signal.aborted, false);
+    assert.equal(peers[0].config.iceServers[0].urls, 'stun:example.test');
     assert.equal(peers[0].transceiver, undefined);
     assert.equal(peers[0].track, undefined);
     assert.equal(messages[1].kind, 'answer');
+    voice.disconnect();
+    assert.equal(signal.aborted, true);
 });
 
 test('losing a working microphone keeps peers connected and switches to listening', async () => {
