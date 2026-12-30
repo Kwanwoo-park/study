@@ -4,8 +4,8 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/account/payments.js'), 'utf8');
-const moves = readFileSync(join(__dirname, '../../main/resources/static/js/account/moves.js'), 'utf8');
+const scripts = ['core/client.js', 'core/ui.js', 'account/moves.js', 'account/payments.js'].map(file =>
+    readFileSync(join(__dirname, '../../main/resources/static/js', file), 'utf8'));
 
 class Element {
     constructor(tag) {
@@ -60,7 +60,10 @@ async function open(search, responder, accounts = [checking], stored = new Map()
         },
         async fetch(path, config) {
             const endpoint = path.slice('/api/payments/'.length);
+            assert.equal(config.cache, 'no-store');
             if (config.body) {
+                assert.equal(config.method, 'POST');
+                assert.match(config.headers['Content-Type'], /^application\/json/);
                 assert.equal(config.headers['X-XSRF-TOKEN'], 'token');
                 requests.push({endpoint, body: JSON.parse(config.body)});
             }
@@ -69,8 +72,7 @@ async function open(search, responder, accounts = [checking], stored = new Map()
             return {ok: true, json: async () => data};
         }
     });
-    vm.runInContext(moves, context);
-    vm.runInContext(script, context);
+    for (const script of scripts) vm.runInContext(script, context);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(notice.textContent, '');
     return {root, requests, window, location};

@@ -96,6 +96,12 @@
 
     window.addEventListener('load', loadAccounts);
 
+    // Account endpoints use different result codes. Each action decides when to refresh.
+    async function accountRequest(path, options = {}) {
+        const response = await StudyClient.request('/api/account/' + path, {...options, credentials: 'include'});
+        return {ok: response.ok, data: await response.json()};
+    }
+
     async function loadAccounts() {
         if (isLoading) {
             return;
@@ -105,10 +111,7 @@
         body.innerHTML = '<div class="account-page-message">계좌를 불러오는 중입니다</div>';
 
         try {
-            const response = await fetch('/api/account/list', {
-                credentials: 'include',
-            });
-            const json = await response.json();
+            const {data: json} = await accountRequest('list');
 
             if (json.result < 0) {
                 alert(json.message || '다시 시도해주세요');
@@ -140,19 +143,18 @@
             const name = window.prompt(`${number} 계좌의 새 이름을 입력해 주세요.`, current.name || '')?.trim();
             if (name == null || name === current.name) return;
             if (!name || name.length > 100) return alert('계좌 이름은 1~100자로 입력해 주세요.');
-            path = '/api/account/change/name';
-            options = {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({account, name})};
+            path = 'change/name';
+            options = {method: 'PATCH', jsonBody: {account, name}};
         } else {
             if (!canDelete(current) || !window.confirm(`${number} 계좌를 삭제할까요? 삭제한 계좌는 복구할 수 없습니다.`)) return;
-            path = `/api/account/delete?account=${encodeURIComponent(account)}`;
+            path = `delete?account=${encodeURIComponent(account)}`;
             options = {method: 'DELETE'};
         }
 
         isLoading = true;
         try {
-            const response = await fetch(path, {...options, credentials: 'include', redirect: 'error'});
-            const data = await response.json();
-            if (!response.ok || !(data.result > 0)) return alert(data.message || '계좌를 변경하지 못했습니다.');
+            const {ok, data} = await accountRequest(path, {...options, redirect: 'error'});
+            if (!ok || !(data.result > 0)) return alert(data.message || '계좌를 변경하지 못했습니다.');
         } catch {
             return alert('계좌 변경 결과를 확인하지 못했습니다. 목록을 새로고침해 주세요.');
         } finally {
@@ -178,15 +180,7 @@
             const payload = buildAccountRequest(accountType);
             if (!payload) return;
 
-            const response = await fetch('/api/account/create', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8',
-                },
-                body: JSON.stringify(payload),
-                credentials: 'include',
-            });
-            const json = await response.json();
+            const {data: json} = await accountRequest('create', {method: 'POST', jsonBody: payload});
 
             if (json.result < 0) {
                 alert(json.message || '계좌 생성에 실패했습니다');
@@ -583,13 +577,12 @@
 
         isLoading = true;
         try {
-            const accountPath = `/api/account/${encodeURIComponent(account)}`;
+            const accountPath = encodeURIComponent(account);
             const params = new URLSearchParams({settlementAccount});
-            const previewResponse = await fetch(`${accountPath}/termination-preview?${params}`, {
-                credentials: 'include', cache: 'no-store'
+            const {ok: previewOk, data: preview} = await accountRequest(`${accountPath}/termination-preview?${params}`, {
+                cache: 'no-store'
             });
-            const preview = await previewResponse.json();
-            if (!previewResponse.ok || preview.result < 0) {
+            if (!previewOk || preview.result < 0) {
                 alert(preview.message || '정산액을 확인하지 못했습니다.');
                 return;
             }
@@ -604,16 +597,10 @@
             ].join('\n');
             if (!window.confirm(message)) return;
 
-            const response = await fetch(`${accountPath}/terminate`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8',
-                },
-                body: JSON.stringify({ settlementAccount }),
-                credentials: 'include',
+            const {ok, data: json} = await accountRequest(`${accountPath}/terminate`, {
+                method: 'POST', jsonBody: {settlementAccount},
             });
-            const json = await response.json();
-            if (!response.ok || json.result < 0) {
+            if (!ok || json.result < 0) {
                 alert(json.message || '계좌 해지에 실패했습니다');
                 return;
             }

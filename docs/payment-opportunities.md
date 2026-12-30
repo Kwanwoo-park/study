@@ -43,7 +43,7 @@
 
 ## 먼저 정리할 공통 사항
 
-- **거래 내역**에서 현재 [모든 결제를 게시글 구매·판매로 표시](../src/main/resources/static/js/account/transactions.js#L133)합니다. 후원·정산·콘텐츠 구매를 구분할 목적과 대상 번호를 저장하고 각 상세 화면으로 연결합니다.
+- **거래 내역**에서 현재 [모든 결제를 게시글 구매·판매로 표시](../src/main/resources/static/js/account/transactions.mjs#L118)합니다. 후원·정산·콘텐츠 구매를 구분할 목적과 대상 번호를 저장하고 각 상세 화면으로 연결합니다.
 - **결제 승인**에는 금액, 상대방, 출금 계좌를 표시합니다. 서버가 대상과 수취 계좌를 다시 확인하고 [요청 번호](../src/main/java/spring/study/account/entity/AccountTransaction.java#L37)가 같은 재시도를 구분합니다. 새 경로에도 [결제 요청 보호](../src/main/java/spring/study/board/config/BoardPaymentSecurity.java#L23)와 [호출 한도](../src/main/java/spring/study/common/component/HttpRatePolicy.java#L65)를 적용합니다.
 - **소액 정산**에는 별도의 금액 기준이 필요합니다. [일반 이체](../src/main/java/spring/study/account/facade/AccountApiFacade.java#L292)는 최소 1만 원이라 위 예시의 9,000원을 보낼 수 없습니다. 정산 요청에 맞는 금액만 결제하도록 하고 일반 이체 한도는 유지합니다.
 - **환불 절차**를 별도로 마련해야 합니다. 현재 [거래 내역에서 결제를 취소할 수 없습니다](../src/main/java/spring/study/account/facade/AccountApiFacade.java#L317). 선불 참가비와 기간권을 도입하기 전에 원거래와 연결한 반환 기록, 중복 환불 방지, 열람·입장 권한 회수 시점을 정합니다.

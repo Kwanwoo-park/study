@@ -37,9 +37,9 @@ window.AccountMoves = (() => {
         const {operationKey, retry, confirm} = pending;
         // A legacy server could ignore an unfamiliar JSON flag on the transfer endpoint.
         const lookup = path === 'tran' && details.receiptOnly;
-        const response = await fetch(lookup ? '/api/account/tran/receipt' : '/api/account/' + path, {
-            method: lookup ? 'POST' : 'PATCH', headers: {'Content-Type': 'application/json; charset=utf-8'},
-            credentials: 'include', body: JSON.stringify({...details, operationKey})
+        const response = await StudyClient.request(lookup ? '/api/account/tran/receipt' : '/api/account/' + path, {
+            method: lookup ? 'POST' : 'PATCH',
+            credentials: 'include', jsonBody: {...details, operationKey}
         });
         if (lookup && (response.status === 404 || response.status === 405)) {
             return {result: -1, message: '이체 결과를 조회할 수 없습니다. 새 이체를 실행하지 않았습니다. 거래 내역을 확인해 주세요.'};

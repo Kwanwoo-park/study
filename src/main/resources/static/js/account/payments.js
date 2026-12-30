@@ -4,20 +4,14 @@
     const notice = document.getElementById('paymentNotice');
     const params = new URLSearchParams(location.search);
     const base = '/account/payments';
-    const won = amount => Number(amount).toLocaleString('ko-KR') + '원';
-    const date = value => String(value).slice(0, 16).replace('T', ' ');
+    const {won, stamp: date} = StudyUI;
     const page = Math.max(0, Number.parseInt(params.get('page'), 10) || 0);
     const room = params.get('room');
     const meeting = params.get('meeting');
     const tab = params.has('support') ? 'send' : room || params.has('bill') ? 'splits' : params.get('tab') || 'received';
     let options;
 
-    function el(tag, cls, ...children) {
-        const node = document.createElement(tag);
-        if (cls) node.className = cls;
-        node.append(...children.filter(item => item != null));
-        return node;
-    }
+    const el = (tag, cls, ...items) => StudyUI.el(tag, {class: cls}, ...items);
     const caption = text => el('p', '', text);
     const row = (...items) => el('div', 'payment-row', ...items);
     const box = (title, ...items) => el('section', 'payment-box', el('h2', '', title), ...items);
@@ -52,13 +46,13 @@
         const config = {cache: 'no-store'};
         if (body) {
             config.method = 'POST';
-            config.headers = {'Content-Type': 'application/json', 'X-XSRF-TOKEN': options.token};
-            config.body = JSON.stringify(body);
+            config.headers = {'X-XSRF-TOKEN': options.token};
+            config.jsonBody = body;
         }
         let response;
         let data;
         try {
-            response = await fetch('/api/payments/' + path, config);
+            response = await StudyClient.request('/api/payments/' + path, config);
             data = await response.json();
         } catch {
             throw new Error(body ? '처리 결과를 확인하지 못했어요. 내역을 확인하거나 같은 내용으로 다시 시도해 주세요.'

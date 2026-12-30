@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const {webcrypto} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const {runInNewContext} = require('node:vm');
-const source = readFileSync('src/main/resources/static/js/account/moves.js', 'utf8');
+const client = readFileSync('src/main/resources/static/js/core/client.js', 'utf8') + '\n';
+const moves = client + readFileSync('src/main/resources/static/js/account/moves.js', 'utf8');
+const page = client + readFileSync('src/main/resources/static/js/account/page.js', 'utf8');
 
 function open(storage, submit) {
     const window = {};
@@ -12,8 +14,10 @@ function open(storage, submit) {
         setItem: (key, value) => storage.set(key, value),
         removeItem: key => storage.delete(key)
     };
-    runInNewContext(source, {window, localStorage, crypto: webcrypto, navigator: {}, TextEncoder,
+    runInNewContext(moves, {window, localStorage, crypto: webcrypto, navigator: {}, TextEncoder,
         fetch: async (url, options) => {
+            assert.equal(options.credentials, 'include');
+            assert.match(options.headers['Content-Type'], /^application\/json/);
             await submit(JSON.parse(options.body).operationKey, url, options.method);
             return {ok: true, json: async () => ({result: 10})};
         }});
@@ -106,7 +110,7 @@ test('the account page shares a submission lock and refreshes only confirmed tra
             return {result: 10};
         }},
     };
-    runInNewContext(readFileSync('src/main/resources/static/js/account/page.js', 'utf8'), {
+    runInNewContext(page, {
         window, alert: message => alerts.push(message),
         document: {getElementById: field, querySelector: () => ({dataset: {owner: '7'}})},
         fetch: async url => {
@@ -160,11 +164,15 @@ test('own account management trims names and deletes only empty checking or term
         addEventListener(event, listener) { this[event] = listener; },
         prompt: () => '  저축  ', confirm: () => true,
     };
-    runInNewContext(readFileSync('src/main/resources/static/js/account/page.js', 'utf8'), {
+    runInNewContext(page, {
         window, alert: assert.fail,
         document: {getElementById: id => fields[id] ??= element(), createElement: element, querySelector: () => ({dataset: {}})},
         fetch: async (path, options) => {
-            if (options.method) requests.push([options.method, path, options.body]);
+            assert.equal(options.credentials, 'include');
+            if (options.method) {
+                assert.equal(options.redirect, 'error');
+                requests.push([options.method, path, options.body]);
+            }
             return {ok: true, json: async () => ({result: 10, list})};
         },
     });
