@@ -501,7 +501,7 @@ body.mobile-view {
     overflow-x: hidden;
 }
 
-body.mobile-view:has(> .navi):not(:has(> .container)) {
+body.mobile-view:has(> .navi):not(:has(> .container, > .studio-main)) {
     padding-bottom: calc(82px + env(safe-area-inset-bottom));
 }
 

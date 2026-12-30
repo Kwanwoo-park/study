@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import spring.study.collection.service.CollectionService;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 
 @Service
@@ -19,7 +20,7 @@ public class CollectionViewFacade {
         Member member = jwtManager.getLoginMember();
         if (member == null) return "redirect:/member/login?error=true&exception=Not Found&url=/collection";
 
-        model.addAttribute("member", member);
+        MemberNavigation.addWorkspaceTo(model, member);
         model.addAttribute("count", collectionService.countByMember(member));
 
         return "collection/collection";

@@ -6,7 +6,6 @@ const submit = document.getElementById('submit');
 const url = document.getElementById('url');
 const description = document.getElementById('description');
 const imgDiv = document.getElementById('imgDiv');
-const container = document.querySelector('.container');
 const imgGrid = document.querySelector('.imgGrid');
 const collectionCount = document.getElementById('collection-count');
 const searchForm = document.getElementById('collection-search');
@@ -82,7 +81,7 @@ deleteDialog.addEventListener('close', () => {
     if (searchInput.value.trim() !== searchQuery) searchCollections();
     else loadMoreAtBottom();
 });
-container.addEventListener('scroll', loadMoreAtBottom);
+window.addEventListener('scroll', loadMoreAtBottom, {passive: true});
 
 function startQuery(query, force) {
     if (deleteDialog.open || (!force && query === searchQuery)) return;
@@ -98,7 +97,8 @@ function startQuery(query, force) {
 }
 
 function loadMoreAtBottom() {
-    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) loadMoreCollections();
+    const page = document.scrollingElement;
+    if (page.scrollTop + page.clientHeight >= page.scrollHeight - 1) loadMoreCollections();
 }
 
 async function loadMoreCollections() {

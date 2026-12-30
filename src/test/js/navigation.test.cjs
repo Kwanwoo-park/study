@@ -110,6 +110,9 @@ test('the records shortcut and studio never highlight the same monthly screen to
     context.location.hash = '#tasks';
     events.hashchange();
     assert.deepEqual(links.map(link => link['aria-current']), ['page', undefined]);
+    Object.assign(context.location, {pathname: '/collection', search: '', hash: ''});
+    context.initNotificationUi();
+    assert.deepEqual(links.map(link => link['aria-current']), ['page', undefined]);
 });
 
 test('the records menu stays on the current page and marks the active section', () => {

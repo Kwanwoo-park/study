@@ -1,4 +1,6 @@
-.container {
+.collection-panel {
+    display: flex;
+    flex-direction: column;
     align-items: center;
 }
 
@@ -11,7 +13,7 @@
     justify-content: space-between;
 }
 .collection-header { margin: 24px 0 20px; }
-.collection-header h1 { margin: 0; }
+.collection-header .simple-page-title { margin: 0; }
 .collection-header span { color: var(--text-secondary); font-size: .92rem; }
 .collection-editor {
     padding: clamp(14px, 3vw, 22px);

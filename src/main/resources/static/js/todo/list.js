@@ -108,14 +108,42 @@ document.addEventListener('DOMContentLoaded', function() {
     function createRow(todo, prefix = 'todo-') {
         const row = document.createElement('li');
         row.className = `todo-row${todo.completed ? ' is-completed' : ''}`;
+        const checkbox = createCheckbox(todo, prefix);
+        const actions = createActions(todo, row, prefix);
+        const toggle = createToggle(todo, row, actions);
+        row.append(checkbox, createDetails(todo, checkbox.id), toggle, actions);
+        return row;
+    }
+
+    function createCheckbox(todo, prefix) {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'todo-checkbox';
         checkbox.id = prefix + todo.id;
         checkbox.checked = todo.completed;
+        checkbox.addEventListener('change', () => {
+            checkbox.checked = todo.completed;
+            const completed = !todo.completed;
+            const message = completed ? '완료 구역으로 옮겼습니다.' : '미완료 구역으로 옮겼습니다.';
+            mutate(`/api/todo/${todo.id}/completion`, 'PATCH', {completed}, message, () => {
+                sections.find(section => section.completed === completed).page = 0;
+            });
+        });
+        return checkbox;
+    }
+
+    function timeLabel(value, text) {
+        const time = document.createElement('time');
+        time.className = 'todo-time';
+        time.dateTime = value;
+        time.textContent = text;
+        return time;
+    }
+
+    function createDetails(todo, checkboxId) {
         const label = document.createElement('label');
         label.className = 'todo-label';
-        label.htmlFor = checkbox.id;
+        label.htmlFor = checkboxId;
         label.textContent = todo.content;
         const details = document.createElement('div');
         details.className = 'todo-details';
@@ -132,30 +160,17 @@ document.addEventListener('DOMContentLoaded', function() {
             details.append(repeat);
         }
         if (todo.dueDate) {
-            const time = document.createElement('time');
-            time.className = 'todo-time';
-            time.dateTime = todo.dueDate;
-            time.textContent = todo.startDate ? periodLabel(todo.startDate, todo.dueDate) : `마감 · ${todo.dueDate}`;
-            details.append(time);
+            const text = todo.startDate ? periodLabel(todo.startDate, todo.dueDate) : `마감 · ${todo.dueDate}`;
+            details.append(timeLabel(todo.dueDate, text));
         }
         if (todo.completed && todo.completedAt) {
-            const time = document.createElement('time');
-            time.className = 'todo-time';
-            time.dateTime = todo.completedAt;
-            time.textContent = `완료 · ${new Date(todo.completedAt).toLocaleString('ko-KR')}`;
-            details.append(time);
+            const completed = new Date(todo.completedAt).toLocaleString('ko-KR');
+            details.append(timeLabel(todo.completedAt, `완료 · ${completed}`));
         }
-        checkbox.addEventListener('change', function() {
-            checkbox.checked = todo.completed;
-            mutate(`/api/todo/${todo.id}/completion`, 'PATCH', { completed: !todo.completed },
-                    todo.completed ? '미완료 구역으로 옮겼습니다.' : '완료 구역으로 옮겼습니다.', () => {
-                        sections.find(section => section.completed !== todo.completed).page = 0;
-                    });
-        });
-        const actions = document.createElement('div');
-        actions.className = 'todo-row-actions';
-        actions.id = checkbox.id + '-actions';
-        actions.hidden = true;
+        return details;
+    }
+
+    function createToggle(todo, row, actions) {
         const toggle = button('⋯', 'todo-more', () => {
             actions.hidden = !actions.hidden;
             toggle.setAttribute('aria-expanded', String(!actions.hidden));
@@ -171,34 +186,48 @@ document.addEventListener('DOMContentLoaded', function() {
                 toggle.focus();
             }
         });
+        return toggle;
+    }
+
+    function createActions(todo, row, prefix) {
+        const actions = document.createElement('div');
+        actions.className = 'todo-row-actions';
+        actions.id = prefix + todo.id + '-actions';
+        actions.hidden = true;
+        const secondary = 'btn btn-outline-secondary btn-sm';
         actions.append(
-                button('수정', 'btn btn-outline-secondary btn-sm', () => edit(row, todo, prefix)),
-                button(todo.frequency ? '마감일' : '날짜 · 기간', 'btn btn-outline-secondary btn-sm', () => edit(row, todo, prefix, true)),
-                button(todo.frequency ? '회차 삭제' : '삭제', 'btn btn-outline-danger btn-sm', () => {
-                    const question = todo.repeatActive ? '이 회차를 삭제할까요? 다음 회차는 예정대로 생성됩니다.' : '이 할 일을 삭제할까요?';
-                    if (!isLoading() && !mutating && window.confirm(question)) {
-                        mutate(`/api/todo/${todo.id}`, 'DELETE', undefined, '할 일을 삭제했습니다.');
-                    }
-                })
+            button('수정', secondary, () => edit(row, todo, prefix)),
+            button(todo.frequency ? '마감일' : '날짜 · 기간', secondary, () => edit(row, todo, prefix, true)),
+            button(todo.frequency ? '회차 삭제' : '삭제', 'btn btn-outline-danger btn-sm', () => removeTodo(todo))
         );
         if (todo.repeatActive) {
-            actions.append(button('반복 중단', 'btn btn-outline-secondary btn-sm', () => {
-                if (window.confirm('앞으로의 반복을 중단할까요? 이미 생성된 회차는 보관합니다.')) {
-                    mutate(`/api/todo/series/${todo.seriesId}`, 'DELETE', undefined, '반복을 중단했습니다.');
-                }
-            }));
+            actions.append(button('반복 중단', secondary, () => stopSeries(todo.seriesId)));
         }
         if (!todo.completed) {
-            actions.append(button('25분 집중','btn btn-outline-primary btn-sm',async()=>{
-                try {
-                    await Study.api('/focus/target?kind=TODO&id='+todo.id+'&minutes=25','POST');
-                    document.getElementById('selectedTask')?.close();
-                    location.hash = 'focus';
-                } catch(error) {window.alert(error.message);}
-            }));
+            actions.append(button('25분 집중', 'btn btn-outline-primary btn-sm', () => startFocus(todo.id)));
         }
-        row.append(checkbox, details, toggle, actions);
-        return row;
+        return actions;
+    }
+
+    function removeTodo(todo) {
+        const question = todo.repeatActive ? '이 회차를 삭제할까요? 다음 회차는 예정대로 생성됩니다.' : '이 할 일을 삭제할까요?';
+        if (isLoading() || mutating || !window.confirm(question)) return;
+        mutate(`/api/todo/${todo.id}`, 'DELETE', undefined, '할 일을 삭제했습니다.');
+    }
+
+    function stopSeries(id) {
+        if (!window.confirm('앞으로의 반복을 중단할까요? 이미 생성된 회차는 보관합니다.')) return;
+        mutate(`/api/todo/series/${id}`, 'DELETE', undefined, '반복을 중단했습니다.');
+    }
+
+    async function startFocus(id) {
+        try {
+            await Study.api('/focus/target?kind=TODO&id=' + id + '&minutes=25', 'POST');
+            document.getElementById('selectedTask')?.close();
+            location.hash = 'focus';
+        } catch (error) {
+            window.alert(error.message);
+        }
     }
 
     function editDates(form, todo) {

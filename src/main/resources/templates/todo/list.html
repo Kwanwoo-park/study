@@ -1,31 +1,25 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="ko">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>할 일 · 내 작업실</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-    <link rel="stylesheet" href="/css/common/calendar.css?v=20261222-workspace">
+    <th:block th:replace="~{fragments/common :: pageHead('할 일 · 내 작업실')}"></th:block>
+    <th:block th:replace="~{fragments/workspace :: styles}"></th:block>
     <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<main id="todoPage" class="container todo-page">
+<main id="todoPage" class="studio-main">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <div class="studio-main workspace-links">
-        <nav th:replace="~{fragments/workspace :: planner('tasks')}"></nav>
-        <nav class="cal-tabs" id="task-tabs" aria-label="할 일 보기">
-            <a href="#personal" aria-current="page">개인 할 일</a>
-            <a href="#group">그룹 할 일</a>
-            <a href="#focus">집중 타이머</a>
-        </nav>
-    </div>
+    <th:block th:replace="~{fragments/workspace :: planner('tasks')}"></th:block>
+    <nav class="studio cal-tabs" id="task-tabs" aria-label="할 일 보기">
+        <a href="#personal" aria-current="page">개인 할 일</a>
+        <a href="#group">그룹 할 일</a>
+        <a href="#focus">집중 타이머</a>
+    </nav>
     <section id="task-tools" class="studio" hidden></section>
-    <div id="personal-tasks">
+    <div id="personal-tasks" class="studio-panel todo-page">
         <header class="todo-page-header">
             <div>
-                <h1 class="simple-page-title">내 할 일</h1>
+                <h2 class="simple-page-title">내 할 일</h2>
             </div>
             <div class="d-flex flex-wrap todo-links">
                 <a class="btn btn-outline-primary btn-sm" href="/todo/week">주간 회고</a>
@@ -110,7 +104,7 @@
     <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
 </main>
 <script src="/js/studio/kit.js?v=20261230-components"></script>
-<script src="/js/todo/list.js?v=20261230-components"></script>
+<script src="/js/todo/list.js?v=20261230-refactor"></script>
 <script src="/js/todo/workspace.js?v=20261222"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

@@ -13,7 +13,7 @@ public class TodoViewFacade {
     private final WeekReview reviews;
 
     public String list(Model model, Member member, Long boardId, String roomId, String messageId) {
-        MemberNavigation.addTo(model, member);
+        MemberNavigation.addWorkspaceTo(model, member);
         model.addAttribute("sourceBoardId", boardId);
         model.addAttribute("sourceRoomId", roomId);
         model.addAttribute("sourceMessageId", messageId);

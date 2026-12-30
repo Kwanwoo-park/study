@@ -1,14 +1,32 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<nav th:fragment="planner(active)" aria-label="내 작업실" class="planner-nav" id="studio-nav">
-    <a th:href="${active == null ? '#today' : '/studio#today'}">오늘</a>
-    <a th:href="${active == null ? '#month' : '/studio#month'}">일정</a>
-    <a href="/todo" th:attr="aria-current=${active == 'tasks' ? 'page' : null}">할 일</a>
-    <a th:href="${active == null ? '#projects' : '/studio#projects'}">프로젝트</a>
-    <a th:href="${active == null ? '#rooms' : '/studio#rooms'}">모임</a>
-    <a th:href="${active == null ? '#folders' : '/studio#folders'}"
-       th:attr="aria-current=${active == 'folders' ? 'page' : null}">보관함</a>
-</nav>
+<th:block th:fragment="styles">
+    <link rel="stylesheet" href="/css/studio/base.css?v=20261230-board-media">
+    <link rel="stylesheet" href="/css/common/calendar.css?v=20261230-records">
+</th:block>
+<th:block th:fragment="planner(active)" th:with="base=${active == null ? '' : '/studio'}">
+    <header class="studio studio-row">
+        <h1>내 작업실</h1>
+        <details class="planner-more">
+            <summary>더보기</summary>
+            <div>
+                <a th:href="|${base}#quiet|">방해 금지</a>
+                <a href="/report/my">고객센터</a>
+                <a th:href="|${base}#muted|">숨긴 작성자</a>
+                <a th:if="${admin}" href="/admin/administrator" data-admin-console>관리자</a>
+            </div>
+        </details>
+        <a th:if="${active != null or param.embedded == null}" class="studio-btn" href="/board/main">홈</a>
+    </header>
+    <nav aria-label="내 작업실" class="studio planner-nav" id="studio-nav">
+        <a th:href="|${base}#today|">오늘</a>
+        <a th:href="|${base}#month|">일정</a>
+        <a href="/todo" th:attr="aria-current=${active == 'tasks' ? 'page' : null}">할 일</a>
+        <a th:href="|${base}#projects|">프로젝트</a>
+        <a th:href="|${base}#rooms|">모임</a>
+        <a th:href="|${base}#folders|" th:attr="aria-current=${active == 'folders' ? 'page' : null}">보관함</a>
+    </nav>
+</th:block>
 </body>
 </html>

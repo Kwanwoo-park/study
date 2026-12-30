@@ -50,30 +50,45 @@ public class TodoApiFacade {
 
     @Transactional
     public ResponseEntity<?> create(TodoRequestDto request, Member member) {
-        String source = null;
-        if (request.boardId() != null) {
-            if (request.roomId() != null || request.messageId() != null) throw new IllegalArgumentException("원문은 하나만 선택해 주세요");
-            if (!visibility.canViewBoard(boards.findById(request.boardId()), member)) {
-                throw new ResourceNotFoundException("게시글 원문을 열 수 없습니다");
-            }
-            source = "/board/view?id=" + request.boardId();
-        } else if (request.roomId() != null || request.messageId() != null) {
-            if (request.roomId() == null || request.messageId() == null) throw new IllegalArgumentException("채팅방과 메시지를 확인해 주세요");
-            ChatRoom room = rooms.find(request.roomId());
-            if (room == null || !participants.exist(member, room)
-                    || messages.findReference(room, member, request.messageId()).isEmpty()) {
-                throw new ResourceNotFoundException("메시지 원문을 열 수 없습니다");
-            }
-            source = UriComponentsBuilder.fromPath("/chat/chatRoom").queryParam("roomId", "{room}")
-                    .queryParam("messageId", "{id}").encode().buildAndExpand(request.roomId(), request.messageId()).toUriString();
-            if (source.length() > 500) throw new IllegalArgumentException("원문 주소가 너무 깁니다");
-        }
+        String source = sourceLink(request, member);
         if (request.frequency() != null) {
             if (request.startDate() != null) throw new IllegalArgumentException("반복 할 일에는 기간을 지정할 수 없습니다");
             TodoSeries series = seriesService.start(member, request.content(), source, request.frequency(), request.dueDate());
             return todoResponse(todoService.createOccurrence(series, request.dueDate()));
         }
         return todoResponse(todoService.create(request.content(), request.startDate(), request.dueDate(), member, source));
+    }
+
+    private String sourceLink(TodoRequestDto request, Member member) {
+        boolean hasChat = request.roomId() != null || request.messageId() != null;
+        if (request.boardId() == null) {
+            return hasChat ? chatLink(request.roomId(), request.messageId(), member) : null;
+        }
+        if (hasChat) throw new IllegalArgumentException("원문은 하나만 선택해 주세요");
+        if (!visibility.canViewBoard(boards.findById(request.boardId()), member))
+            throw new ResourceNotFoundException("게시글 원문을 열 수 없습니다");
+
+        return "/board/view?id=" + request.boardId();
+    }
+
+    private String chatLink(String roomId, String messageId, Member member) {
+        if (roomId == null || messageId == null)
+            throw new IllegalArgumentException("채팅방과 메시지를 확인해 주세요");
+
+        ChatRoom room = rooms.find(roomId);
+        if (room == null || !participants.exist(member, room)
+                || messages.findReference(room, member, messageId).isEmpty()) {
+            throw new ResourceNotFoundException("메시지 원문을 열 수 없습니다");
+        }
+
+        String source = UriComponentsBuilder.fromPath("/chat/chatRoom")
+                .queryParam("roomId", "{room}")
+                .queryParam("messageId", "{id}")
+                .encode()
+                .buildAndExpand(roomId, messageId)
+                .toUriString();
+        if (source.length() > 500) throw new IllegalArgumentException("원문 주소가 너무 깁니다");
+        return source;
     }
 
     public ResponseEntity<?> stopSeries(long id, Member member) {
