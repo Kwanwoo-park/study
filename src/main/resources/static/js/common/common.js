@@ -4,7 +4,7 @@ const notificationTitleOnly = document.currentScript?.hasAttribute('data-title-o
 let deviceAlerts = null;
 function loadDeviceAlerts() {
     if (deviceAlerts) return deviceAlerts;
-    const request = fetch('/api/chat/client/preferences', {cache: 'no-store', redirect: 'error'})
+    const request = StudyClient.request('/api/chat/client/preferences', {cache: 'no-store', redirect: 'error'})
         .then(response => response.ok ? response.json() : null)
         .then(settings => {
             if (deviceAlerts !== request) return deviceAlerts ?? {};
@@ -439,15 +439,19 @@ async function fnUpdateUnreadDot() {
     }
 }
 
+async function fnChangeNotification(path, method, headers) {
+    const data = await StudyClient.json('/api/notification/' + path,
+        {method, credentials: 'include', headers}, {checkResult: true});
+    if (!data) throw new Error('알림 상태를 확인할 수 없습니다.');
+    return data;
+}
+
 async function fnMarkRead(id) {
     if (!id) return false;
     try {
-        const response = await fetch(`/api/notification/mark-as-read?id=${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
-            credentials: 'include',
+        const {result} = await fnChangeNotification(`mark-as-read?id=${encodeURIComponent(id)}`, 'PATCH', {
+            'Content-Type': 'application/json; charset=utf-8',
         });
-        const {result} = await response.json();
         const updated = result > 0;
         if (updated) fnQueueUnreadDot();
         return updated;
@@ -520,16 +524,19 @@ function followNavLink(event) {
     location.replace(link.href);
 }
 
+function renderMemberVisibility(control, data, fallback) {
+    if (!['PRIVATE', 'PUBLIC'].includes(data?.visibility)) throw new Error(data?.message || fallback);
+    renderSettingSwitch(control, data.visibility === 'PUBLIC');
+}
+
 async function fnLoadMemberVisibility() {
     const control = document.getElementById('profile-public-switch');
     if (!control || loadingVisibility || control.dataset.saving) return;
     loadingVisibility = true;
     control.disabled = true;
     try {
-        const response = await fetch('/api/mobile/auth/me', {credentials: 'include', cache: 'no-store'});
-        const {visibility} = await response.json();
-        if (!response.ok || !['PRIVATE', 'PUBLIC'].includes(visibility)) throw new Error('프로필 공개 설정 조회 실패');
-        renderSettingSwitch(control, visibility === 'PUBLIC');
+        const data = await StudyClient.json('/api/mobile/auth/me', {credentials: 'include', cache: 'no-store'});
+        renderMemberVisibility(control, data, '프로필 공개 설정 조회 실패');
         control.disabled = false;
     } catch (error) {
         control.querySelector('[data-switch-state]').textContent = '조회 실패';
@@ -545,20 +552,14 @@ async function fnSetMemberVisibility(event) {
     const visibility = control.getAttribute('aria-checked') === 'true' ? 'PRIVATE' : 'PUBLIC';
     control.disabled = true;
     control.dataset.saving = 'true';
+    const fallback = '공개 설정 저장에 실패했습니다.';
     try {
-        const response = await fetch('/api/member/visibility', {
-            method: 'PATCH',
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
-            credentials: 'include',
-            body: JSON.stringify({visibility}),
-        });
-        const data = await response.json();
-        if (!response.ok || data.result < 0 || !['PRIVATE', 'PUBLIC'].includes(data.visibility)) {
-            throw new Error(data.message || '공개 설정 저장에 실패했습니다.');
-        }
-        renderSettingSwitch(control, data.visibility === 'PUBLIC');
+        const data = await StudyClient.json('/api/member/visibility', {
+            method: 'PATCH', credentials: 'include', jsonBody: {visibility},
+        }, {checkResult: true, fallback});
+        renderMemberVisibility(control, data, fallback);
     } catch (error) {
-        alert(error.message || '공개 설정 저장에 실패했습니다.');
+        alert(error.message || fallback);
     } finally {
         delete control.dataset.saving;
         control.disabled = false;
@@ -566,7 +567,7 @@ async function fnSetMemberVisibility(event) {
 }
 
 function fnNavigationLogout() {
-    fetch('/api/member/logout', {
+    StudyClient.request('/api/member/logout', {
         method: 'POST',
         credentials: 'include',
     })

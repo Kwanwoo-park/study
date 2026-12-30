@@ -182,35 +182,38 @@ function fnDrawNotification(item, prepend = false) {
     else notificationList.append(card);
 }
 
-function fnCurrentChatAlert(item) {
+function fnChatAlert(item) {
     const revision = fnNotificationRevision(item);
-    return () => {
-        const latest = inboxItemsById.get(String(item.id));
-        return latest?.readStatus === 'UNREAD' && latest.url === item.url && latest.targetId === item.targetId &&
-            fnNotificationRevision(latest) === revision && !deletedInboxIds.has(String(item.id));
-    };
-}
+    const {id, url, targetId} = item;
 
-function fnSendChatAlert(item, action, extra = {}) {
-    return fetch('/api/chat/rooms/' + encodeURIComponent(item.url) + '/alert', {
-        method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({...extra, action, through: item.targetId, notification: item.id}),
-    });
+    function current() {
+        const latest = inboxItemsById.get(String(id));
+        return latest?.readStatus === 'UNREAD' && latest.url === url && latest.targetId === targetId &&
+            fnNotificationRevision(latest) === revision && !deletedInboxIds.has(String(id));
+    }
+
+    async function send(action, extra = {}) {
+        const response = await StudyClient.request('/api/chat/rooms/' + encodeURIComponent(url) + '/alert', {
+            method: 'POST', credentials: 'include',
+            jsonBody: {...extra, action, through: targetId, notification: id},
+        });
+        if (response.status === 409) return '새 메시지가 도착했습니다. 채팅방에서 최신 대화를 확인해 주세요.';
+        if (!response.ok || response.redirected) throw new Error();
+        // A newer grouped alert can arrive while the server processes the previous message.
+        if (current()) fnMarkInboxItemRead(id);
+        fnQueueUnreadDot();
+    }
+
+    return {current, send};
 }
 
 async function fnReadChatAlert(item, button) {
-    const current = fnCurrentChatAlert(item);
+    const {current, send} = fnChatAlert(item);
     if (button.disabled || !current()) return;
     button.disabled = true;
     try {
-        const response = await fnSendChatAlert(item, 'KW_READ');
-        if (response.status === 409) {
-            alert('새 메시지가 도착했습니다. 채팅방에서 최신 대화를 확인해 주세요.');
-            return;
-        }
-        if (!response.ok || response.redirected) throw new Error();
-        if (current()) fnMarkInboxItemRead(item.id);
-        fnQueueUnreadDot();
+        const conflict = await send('KW_READ');
+        if (conflict) alert(conflict);
     } catch {
         alert('채팅방의 읽음 상태를 반영하지 못했습니다. 참여 중인 방인지 확인해 주세요.');
     } finally {
@@ -225,7 +228,7 @@ function fnReplyToAlert(item) {
     const error = form.querySelector('[role="alert"]');
     const cancel = form.querySelector('[type="button"]');
     const submit = form.querySelector('[type="submit"]');
-    const current = fnCurrentChatAlert(item);
+    const {current, send} = fnChatAlert(item);
     form.reset();
     error.textContent = '';
     form.querySelector('.reply-source').textContent = item.message;
@@ -244,14 +247,11 @@ function fnReplyToAlert(item) {
         error.textContent = '';
         try {
             if (attempt?.text !== message) attempt = {key: crypto.randomUUID(), text: message};
-            const response = await fnSendChatAlert(item, 'KW_REPLY', attempt);
-            if (response.status === 409) {
-                error.textContent = '새 메시지가 도착했습니다. 채팅방에서 최신 대화를 확인해 주세요.';
+            const conflict = await send('KW_REPLY', attempt);
+            if (conflict) {
+                error.textContent = conflict;
                 return;
             }
-            if (!response.ok || response.redirected) throw new Error();
-            if (current()) fnMarkInboxItemRead(item.id);
-            fnQueueUnreadDot();
             dialog.close();
             form.reset();
         } catch {
@@ -276,9 +276,7 @@ async function fnDeleteNotification(id, button) {
     if (!confirm('이 알림을 삭제할까요?')) return;
     button.disabled = true;
     try {
-        const response = await fetch(`/api/notification/${id}`, {method: 'DELETE', credentials: 'include'});
-        const data = await response.json();
-        if (!response.ok || data.result < 0) throw new Error('알림 삭제 실패');
+        await fnChangeNotification(id, 'DELETE');
         fnMarkInboxItemRead(id);
         deletedInboxIds.add(String(id));
         inboxItemsById.delete(String(id));
@@ -352,9 +350,7 @@ function fnApplyInboxReadEvent(read) {
 
 async function fnAllRead() {
     try {
-        const response = await fetch('/api/notification/mark-all-as-read', {method: 'PATCH', credentials: 'include'});
-        const data = await response.json();
-        if (!response.ok || data.result < 0) throw new Error('읽음 처리 실패');
+        const data = await fnChangeNotification('mark-all-as-read', 'PATCH');
         fnHandleReadEvent({readBefore: data.readBefore});
     } catch (error) {
         alert('알림 상태를 변경하지 못했습니다. 다시 시도해주세요.');

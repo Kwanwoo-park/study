@@ -33,16 +33,7 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
         // A read/ended event can arrive while the preference and incoming-call requests are in flight.
         if (applyReadWatermarks(notification).readStatus === 'READ' || (await loadDeviceAlerts()).calls !== true) return;
 
-        showCall({
-            callId: details.callId,
-            roomId: details.roomId,
-            url: details.url,
-            notificationId: notification.id,
-            registerTime: notification.registerTime,
-            updateTime: notification.updateTime,
-            callerName: activeSignal.senderName || activeSignal.senderEmail || '상대방',
-            video: activeSignal.video === true
-        });
+        showCall(details, activeSignal, notification);
     }
 
     async function restore() {
@@ -56,10 +47,7 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
             callId: signal.callId,
             roomId: signal.roomId,
             url: `/chat/chatRoom?roomId=${encodeURIComponent(signal.roomId)}&callId=${encodeURIComponent(signal.callId)}`,
-            notificationId: null,
-            callerName: signal.senderName || signal.senderEmail || '상대방',
-            video: signal.video === true
-        });
+        }, signal);
     }
 
     async function fetchCall(roomId) {
@@ -69,7 +57,15 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
         return response.json();
     }
 
-    function showCall(call) {
+    function showCall(details, signal, notification = {}) {
+        const call = {
+            ...details,
+            notificationId: notification.id ?? null,
+            registerTime: notification.registerTime,
+            updateTime: notification.updateTime,
+            callerName: signal.senderName || signal.senderEmail || '상대방',
+            video: signal.video === true,
+        };
         if (incomingCall && incomingCall.callId !== call.callId) {
             closeCall(incomingCall.callId);
         }
@@ -146,13 +142,19 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
         return overlay;
     }
 
-    async function rejectCall() {
+    function takeIncomingCall() {
         const call = incomingCall;
         if (!call) return;
         closeCall(call.callId);
         markRead(call.notificationId);
+        return call;
+    }
+
+    async function rejectCall() {
+        const call = takeIncomingCall();
+        if (!call) return;
         try {
-            await fetch(`/api/chat/audio/${encodeURIComponent(call.callId)}/reject`, {
+            await StudyClient.request(`/api/chat/audio/${encodeURIComponent(call.callId)}/reject`, {
                 method: 'POST',
                 credentials: 'include'
             });
@@ -162,10 +164,8 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
     }
 
     function acceptCall(listenOnly = false) {
-        const call = incomingCall;
+        const call = takeIncomingCall();
         if (!call) return;
-        closeCall(call.callId);
-        markRead(call.notificationId);
         const target = new URL(call.url, window.location.origin);
         if (listenOnly) target.searchParams.set('listenOnly', '1');
         else target.searchParams.delete('listenOnly');
@@ -205,6 +205,17 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
         };
     }
 
+    async function syncPreference(enabled) {
+        const loading = enabled === undefined;
+        const fallback = loading ? '통화 알림 설정 조회 실패' : '통화 알림 설정 변경 실패';
+        const options = loading ? {retryBurst: true} : {method: 'PATCH', jsonBody: {enabled}};
+        const data = await StudyClient.json('/api/chat/audio/preference',
+            {credentials: 'include', ...options}, {checkResult: true, fallback});
+        if (typeof data?.enabled !== 'boolean') throw new Error(data?.message || fallback);
+        callAlertsEnabled = data.enabled;
+        return callAlertsEnabled;
+    }
+
     async function loadPreference() {
         if (callAlertsEnabled !== null) {
             return callAlertsEnabled;
@@ -213,16 +224,13 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
             return callPreferenceRequest;
         }
 
-        callPreferenceRequest = fetchRead('/api/chat/audio/preference').then(async response => {
-            const data = await response.json();
-            if (!response.ok || data.result < 0 || typeof data.enabled !== 'boolean') throw new Error(data.message || '통화 알림 설정 조회 실패');
-            callAlertsEnabled = data.enabled;
+        callPreferenceRequest = syncPreference().then(enabled => {
             const control = document.getElementById('call-alert-switch');
             if (control) {
-                renderSwitch(control, data.enabled);
+                renderSwitch(control, enabled);
                 control.disabled = false;
             }
-            return callAlertsEnabled;
+            return enabled;
         }).catch(error => {
             const control = document.getElementById('call-alert-switch');
             if (control) control.querySelector('[data-switch-state]').textContent = '조회 실패';
@@ -242,21 +250,7 @@ function createCallAlerts({markRead, matchesRead, applyReadWatermarks, renderSwi
         control.disabled = true;
 
         try {
-            const response = await fetch('/api/chat/audio/preference', {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json; charset=utf-8',
-                },
-                credentials: 'include',
-                body: JSON.stringify({enabled}),
-            });
-            const data = await response.json();
-            if (!response.ok || data.result < 0 || typeof data.enabled !== 'boolean') {
-                throw new Error(data.message || '통화 알림 설정 변경 실패');
-            }
-
-            callAlertsEnabled = data.enabled;
-            renderSwitch(control, data.enabled);
+            renderSwitch(control, await syncPreference(enabled));
 
             if (!callAlertsEnabled) {
                 dispose();

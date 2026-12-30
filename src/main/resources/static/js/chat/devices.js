@@ -7,10 +7,10 @@
     let saving = false;
 
     async function register(settings = {}) {
-        const response = await fetch('/api/chat/client/devices', {
+        const response = await StudyClient.request('/api/chat/client/devices', {
             method: 'PUT', cache: 'no-store', redirect: 'error',
-            headers: {'Content-Type': 'application/json', 'X-Chat-Platform': 'WEB'},
-            body: JSON.stringify({os: '브라우저', ...settings})
+            headers: {'X-Chat-Platform': 'WEB'},
+            jsonBody: {os: '브라우저', ...settings}
         });
         if (!response.ok) throw new Error('기기 설정을 확인할 수 없어요. 다시 시도해 주세요.');
         const devices = await response.json();
@@ -20,10 +20,8 @@
         visible = current.online;
         if (form) {
             list.replaceChildren(...devices.map(device => {
-                const line = document.createElement('div');
-                const date = new Date(device.seenAt).toLocaleString('ko-KR');
-                line.textContent = [device.label, device.platform, device.current ? '현재 기기' : date].join(' · ');
-                return line;
+                const lastSeen = device.current ? '현재 기기' : new Date(device.seenAt).toLocaleString('ko-KR');
+                return StudyUI.el('div', {}, [device.label, device.platform, lastSeen].join(' · '));
             }));
         }
         return current;

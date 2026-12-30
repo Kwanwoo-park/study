@@ -34,7 +34,7 @@ function setup({stubCount = true, titleOnly = false, sessionStorage, location} =
     });
     const scripts = titleOnly ? ['read.js', 'common.js'] : ['read.js', 'ringtone.js', 'call-alerts.js', 'common.js'];
     if (titleOnly) context.document.currentScript = {hasAttribute: name => name === 'data-title-only'};
-    for (const name of scripts) {
+    for (const name of ['../core/client.js', ...scripts]) {
         vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js/common', name), 'utf8'), context);
     }
     if (stubCount) vm.runInContext('fnUpdateUnreadDot = async () => {};', context);
@@ -229,6 +229,34 @@ test('reminders navigate only after marking them read', async () => {
     }
 });
 
+test('call preferences retry short read limits but never replay a change or commit a failed switch', async () => {
+    const {context, timers, tick} = setup();
+    const requests = [], notices = [], rendered = [];
+    const control = {disabled: true};
+    context.console = {error() {}};
+    context.alert = text => notices.push(text);
+    context.document.getElementById = () => control;
+    context.fetch = async (url, options) => {
+        requests.push({url, options});
+        if (requests.length === 2) return Response.json({enabled: false});
+        return Response.json({message: '잠시 후 다시 시도해 주세요.'}, {status: 429, headers: {'Retry-After': '1'}});
+    };
+    const alerts = context.createCallAlerts({renderSwitch: (_, value) => rendered.push(value)});
+    const loading = alerts.loadPreference();
+    await flush();
+    tick(1000);
+    assert.equal(await loading, false);
+    await alerts.togglePreference({currentTarget: control});
+    assert.equal(await alerts.loadPreference(), false);
+    assert.deepEqual(requests.map(r => r.options.method ?? 'GET'), ['GET', 'GET', 'PATCH']);
+    assert.ok(requests.every(r => r.url === '/api/chat/audio/preference' && r.options.credentials === 'include'));
+    assert.deepEqual(JSON.parse(requests[2].options.body), {enabled: true});
+    assert.deepEqual(rendered, [false]);
+    assert.deepEqual(notices, ['잠시 후 다시 시도해 주세요.']);
+    assert.equal(control.disabled, false);
+    assert.equal(timers.size, 0);
+});
+
 test('stream retries are bounded and a manual retry reopens the feed', async () => {
     const {context, timers, streams, tick} = setup();
     const state = {setAttribute() {}, style: {}};
@@ -329,6 +357,25 @@ test('a longer history limit shows the wait and manual retry preserves the reque
     await context.fnLoadMoreNotifications();
     assert.deepEqual(requests[2], requests[1]);
     assert.equal(element('notification-error').textContent, '');
+});
+
+test('failed delete and read-all results leave the inbox intact until a confirmed read', async () => {
+    const readBefore = '2026-12-27T11:00:00';
+    const {context, requests} = inbox([Response.json({result: -1}), Response.json({result: -1}),
+        Response.json({result: 0, readBefore})]);
+    const errors = [], reads = [];
+    context.alert = text => errors.push(text);
+    context.confirm = () => true;
+    context.fnHandleReadEvent = event => reads.push(event.readBefore);
+    const button = {};
+    await context.fnDeleteNotification(19, button);
+    assert.equal(button.disabled, false);
+    await context.fnAllRead();
+    assert.equal(errors.length, 2);
+    assert.deepEqual(reads, []);
+    await context.fnAllRead();
+    assert.deepEqual(reads, [readBefore]);
+    assert.deepEqual(requests.map(r => r.options.method), ['DELETE', 'PATCH', 'PATCH']);
 });
 
 test('chat read advances only through the selected message and keeps newer arrivals unread', async () => {
