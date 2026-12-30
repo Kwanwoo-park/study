@@ -7,8 +7,7 @@
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
     <link rel="stylesheet" href="/css/recommendation.css?v=20261222-navy">
     <meta name="video-csrf" th:content="${_csrf.token}">
-    <script defer src="/js/video-library.js"></script>
-    <script th:if="${selected != null}" defer src="/js/recommendation-views.js?v=20261217-duration"></script>
+    <script type="module" src="/js/recommendation/watch.mjs?v=20261230-components"></script>
     <th:block th:replace="~{fragments/recommended-player :: assets}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">

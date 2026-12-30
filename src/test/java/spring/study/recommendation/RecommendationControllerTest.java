@@ -129,7 +129,7 @@ class RecommendationControllerTest {
         String preview = html(withToken(post(PAGE).with(admin).param("url", LINK)
                 .param("duration", "3:25").param("preview", "true")));
         assertThat(preview).contains("youtube-nocookie.com/embed/M7lc1UVf-VE", FILE.title(), "datetime=\"PT205S\"", "enablejsapi=1")
-                .doesNotContain("autoplay=1", "recommendation-views.js");
+                .doesNotContain("autoplay=1", "data-video-id=");
         verify(videos, never()).save(any());
         mvc.perform(withToken(post(PAGE).with(admin).param("url", LINK).param("duration", "3:25")))
                 .andExpect(redirectedUrl(PAGE + "?saved"));
@@ -159,7 +159,7 @@ class RecommendationControllerTest {
         when(videos.list(0)).thenReturn(new PageImpl<>(List.of(YOUTUBE)));
         String web = html(get(WATCH).with(viewer), header().string("Cache-Control", "no-store"));
         assertThat(web).containsOnlyOnce("<iframe").contains("autoplay=1&amp;mute=1", "nav-video", "조회수 42회",
-                        "enablejsapi=1", "recommendation-views.js", "datetime=\"PT3723S\"")
+                        "enablejsapi=1", "recommendation/watch.mjs", "data-video-id=\"2\"", "datetime=\"PT3723S\"")
                 .doesNotContain("<video", "video-form");
         verify(videos, never()).recordView(anyInt(), anyLong());
     }
@@ -182,7 +182,7 @@ class RecommendationControllerTest {
         String gallery = html(get(WATCH).with(viewer));
         assertThat(gallery).contains("나의 &lt;영상&gt;", FILE.title(), "id=2", "id=1", "rel=\"next\"", ">1:02:03</time>")
                 .containsOnlyOnce("datetime=\"PT3723S\"")
-                .doesNotContain("<iframe", "<video", "video-form", YOUTUBE.title(), "recommendation-views.js", "PT0S");
+                .doesNotContain("<iframe", "<video", "video-form", YOUTUBE.title(), "data-video-id=", "PT0S");
         String app = html(get(WATCH).param("embedded", "true").param("id", "1").with(viewer));
         assertThat(app).containsOnlyOnce("<video").contains("movie.mp4", "autoplay", "muted", "controls",
                         "id=2&amp;page=0&amp;embedded=true", "page=1&amp;embedded=true")
@@ -198,7 +198,7 @@ class RecommendationControllerTest {
         when(videos.savedIds(7L, List.of(2))).thenReturn(List.of(2));
         MockHttpServletResponse page = page(get(WATCH).param("saved", "true").param("embedded", "true").with(viewer));
         assertThat(page.getContentAsString()).contains("aria-pressed=\"true\"", "saved=true", "data-save-video=\"2\"", "datetime=\"PT3723S\"")
-                .doesNotContain("<iframe", "<video", "recommendation-views.js");
+                .doesNotContain("<iframe", "<video", "data-video-id=");
         String path = WATCH + "/2/save";
         mvc.perform(post(path).param("saved", "false").with(viewer)).andExpect(status().isForbidden());
         when(videos.setSaved(7L, 2, false)).thenReturn(true);

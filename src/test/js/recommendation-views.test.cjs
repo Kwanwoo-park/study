@@ -4,7 +4,8 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/recommendation-views.js'), 'utf8');
+const {bindVideoActions} = require('../../main/resources/static/js/recommendation/watch.mjs');
+const client = readFileSync(join(__dirname, '../../main/resources/static/js/core/client.js'), 'utf8');
 const player = readFileSync(join(__dirname, '../../main/resources/static/js/video-durations.js'), 'utf8');
 const flush = () => new Promise(setImmediate);
 
@@ -25,6 +26,7 @@ function openVideo(provider, {duration, preview = false, storage = new Map()} = 
     const sessionStorage = {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)};
     const window = new EventTarget();
     const document = {
+        addEventListener() {},
         querySelector(name) {
             if (name.startsWith('meta')) return preview ? null : {content: 'form-token'};
             if (name === '#video-url') return preview ? url : null;
@@ -41,10 +43,37 @@ function openVideo(provider, {duration, preview = false, storage = new Map()} = 
         return {status: 200, json: async () => 1234};
     };
     const context = vm.createContext({window, document, fetch, Event, sessionStorage});
-    vm.runInContext(script, context);
+    vm.runInContext(client, context);
+    bindVideoActions(context);
     vm.runInContext(player, context);
     return {window, labels, requests, sdk, badges, url, field, video};
 }
+
+test('saving from the catalog works without a player and updates both save buttons', async () => {
+    let click;
+    const buttons = [1, 2].map(() => ({
+        dataset: {saveVideo: '42'}, getAttribute() { return 'false'; },
+        setAttribute(key, value) { this[key] = value; }
+    }));
+    const document = {
+        querySelector: name => name.startsWith('meta') ? {content: 'form-token'} : null,
+        querySelectorAll: () => buttons,
+        addEventListener(name, listener) { if (name === 'click') click = listener; }
+    };
+    const calls = [];
+    const context = vm.createContext({document, alert: assert.fail, fetch: (url, options) => {
+        calls.push({url, options});
+        return {ok: true};
+    }});
+    vm.runInContext(client, context);
+    bindVideoActions(context);
+    const event = {target: {closest: () => buttons[0]}};
+    await Promise.all([click(event), click(event)]);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, '/recommendation/42/save?saved=true');
+    assert.equal(calls[0].options.headers['X-XSRF-TOKEN'], 'form-token');
+    assert.ok(buttons.every(button => !button.disabled && button['aria-pressed'] === 'true'));
+});
 
 test('direct playback updates the player and its card once even after resuming', async () => {
     const {requests, labels, sdk, video} = openVideo('동영상 파일');
@@ -154,7 +183,7 @@ test('visible file and Vimeo covers can show durations before playback, with no 
         return {ok: true, json: async () => ({duration: 59})};
     };
     const window = Object.assign(new EventTarget(), {IntersectionObserver, navigator: {}});
-    vm.runInNewContext(player, {document, window, fetch, IntersectionObserver, setTimeout, clearTimeout});
+    vm.runInNewContext(client + '\n' + player, {document, window, fetch, IntersectionObserver, setTimeout, clearTimeout});
     assert.equal(probe.src, undefined);
     assert.equal(requests.length, 0);
     intersect(covers.map(target => ({target, isIntersecting: true})));

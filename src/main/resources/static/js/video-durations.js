@@ -68,10 +68,10 @@
         const source = cover.dataset.metadataUrl;
         if (cover.dataset.provider === 'Vimeo') {
             try {
-                const response = await fetch('https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(source), {
+                const metadata = await StudyClient.json('https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(source), {
                     credentials: 'omit', referrerPolicy: 'no-referrer',
                 });
-                if (response.ok) remember(key, (await response.json()).duration);
+                if (metadata) remember(key, metadata.duration);
             } catch {
                 // Private videos may only expose metadata in the player.
             }
