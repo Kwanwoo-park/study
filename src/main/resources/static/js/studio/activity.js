@@ -232,39 +232,66 @@
     }
 
     async function createChallenge() {
-        const rooms=await api('/rooms');
-        const title=field('챌린지 이름',{maxlength:80,class:'studio-grow'});
-        const goal=el('textarea',{'aria-label':'인증 방법',rows:3,maxlength:240,placeholder:'매일 실천할 일과 인증 방법'});
-        const start=field('시작일',{type:'date',min:localDay(),value:localDay()});
-        const days=field('기간',{type:'number',min:1,max:365,value:30});
-        const week=Array.from('월화수목금토일',day=>el('input',{type:'checkbox',checked:true,'aria-label':day+'요일'}));
-        const scope=select('참여 범위',[['','나만 보기'],['link','링크로 초대'],...rooms.map(r=>['room/'+r.id,'채팅방 · '+r.name])]);
-        const d=dialog('새 챌린지',row(title),row(goal),row(el('label',{},'시작일 ',start),el('label',{},'기간 ',days,'일')),
-            row(...week.map((box,i)=>el('label',{},box,'월화수목금토일'[i]))),
-            row(scope),caption('공동 챌린지에는 참여자 이름, 달성 일수와 오늘의 인증이 표시돼요.'),
-            button('시작하기',async()=>{
-                if (!Number.isInteger(Number(days.value)) || !start.value) throw Error('날짜와 기간을 확인해 주세요.');
-                const result=await api('/challenges','POST',{title:title.value,goal:goal.value,start:start.value,
-                    weekdays:week.map((x,i)=>x.checked?i+1:'').join(''),days:Number(days.value),room:scope.value.startsWith('room/')?scope.value.slice(5):null,linkOpen:scope.value==='link'});
-                d.close(); location.hash='challenges/'+result.code;
-            },'primary'));
-        goal.style.width='100%';
+        const rooms = await api('/rooms');
+        const title = field('챌린지 이름', {maxlength: 80, class: 'studio-grow'});
+        const goal = el('textarea', {'aria-label': '인증 방법', rows: 3, maxlength: 240, placeholder: '매일 실천할 일과 인증 방법'});
+        const start = field('시작일', {type: 'date', min: localDay(), value: localDay()});
+        const days = field('기간', {type: 'number', min: 1, max: 365, value: 30});
+        const weekdays = '월화수목금토일';
+        const week = Array.from(weekdays, day => el('input', {type: 'checkbox', checked: true, 'aria-label': day + '요일'}));
+        const scope = select('참여 범위', [
+            ['', '나만 보기'], ['link', '링크로 초대'],
+            ...rooms.map(room => ['room/' + room.id, '채팅방 · ' + room.name])
+        ]);
+
+        async function submit() {
+            const duration = Number(days.value);
+            if (!Number.isInteger(duration) || !start.value) throw Error('날짜와 기간을 확인해 주세요.');
+            const result = await api('/challenges', 'POST', {
+                title: title.value, goal: goal.value, start: start.value, days: duration,
+                weekdays: week.map((box, index) => box.checked ? index + 1 : '').join(''),
+                room: scope.value.startsWith('room/') ? scope.value.slice(5) : null,
+                linkOpen: scope.value === 'link'
+            });
+            editor.close();
+            location.hash = 'challenges/' + result.code;
+        }
+
+        goal.style.width = '100%';
+        const editor = dialog('새 챌린지', row(title), row(goal),
+            row(el('label', {}, '시작일 ', start), el('label', {}, '기간 ', days, '일')),
+            row(...week.map((box, index) => el('label', {}, box, weekdays[index]))),
+            row(scope), caption('공동 챌린지에는 참여자 이름, 달성 일수와 오늘의 인증이 표시돼요.'),
+            button('시작하기', submit, 'primary'));
+    }
+
+    function challengeStatus(challenge) {
+        if (challenge.ended) return '종료';
+        if (!challenge.joined) return '참여 가능';
+        if (challenge.today) return '오늘 인증 완료';
+        if (challenge.canCheck) return '오늘 인증하기 →';
+        return challenge.starts > localDay() ? challenge.starts + ' 시작' : '오늘은 쉬는 날';
+    }
+
+    async function challengeList() {
+        const list = await api('/challenges');
+        const cards = list.map(challenge => el('a', {class: 'studio-pick', href: '#challenges/' + challenge.code},
+            caption(scopes[challenge.scope] + ' · ' + challenge.days + '일'),
+            el('strong', {}, challenge.title), caption(challengeStatus(challenge))));
+        return [
+            row(h('챌린지'), link('활동 히트맵', '#activity'), button('＋ 만들기', createChallenge, 'primary')),
+            cards.length ? el('div', {class: 'studio-picks'}, cards)
+                : panel('매일 이어갈 작은 목표를 정해 보세요. 개인으로 시작하거나 함께할 사람을 초대할 수 있어요.')
+        ];
     }
 
     async function challenges(refresh) {
-        const code=location.hash.split('/')[1];
-        if (!code) {
-            const list=await api('/challenges');
-            const cards=list.map(c=>el('a',{class:'studio-pick',href:'#challenges/'+c.code},
-                caption(scopes[c.scope]+' · '+c.days+'일'),el('strong',{},c.title),
-                caption(c.ended?'종료':!c.joined?'참여 가능':c.today?'오늘 인증 완료':c.canCheck?'오늘 인증하기 →':c.starts>localDay()?c.starts+' 시작':'오늘은 쉬는 날')));
-            return [row(h('챌린지'),link('활동 히트맵','#activity'),button('＋ 만들기',createChallenge,'primary')),
-                cards.length?el('div',{class:'studio-picks'},cards):panel('매일 이어갈 작은 목표를 정해 보세요. 개인으로 시작하거나 함께할 사람을 초대할 수 있어요.')];
-        }
-        if (!codeFormat.test(code)) return [link('챌린지 목록','#challenges')];
-        const path='/challenges/'+code;
-        const detail=await api(path);
-        const {challenge:c,history,people,streak}=detail;
+        const code = location.hash.split('/')[1];
+        if (!code) return challengeList();
+        if (!codeFormat.test(code)) return [link('챌린지 목록', '#challenges')];
+        const path = '/challenges/' + code;
+        const detail = await api(path);
+        const {challenge: c, history, streak} = detail;
         const rate=n=>Math.round(n*100/Math.max(c.days,1))+'%';
         const change=async(sub,data)=>{await api(path+sub,'PUT',data);await refresh();};
         const today=history.find(x=>x.day===detail.today);

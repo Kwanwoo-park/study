@@ -273,6 +273,30 @@ test('archive filters locally, removes the selected bookmark and groups memo tra
     assert.match(page.root.textContent, /휴지통이 비어/);
 });
 
+test('archived post videos load only when selected and release the player on close', async () => {
+    const src = '/api/boardImg/video/34/5.mov';
+    const page = workspace('#posts', '', () => [{
+        id:34, status:'DRAFT', visibility:'PRIVATE', price:500, preview:'소개', content:'본문',
+        photos:['/api/boardImg/paid/34/4', src]
+    }]);
+    await settle();
+    assert.deepEqual(page.root.all().filter(n => n.tag === 'img').map(n => n.src),
+        ['/api/boardImg/paid/34/4', '/img/board-video.svg']);
+    assert.ok(!page.body.all().some(n => n.tag === 'video'));
+    page.root.all().find(n => n['aria-label'] === '2번째 첨부 동영상 재생').onclick();
+    const popup = page.body.children.at(-1);
+    const player = popup.all().find(n => n.tag === 'video');
+    assert.equal(player.src, src);
+    assert.ok(player.controls && player.playsInline);
+    player.dispatchEvent(new Event('error'));
+    assert.equal(popup.all().find(n => n.href === src).hidden, false);
+    popup.remove = () => {};
+    player.pause = () => { player.paused = true; };
+    player.load = () => {};
+    popup.dispatchEvent(new Event('close'));
+    assert.ok(player.paused && !player.src);
+});
+
 test('room settings keep the selected room and embedded mode, and show only its reservations', async () => {
     const page = workspace('#chat', '?room=team&embedded=1', url => ({
         '/api/organizer/rooms': [{roomId: 'team', name: '팀', placement: 'NORMAL'}],
