@@ -132,11 +132,16 @@
   <a class="study-brand" href="/" aria-label="Kwanwoo Study 홈">Kwanwoo<span>Study</span></a>
 </header>
 
+<th:block th:fragment="clientScripts">
+  <script src="/js/core/client.js?v=20261230-shared"></script>
+  <script src="/js/core/ui.js?v=20261230-components"></script>
+</th:block>
 <th:block th:fragment="commonStyles">
   <script src="/js/common/web-write.js?v=20261225-approval"></script>
   <link rel="stylesheet" href="/css/common/common.css?v=20261223-dialog">
   <link rel="stylesheet" href="/css/common/navigation.css?v=20261222-menu">
   <link rel="icon" type="image/svg+xml" href="/img/study/mark.svg">
+  <th:block th:replace="~{fragments/common :: clientScripts}"></th:block>
 </th:block>
 <th:block th:fragment="bootstrapStyles">
   <link rel="stylesheet" href="/css/lib/bootstrap.min.css">

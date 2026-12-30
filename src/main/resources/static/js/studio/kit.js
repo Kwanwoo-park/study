@@ -7,31 +7,16 @@
             token ??= api('/token').then(r => r.token).catch(e => { token = null; throw e; });
             headers['X-XSRF-TOKEN'] = await token;
         }
-        if (body != null && !(body instanceof FormData)) {
-            headers['Content-Type'] = 'application/json';
-            body = JSON.stringify(body);
+        const payload = body != null && !(body instanceof FormData) ? {jsonBody: body} : {body};
+        try {
+            return await StudyClient.json(base + path, {method, headers, ...payload, keepalive, cache:'no-store'},
+                {fallback: '요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.'});
+        } catch (error) {
+            if (error.status === 403) token = null;
+            throw error;
         }
-        const result = await fetch(base + path, {method, headers, body, keepalive, cache:'no-store'});
-        const data = await result.text();
-        let value;
-        try { value = data && JSON.parse(data); } catch { value = null; }
-        if (!result.ok) {
-            if (result.status === 403) token = null;
-            throw Object.assign(new Error(value?.message || (result.status === 401 ? '로그인이 필요해요.' : '요청을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.')), {status:result.status});
-        }
-        return value;
     }
-    function el(tag, attrs = {}, ...children) {
-        const node = document.createElement(tag);
-        for (const [key, value] of Object.entries(attrs)) {
-            if (value == null || value === false) continue;
-            if (key === 'class') node.className = value;
-            else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-            else node.setAttribute(key, value === true ? '' : value);
-        }
-        node.append(...children.flat().filter(c => c != null && c !== false));
-        return node;
-    }
+    const {el} = StudyUI;
     function table(labels, rows) {
         const columns = labels.map(label => el('th', {scope:'col'}, label));
         const content = rows.map(values => el('tr', {}, values.map((value, index) =>
