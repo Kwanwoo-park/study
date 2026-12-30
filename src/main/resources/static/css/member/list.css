@@ -1,14 +1,14 @@
-.follow-list-row {
+.member-row {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-.follow-list-index {
+.member-row [data-member-index] {
     flex: 0 0 auto;
 }
 
-.follow-list-profile-img {
+.member-row-avatar {
     width: 30px;
     height: 30px;
     flex: 0 0 30px;
@@ -16,32 +16,33 @@
     object-fit: cover;
 }
 
-.follow-list-profile-info {
+.member-row-info {
     display: flex;
     min-width: 0;
     flex-direction: column;
 }
 
-.follow-list-name {
+.member-row-name {
     color: inherit;
     font-weight: 700;
+    overflow-wrap: anywhere;
 }
 
-.follow-list-email {
+.member-row-email {
     overflow: hidden;
-    color: #6c757d;
+    color: var(--text-secondary, #6c757d);
     font-size: 0.875rem;
     line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.follow-list-actions {
-    display: flex;
+.member-row-action {
     flex: 0 0 auto;
-    margin-left: auto;
+    margin-inline-start: auto;
+    white-space: nowrap;
 }
 
-body.dark-mode .follow-list-email {
-    color: var(--text-secondary);
+.member-row-name:not(.standalone-list *) {
+    text-decoration: none;
 }

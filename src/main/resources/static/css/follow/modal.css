@@ -72,56 +72,6 @@
     border-bottom: none;
 }
 
-.follower-modal-profile-row,
-.following-modal-profile-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.follower-modal-profile-img,
-.following-modal-profile-img {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-}
-
-.follower-modal-profile-link,
-.following-modal-profile-link {
-    color: inherit;
-    text-decoration: none;
-    font-weight: bold;
-}
-
-.follower-modal-profile-info,
-.following-modal-profile-info {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-}
-
-.follower-modal-email,
-.following-modal-email {
-    overflow: hidden;
-    color: #6c757d;
-    font-size: 0.875rem;
-    line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.follower-modal-actions,
-.following-modal-actions {
-    margin-left: auto;
-    display: flex;
-    gap: 6px;
-}
-
-body.dark-mode .follower-modal-content .follower-modal-email,
-body.dark-mode .following-modal-content .following-modal-email {
-    color: var(--text-secondary);
-}
-
 body.follower-modal-open,
 body.following-modal-open {
     overflow: hidden;
