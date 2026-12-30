@@ -36,7 +36,7 @@
             try {
                 localStorage.setItem(key, JSON.stringify(values));
                 clearButton.hidden = false;
-                status.textContent = '이 브라우저에 임시저장했어요. 사진은 저장되지 않습니다.';
+                status.textContent = '이 브라우저에 임시저장했어요. 첨부 파일은 저장되지 않아요.';
             } catch (error) {
                 status.textContent = '이 브라우저에 임시저장하지 못했어요.';
             }
@@ -77,7 +77,7 @@
                 });
                 if (optIn) optIn.checked = true;
                 clearButton.hidden = false;
-                status.textContent = '임시저장한 글을 불러왔어요. 사진은 다시 선택해 주세요.';
+                status.textContent = '임시저장한 글을 불러왔어요. 첨부 파일은 다시 선택해 주세요.';
             }
         } catch (error) {
             status.textContent = '임시저장한 글을 불러오지 못했어요.';

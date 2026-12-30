@@ -74,6 +74,31 @@ test('paid cards bind per-post controls, swipe boundaries and author-only labels
     assert.equal(mine.querySelector('.board-gallery'), null);
 });
 
+test('mixed galleries skip video image preloads, use inline controls and release playback on navigation', () => {
+    const env = page();
+    const src = '/api/boardImg/video/15/4.mp4';
+    let adjacent;
+    env.preloadAdjacentImages = list => { adjacent = list; };
+    const post = feedCard({email: 'reader'}, {...board, img: [{imgSrc: src}, ...board.img]}, env);
+    const player = post.querySelector('video');
+    assert.ok(player.controls && player.playsInline && !player.autoplay);
+    assert.equal(player.src, src);
+    assert.equal(player.preload, 'none');
+    assert.equal(post.querySelector('#main_img15').hidden, true);
+    assert.ok(!adjacent.includes(src));
+    assert.equal(env.StudyUI.mediaThumbnail(src).src, '/img/board-video.svg');
+    let paused = false;
+    player.pause = () => { paused = true; };
+    player.load = () => {};
+    post.querySelector('#right15').dispatchEvent(new Event('click'));
+    assert.equal(paused, true);
+    assert.equal(player.src, undefined);
+    assert.equal(post.querySelector('video'), null);
+    assert.equal(post.querySelector('#main_img15').src, '/1.jpg');
+    post.querySelector('#left15').dispatchEvent(new Event('click'));
+    assert.equal(post.querySelector('video').src, src);
+});
+
 test('comments and replies bind text, mentions, edit permissions and return URLs from the same panel', async () => {
     const env = page();
     const list = new TemplateElement('ul');

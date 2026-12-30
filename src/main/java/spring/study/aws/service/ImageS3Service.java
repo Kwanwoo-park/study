@@ -11,15 +11,22 @@ import org.springframework.security.crypto.keygen.KeyGenerators;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import spring.study.aws.component.MediaChunks;
 import spring.study.aws.entity.ImageDeletion;
 import spring.study.aws.repository.ImageDeletionRepository;
 import spring.study.board.entity.BoardImg;
 import spring.study.chat.entity.ChatMessageImg;
+import spring.study.common.component.ImageFiles;
+import spring.study.common.component.PhotoPrivacy;
+import spring.study.common.component.VideoFiles;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
-import spring.study.common.component.PhotoPrivacy;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -57,7 +64,11 @@ public class ImageS3Service {
         String type = "jpg".equalsIgnoreCase(ext) ? "jpeg" : ext.toLowerCase(Locale.ROOT);
         PutObjectRequest request = PutObjectRequest.builder().bucket(bucketName)
                 .key(objectKey).contentType("image/" + type).build();
-        s3.putObject(request, RequestBody.fromBytes(PhotoPrivacy.clean(image)));
+        if (image.getSize() <= ImageFiles.MEMORY_LIMIT) {
+            s3.putObject(request, RequestBody.fromBytes(PhotoPrivacy.clean(image)));
+        } else {
+            PhotoPrivacy.withCleanFile(image, path -> s3.putObject(request, RequestBody.fromFile(path)));
+        }
         return imageUrl(objectKey);
     }
 
@@ -65,15 +76,84 @@ public class ImageS3Service {
         return s3.utilities().getUrl(GetUrlRequest.builder().bucket(bucketName).key(objectKey).build()).toString();
     }
 
+    // The visibility of a post can change after publication. Never publish a raw video URL.
+    public BoardImg uploadVideo(MultipartFile file, String objectKey) throws IOException {
+        BoardImg video = protectedItem(objectKey);
+        try (InputStream input = VideoFiles.clean(file)) {
+            uploadEncrypted(video, input, file.getSize());
+        }
+        return video;
+    }
+
+    private BoardImg protectedItem(String objectKey) {
+        BoardImg item = BoardImg.builder().imgSrc(objectKey).build();
+        item.setPhotoKey(KeyGenerators.secureRandom(32).generateKey());
+        return item;
+    }
+
+    private PutObjectRequest privateUpload(String key) {
+        return PutObjectRequest.builder().bucket(bucketName).key(key)
+                .contentType("application/octet-stream").cacheControl("no-store").build();
+    }
+
+    private void uploadEncrypted(BoardImg item, InputStream input, long size) throws IOException {
+        Path staged = Files.createTempFile("board-media-", ".enc");
+        try {
+            try (OutputStream output = Files.newOutputStream(staged)) {
+                MediaChunks.encrypt(input, output, item.getPhotoKey(), size);
+            }
+            s3.putObject(privateUpload(item.getImgSrc()), RequestBody.fromFile(staged));
+        } finally {
+            Files.deleteIfExists(staged);
+        }
+    }
+
     // The ordinary image bucket can be public. Only the encrypted bytes go to S3.
     public BoardImg uploadPaidPhoto(MultipartFile image, String objectKey) throws IOException {
-        byte[] key = KeyGenerators.secureRandom(32).generateKey();
-        byte[] encrypted = photoCipher(key).encrypt(PhotoPrivacy.clean(image));
-        s3.putObject(PutObjectRequest.builder().bucket(bucketName).key(objectKey)
-                .contentType("application/octet-stream").cacheControl("no-store").build(), RequestBody.fromBytes(encrypted));
-        BoardImg photo = BoardImg.builder().imgSrc(objectKey).build();
-        photo.setPhotoKey(key);
+        BoardImg photo = protectedItem(objectKey);
+        if (photo.isChunkedPhoto()) {
+            return PhotoPrivacy.withCleanFile(image, path -> {
+                try (InputStream input = Files.newInputStream(path)) {
+                    uploadEncrypted(photo, input, Files.size(path));
+                }
+                return photo;
+            });
+        }
+        byte[] encrypted = photoCipher(photo.getPhotoKey()).encrypt(PhotoPrivacy.clean(image));
+        s3.putObject(privateUpload(objectKey), RequestBody.fromBytes(encrypted));
         return photo;
+    }
+
+    public void streamPhoto(BoardImg photo, OutputStream output) throws IOException {
+        if (!photo.isChunkedPhoto()) throw new IOException("사진 형식이 올바르지 않습니다.");
+        streamMedia(photo, null, output);
+    }
+
+    public void streamVideo(BoardImg video, long start, long end, OutputStream output) throws IOException {
+        streamMedia(video, new VideoRange(video.videoSize(), start, end), output);
+    }
+
+    private record VideoRange(long size, long start, long end) {}
+
+    private void streamMedia(BoardImg item, VideoRange range, OutputStream output) throws IOException {
+        byte[] key = item.getPhotoKey();
+        if (key == null || key.length != 32) throw new IOException("첨부 파일을 열 수 없습니다.");
+        var request = GetObjectRequest.builder().bucket(bucketName).key(item.getImgSrc());
+        if (range != null) request.range(MediaChunks.storedRange(range.size(), range.start(), range.end()));
+        try (var input = s3.getObject(request.build())) {
+            try {
+                if (range != null) {
+                    MediaChunks.decrypt(input, output, key, range.size(), range.start(), range.end());
+                } else {
+                    long size = MediaChunks.plainLength(input.response().contentLength());
+                    MediaChunks.decrypt(input, output, key, size, 0, size - 1);
+                }
+            } catch (IOException | RuntimeException failure) {
+                // Seeking or closing the player should not drain the rest of the object from S3.
+                input.abort();
+                throw failure;
+            }
+        }
     }
 
     public byte[] readPaidPhoto(BoardImg photo) throws IOException {

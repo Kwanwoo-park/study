@@ -22,7 +22,7 @@ export function feedCard(page, board, env = window) {
 function preview(board, {clone, won}) {
     const link = clone('board-preview-template');
     link.href = '/board/view?id=' + encodeURIComponent(board.id);
-    link.querySelector('.post-lock').textContent = '유료 게시글 · 사진 ' + board.photoCount + '장';
+    link.querySelector('.post-lock').textContent = '유료 게시글 · 첨부 파일 ' + board.photoCount + '개';
     link.querySelector('strong').textContent = board.preview;
     link.querySelector('.post-price').textContent = won(board.price) + ' · 구매하러 가기 →';
     return link;
@@ -83,7 +83,6 @@ function bindGallery(slot, board, modal, env) {
         image.id = modal ? 'modalMainImage' : 'main_img' + id;
         if (!modal) image.loading = 'lazy';
         image.alt = member.name + '님의 게시글 사진';
-        image.src = board.img[0].imgSrc;
         bindBoardGallery(gallery, id, board.img, modal, env);
         slot.replaceWith(gallery);
     } else slot.remove();

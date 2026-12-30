@@ -163,7 +163,7 @@ public class BoardService {
     @Transactional(readOnly = true)
     public Board forPhoto(Long id, Member viewer) {
         return boardRepository.findById(id).or(() -> boardRepository.archivedForOwner(id, viewer.getId()))
-                .orElseThrow(() -> new ResourceNotFoundException("게시글 사진이 없습니다."));
+                .orElseThrow(() -> new ResourceNotFoundException("게시글 첨부 파일이 없습니다."));
     }
 
     @Transactional(readOnly = true)

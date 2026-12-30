@@ -18,6 +18,7 @@ import java.util.UUID;
 @Setter
 @Entity
 public class BoardImg implements Serializable {
+    private static final String VIDEO_FOLDER = "private/board-video/";
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -47,10 +48,41 @@ public class BoardImg implements Serializable {
     }
 
     public String displayUrl(Board post) {
+        if (isVideo()) return previewUrl(post.getId(), id, imgSrc);
         return post.isPaid() ? "/api/boardImg/paid/" + post.getId() + "/" + id : imgSrc;
     }
 
+    public static String previewUrl(Long boardId, Long imageId, String source) {
+        if (source == null || !source.startsWith(VIDEO_FOLDER)) return source;
+        return "/api/boardImg/video/" + boardId + "/" + imageId + "." + StringUtils.getFilenameExtension(source);
+    }
+
+    @JsonIgnore
+    public boolean isVideo() {
+        return imgSrc != null && imgSrc.startsWith(VIDEO_FOLDER);
+    }
+
+    @JsonIgnore
+    public boolean isChunkedPhoto() {
+        return imgSrc != null && imgSrc.startsWith("private/paid-board/blocks/");
+    }
+
+    public static String videoObjectKey(String filename, long size) {
+        // The validated original length lets a range request skip an extra S3 HEAD.
+        return VIDEO_FOLDER + UUID.randomUUID() + "/" + size + "." + StringUtils.getFilenameExtension(filename).toLowerCase(Locale.ROOT);
+    }
+
+    public long videoSize() {
+        if (!isVideo()) throw new IllegalStateException("동영상이 아닙니다.");
+        return Long.parseLong(imgSrc.substring(imgSrc.lastIndexOf('/') + 1, imgSrc.lastIndexOf('.')));
+    }
+
     public static String paidObjectKey(String filename) {
-        return "private/paid-board/" + UUID.randomUUID() + "." + StringUtils.getFilenameExtension(filename).toLowerCase(Locale.ROOT);
+        return paidObjectKey(filename, false);
+    }
+
+    public static String paidObjectKey(String filename, boolean chunked) {
+        return "private/paid-board/" + (chunked ? "blocks/" : "") + UUID.randomUUID() + "."
+                + StringUtils.getFilenameExtension(filename).toLowerCase(Locale.ROOT);
     }
 }

@@ -1,11 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-	<title>게시글 · Kwanwoo Study</title>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1" />
-	<!--부트스트랩 css 추가-->
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead('게시글 · Kwanwoo Study')}"></th:block>
 	<link rel="stylesheet" href="/css/board/view.css?v=20261229-photos">
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
@@ -25,7 +21,7 @@
 				<span th:text="${board.member.name}" class="name"></span>
 			</a>
 			<div class="board-owner-actions" th:if="${!board.locked and (isAdmin == true or #strings.equals(board.member.email, member))}">
-                <button type="button" id="addPhotos" class="board-owner-action">사진 추가</button>
+                <button type="button" id="addPhotos" class="board-owner-action">사진·동영상 추가</button>
 				<button type="button" id="edit" class="board-owner-action">수정</button>
 				<button type="button" id="complete" class="board-owner-action is-hidden">저장</button>
 				<button type="button" id="delete" class="board-owner-action" th:attr="data-permanent=${board.member.email != member}">삭제</button>
@@ -46,7 +42,7 @@
                  th:attr="data-board-id=${board.id},data-price=${board.price}">
             <div class="checkout-heading">
                 <span class="post-lock">유료 게시글</span>
-                <span th:text="|본문 · 사진 ${board.photoCount}장|"></span>
+                <span th:text="|본문 · 첨부 파일 ${board.photoCount}개|"></span>
             </div>
             <h2 id="checkoutTitle" th:text="${board.preview}"></h2>
             <div class="checkout-amount">
@@ -56,7 +52,7 @@
             <label for="paymentAccount">결제할 입출금 계좌</label>
             <select class="form-select" id="paymentAccount" disabled></select>
             <p role="status" id="paymentStatus">계좌를 불러오고 있어요.</p>
-            <p class="checkout-note">결제하면 본문과 사진이 바로 열리고 추가 결제 없이 다시 읽을 수 있어요.
+            <p class="checkout-note">결제하면 본문과 첨부 파일이 바로 열리고 추가 결제 없이 다시 볼 수 있어요.
                 글이 삭제되거나 공개 범위가 바뀌면 읽지 못할 수 있어요. 결제 후에는 취소할 수 없어요.</p>
             <button type="button" class="btn btn-primary" id="purchaseButton" disabled
                     th:text="|${#numbers.formatInteger(board.price, 1, 'COMMA')}원 결제하고 읽기|"></button>
@@ -99,7 +95,7 @@
     <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=false)}"></th:block>
     <script th:replace="~{fragments/board-feed :: editor}"></script>
     <script th:if="${board.locked}" src="/js/board/payment.js?v=20261230-components"></script>
-    <script type="module" src="/js/board/view.mjs?v=20261230-shared"></script>
+    <script type="module" src="/js/board/view.mjs?v=20261230-board-media"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
     <script id="board-images" type="application/json" th:if="${!board.locked and !boardImages.isEmpty()}"
             th:inline="javascript">[[${boardImages}]]</script>

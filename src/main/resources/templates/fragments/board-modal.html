@@ -1,12 +1,5 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<th:block th:fragment="profileStyles">
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link rel="stylesheet" href="/css/follow/modal.css?v=20261230-components">
-  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261230-paging">
-  <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
-  <link rel="stylesheet" href="/css/studio/activity.css?v=20261224-studio">
-</th:block>
 <th:block th:fragment="profilePosts(ownerId)">
   <div class="studio" id="studio-profile-card" th:attr="data-owner=${ownerId}"></div>
   <h2 class="gallery-heading">게시글</h2>
@@ -39,7 +32,7 @@
     <article>
       <a class="modal-profile" data-profile><img class="modal-profile-img" alt=""><span data-author></span></a>
       <div class="editDiv">
-        <button type="button" class="btn btn-outline-primary btn-sm" id="modalAddPhotos">사진 추가</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="modalAddPhotos">사진·동영상 추가</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" id="modalEdit">수정</button>
         <button type="button" class="btn btn-primary btn-sm" id="modalComplete" style="display: none;">저장</button>
         <button type="button" class="btn btn-outline-danger btn-sm" id="modalDelete">삭제</button>
@@ -72,6 +65,6 @@
       </div>
     </article>
   </template>
-  <script type="module" src="/js/member/profile.mjs?v=20261230-shared"></script>
+  <script type="module" src="/js/member/profile.mjs?v=20261230-board-media"></script>
 </th:block>
 </html>

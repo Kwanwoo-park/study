@@ -18,6 +18,8 @@ import spring.study.common.component.ImageFiles;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -70,6 +72,31 @@ class ImageS3ServiceTest {
             if (type.equals("jpg")) assertThat(clean).containsSubsequence(new byte[]{1,18,0,3,0,0,0,1,0,6});
             assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(clean)).getWidth()).isEqualTo(3);
         }
+    }
+
+    @Test
+    void validatesTheCleanedPhotoBeforeUploadingAnyBatch() throws IOException {
+        byte[] png = file("image.png").getBytes();
+        byte[] noEnd = Arrays.copyOf(png, png.length - 12);
+        var truncated = new MockMultipartFile("file", "image.png", "image/png", noEnd);
+        assertThat(ImageFiles.checkPost(List.of(file("photo.jpg"), truncated))).isEqualTo(ImageFiles.Check.UNSUPPORTED);
+
+        int metadata = (int) ImageFiles.MEMORY_LIMIT;
+        ByteBuffer large = ByteBuffer.allocate(png.length + metadata + 12);
+        large.put(png, 0, 33).putInt(metadata).putInt(0x74455874); // tEXt after IHDR
+        large.position(large.position() + metadata + 4);
+        large.put(png, 33, png.length - 33);
+        var photo = new MockMultipartFile("file", "image.png", "image/png", large.array());
+        assertThat(ImageFiles.supported(photo)).isTrue();
+        stubUrls();
+        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenAnswer(call -> {
+            try (var stream = call.getArgument(1, RequestBody.class).contentStreamProvider().newStream()) {
+                assertThat(stream.readAllBytes()).isEqualTo(png);
+            }
+            return PutObjectResponse.builder().build();
+        });
+        service.uploadImageToS3(photo, "photo.png");
+        verify(s3).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     }
 
     @Test

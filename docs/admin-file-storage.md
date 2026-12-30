@@ -63,16 +63,19 @@ admin.files.s3.bucket=your-private-admin-file-bucket
 
 `cloud.aws.s3.bucketName`은 **기존 이미지 버킷 이름 그대로** 둡니다. Access Key/Secret Key를 프론트엔드나 저장소에 추가하지 마세요. 이 기능에 관리자 파일용 로컬 경로·볼륨 설정은 필요하지 않습니다.
 
-관리자 파일과 일반 이미지(게시글·채팅·다이어리·프로필·컬렉션)는 모두 Spring 공통 설정으로 **파일당 20MB, 요청 전체 210MB**를 적용합니다. 용량 제한은 서블릿의 multipart 파싱 단계에서 검사하며, 관리자 서비스는 `MultipartFile.getSize()`를 S3와 DB의 파일 크기로 사용하고 업로드 스트림을 한 번만 엽니다. 관리자 화면의 상한 표시에는 `spring.servlet.multipart.max-file-size`를 사용합니다. 별도의 `admin.files.max-file-size` 설정과 서비스의 중복 용량·스트림 길이 검사는 사용하지 않습니다.
+관리자 파일, 일반 이미지(게시글·채팅·다이어리·프로필·컬렉션), 게시글 동영상 모두 Spring 공통 설정으로 **파일당 100MB, 요청 전체 1GB**를 적용합니다. 용량 제한은 서블릿의 multipart 파싱 단계에서 검사하며, 관리자 서비스는 `MultipartFile.getSize()`를 S3와 DB의 파일 크기로 사용하고 업로드 스트림을 한 번만 엽니다. 관리자 화면의 상한 표시에는 `spring.servlet.multipart.max-file-size`를 사용합니다. 별도의 `admin.files.max-file-size` 설정과 서비스의 중복 용량·스트림 길이 검사는 사용하지 않습니다.
 
 ```properties
-spring.servlet.multipart.max-file-size=20MB
-spring.servlet.multipart.max-request-size=210MB
+spring.servlet.multipart.max-file-size=100MB
+spring.servlet.multipart.max-request-size=1GB
 ```
 
-Spring의 `MB` 단위는 1,048,576바이트이므로 파일당 20,971,520바이트, 요청 전체 220,200,960바이트입니다. 이미지 최대 10장 정책은 유지되므로 20MB 이미지 10장의 200MB에 multipart 부가 데이터 여유를 더한 요청 상한입니다. 요청 전체 제한에는 multipart 경계·파일 이름·폼 필드도 포함됩니다.
+파일당 104,857,600바이트, 요청 전체 1,073,741,824바이트입니다. 게시글은 사진과 동영상을 합쳐 요청당 최대 10개입니다. 각 100MB인 파일 10개를 전송하는 경우 multipart 경계, 파일 이름, 본문 등 부가 데이터에 24MB가 남습니다. 관리자 파일은 기존처럼 한 번에 한 개씩 올립니다.
 
-배포 서버의 설정을 변경한 뒤 재시작하세요. `application.properties`는 Git 제외 파일이므로 코드 업데이트만으로 서버의 설정이 바뀌지 않습니다. 기존 `admin.files.max-file-size`는 제거하고, 환경 변수 `SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE` / `SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE`가 이전 값으로 공통 설정을 덮어쓰지 않는지도 확인하세요. Nginx 등 프록시가 있으면 `client_max_body_size`와 전송 시간 제한도 함께 확인하세요. 영구 파일은 S3에만 저장하지만, multipart 요청을 처리하는 동안 서블릿 임시 파일이 사용될 수 있습니다.
+- 애플리케이션 기본 상한은 위 값입니다. 배포 서버의 외부 `application.properties` 또는 환경 변수 `SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE`, `SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE`가 있으면 기본값보다 우선합니다. 기존 설정에 위 두 값을 반영한 뒤 재시작합니다. 로컬 `application.properties`는 Git에 포함되지 않습니다.
+- Nginx 사용 시 업로드 경로의 `client_max_body_size 1g;`와 요청·응답 제한 시간을 확인합니다. 프록시와 서블릿이 각각 요청을 임시 저장할 수 있습니다. 동시 요청 수에 맞춰 두 위치의 디스크 여유를 확인합니다. 서버는 첨부 파일을 순서대로 처리하며 처리 중인 큰 사진과 암호화된 파일은 별도 임시 공간을 사용할 수 있습니다.
+- 게시글은 기존 `POST /api/board/write`와 `POST /api/boardImg/save`에서 `file` 필드를 반복해 전송합니다. JPG·JPEG·PNG·GIF 사진과 MP4·MOV 영상을 혼합할 수 있습니다. 로그인 후 `GET /api/boardImg/video/{boardId}/{imageId}.mp4` 또는 `.mov`로 열며, 파일 정보 조회(`HEAD`)와 단일 바이트 범위 요청(`Range`)을 지원합니다. 게시글 동영상은 기존 이미지 버킷에 암호화해 저장합니다. 관리자 파일용 버킷과 채팅방 파일 보관 정책은 그대로입니다.
+- 구버전 앱은 동영상 주소를 사진으로 해석할 수 있습니다. 서버와 앱을 함께 업데이트하고, 앱 재생 전에는 기기에 파일을 임시 저장할 여유가 있는지 확인합니다.
 
 ## 4. DB 적용과 같은 파일명 재업로드
 

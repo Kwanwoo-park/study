@@ -54,7 +54,9 @@ function startProfile() {
             } else if (board.img?.[0]?.imgSrc) {
                 price.remove();
                 preview.id = 'main_img' + board.id;
-                preview.src = board.img[0].imgSrc;
+                const thumbnail = StudyUI.mediaThumbnail(board.img[0].imgSrc);
+                preview.src = thumbnail.src;
+                if (thumbnail.alt) tile.setAttribute('aria-label', '동영상 게시글 보기');
             } else {
                 tile.textContent = '게시글 보기';
             }

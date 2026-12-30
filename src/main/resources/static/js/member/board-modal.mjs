@@ -13,18 +13,21 @@ export function initMemberBoardModal(env) {
 
     const basePageUrl = `${location.pathname}${location.search}${location.hash}`;
     let modalOpen = false;
-    let currentBoardId = null;
-    let currentPrevBoardId = 0;
-    let currentNextBoardId = 0;
+    let current = null;
     const detail = env.StudyClient.latestRead();
 
     modalOverlay.addEventListener('click', () => closeBoardModal());
     modalClose.addEventListener('click', () => closeBoardModal());
 
+    function clearPost() {
+        env.StudyUI.releaseVideo(modalBody.querySelector('video'));
+        modalBody.replaceChildren();
+    }
+
     function restoreBoardModal(state) {
         const boardId = state?.boardModal ? state.boardId : state?.parentBoardModalId;
         if (boardId) {
-            if (currentBoardId !== boardId) showBoardModal(boardId);
+            if (current?.id !== boardId) showBoardModal(boardId);
         } else if (modalOpen) {
             closeBoardModal(true);
         }
@@ -43,11 +46,8 @@ export function initMemberBoardModal(env) {
         const signal = detail.start();
 
         try {
-            currentBoardId = null;
-            currentPrevBoardId = 0;
-            currentNextBoardId = 0;
-            updateBoardNavigation();
-            modalBody.replaceChildren();
+            updateBoardNavigation(null);
+            clearPost();
             modal.classList.remove('hidden');
             document.body.classList.add('modal-open');
             modalOpen = true;
@@ -62,31 +62,27 @@ export function initMemberBoardModal(env) {
                 return;
             }
 
-            currentBoardId = json.board.id;
-            currentPrevBoardId = json.previous;
-            currentNextBoardId = json.next;
-
             drawBoardModal(json);
-            updateBoardNavigation();
+            updateBoardNavigation({id: json.board.id, previous: json.previous, next: json.next});
             return true;
         } catch (error) {
             if (signal.aborted || error.name === 'AbortError') return;
             console.error(error);
             env.alert('다시 시도하여주십시오');
             closeBoardModal(true);
+        } finally {
+            detail.finish(signal);
         }
     }
 
     function closeBoardModal(fromPopState = false) {
         detail.cancel();
         modal.classList.add('hidden');
-        modalBody.replaceChildren();
+        clearPost();
         document.body.classList.remove('modal-open');
 
         modalOpen = false;
-        currentBoardId = null;
-        currentPrevBoardId = 0;
-        currentNextBoardId = 0;
+        updateBoardNavigation(null);
 
         if (!fromPopState && history.state && history.state.boardModal) {
             history.back();
@@ -120,29 +116,24 @@ export function initMemberBoardModal(env) {
         post.querySelector('#modalDelete').dataset.permanent = String(!owner);
     }
 
-    function updateBoardNavigation() {
-        boardPrevBtn.classList.toggle('hidden', !currentPrevBoardId);
-        boardNextBtn.classList.toggle('hidden', !currentNextBoardId);
+    function updateBoardNavigation(board) {
+        current = board;
+        boardPrevBtn.classList.toggle('hidden', !current?.previous);
+        boardNextBtn.classList.toggle('hidden', !current?.next);
     }
 
-    boardPrevBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (currentPrevBoardId) {
-            openBoardModal(currentPrevBoardId, false);
-        }
-    });
+    function navigate(event, boardId) {
+        event.stopPropagation();
+        if (boardId) openBoardModal(boardId, false);
+    }
 
-    boardNextBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (currentNextBoardId) {
-            openBoardModal(currentNextBoardId, false);
-        }
-    });
+    boardPrevBtn.addEventListener('click', event => navigate(event, current?.previous));
+    boardNextBtn.addEventListener('click', event => navigate(event, current?.next));
 
     const editor = createBoardEditor({
         prefix: 'modal',
         afterUpdate(boardId) {
-            if (currentBoardId === boardId) showBoardModal(boardId);
+            if (current?.id === boardId) showBoardModal(boardId);
         },
         afterDelete() {
             closeBoardModal(true);

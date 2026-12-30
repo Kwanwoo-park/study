@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<link th:fragment="contentStyle" rel="stylesheet" href="/css/board/content.css?v=20261224-reactions">
+<link th:fragment="contentStyle" rel="stylesheet" href="/css/board/content.css?v=20261230-board-media">
 <th:block th:fragment="styles">
     <link th:replace="~{fragments/board-feed :: contentStyle}">
     <link rel="stylesheet" href="/css/comment/modal.css?v=20261229-review">
@@ -22,11 +22,11 @@
     <template id="board-gallery-template">
         <div th:fragment="gallery(postId, photos)" class="main-image-wrapper board-gallery"
              th:with="multiple=${photos == null or photos.size() gt 1}">
-            <button th:if="${multiple}" type="button" class="arrow is-invisible" data-previous aria-label="이전 사진"
+            <button th:if="${multiple}" type="button" class="arrow is-invisible" data-previous aria-label="이전 첨부 파일"
                     th:id="${postId != null} ? |left${postId}|">‹</button>
             <img class="board-gallery-image" alt="게시글 사진" th:id="${postId != null} ? |main_img${postId}|"
-                 th:src="${photos != null} ? ${photos[0].imgSrc}">
-            <button th:if="${multiple}" type="button" class="arrow" data-next aria-label="다음 사진"
+                 th:src="${photos != null and !#strings.startsWith(photos[0].imgSrc, '/api/boardImg/video/')} ? ${photos[0].imgSrc}">
+            <button th:if="${multiple}" type="button" class="arrow" data-next aria-label="다음 첨부 파일"
                     th:id="${postId != null} ? |right${postId}|">›</button>
             <span th:if="${multiple}" class="image-counter" th:id="${postId != null} ? |imageCounter${postId}|"
                   th:text="${photos != null} ? |1 / ${photos.size()}|"></span>
@@ -59,24 +59,24 @@
     <script src="/js/studio/kit.js?v=20261230-components"></script>
     <script src="/js/studio/social.js?v=20261222-reactions"></script>
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
-    <script src="/js/common/blocks.js?v=20261224-studio"></script>
+    <script src="/js/common/blocks.js?v=20261230-refactor"></script>
 </th:block>
 <th:block th:fragment="editor">
-    <link rel="stylesheet" href="/css/board/photos.css?v=20261229">
+    <link rel="stylesheet" href="/css/board/photos.css?v=20261230-board-media">
     <template id="board-photo-picker">
         <dialog class="board-photo-picker" aria-labelledby="photo-picker-title">
-            <h2 class="h5" id="photo-picker-title">게시글에 사진 추가</h2>
-            <p class="small">JPG, PNG, GIF · 한 장당 20MB 이하 · 최대 10장</p>
-            <input type="file" accept="image/jpeg,image/png,image/gif" multiple hidden>
+            <h2 class="h5" id="photo-picker-title">게시글에 사진·동영상 추가</h2>
+            <p class="small">JPG, PNG, GIF, MP4, MOV<br>파일당 100MB · 최대 10개 · 전체 1GB</p>
+            <input type="file" accept=".jpg,.jpeg,.png,.gif,.mp4,.mov,image/jpeg,image/png,image/gif,video/mp4,video/quicktime" multiple hidden>
             <div class="board-photo-list"></div>
             <p class="small my-2" role="status"></p>
             <div class="board-photo-actions">
-                <button type="button" class="btn btn-outline-primary" data-pick>사진 선택</button>
+                <button type="button" class="btn btn-outline-primary" data-pick>파일 선택</button>
                 <button type="button" class="btn btn-outline-secondary" data-cancel>취소</button>
                 <button type="button" class="btn btn-primary" data-upload disabled>추가</button>
             </div>
         </dialog>
     </template>
-    <script src="/js/common/image-upload.js?v=20261229-preview"></script>
+    <script src="/js/common/image-upload.js?v=20261230-board-media"></script>
 </th:block>
 </html>

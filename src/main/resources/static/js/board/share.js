@@ -25,7 +25,7 @@
             const data = await StudyClient.getJson('/api/chat/rooms', {cache: 'no-store'});
             if (draft !== current || !dialog.open) return;
             if (!Array.isArray(data.list)) throw new Error('채팅방을 불러오지 못했습니다.');
-            for (const room of data.list) rooms.add(new Option(room.groupName || room.name, room.roomId));
+            for (const room of data.list) rooms.add(new Option(room.name, room.roomId));
             rooms.disabled = !data.list.length;
             status.textContent = data.list.length ? '' : '참여 중인 채팅방이 없습니다.';
             if (data.list.length) rooms.focus();

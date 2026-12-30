@@ -270,7 +270,7 @@ class BoardWritePersistenceTest {
         mvc(boardImgs).perform(multipart("/api/board/write").file(photo("first.png")).param("content", "본문"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.result").value(-500))
-                .andExpect(jsonPath("$.message").value("게시글 사진을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."));
+                .andExpect(jsonPath("$.message").value("게시글 첨부 파일을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."));
         assertThat(boards.count()).isEqualTo(before);
         verify(storage).deleteImage(anyString());
     }

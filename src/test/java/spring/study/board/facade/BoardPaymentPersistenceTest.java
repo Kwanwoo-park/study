@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,6 +22,7 @@ import spring.study.aws.service.ImageS3Service;
 import spring.study.board.component.BoardDetailReader;
 import spring.study.board.component.BoardPublisher;
 import spring.study.board.component.BoardPurchases;
+import spring.study.board.controller.BoardImgApiController;
 import spring.study.board.dto.*;
 import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
@@ -34,6 +35,7 @@ import spring.study.common.component.TransactionRunner;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
+import spring.study.common.service.JwtManager;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.favorite.service.FavoriteService;
 import spring.study.follow.entity.Follow;
@@ -53,6 +55,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static spring.study.payment.PaymentTestSupport.together;
 
 @H2JpaTest
@@ -200,6 +204,62 @@ class BoardPaymentPersistenceTest {
     }
 
     @Test
+    void videoChecksPurchasesOnEachRequestAndSupportsSeeking() throws Exception {
+        BoardImg video = images.save(BoardImg.builder().board(post).imgSrc(BoardImg.videoObjectKey("a.MP4", 100)).build());
+        String path = "/api/boardImg/video/" + post.getId() + "/" + video.getId() + ".mp4";
+        JwtManager login = mock(JwtManager.class);
+        when(login.requireMember()).thenReturn(buyer);
+        var mvc = MockMvcBuilders.standaloneSetup(new BoardImgApiController(photos, login)).build();
+        mvc.perform(get(path).header("Range", "bytes=0-1")).andExpect(status().isNotFound());
+        assertThat(details.find(post.getId(), buyer).orElseThrow().board().getImg()).isEmpty();
+        payments.purchase(buyer, request);
+        assertThat(details.find(post.getId(), buyer).orElseThrow().board().getImg())
+                .extracting(BoardResponseDto.Photo::imgSrc).containsExactly(path);
+        mvc.perform(head(path)).andExpect(status().isOk()).andExpect(header().string("Content-Length", "100"));
+        mvc.perform(get(path).header("Range", "bytes=100-")).andExpect(status().is(416))
+                .andExpect(header().string("Content-Range", "bytes */100"));
+        verifyNoInteractions(storage);
+        doAnswer(call -> {
+            call.getArgument(3, java.io.OutputStream.class).write(new byte[]{3, 4});
+            return null;
+        }).when(storage).streamVideo(any(), eq(98L), eq(99L), any());
+        var download = mvc.perform(get(path).header("Range", "bytes=-2"))
+                .andExpect(request().asyncStarted()).andReturn();
+        assertThat(download.getRequest().getAsyncContext().getTimeout()).isEqualTo(600_000L);
+        mvc.perform(asyncDispatch(download)).andExpect(status().isPartialContent())
+                .andExpect(header().string("Content-Range", "bytes 98-99/100"))
+                .andExpect(header().string("Content-Type", "video/mp4"))
+                .andExpect(content().bytes(new byte[]{3, 4}));
+        doThrow(new java.io.IOException("storage unavailable"))
+                .when(storage).streamVideo(any(), eq(0L), eq(1L), any());
+        var failed = mvc.perform(get(path).header("Range", "bytes=0-1"))
+                .andExpect(request().asyncStarted()).andReturn();
+        mvc.perform(asyncDispatch(failed)).andExpect(status().isBadGateway())
+                .andExpect(header().string("Content-Length", "0"))
+                .andExpect(header().doesNotExist("Content-Range"));
+        boards.updateBoard(post.getId(), post.getContent(), CommonVisibility.PRIVATE);
+        mvc.perform(get(path)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void onlyAuthorsCanPlayUnpublishedVideos() {
+        follows.save(Follow.builder().follower(buyer).following(seller).build());
+        for (String state : List.of("DRAFT", "SCHEDULED", "TRASH")) {
+            Board item = Board.builder().member(seller).content("보관함").visibility(CommonVisibility.PUBLIC).build();
+            item.setPublication(state);
+            Board saved = boards.save(item);
+            BoardImg video = images.save(BoardImg.builder().board(saved)
+                    .imgSrc(BoardImg.videoObjectKey("camera.MOV", 200)).build());
+            var metadata = photos.video(saved.getId(), video.getId(), "mov", seller, null, true);
+            assertThat(metadata.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(metadata.getHeaders().getContentType().toString()).isEqualTo("video/quicktime");
+            assertThatThrownBy(() -> photos.video(saved.getId(), video.getId(), "mov", buyer, null, false))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
+        verifyNoInteractions(storage);
+    }
+
+    @Test
     void previewsSearchDiscussionAndPhotosRespectPurchaseAndVisibility() throws Exception {
         BoardImg image = images.save(BoardImg.builder().board(post).imgSrc(BoardImg.paidObjectKey("test.jpg")).build());
         Comment comment = comments.save(Comment.builder().member(seller).board(post).comments("comment" + seller.getId()).build());
@@ -239,9 +299,11 @@ class BoardPaymentPersistenceTest {
         assertThat(boards.homeFeed(buyer, cursor).boards().get(0).isLocked()).isFalse();
         assertThat(boards.searchCards(buyer, reply.getReply(), true, null, 0)).isNotEmpty();
         when(storage.readPaidPhoto(argThat(photo -> photo.getImgSrc().equals(image.getImgSrc())))).thenReturn(new byte[]{1, 2, 3});
-        ResponseEntity<byte[]> photo = photos.paidPhoto(post.getId(), image.getId(), buyer);
+        var photo = photos.paidPhoto(post.getId(), image.getId(), buyer);
         assertThat(photo.getHeaders().getCacheControl()).contains("no-store");
-        assertThat(photo.getBody()).containsExactly(1, 2, 3);
+        var bytes = new java.io.ByteArrayOutputStream();
+        photo.getBody().writeTo(bytes);
+        assertThat(bytes.toByteArray()).containsExactly(1, 2, 3);
         assertThat(photos.paidPhoto(post.getId(), image.getId() + 1, buyer).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
         boards.updateBoard(post.getId(), post.getContent(), CommonVisibility.PRIVATE);

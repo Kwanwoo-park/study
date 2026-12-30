@@ -20,7 +20,7 @@
     overscroll-behavior: contain;
 }
 
-.board-photo-list img {
+.board-photo-list :is(img, video) {
     display: block;
     width: 100%;
     aspect-ratio: 1;
@@ -28,6 +28,9 @@
     background: var(--surface-muted);
     border-radius: .5rem;
 }
+
+.board-photo-list > div:has(video) { grid-column: 1 / -1; }
+.board-photo-list video { aspect-ratio: 16 / 9; max-height: 15rem; }
 
 .board-photo-list button { width: 100%; margin-top: .25rem; }
 .board-photo-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

@@ -86,7 +86,7 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
 
     @Query("""
             select new spring.study.board.dto.BoardBookmarkDto(b.id, b.member.name,
-                case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content, 1, 120) end, image.imgSrc)
+                case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content, 1, 120) end, image.id, image.imgSrc)
             from board b left join b.img image on b.price = 0 and image.id = (select min(i.id) from BoardImg i where i.board = b)
             """ + VISIBLE_TO_VIEWER + " and b.id in :ids")
     List<BoardBookmarkDto> sharedPreviews(List<Long> ids, Member viewer);

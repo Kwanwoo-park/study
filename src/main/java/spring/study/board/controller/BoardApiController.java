@@ -9,6 +9,7 @@ import org.springframework.web.multipart.MultipartFile;
 import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.facade.BoardBookmarkApiFacade;
 import spring.study.board.facade.BoardApiFacade;
+import spring.study.common.component.BusinessResponse;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.facade.ModerationFacade;
 import spring.study.common.service.JwtManager;
@@ -123,7 +124,7 @@ public class BoardApiController {
             post.setPayoutAccount(payoutAccount);
         }
         if (publishAt != null && !publishAt.isAfter(spring.study.common.time.ServiceTime.now()))
-            return spring.study.common.component.BusinessResponse.INVALID_INPUT.expected(
+            return BusinessResponse.INVALID_INPUT.expected(
                     ApiResponses.badRequest(Map.of("message", "예약 시각은 현재보다 늦어야 합니다.")));
         post.setDraft(draft);
         post.setPublishAt(publishAt);
@@ -134,10 +135,10 @@ public class BoardApiController {
     @PostMapping(value = "/write", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> rejectTextOnlyPost() {
         jwtManager.requireMember();
-        return ApiResponses.badRequest(Map.of(
+        return BusinessResponse.INVALID_INPUT.expected(ApiResponses.badRequest(Map.of(
                 "result", -99,
-                "message", "사진을 한 장 이상 첨부해 주세요. 앱을 사용 중이라면 최신 버전에서 다시 시도해 주세요."
-        ));
+                "message", "사진이나 동영상을 한 개 이상 첨부해 주세요. 앱을 사용 중이라면 최신 버전에서 다시 시도해 주세요."
+        )));
     }
 
     @PatchMapping("/view")

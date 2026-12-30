@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.board.entity.BoardBookmark;
+import spring.study.board.entity.BoardImg;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.common.time.ServiceTime;
 import spring.study.member.entity.Member;
@@ -29,7 +30,11 @@ public class PersonalOrganizer {
     public record Report(String title, String state, String build, LocalDateTime updated) {}
     public record Trash(long id, String title, String excerpt, LocalDateTime expires) {}
     public record Pending(String id, String roomId, String body, LocalDateTime at, boolean failed) {}
-    public record Bookmark(long id, String author, String text, String folder, String thumbnailUrl) {}
+    public record Bookmark(long id, String author, String text, String folder, String thumbnailUrl) {
+        public Bookmark(long id, String author, String text, String folder, Long imageId, String source) {
+            this(id, author, text, folder, BoardImg.previewUrl(id, imageId, source));
+        }
+    }
     public record Summary(Quiet quiet, List<Report> reports, List<Trash> trash, List<Pending> pending, LocalDate today) {}
     public record Action(String action, String text, String key) {}
 
@@ -64,7 +69,7 @@ public class PersonalOrganizer {
     public List<Bookmark> bookmarks(Member me) {
         return em.createQuery("""
                 select b.id,b.member.name,
-                    case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content,1,150) end, bm.folder, photo.imgSrc
+                    case when b.price > 0 then concat('[유료] ', b.preview) else substring(b.content,1,150) end, bm.folder, photo.id, photo.imgSrc
                 from BoardBookmark bm join bm.board b
                 left join b.img photo on b.price = 0 and photo.id = (select min(i.id) from BoardImg i where i.board = b)
                 where bm.member=:me and

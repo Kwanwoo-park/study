@@ -413,6 +413,29 @@ test('board writing requires a prepared photo before editing or publishing, incl
     assert.equal(page.calls[0].body.get('file').name, 'replacement.jpg');
 });
 
+test('board video alone unlocks publishing without a JS copy and size limits precede file reads', async () => {
+    const {context, element, calls, alerts} = loadPage('board/write.js');
+    const picker = element('upload');
+    const max = 100 * 1024 * 1024;
+    const large = {name: 'large.jpg', size: max, arrayBuffer: assert.fail};
+    const video = new File(['clip'], 'clip.MOV', {type: 'video/quicktime'});
+    video.arrayBuffer = assert.fail;
+    picker.files = [{...large, size: max + 1}];
+    await context.fnLoad(picker);
+    assert.match(alerts.pop(), /100MB/);
+    assert.equal(element('content').disabled, true);
+    assert.equal((await context.ImageUpload.boardFiles([large]))[0], large);
+    await assert.rejects(context.ImageUpload.boardFiles(Array(11).fill(video)), /10개/);
+    picker.files = [video];
+    await context.fnLoad(picker);
+    assert.equal(element('content').disabled, false);
+    const player = element('imgDiv').children.find(node => node.controls);
+    assert.equal(player.playsInline, true);
+    assert.equal(player.src, 'blob:preview');
+    await context.fnSave();
+    assert.equal(calls[0].body.get('file').name, 'clip.MOV');
+});
+
 test('a failed replacement keeps the selected profile or collection photo available to upload', async () => {
     for (const path of ['member/detail.js', 'collection/save.js']) {
         const revoked = [];

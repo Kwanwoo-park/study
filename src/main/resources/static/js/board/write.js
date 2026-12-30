@@ -19,8 +19,6 @@ const postPrice = document.getElementById('postPrice');
 const postPreview = document.getElementById('postPreview');
 const payoutAccount = document.getElementById('payoutAccount');
 
-const maxSize = 10;
-
 btn.addEventListener('click', () => upload.click());
 paidPost.addEventListener('change', syncSale);
 syncSale();
@@ -33,43 +31,61 @@ function syncSale() {
     }
 }
 
+function confirmSale(mode) {
+    if (!paidPost.checked) return {};
+    if (!postPreview.reportValidity() || !postPrice.reportValidity()) return;
+    const sale = {
+        price: postPrice.value,
+        preview: postPreview.value.trim(),
+        payoutAccount: payoutAccount.value,
+    };
+    if (!sale.preview) {
+        alert('구매 전 소개를 입력해 주세요.');
+        return;
+    }
+    if (!sale.payoutAccount || payoutAccount.disabled) {
+        alert('정산받을 입출금 계좌를 선택해 주세요.');
+        return;
+    }
+    const action = {draft: '임시 저장', schedule: '예약'}[mode] || '게시';
+    const price = StudyUI.won(sale.price);
+    const message = '유료 게시글을 ' + action + '할까요?\n\n판매가 ' + price +
+        '\n정산 계좌 끝자리 ' + sale.payoutAccount.slice(-4) + '\n구매 전 소개\n' + sale.preview;
+    if (confirm(message)) return sale;
+}
+
+function publishForm(mode, at, sale) {
+    const fields = {content: content.value, ...sale};
+    if (mode === 'draft') fields.draft = 'true';
+    if (at) fields.publishAt = at;
+    fields.visibility = visibility.checked ? 'PUBLIC' : 'PRIVATE';
+
+    // Reuse the publish ID only for retries with the same fields and file selection.
+    const signature = JSON.stringify({mode, fields});
+    if (!pendingPublish || pendingPublish.files !== photos || pendingPublish.signature !== signature) {
+        pendingPublish = {id: window.crypto?.randomUUID?.(), files: photos, signature};
+    }
+    const data = ImageUpload.buildFormData(photos);
+    if (pendingPublish.id) data.append('publishId', pendingPublish.id);
+    for (const [key, value] of Object.entries(fields)) data.append(key, value);
+    return data;
+}
+
 async function fnSave(mode = 'live') {
     const at = mode === 'schedule' ? document.getElementById('publishAt').value : '';
     if (mode === 'schedule' && !at) return alert('예약 시각을 선택해 주세요.');
     if (isPreparingImages || isPublishing || !photos.length) return;
-    const sale = paidPost.checked ? {
-        price: postPrice.value, preview: postPreview.value.trim(), payoutAccount: payoutAccount.value,
-    } : {};
-    if (paidPost.checked) {
-        if (!postPreview.reportValidity() || !postPrice.reportValidity()) return;
-        if (!sale.preview) return alert('구매 전 소개를 입력해 주세요.');
-        if (!sale.payoutAccount || payoutAccount.disabled) return alert('정산받을 입출금 계좌를 선택해 주세요.');
-        const action = mode === 'draft' ? '임시 저장' : mode === 'schedule' ? '예약' : '게시';
-        const price = StudyUI.won(sale.price);
-        if (!confirm('유료 게시글을 ' + action + '할까요?\n\n판매가 ' + price + '\n정산 계좌 끝자리 ' +
-                sale.payoutAccount.slice(-4) + '\n구매 전 소개\n' + sale.preview)) return;
-    }
-    const terms = JSON.stringify(sale);
+    const sale = confirmSale(mode);
+    if (!sale) return;
+
     setPublishing(true);
     try {
-        const selectedVisibility = visibility.checked ? 'PUBLIC' : 'PRIVATE';
-        if (!pendingPublish || pendingPublish.files !== photos || pendingPublish.content !== content.value
-            || pendingPublish.mode !== mode || pendingPublish.at !== at || pendingPublish.visibility !== selectedVisibility
-            || pendingPublish.terms !== terms) {
-            pendingPublish = {mode, at, terms, id: window.crypto?.randomUUID?.(), files: photos, content: content.value, visibility: selectedVisibility};
-        }
-        const data = ImageUpload.buildFormData(photos);
-        if (pendingPublish.id) data.append('publishId', pendingPublish.id);
-        data.append('content', content.value);
-        for (const [key, value] of Object.entries(sale)) data.append(key, value);
-        if (mode === 'draft') data.append('draft', 'true');
-        if (at) data.append('publishAt', at);
-        data.append('visibility', selectedVisibility);
         const response = await StudyClient.request('/api/board/write', {
             method: 'POST',
-            body: data,
+            body: publishForm(mode, at, sale),
             credentials: 'include',
         });
+        if (response.status === 413) return alert('서버의 업로드 용량 제한을 초과했어요. 파일 크기를 줄여 주세요.');
         const result = await response.json();
         if (response.ok && result.result > 0) {
             pendingPublish = null;
@@ -110,13 +126,16 @@ function syncWriteControls() {
     content.readOnly = isPublishing;
     photoHint.hidden = hasPhotos && !isPreparingImages;
     photoHint.textContent = isPreparingImages
-        ? '선택한 사진을 준비하고 있어요.'
-        : '본문을 작성하려면 먼저 사진을 선택해 주세요.';
+        ? '첨부 파일을 준비하고 있어요.'
+        : '본문을 작성하려면 먼저 사진이나 동영상을 선택해 주세요.';
 }
 
 function showPhotos(files) {
     const preview = ImageUpload.createPreview();
     const image = document.createElement('img');
+    const video = files.some(file => StudyUI.isVideoSource(file.name))
+        ? StudyUI.videoPlayer('동영상 미리보기', 'metadata') : null;
+    const media = video ? [image, video] : [image];
     let index = 0;
     let removed = false;
 
@@ -139,7 +158,18 @@ function showPhotos(files) {
         // A swipe animation may finish after the user has reset the picker.
         if (removed || next < 0 || next >= files.length) return;
         index = next;
-        image.src = preview.replace(files[index]);
+        const file = files[index];
+        const movie = StudyUI.isVideoSource(file.name);
+        if (video) {
+            if (video.src) StudyUI.releaseVideo(video);
+            video.hidden = !movie;
+        }
+        image.hidden = movie;
+        if (movie) video.src = preview.replace(file);
+        else {
+            image.alt = file.name;
+            image.src = preview.replace(file);
+        }
         left.style.visibility = index === 0 ? 'hidden' : 'visible';
         right.style.visibility = index === files.length - 1 ? 'hidden' : 'visible';
         counter.innerText = `${index + 1} / ${files.length}`;
@@ -147,7 +177,7 @@ function showPhotos(files) {
 
     show(0);
     if (files.length === 1) {
-        imgDiv.append(image);
+        imgDiv.append(...media);
     } else {
         if (typeof initImageSwipe === 'function') {
             initImageSwipe(image, {
@@ -157,13 +187,14 @@ function showPhotos(files) {
                 onNext: () => show(index + 1),
             });
         }
-        imgDiv.append(left, image, right, counter);
+        imgDiv.append(left, ...media, right, counter);
     }
 
     return () => {
         removed = true;
+        StudyUI.releaseVideo(video);
         preview.clear();
-        for (const element of [left, image, right, counter]) element.remove();
+        for (const element of [left, ...media, right, counter]) element.remove();
     };
 }
 
@@ -186,18 +217,13 @@ async function fnLoad(input) {
         return;
     }
 
-    if (selectedFiles.length > maxSize) {
-        alert('최대 ' + maxSize + "장의 사진만 업로드가 가능합니다")
-    }
-
     isPreparingImages = true;
     syncWriteControls();
     try {
-        photos = await ImageUpload.snapshotFiles(selectedFiles.slice(0, maxSize));
+        photos = await ImageUpload.boardFiles(selectedFiles);
     } catch (error) {
-        console.error(error);
         input.value = '';
-        alert("선택한 사진을 읽을 수 없습니다. 사진을 다시 선택하여 주십시오.");
+        alert(error.message);
         return;
     } finally {
         isPreparingImages = false;
@@ -211,15 +237,20 @@ async function fnLoad(input) {
 }
 
 // A one-time, tab-local handoff. Reuse the normal preview and publishing path.
-if (typeof location!=='undefined' && location.hash?.startsWith('#roof-')) {
-    (async()=>{
-        try {
-            const saved=JSON.parse(sessionStorage.getItem('roof.photo'));
-            if(!saved || location.hash!=='#roof-'+saved.key) return;
-            sessionStorage.removeItem('roof.photo');
-            if(Date.now()-saved.at>300000 || !saved.photo.startsWith('data:image/jpeg;base64,')) return;
-            const bytes=Uint8Array.from(atob(saved.photo.split(',')[1]),c=>c.charCodeAt(0));
-            await fnLoad({files:[new File([bytes],'rooftop.jpg',{type:'image/jpeg'})]});
-        } catch { alert('옥상 사진을 불러오지 못했어요. 다시 촬영해 주세요.'); }
-    })();
+async function loadRooftopPhoto() {
+    if (typeof location === 'undefined' || !location.hash?.startsWith('#roof-')) return;
+    try {
+        const saved = JSON.parse(sessionStorage.getItem('roof.photo'));
+        if (!saved || location.hash !== '#roof-' + saved.key) return;
+        sessionStorage.removeItem('roof.photo');
+        if (Date.now() - saved.at > 300_000 || !saved.photo.startsWith('data:image/jpeg;base64,')) return;
+
+        const bytes = Uint8Array.from(atob(saved.photo.split(',')[1]), char => char.charCodeAt(0));
+        const photo = new File([bytes], 'rooftop.jpg', {type: 'image/jpeg'});
+        await fnLoad({files: [photo]});
+    } catch {
+        alert('옥상 사진을 불러오지 못했어요. 다시 촬영해 주세요.');
+    }
 }
+
+loadRooftopPhoto();

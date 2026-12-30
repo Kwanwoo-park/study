@@ -60,7 +60,7 @@ export function createChatPreviews({StudyClient, StudyUI}) {
             }
             title.textContent = data.author + '님의 게시글';
             if (data.content) action.before(el('span', {}, data.content));
-            if (data.thumbnailUrl) link.prepend(el('img', {alt: '', loading: 'lazy', src: data.thumbnailUrl}));
+            if (data.thumbnailUrl) link.prepend(el('img', {...StudyUI.mediaThumbnail(data.thumbnailUrl), loading: 'lazy'}));
         });
         return link;
     }

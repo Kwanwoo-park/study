@@ -1,7 +1,36 @@
 // Keep the index with this gallery, including when a profile modal has already moved on.
 export function bindBoardGallery(gallery, id, images, modal = false, env = window) {
-    const {preloadAdjacentImages, animateImageSwipe, initImageSwipe} = env;
+    const {preloadAdjacentImages, animateImageSwipe, initImageSwipe, StudyUI} = env;
     const image = gallery.querySelector('img');
+    const sources = images.map(item => StudyUI.isVideoSource(item.imgSrc) ? null : item.imgSrc);
+    let video;
+    let unavailable;
+    function show(index) {
+        if (video) {
+            StudyUI.releaseVideo(video);
+            video.remove();
+            unavailable.remove();
+            video = null;
+        }
+        if (sources[index]) {
+            image.hidden = false;
+            image.src = sources[index];
+            return;
+        }
+        image.hidden = true;
+        const url = images[index].imgSrc;
+        video = StudyUI.videoPlayer('게시글 동영상');
+        video.className = 'board-gallery-image';
+        video.poster = '/img/board-video.svg';
+        unavailable = StudyUI.el('a', {class: 'board-video-fallback', hidden: true, href: url, download: ''},
+            '재생할 수 없어요. 동영상 내려받기');
+        video.addEventListener('error', event => {
+            if (event.target === video) unavailable.hidden = false;
+        });
+        video.src = url;
+        gallery.append(video, unavailable);
+    }
+    show(0);
     image.addEventListener('dblclick', () => toggleReaction(id, true, env));
     const previous = gallery.querySelector('[data-previous]');
     const next = gallery.querySelector('[data-next]');
@@ -29,13 +58,13 @@ export function bindBoardGallery(gallery, id, images, modal = false, env = windo
         previous.classList.toggle(disabled, previous.disabled);
         next.classList.toggle(disabled, next.disabled);
         counter.textContent = `${index + 1} / ${images.length}`;
-        preloadAdjacentImages(images, index);
+        preloadAdjacentImages(sources, index);
     }
     function move(delta, animate) {
         if (!images[index + delta]) return;
-        if (animate && animateImageSwipe(image, delta < 0 ? 'previous' : 'next')) return;
+        if (!video && animate && animateImageSwipe(image, delta < 0 ? 'previous' : 'next')) return;
         index += delta;
-        image.src = images[index].imgSrc;
+        show(index);
         update();
     }
     previous.addEventListener('click', () => move(-1, true));
@@ -43,8 +72,8 @@ export function bindBoardGallery(gallery, id, images, modal = false, env = windo
     initImageSwipe(image, {
         canPrevious: () => index > 0,
         canNext: () => index < images.length - 1,
-        getPreviousSource: () => images[index - 1].imgSrc,
-        getNextSource: () => images[index + 1].imgSrc,
+        getPreviousSource: () => sources[index - 1],
+        getNextSource: () => sources[index + 1],
         onPrevious: () => move(-1, false),
         onNext: () => move(1, false),
     });

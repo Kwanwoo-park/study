@@ -35,7 +35,9 @@
     border: 1px dashed var(--accent);
 }
 .imgDiv #btn svg { display: block; margin: 0 auto 12px; }
-.imgDiv img { border-radius: 12px; }
+.imgDiv #btn small { display: block; font-size: .82rem; margin-top: 4px; }
+.imgDiv :is(img, video) { border-radius: 12px; }
+.imgDiv video:not([hidden]) ~ .image-counter { top: 10px; bottom: auto; }
 @media (max-width: 576px) {
     .board-composer .simple-page-title { margin: 18px auto; }
     .board-write-form .btnDiv:last-child .btn { flex: auto; }
@@ -53,8 +55,9 @@
     margin-top: 12px;
 }
 
-.imgDiv img {
+.imgDiv :is(img, video) {
     width: min(72%, 500px);
+    min-width: 0;
     max-height: 400px;
     object-fit: contain;
 }

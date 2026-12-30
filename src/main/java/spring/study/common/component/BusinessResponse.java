@@ -9,6 +9,7 @@ public enum BusinessResponse {
     INVALID_INPUT(400, "업무 입력값 검증"),
     PAYMENT_APPROVAL(428, "거래 승인 대기"),
     UPLOAD_LIMIT(413, "업로드 용량 초과"),
+    VIDEO_RANGE(416, "재생할 수 없는 동영상 구간"),
     CHAT_PENDING(404, "채팅 메시지 저장 대기"),
     VIDEO_MISSING(404, "추천 영상 삭제됨"),
     DUPLICATE_EMAIL(409, "이미 등록된 이메일"),

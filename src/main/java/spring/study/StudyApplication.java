@@ -13,6 +13,8 @@ public class StudyApplication {
 	public static void main(String[] args) {
 		SpringApplication application = new SpringApplication(StudyApplication.class);
 		application.setDefaultProperties(Map.of(
+				"spring.servlet.multipart.max-file-size", "100MB",
+				"spring.servlet.multipart.max-request-size", "1GB",
 				"spring.http.converters.preferred-json-mapper", "jackson2",
 				"spring.websocket.messaging.preferred-json-mapper", "jackson2"));
 		application.run(args);

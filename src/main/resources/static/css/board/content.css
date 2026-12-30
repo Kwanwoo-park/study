@@ -94,6 +94,23 @@ body.dark-mode .board-gallery {
     object-fit: scale-down;
 }
 
+.board-gallery > .board-gallery-image[hidden] { display: none; }
+.board-gallery > video.board-gallery-image { object-fit: contain; background: #101824; }
+.board-gallery:has(video) :is(.image-counter, .modal-image-counter) {
+    top: 12px;
+    bottom: auto;
+    pointer-events: none;
+}
+.board-video-fallback {
+    position: absolute;
+    inset: 20% 12% auto;
+    padding: .6rem;
+    border-radius: .6rem;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+    text-align: center;
+}
+
 .board-bookmark-icon,
 .board-share-icon,
 .board-task-icon {

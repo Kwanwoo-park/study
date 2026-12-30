@@ -78,5 +78,28 @@
     const stamp = value => value?.slice(0, 16).replace('T', ' ') || '';
     const todayKorea = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 
-    globalThis.StudyUI = Object.freeze({clone, el, pageControl, debounce, bindListSearch, won, stamp, todayKorea});
+    const isVideoSource = src => /\.(mp4|mov)(?:[?#]|$)/i.test(src);
+
+    // Lists can show dozens of attachments. Do not fetch the video just to draw a tile.
+    function mediaThumbnail(src) {
+        return isVideoSource(src) ? {src: '/img/board-video.svg', alt: '동영상'} : {src, alt: ''};
+    }
+
+    function videoPlayer(label, preload = 'none') {
+        const video = el('video', {'aria-label': label});
+        video.controls = true;
+        video.playsInline = true;
+        video.preload = preload;
+        return video;
+    }
+
+    function releaseVideo(video) {
+        if (!video) return;
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+    }
+
+    globalThis.StudyUI = Object.freeze({clone, el, pageControl, debounce, bindListSearch, won, stamp, todayKorea,
+        isVideoSource, mediaThumbnail, videoPlayer, releaseVideo});
 })();

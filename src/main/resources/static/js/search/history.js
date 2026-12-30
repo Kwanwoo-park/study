@@ -33,7 +33,7 @@
             show('recent-posts', data.posts.map(post => {
                 const link = document.createElement('a');
                 link.href = '/board/view?id=' + encodeURIComponent(post.boardId);
-                link.textContent = post.author+' · '+(post.text || '사진 게시글');
+                link.textContent = post.author+' · '+(post.text || '첨부 파일이 있는 게시글');
                 return link;
             }));
             toggle.checked = data.enabled;

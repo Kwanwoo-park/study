@@ -53,7 +53,7 @@
                 const author = document.createElement('strong');
                 author.textContent = post.author;
                 const text = document.createElement('span');
-                text.textContent = post.text || '사진 게시글';
+                text.textContent = post.text || '첨부 파일이 있는 게시글';
                 link.append(author, text);
                 fragment.append(link);
             }

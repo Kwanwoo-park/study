@@ -129,6 +129,7 @@ class AdminFileSecurityTest {
     private MockMultipartHttpServletRequestBuilder withActualCsrf(MockMultipartHttpServletRequestBuilder request) throws Exception {
         MockHttpServletResponse response = mvc.perform(get("/api/admin/files/csrf").with(user(member(Role.ADMIN)))).andExpect(status().isOk()).andReturn().getResponse();
         JsonNode token = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(token.path("maxFileSize").asLong()).isEqualTo(100L * 1024 * 1024);
         return request.cookie(response.getCookie("ADMIN-FILES-CSRF")).header(token.get("headerName").asText(), token.get("token").asText());
     }
 
@@ -169,8 +170,8 @@ class AdminFileSecurityTest {
         @Bean
         MultipartProperties multipartProperties() {
             MultipartProperties properties = new MultipartProperties();
-            properties.setMaxFileSize(DataSize.ofMegabytes(20));
-            properties.setMaxRequestSize(DataSize.ofMegabytes(210));
+            properties.setMaxFileSize(DataSize.ofMegabytes(100));
+            properties.setMaxRequestSize(DataSize.ofGigabytes(1));
             return properties;
         }
 

@@ -55,7 +55,7 @@ public class PostShelf {
     public void edit(Member me, long id, Edit changes) {
         Board post = found(lock(id));
         allowed(post.getMember().getId().equals(me.getId()) && !"TRASH".equals(post.getPublication()));
-        require(!post.getImg().isEmpty(), "사진을 먼저 선택해 주세요.");
+        require(!post.getImg().isEmpty(), "사진이나 동영상을 먼저 선택해 주세요.");
         post.changeContent(text(changes.content, CONTENT_LIMIT));
         post.changeVisibility(changes.visibility);
         if (changes.publish) publish(post);
@@ -75,7 +75,7 @@ public class PostShelf {
     }
 
     void publish(Board post) {
-        require(!post.getImg().isEmpty() && !post.getContent().isBlank(),"사진과 본문이 필요합니다.");
+        require(!post.getImg().isEmpty() && !post.getContent().isBlank(), "사진이나 동영상을 첨부하고 본문을 입력해 주세요.");
         post.setPublication("LIVE");
         post.setReleaseAt(null);
         post.changeRegisterTime(ServiceTime.now());

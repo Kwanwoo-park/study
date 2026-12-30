@@ -66,28 +66,33 @@ export function createBoardEditor({prefix = '', afterUpdate, afterDelete}, env =
             busy = pending;
             list.inert = pending;
             pick.disabled = pending || selected.size >= 10;
-            pick.textContent = selected.size ? '더 선택' : '사진 선택';
+            pick.textContent = selected.size ? '더 선택' : '파일 선택';
             cancel.disabled = pending;
             upload.disabled = pending || !selected.size;
-            upload.textContent = selected.size + '장 추가';
+            upload.textContent = selected.size + '개 추가';
         }
 
         function preview(file) {
-            const image = document.createElement('img');
-            image.src = URL.createObjectURL(file);
-            image.alt = file.name;
-            selected.set(file, image.src);
+            const movie = StudyUI.isVideoSource(file.name);
+            const media = movie ? StudyUI.videoPlayer(file.name, 'metadata') : document.createElement('img');
+            const url = URL.createObjectURL(file);
+            if (!movie) media.alt = file.name;
+            media.src = url;
+            selected.set(file, () => {
+                if (movie) StudyUI.releaseVideo(media);
+                URL.revokeObjectURL(url);
+            });
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'btn btn-outline-danger btn-sm';
             remove.textContent = '제외';
             remove.setAttribute('aria-label', file.name + ' 제외');
             const item = document.createElement('div');
-            item.append(image, remove);
+            item.append(media, remove);
             list.append(item);
             remove.onclick = () => {
                 if (busy) return;
-                URL.revokeObjectURL(selected.get(file));
+                selected.get(file)();
                 selected.delete(file);
                 item.remove();
                 status.textContent = '';
@@ -101,18 +106,10 @@ export function createBoardEditor({prefix = '', afterUpdate, afterDelete}, env =
             const files = Array.from(picker.files);
             picker.value = '';
             if (busy || !files.length || !dialog.open) return;
-            if (selected.size + files.length > 10) {
-                status.textContent = '사진을 ' + (10 - selected.size) + '장까지 더 선택할 수 있습니다.';
-                return;
-            }
-            if (files.some(file => !/\.(jpe?g|png|gif)$/i.test(file.name) || !file.size || file.size > 20 * 1024 * 1024)) {
-                status.textContent = '20MB 이하의 JPG, PNG, GIF 사진을 선택해 주세요.';
-                return;
-            }
             update(true);
-            status.textContent = '사진을 준비하고 있습니다.';
+            status.textContent = '첨부 파일을 준비하고 있습니다.';
             try {
-                const snapshots = await ImageUpload.snapshotFiles(files);
+                const snapshots = await ImageUpload.boardFiles(files, selected.keys());
                 if (dialog.open) snapshots.forEach(preview);
                 status.textContent = '';
             } catch (error) {
@@ -125,20 +122,24 @@ export function createBoardEditor({prefix = '', afterUpdate, afterDelete}, env =
             if (busy || !selected.size || !dialog.open) return;
             if (!button.isConnected) return dialog.close();
             update(true);
-            status.textContent = '사진을 추가하고 있습니다.';
+            status.textContent = '파일을 추가하고 있습니다.';
             try {
                 const response = await StudyClient.request('/api/boardImg/save?id=' + encodeURIComponent(id), {
                     method: 'POST', credentials: 'include', body: ImageUpload.buildFormData(selected.keys()),
                 });
+                if (response.status === 413) {
+                    status.textContent = '서버의 업로드 용량 제한을 초과했어요. 파일 크기를 줄여 주세요.';
+                    return;
+                }
                 const data = await response.json();
                 if (!response.ok || !(data.result > 0)) {
-                    status.textContent = data.message || '사진을 추가하지 못했습니다.';
+                    status.textContent = data.message || '파일을 추가하지 못했습니다.';
                     return;
                 }
                 dialog.close();
                 if (button.isConnected) afterUpdate(id);
             } catch {
-                status.textContent = '사진을 추가하지 못했습니다. 파일과 연결 상태를 확인해 주세요.';
+                status.textContent = '파일을 추가하지 못했습니다. 파일과 연결 상태를 확인해 주세요.';
             } finally {
                 update();
             }
@@ -150,7 +151,7 @@ export function createBoardEditor({prefix = '', afterUpdate, afterDelete}, env =
         dialog.onclose = () => {
             env.removeEventListener('popstate', close);
             env.removeEventListener('pagehide', close);
-            for (const url of selected.values()) URL.revokeObjectURL(url);
+            for (const release of selected.values()) release();
             selected.clear();
             dialog.remove();
         };

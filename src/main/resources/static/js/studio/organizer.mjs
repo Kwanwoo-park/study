@@ -46,7 +46,7 @@ export function createOrganizer(env, {render, roomTabs, chatLink, link, title}) 
         function card(post) {
             return el('article', {class:'studio-item'},
                 el('a', {class:'shelf-post', href:'/board/view?id=' + post.id},
-                    post.thumbnailUrl && el('img', {src:post.thumbnailUrl, loading:'lazy', alt:'', width:80, height:80}),
+                    post.thumbnailUrl && el('img', {...env.StudyUI.mediaThumbnail(post.thumbnailUrl), loading:'lazy', width:80, height:80}),
                     el('strong', {}, post.author), el('span', {}, post.text || '원문 보기')),
                 row(caption(post.folder || '미분류'), el('span', {class:'studio-spacer'}),
                     button('폴더 이동', () => move(post)),

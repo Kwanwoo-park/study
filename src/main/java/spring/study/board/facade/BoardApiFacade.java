@@ -23,7 +23,6 @@ import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
 import spring.study.comment.service.CommentService;
 import spring.study.common.component.BusinessResponse;
-import spring.study.common.component.ImageFiles;
 import spring.study.common.exception.BusinessStateException;
 import spring.study.common.service.VisibilityAccessPolicy.BoardScope;
 import spring.study.common.service.VisibilityAccessPolicy;
@@ -130,12 +129,7 @@ public class BoardApiFacade {
     public ResponseEntity<?> write(BoardRequestDto dto, List<MultipartFile> files, Member member) {
         Long existing = publishedId(member, dto.getPublishId());
         if (existing != null) return ApiResponses.ok(Map.of("result", existing));
-        String problem = switch (ImageFiles.checkPhotos(files)) {
-            case EMPTY -> "사진을 한 장 이상 첨부해 주세요.";
-            case TOO_MANY -> "사진은 최대 10장까지 첨부할 수 있습니다.";
-            case UNSUPPORTED -> "읽을 수 있는 JPG, JPEG, PNG 또는 GIF 사진을 첨부해 주세요.";
-            case OK -> null;
-        };
+        String problem = BoardPublisher.attachmentError(files);
         if (problem != null) return inputError(problem);
 
         try {
@@ -144,16 +138,16 @@ public class BoardApiFacade {
             return inputError(invalid.getMessage());
         } catch (SdkException failure) {
             if (failure instanceof S3Exception s3) {
-                log.error("게시글 사진 S3 저장 실패 (HTTP {}, {})", s3.statusCode(),
+                log.error("게시글 첨부 파일 S3 저장 실패 (HTTP {}, {})", s3.statusCode(),
                         s3.awsErrorDetails() == null ? "S3Exception" : s3.awsErrorDetails().errorCode());
             } else {
-                log.error("게시글 사진 S3 요청 실패 ({})", failure.getClass().getSimpleName());
+                log.error("게시글 첨부 파일 S3 요청 실패 ({})", failure.getClass().getSimpleName());
             }
             return ApiResponses.status(HttpStatus.INTERNAL_SERVER_ERROR, Map.of(
-                    "result", -500, "message", "게시글 사진을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                    "result", -500, "message", "게시글 첨부 파일을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
             ));
         } catch (IOException | RuntimeException failure) {
-            log.error("게시글과 사진을 저장하지 못했습니다", failure);
+            log.error("게시글과 첨부 파일을 저장하지 못했습니다", failure);
             return ApiResponses.status(HttpStatus.INTERNAL_SERVER_ERROR, Map.of(
                     "result", -500, "message", "게시글을 저장하지 못했습니다. 다시 시도해 주세요."
             ));

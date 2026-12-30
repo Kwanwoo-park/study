@@ -89,6 +89,7 @@ public class Board extends BasetimeEntity implements Serializable {
 
     @JsonIgnore
     @OneToMany(mappedBy = "board", fetch = FetchType.EAGER)
+    @OrderBy("id ASC")
     @BatchSize(size = 50)
     private List<BoardImg> img = new ArrayList<>();
 
