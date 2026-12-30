@@ -14,6 +14,9 @@ CREATE TABLE playground_avatar (member_id BIGINT PRIMARY KEY, character_name VAR
 INSERT INTO playground_avatar VALUES (1, '하늘');
 
 CREATE TABLE blocked_ip (ip_address VARCHAR(45) PRIMARY KEY, first_error_status INT);
+CREATE TABLE login_ip_attempt (ip_address VARCHAR(45) PRIMARY KEY, failed_attempts INT NOT NULL) ENGINE=InnoDB;
+INSERT INTO login_ip_attempt VALUES ('192.0.2.1', 3);
+-- Deliberately missing last_error_at. An unexpected shape must survive even when empty.
 CREATE TABLE client_error_ip_attempt (ip_address VARCHAR(45) PRIMARY KEY);
 CREATE TABLE system_incident (id BIGINT PRIMARY KEY);
 CREATE TABLE account_transaction (id BIGINT PRIMARY KEY);

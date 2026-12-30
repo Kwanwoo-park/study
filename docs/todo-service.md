@@ -72,14 +72,14 @@ WHERE completed = TRUE AND completed_at IS NULL;
 
 ## 일기 안의 할 일을 사용하던 버전에서 전환
 
-이 문서의 SQL은 자동 실행되지 않습니다. Flyway나 시작 시 데이터 삭제 작업을 추가하지 않았습니다.
+아래 테이블 생성 SQL은 수동 전환용입니다. [Flyway 20261230_01](schema-migrations.md#종료된-기능의-테이블-정리)은 구형 `diary_todo`가 비어 있고 구조·의존성 확인을 통과할 때만 해당 테이블을 자동 정리합니다.
 
 1. 새 코드를 빌드해 준비한 뒤 이전 애플리케이션을 중지합니다.
-2. 적용 대상 DB가 맞는지 확인하고, 필요하면 백업합니다. 아래 `DROP TABLE`은 **기존 일기의 모든 할 일**을 삭제하며, 백업 없이는 복구할 수 없습니다. 일기 본문·이미지와 새 `todo` 데이터는 삭제하지 않습니다.
-3. 새 테이블을 생성한 후, 더 이상 사용하지 않는 `diary_todo` 테이블을 삭제합니다. 기존 테이블을 남기면 `diary_id` 외래 키가 일기 삭제를 방해할 수 있으므로 이전 환경에서는 이 단계가 필요합니다.
+2. 적용 대상 DB와 백업을 확인한 뒤 아래 SQL로 새 테이블을 준비합니다. 기존 일기의 할 일은 `todo`로 자동 이관되지 않습니다.
+3. [종료 테이블 점검 절차](../tools/db-tables/README.md)에 따라 `diary_todo`를 확인합니다. 비어 있을 때만 정리합니다. 행이 남아 있으면 보존하고 이관 여부를 먼저 검토합니다. `diary_id` 외래 키가 일기 삭제에 영향을 줄 수 있으므로 복원본에서 삭제 동작도 확인합니다.
 4. 새 애플리케이션을 시작하고 본인 계정으로 작성·완료·삭제 및 일기 저장을 확인합니다.
 
-MySQL용 SQL (먼저 `SELECT DATABASE()` 결과를 확인):
+MySQL에서 먼저 `SELECT DATABASE()` 결과를 확인합니다.
 
 ```sql
 SELECT DATABASE();
@@ -100,9 +100,6 @@ CREATE TABLE IF NOT EXISTS todo (
     INDEX idx_todo_member_due_date (member_id, completed, due_date, id),
     CONSTRAINT fk_todo_member FOREIGN KEY (member_id) REFERENCES member (member_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- 사용자 승인 범위: 기존 일기에 속해 있던 할 일만 삭제.
-DROP TABLE IF EXISTS diary_todo;
 ```
 
-새 DB에서는 JPA 스키마 생성 설정을 사용할 수 있습니다. 기존 DB는 위 전환을 먼저 실행해야 하며, 실행한 뒤 옛 애플리케이션 버전으로 되돌리면 옛 할 일 기능은 복원되지 않습니다. 서버 DB에는 이 개발 작업 중 변경을 실행하지 않았습니다.
+새 DB에서는 JPA 스키마 생성 설정을 사용할 수 있습니다. 기존 DB에서 `diary_todo`를 정리한 뒤에는 옛 애플리케이션 버전으로 되돌리는 것만으로 이전 테이블이 복원되지 않습니다.

@@ -6,7 +6,7 @@
 
 1. 서비스 쓰기를 중지할 수 있는 시점을 정하고 백업과 복원본을 준비합니다. 먼저 복원본에서 전환 과정을 검증합니다. `src/main/resources/db/mysql`의 SQL은 기존 테이블에 적용하는 변경본입니다. 빈 스키마의 전체 초기화에는 사용할 수 없습니다.
 2. 배포 환경에서 `STUDY_MIGRATION_URL`에 `jdbc:mysql://호스트:포트/데이터베이스` 형식의 주소를 지정합니다. 사용자와 암호는 `STUDY_MIGRATION_USER`와 `STUDY_MIGRATION_PASSWORD`로 주입합니다. 서버 설정이나 기본 접속 정보는 읽지 않습니다.
-3. `./gradlew migrationInfo`로 SQL 목록을 확인합니다. 실제 테이블과 인덱스, 데이터 변환 여부 및 이전 배포 이력을 SQL과 비교해 빠짐없이 적용한 마지막 버전을 확인합니다. 기존 `study_schema_migration` 테이블만으로는 모든 적용 버전을 판단할 수 없습니다.
+3. `./gradlew migrationInfo`로 마이그레이션 목록을 확인합니다. 실제 테이블과 인덱스, 데이터 변환 여부 및 이전 배포 이력을 SQL과 비교해 빠짐없이 적용한 마지막 버전을 확인합니다. 기존 `study_schema_migration` 테이블만으로는 모든 적용 버전을 판단할 수 없습니다.
 4. 확인한 버전을 파일명의 `yyyyMMdd_NN` 형식으로 `STUDY_BASELINE_VERSION`에 지정하고 `./gradlew migrationBaseline`을 한 번만 실행합니다. 그 버전까지의 SQL은 실행 없이 적용한 것으로 기록됩니다. 파일이 없거나 이력 테이블이 이미 있거나 주요 테이블이 없는 경우 실행을 거절합니다.
 5. 아래 배포 작업을 실행하고 서비스 시작과 조회를 검증합니다. Hibernate에 맡겼던 스키마 변경도 SQL로 모두 관리할 수 있는지 확인한 뒤 해당 환경에서 `SPRING_JPA_HIBERNATE_DDL_AUTO=validate`로 전환합니다.
 
@@ -20,6 +20,17 @@
 새 변경은 기존 파일을 수정하지 않고 더 큰 버전의 `VyyyyMMdd_NN__description.sql` 파일로 추가합니다. 적용 결과와 체크섬은 `flyway_schema_history`에 남습니다. 검증이 실패하면 서버 배포를 중지합니다. MySQL DDL은 일부만 적용될 수 있으므로 실패 지점과 복원본을 대조합니다. 자동 복구나 이력 삭제 작업은 제공하지 않습니다.
 
 `.github/workflows/migrations.yml`은 일회용 MySQL에 최소한의 기존 테이블과 예시 행을 생성하고, 기준 버전 등록과 이후 변경 적용, 반복 실행 및 데이터 보존을 확인합니다. 새 SQL이 다른 기존 테이블에 의존하면 `src/test/mysql/pre-flyway.sql`의 테스트 스키마도 보완합니다.
+
+## 종료된 기능의 테이블 정리
+
+[`V20261230_01`](../src/migration/java/spring/study/migration/V20261230_01__retire_empty_tables.java)은 `migrateDatabase`에 등록된 일회성 Flyway Java 마이그레이션입니다. 정리용 명령이나 별도 설정은 필요 없습니다. 처음 기준선을 등록하는 경우 실제 적용한 마지막 **SQL** 버전을 지정합니다. Java 정리 버전을 기준선으로 지정해 건너뛰지 않습니다.
+
+- **대상**은 `login_ip_attempt`, `client_error_ip_attempt`, `ip`, `book`, `book_borrow`, `image_cleanup_task`, `diary_todo`, `book_review`, `game_score`, `weekly_game_score`입니다. 다른 테이블에는 삭제를 시도하지 않습니다.
+- **삭제 조건**은 과거 컬럼 이름·기본 자료형·기본 키와 일치하는 빈 InnoDB 테이블입니다. 참조하는 외래 키나 뷰, 트리거, 예상 밖의 외래 키가 있으면 유지합니다. 삭제 직전 해당 테이블의 쓰기 잠금을 얻고 조건과 실제 행 존재 여부를 다시 검사합니다.
+- **배포 전**에는 구버전 쓰기와 외부 작업을 중지하고 백업을 확인합니다. 다른 스키마, 프로시저, 외부 서비스에서 참조하는지도 확인합니다. [점검 SQL](../tools/db-tables/audit.sql)로 미리 목록을 볼 수 있습니다. 배포 계정에는 `LOCK TABLES`와 `DROP` 권한이 필요합니다. 전역 또는 해당 스키마의 `SELECT`, `SHOW VIEW`, `TRIGGER` 직접 권한을 확인할 수 없으면 숨겨진 의존성이 있을 수 있어 정리를 건너뜁니다.
+- **결과**는 배포 로그의 `V20261230_01`에서 확인합니다. `DROPPED_EMPTY`만 삭제된 테이블입니다. `HAS_ROWS`는 데이터 보존, `SCHEMA_CHANGED`는 구조 차이, `SKIPPED`는 권한 확인 불가를 뜻합니다. 건너뛴 경우에도 해당 버전이 성공으로 기록되면 이후 배포에서 다시 삭제하지 않습니다. 잠금 실패나 SQL 오류로 배포가 중단되면 이미 완료된 DDL을 확인합니다.
+
+이후 따로 정리가 필요할 때만 [수동 점검 절차](../tools/db-tables/README.md)를 사용합니다. 이전에 적용한 버전의 코드와 SQL은 변경하지 않습니다.
 
 ## 20261217_01 배포 전 점검
 
@@ -65,7 +76,7 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml up -d app
 
 기존 서버를 중지한 뒤 [신고 확장 SQL](../src/main/resources/db/mysql/V20261221_03__word_reports.sql)을 적용하고 새 서버를 시작합니다. 기존 신고 내역은 유지됩니다. 신고 대상에 `FORBIDDEN_WORD`, 처리 조치에 `REGISTER_WORD`가 추가됩니다. `report.pending_word`는 접수 대기와 검토 중에만 값을 가지며 같은 단어의 동시 접수를 막습니다.
 
-이전 금칙어 신청에는 신청자 정보가 없어 관리자 금칙어 목록에서 계속 처리합니다. 새 신청은 신고 내역에서 처리하며 승인된 단어만 필터에 등록됩니다. 미니게임 운영 종료 후에도 기존 점수 테이블과 마이그레이션 이력은 유지합니다.
+이전 금칙어 신청에는 신청자 정보가 없어 관리자 금칙어 목록에서 계속 처리합니다. 새 신청은 신고 내역에서 처리하며 승인된 단어만 필터에 등록됩니다. 미니게임 점수 데이터와 마이그레이션 이력은 유지합니다. 빈 점수 테이블은 `20261230_01`의 정리 대상입니다.
 
 ## 20261221_04 후원과 더치페이
 
