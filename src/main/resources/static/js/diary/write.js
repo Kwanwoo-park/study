@@ -144,9 +144,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     async function requestDiary(url, options, fallback) {
-        const response = await fetch(url, {credentials: 'include', ...options});
-        const body = await response.json();
-        if (!response.ok || body.result <= 0) throw new Error(body.message || fallback);
+        const body = await StudyClient.json(url, {credentials: 'include', ...options}, {fallback});
+        if (body.result <= 0) throw new Error(body.message || fallback);
         return body;
     }
 
@@ -179,8 +178,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         return requestDiary(diaryId ? '/api/diary/update' : '/api/diary/write', {
             method: diaryId ? 'PATCH' : 'POST',
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
-            body: JSON.stringify(payload)
+            jsonBody: payload
         }, '일기를 저장하지 못했습니다');
     }
 
