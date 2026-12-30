@@ -1,29 +1,25 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('Administrator View', 'tools', ~{fragments/admin-navigation :: baseStyles}, ~{::body}, ~{})}">
+      th:replace="~{layout/admin :: page('회원 상세 · 관리자', 'tools', ~{fragments/admin-navigation :: baseStyles}, ~{::body}, ~{})}">
 <body th:remove="tag">
-<div class="container">
-  <h1>Member Role Change</h1>
-  <button type="button" class="btn btn-success" onclick="history.back(-1)">Previous</button>
+<main class="container admin-list-page">
+  <th:block th:replace="~{fragments/admin-navigation :: toolHeading('회원 상세', '/admin/memberCheck')}"></th:block>
   <input type="hidden" id="mid" th:value="${member.id}">
-  <div class="mb-3">
-    <label class="form-label">Name: </label>
-    <label class="form-label" th:text="${member.name}"></label>
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Email: </label>
-    <label id="email" class="form-label" th:text="${member.email}"></label>
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Role: </label>
-    <label id="role" class="form-label" th:text="${member.role}"></label>
-  </div>
-
+  <dl>
+    <dt>이름</dt>
+    <dd th:text="${member.name}"></dd>
+    <dt>이메일</dt>
+    <dd id="email" th:text="${member.email}"></dd>
+    <dt>권한</dt>
+    <dd id="role" th:text="${member.role}"></dd>
+  </dl>
   <p>회원 차단과 강제 탈퇴는 관리자 로그인 후 10분 이내에만 가능합니다.</p>
-  <button type="button" id="change" class="btn btn-success"></button>
-  <button type="button" id="delete" class="btn btn-danger">Delete</button>
-</div>
+  <div class="admin-list-actions">
+    <button type="button" id="change" class="btn btn-outline-primary"></button>
+    <button type="button" id="delete" class="btn btn-danger ml-auto">강제 탈퇴</button>
+  </div>
+</main>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script type="module" src="/js/admin/update-member.mjs?v=20261230-shared"></script>
+<script type="module" src="/js/admin/update-member.mjs?v=20261230-admin-pages"></script>
 </body>
 </html>

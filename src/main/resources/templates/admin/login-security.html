@@ -1,8 +1,7 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout/admin :: head('로그인 보안 · 관리자', ~{fragments/admin-navigation :: pageStyles})}"></head>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('로그인 보안 · 관리자', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::main}, ~{})}">
 <body>
-<script th:replace="~{fragments/common :: themeScript}"></script>
 <main class="container admin-console">
   <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
   <header class="admin-token-header">
@@ -47,6 +46,5 @@
     <a href="/admin/ip-blocks">현재 접속 경로 확인</a>
   </section>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>

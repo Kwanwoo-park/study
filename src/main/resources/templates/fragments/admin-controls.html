@@ -1,6 +1,34 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <th:block th:fragment="eventStyles">
+    <th:block th:replace="~{fragments/admin-navigation :: baseStyles}"></th:block>
+    <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
+  </th:block>
+</head>
 <body>
+<th:block th:fragment="eventHeading(section, title, description, links)">
+  <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
+  <header class="event-log-heading">
+    <div>
+      <small th:text="|ADMIN · ${section}|"></small>
+      <h1 th:text="${title}"></h1>
+      <p th:text="${description}"></p>
+    </div>
+    <div class="event-log-heading-actions">
+      <a class="btn btn-outline-primary" href="/admin/administrator">관리자 홈</a>
+      <a th:each="link : ${links}" class="btn btn-outline-primary"
+         th:href="${link.key}" th:text="${link.value}"></a>
+    </div>
+  </header>
+</th:block>
+
+<nav th:fragment="pager(label, prevId, pageId, nextId)" class="event-log-pagination" th:attr="aria-label=${label}">
+  <button th:id="${prevId}" type="button" class="btn btn-outline-primary" disabled>이전</button>
+  <span th:id="${pageId}">1 페이지</span>
+  <button th:id="${nextId}" type="button" class="btn btn-outline-primary" disabled>다음</button>
+</nav>
+
 <div th:fragment="search(title, id, placeholder)" class="event-log-tools">
   <h2 th:text="${title}"></h2>
   <label>검색 <input th:id="${id}" type="search" th:placeholder="${placeholder}" autocomplete="off"></label>

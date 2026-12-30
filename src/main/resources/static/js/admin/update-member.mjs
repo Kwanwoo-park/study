@@ -4,7 +4,7 @@ const role = document.getElementById('role').innerText;
 const change = document.getElementById('change');
 if (role === 'USER' || role === 'DENIED') {
     const deny = role === 'USER';
-    change.innerText = deny ? 'Access Deny' : 'Access Permit';
+    change.innerText = deny ? '계정 차단' : '차단 해제';
     bindAction(change, async () => {
         const data = await StudyClient.json('/api/admin/member/' + (deny ? 'deny' : 'permit'), {
             method: 'PATCH', credentials: 'include',

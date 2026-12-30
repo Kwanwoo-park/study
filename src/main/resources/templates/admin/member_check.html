@@ -1,50 +1,35 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('Administrator View', 'tools', ~{fragments/admin-navigation :: baseStyles}, ~{::body}, ~{})}">
+      th:replace="~{layout/admin :: page('회원 관리 · 관리자', 'tools', ~{fragments/admin-navigation :: baseStyles}, ~{::body}, ~{})}">
 <body th:remove="tag">
-<div class="container">
-  <h1>Member check</h1>
-  <button type="button" class="btn btn-success" onclick="window.location.href = '/admin/administrator'">Previous</button>
-  <table class="table table-striped table-horizontal table-bordered mt-3">
-    <thead class="thead-strong">
-      <tr>
-          <th width="10%">ID</th>
-          <th width="20%">이름</th>
-          <th width="">Email</th>
-          <th width="10%">Role</th>
-          <th width="20%">가입일</th>
-          <th width="20%">최근 접속일</th>
-      </tr>
-    </thead>
-    <tbody id="tbody">
-      <tr th:each="list,index : ${member.list}">
-        <td>
-          <span th:text="${list.id}"></span>
-        </td>
-        <td>
-          <span th:text="${list.name}"></span>
-        </td>
-        <td>
-          <a th:href="@{/admin/member/detail(email=${list.email})}"><span th:text="${list.email}"></span></a>
-        </td>
-        <td>
-          <span th:text="${list.role}"></span>
-        </td>
-        <td>
-          <span th:text="${#temporals.format(list.registerTime, 'yyyy-MM-dd')}"></span>
-        </td>
-        <td>
-          <span th:text="${#temporals.format(list.lastLoginTime, 'yyyy-MM-dd')}"></span>
-        </td>
-      </tr>
-    </tbody>
-  </table>
-  <div class="row">
-    <div class="col">
-      <ul th:replace="~{fragments/admin-navigation :: pagination(${member}, '/admin/memberCheck')}"></ul>
-    </div>
+<main class="container admin-list-page">
+  <th:block th:replace="~{fragments/admin-navigation :: toolHeading('회원 관리', '/admin/administrator')}"></th:block>
+  <div class="table-responsive">
+    <table class="table table-striped table-horizontal table-bordered">
+      <thead class="thead-strong">
+        <tr>
+          <th scope="col">ID</th>
+          <th scope="col">이름</th>
+          <th scope="col">이메일</th>
+          <th scope="col">권한</th>
+          <th scope="col">가입일</th>
+          <th scope="col">최근 접속일</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr th:each="item : ${member.list}">
+          <td th:text="${item.id}"></td>
+          <td th:text="${item.name}"></td>
+          <td><a th:href="@{/admin/member/detail(email=${item.email})}" th:text="${item.email}"></a></td>
+          <td th:text="${item.role}"></td>
+          <td th:text="${#temporals.format(item.registerTime, 'yyyy-MM-dd')}"></td>
+          <td th:text="${#temporals.format(item.lastLoginTime, 'yyyy-MM-dd')}"></td>
+        </tr>
+      </tbody>
+    </table>
   </div>
-</div>
+  <ul th:replace="~{fragments/admin-navigation :: pagination(${member}, '/admin/memberCheck')}"></ul>
+</main>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 </body>
 </html>
