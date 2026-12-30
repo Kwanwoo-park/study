@@ -63,11 +63,11 @@ loginForm.addEventListener('submit', async event => {
     loginError.textContent = '';
 
     try {
-        const response = await fetch('/api/member/login', {
+        const response = await StudyClient.request('/api/member/login', {
             method: 'PATCH',
             headers: {'Content-Type': 'application/json'},
             credentials: 'include',
-            body: JSON.stringify({email: email.value, password: password.value}),
+            jsonBody: {email: email.value, password: password.value},
         });
         const result = await response.json();
         if (response.status === 202 && result.verificationRequired) {
