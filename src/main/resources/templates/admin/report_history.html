@@ -1,14 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('신고 처리 내역', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+      th:replace="~{layout/admin :: page('신고 처리 내역', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{fragments/common :: commonScript})}">
 <body th:remove="tag">
 <main class="container admin-report-page">
-  <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
-  <div th:replace="~{fragments/report-admin :: header('신고 처리 내역', '처리 완료되거나 반려된 신고를 확인합니다.', ~{::actions})}">
-    <th:block th:fragment="actions">
-      <button type="button" class="btn btn-outline-primary" onclick="window.location.href = '/admin/report/process'">신고 처리</button>
-    </th:block>
-  </div>
+  <th:block th:replace="~{fragments/report-admin :: header('history', '신고 처리 내역', '처리 완료되거나 반려된 신고를 확인합니다.')}"></th:block>
 
   <div class="admin-report-history-toolbar" role="group" aria-label="처리 상태 필터">
     <button type="button" class="btn btn-primary btn-sm" data-status="">전체</button>

@@ -40,6 +40,8 @@ import spring.study.report.facade.BugReportApiFacade;
 import spring.study.report.facade.BugReportViewFacade;
 import spring.study.report.service.BugReportService;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -92,7 +94,11 @@ class BugReportControllerTest {
         String form = mvc.perform(get("/bug-report").header("User-Agent", "Android"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(form).contains("href=\"/bug-report\"", "action=\"/api/bug-reports\"", "mobile-view")
+                .containsOnlyOnce("class=\"support-links\"")
+                .contains("class=\"container report-page\"", "class=\"study-footer\"", "class=\"report-header\"",
+                        "href=\"/bug-report\" aria-current=\"page\"", "id=\"notification-banner\"")
                 .doesNotContain("/admin/report/bugs");
+        Files.writeString(Files.createDirectories(Path.of("build", "standalone-pages")).resolve("support-bugs.html"), form);
         mvc.perform(post("/api/bug-reports").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         verify(reports).submit(member, new BugReportRequest("전송 실패", null, "사진을 선택하면 멈춰요"));
@@ -125,7 +131,10 @@ class BugReportControllerTest {
         String html = mvc.perform(get("/admin/report/bugs").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("/admin/operations?trace=1e702f9e-3687-448b-8307-0938e61bc924");
+        assertThat(html).contains("/admin/operations?trace=1e702f9e-3687-448b-8307-0938e61bc924",
+                "aria-label=\"신고·상소 관리\"", "href=\"/admin/report/bugs\" aria-current=\"page\"")
+                .containsOnlyOnce("id=\"notification-banner\"").containsOnlyOnce("/js/common/common.js");
+        Files.writeString(Files.createDirectories(Path.of("build", "standalone-pages")).resolve("admin-bugs.html"), html);
         assertThat(html).contains("수정 완료", "release-5", "&lt;처리 메모&gt;", "/admin/system/incidents?id=42");
         assertThat(html).contains("총 41건", "#22", "2026-12-14 10:30", "작성자 (회원 #7)", "채팅방",
                 "&lt;제목&gt;", "&lt;script&gt;bad()&lt;/script&gt;", "/admin/report/bugs?page=0", "/admin/report/bugs?page=2")

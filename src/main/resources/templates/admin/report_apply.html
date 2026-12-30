@@ -1,21 +1,15 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('Report Apply List', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+      th:replace="~{layout/admin :: page('신고 접수', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{fragments/common :: commonScript})}">
 <body th:remove="tag">
 <main class="container admin-report-page">
-  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-  <div th:replace="~{fragments/report-admin :: header('신고 접수', '아직 접수되지 않은 최근 신고 10건입니다.', ~{::actions})}">
-    <th:block th:fragment="actions">
-      <button type="button" class="btn btn-outline-danger" onclick="window.location.href = '/admin/appeal'">상소문</button>
-      <button type="button" class="btn btn-outline-primary" onclick="window.location.href = '/admin/report/process'">처리 화면</button>
-    </th:block>
-  </div>
+  <th:block th:replace="~{fragments/report-admin :: header('pending', '신고 접수', '접수 대기 중인 신고를 최신순으로 표시합니다.')}"></th:block>
 
+  <p id="report-moved" role="status" hidden>선택한 신고가 접수 대기 목록에 없습니다. <a href="/admin/report/process">처리 화면 보기</a></p>
   <div id="report-list" class="admin-report-list"></div>
 </main>
 
 <th:block th:replace="~{fragments/report :: listScripts}"></th:block>
-<script type="module" src="/js/admin/reportApply.mjs?v=20261230-forms"></script>
-<script th:replace="~{fragments/common :: commonScript}"></script>
+<script type="module" src="/js/admin/reportApply.mjs?v=20261230-dashboard"></script>
 </body>
 </html>

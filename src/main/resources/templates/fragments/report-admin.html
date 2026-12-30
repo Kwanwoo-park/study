@@ -1,16 +1,27 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<div class="admin-report-header" th:fragment="header(heading, description, actions)">
-  <div>
-    <h1 th:text="${heading}"></h1>
-    <p th:text="${description}"></p>
-  </div>
-  <div class="admin-report-header-actions">
-    <th:block th:replace="${actions}"></th:block>
-    <button th:fragment="home" type="button" class="btn btn-secondary" onclick="window.location.href = '/admin/administrator'">관리자 홈</button>
-  </div>
-</div>
+<th:block th:fragment="header(active, heading, description)">
+  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+  <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
+  <nav class="admin-ops-links mb-3" aria-label="신고·상소 관리">
+    <a href="/admin/report" th:attr="aria-current=${active == 'pending' ? 'page' : null}">신고 접수</a>
+    <a href="/admin/report/process" th:attr="aria-current=${active == 'review' ? 'page' : null}">신고 처리</a>
+    <a href="/admin/report/history" th:attr="aria-current=${active == 'history' ? 'page' : null}">처리 내역</a>
+    <a href="/admin/appeal" th:attr="aria-current=${active == 'appeal' ? 'page' : null}">상소문 심사</a>
+    <a href="/admin/report/bugs" th:attr="aria-current=${active == 'bugs' ? 'page' : null}">버그 신고</a>
+  </nav>
+  <header class="admin-report-header">
+    <div>
+      <h1 th:text="${heading}"></h1>
+      <p th:text="${description}"></p>
+    </div>
+    <div class="admin-report-header-actions">
+      <a th:if="${active == 'bugs'}" class="btn btn-outline-secondary" href="/admin/report/bugs">새로고침</a>
+      <a class="btn btn-secondary" href="/admin/administrator">관리자 홈</a>
+    </div>
+  </header>
+</th:block>
 
 </body>
 </html>

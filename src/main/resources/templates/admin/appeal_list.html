@@ -1,28 +1,14 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout/admin :: head('상소문 접수 내역', ~{::reportStyles})}">
-  <th:block th:fragment="reportStyles">
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/admin/admin.css?v=20261217-theme">
-    <link th:replace="~{fragments/appeal :: styles}">
-    <link th:replace="~{fragments/admin-navigation :: styles}">
-  </th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('상소문 접수 내역', 'tools', ~{::head}, ~{::body}, ~{fragments/common :: commonScript})}">
+<head th:remove="tag">
+  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
+  <link th:replace="~{fragments/appeal :: styles}">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<script th:replace="~{fragments/common :: themeScript}"></script>
-<main class="container admin-appeal-page">
-  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-  <header class="admin-appeal-header">
-    <div>
-      <span class="appeal-eyebrow">MEMBER APPEALS</span>
-      <h1>상소문 접수 내역</h1>
-      <p>상소를 승인하면 계정 차단이 해제됩니다. 반려하면 현재 계정 상태가 유지됩니다.</p>
-    </div>
-    <div>
-      <button type="button" class="btn btn-outline-primary" onclick="window.location.href = '/admin/report'">신고 접수</button>
-      <button th:replace="~{fragments/report-admin :: home}"></button>
-    </div>
-  </header>
+<body th:remove="tag">
+<main class="container admin-report-page">
+  <th:block th:replace="~{fragments/report-admin :: header('appeal', '상소문 접수 내역',
+      '상소를 승인하면 계정 차단이 해제됩니다. 반려하면 현재 계정 상태가 유지됩니다.')}"></th:block>
   <div id="adminAppealFilters" class="admin-appeal-filters" role="group" aria-label="상소 처리 상태">
     <button th:replace="~{fragments/appeal :: statusFilter('ALL', '전체 내역')}"></button>
     <button th:replace="~{fragments/appeal :: statusFilter('PENDING', '검토 대기')}"></button>
@@ -35,8 +21,5 @@
 </main>
 <script src="/js/common/format.js?v=20261216"></script>
 <script type="module" src="/js/admin/appeal.mjs?v=20261230-forms"></script>
-<script th:replace="~{fragments/common :: commonScript}"></script>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

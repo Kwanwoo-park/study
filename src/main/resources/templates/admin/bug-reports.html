@@ -1,19 +1,13 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout/admin :: head('버그 신고 내역', ~{::reportStyles})}">
-  <th:block th:fragment="reportStyles">
-    <th:block th:replace="~{fragments/admin-navigation :: baseStyles}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/admin :: page('버그 신고 내역', 'tools', ~{::head}, ~{::main}, ~{fragments/common :: commonScript})}">
+<head th:remove="tag">
+    <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
     <th:block th:replace="~{fragments/report :: bugStyles}"></th:block>
-  </th:block>
 </head>
 <body>
-<script th:replace="~{fragments/common :: themeScript}"></script>
-<main class="container report-page bug-page">
-    <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
-    <header class="report-header">
-        <div th:replace="~{fragments/report :: heading('버그 신고 내역', |총 ${reports.totalElements}건 · 최신순|)}"></div>
-        <a class="btn btn-sm btn-outline-secondary" href="/admin/report/bugs">새로고침</a>
-    </header>
+<main class="container admin-report-page">
+    <th:block th:replace="~{fragments/report-admin :: header('bugs', '버그 신고 내역', |총 ${reports.totalElements}건 · 최신순|)}"></th:block>
     <div class="report-empty" th:if="${reports.isEmpty()}">
         <span th:if="${reports.number == 0}">아직 접수된 버그 신고가 없습니다.</span>
         <a th:if="${reports.number > 0}" href="/admin/report/bugs">첫 페이지로 이동</a>
@@ -67,6 +61,5 @@
            th:href="@{/admin/report/bugs(page=${reports.number + 1})}">다음</a>
     </nav>
 </main>
-<nav th:replace="~{fragments/admin-navigation :: bottom('tools')}"></nav>
 </body>
 </html>
