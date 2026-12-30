@@ -182,8 +182,8 @@ public class AdminApiController {
     }
 
     @GetMapping("/system/processes")
-    public ResponseEntity<?> systemProcesses() {
-        return readSystem(() -> system.systemProcesses());
+    public ResponseEntity<?> systemProcesses(@RequestParam(defaultValue = "memory") String sort) {
+        return readSystem(() -> system.systemProcesses(sort));
     }
 
     @GetMapping("/system/disk")

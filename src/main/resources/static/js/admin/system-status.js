@@ -242,6 +242,7 @@ window.addEventListener('DOMContentLoaded', () => {
         systemElement('process-legend').hidden = selected !== 'cpu';
         systemElement('disk-details').hidden = selected !== 'disk';
         systemElement('memory-details').hidden = selected === 'disk' || selected === 'redis';
+        setSystemText('memory-details', selected === 'cpu' ? '프로세스별 CPU 보기' : '프로세스 보기');
         systemElement('redis-details').hidden = selected !== 'redis';
         if (!latest) return;
 
@@ -365,7 +366,8 @@ window.addEventListener('DOMContentLoaded', () => {
         if (!graph.contains(event.target)) hideCursor();
     });
     systemElement('disk-details').addEventListener('click', () => openSystemDetails('disk'));
-    systemElement('memory-details').addEventListener('click', () => openSystemDetails('processes'));
+    systemElement('memory-details').addEventListener('click', () =>
+        openSystemDetails('processes', selected === 'cpu' ? 'cpu' : 'memory'));
     document.addEventListener('visibilitychange', refresh);
     refresh();
 });

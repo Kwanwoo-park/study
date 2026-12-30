@@ -8,23 +8,78 @@ function setup(respond) {
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     elements['system-details'].hidden = true;
     const calls = [];
-    const document = {
+    const document = Object.assign(new Element(), {
         activeElement: new Element(),
-        getElementById: id => elements[id],
+        getElementById: id => elements[id] || elements['system-details-controls'].children.find(child => child.id === id),
         createElement: () => new Element(),
-        createTextNode: text => ({textContent: text}),
-        addEventListener() {}
-    };
-    const context = {document, URLSearchParams, AbortController,
+        createTextNode: text => ({textContent: text})
+    });
+    let timer = null;
+    const context = {document, window: new Element(), URLSearchParams, AbortController,
+        setTimeout(fn, delay) { timer = {fn, delay}; return timer; },
+        clearTimeout(id) { if (timer === id) timer = null; },
         formatBytes: value => `${value}B`,
-        fetch: async url => {
+        fetch: async (url, {signal}) => {
             calls.push(url);
-            const body = respond(url);
+            const body = await respond(url, signal);
             return {ok: body !== null, status: body === null ? 403 : 200, json: async () => body};
         }};
-    run(context, 'core/client', 'admin/system-details');
-    return {context, elements, calls};
+    run(context, 'core/client', 'core/ui', 'admin/system-details', 'admin/system-status');
+    return {context, elements, calls, timer: () => timer};
 }
+
+test('process refresh keeps the selected order and scroll position, and distinguishes zero from unknown CPU', async () => {
+    let measured = false;
+    const app = setup(() => ({process: {
+        totalCount: 105, sampledAt: 3000, cores: 4, cpuWindowMillis: measured ? 3000 : 0,
+        processes: [
+            {pid: 2, name: '<java>', cpuPercent: measured ? 21.7 : null, memoryBytes: 1024},
+            {pid: 3, name: 'idle', cpuPercent: measured ? 0 : null, memoryBytes: 512},
+            {pid: 4, name: 'unknown', cpuPercent: null, memoryBytes: 256}
+        ]
+    }}));
+    app.context.openSystemDetails('processes', 'cpu');
+    await tick();
+    const controls = app.elements['system-details-controls'];
+    const content = app.elements['system-details-content'];
+    assert.equal(app.calls[0], '/api/admin/system/processes?sort=cpu');
+    assert.match(controls.textContent, /CPU 첫 측정 중/);
+    assert.equal(app.timer().delay, 3000);
+    measured = true;
+    content.scrollTop = 50;
+    const sort = controls.children[0];
+    await app.timer().fn();
+    assert.equal(controls.children[0], sort);
+    assert.equal(content.scrollTop, 50);
+    assert.match(content.textContent, /<java>21.7%1024B.*idle0%512B.*unknown—256B/);
+    sort.value = 'memory';
+    sort.trigger('change');
+    await tick();
+    assert.equal(app.calls.at(-1), '/api/admin/system/processes?sort=memory');
+    assert.equal(content.scrollTop, 0);
+    app.context.closeSystemDetails();
+    assert.equal(app.timer(), null);
+});
+
+test('hidden process views cancel requests and late replies cannot restart polling', async () => {
+    const pending = [];
+    const app = setup((url, signal) => new Promise(resolve => pending.push({signal, resolve})));
+    const {document, openSystemDetails, closeSystemDetails} = app.context;
+    openSystemDetails('processes', 'memory');
+    assert.equal(app.calls[0], '/api/admin/system/processes?sort=memory');
+    document.hidden = true;
+    document.trigger('visibilitychange');
+    assert.equal(pending[0].signal.aborted, true);
+    document.hidden = false;
+    document.trigger('visibilitychange');
+    assert.equal(pending.length, 2);
+    closeSystemDetails();
+    assert.equal(pending[1].signal.aborted, true);
+    for (const read of pending) read.resolve({process: {processes: []}});
+    await tick();
+    assert.equal(app.timer(), null);
+    assert.equal(app.elements['system-details'].hidden, true);
+});
 
 test('disk card navigates folders and pages with bounded requests', async () => {
     const roots = [

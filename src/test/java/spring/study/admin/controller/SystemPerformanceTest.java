@@ -12,7 +12,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.admin.component.RedisMonitor;
 import spring.study.admin.component.SystemResourceMonitor;
 import spring.study.admin.dto.RedisOverview;
+import spring.study.admin.dto.SystemProcessRow;
+import spring.study.admin.dto.SystemProcessSnapshot;
 import spring.study.admin.facade.AdminSystemApiFacade;
+import spring.study.admin.service.SystemDiagnosticsService;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
@@ -30,6 +33,7 @@ class SystemPerformanceTest {
     @Spy JwtManager auth;
     @Spy SystemResourceMonitor resources;
     @Mock RedisMonitor redis;
+    @Mock SystemDiagnosticsService diagnostics;
     @InjectMocks AdminSystemApiFacade system;
 
     private MockMvc mvc;
@@ -43,12 +47,33 @@ class SystemPerformanceTest {
 
     @Test
     void metricsRequireAdminBeforeReadingResources() throws Exception {
-        List<String> endpoints = List.of("/api/admin/system/performance", "/api/admin/redis/overview?target=MEMO");
+        List<String> endpoints = List.of("/api/admin/system/performance", "/api/admin/redis/overview?target=MEMO",
+                "/api/admin/system/processes?sort=cpu");
         for (String endpoint : endpoints) mvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
         when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.USER).build());
         for (String endpoint : endpoints) mvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
-        verifyNoInteractions(resources, redis);
+        verifyNoInteractions(resources, redis, diagnostics);
         verify(auth, never()).logout();
+    }
+
+    @Test
+    void processDetailsAcceptCpuOrMemoryAndKeepTheExistingDefault() throws Exception {
+        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.ADMIN).build());
+        String url = "/api/admin/system/processes";
+        mvc.perform(get(url).param("sort", "other")).andExpect(status().isBadRequest());
+        verifyNoInteractions(diagnostics);
+
+        SystemProcessSnapshot measurement = new SystemProcessSnapshot(1,
+                List.of(new SystemProcessRow(17, "java", 4096, 25.0)), 123, 3000, 2);
+        when(diagnostics.processes(anyString())).thenReturn(measurement);
+        mvc.perform(get(url).param("sort", "cpu")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.process.cpuWindowMillis").value(3000))
+                .andExpect(jsonPath("$.process.processes[0].cpuPercent").value(25.0))
+                .andExpect(jsonPath("$.process.processes[0].memoryBytes").value(4096));
+        verify(diagnostics).processes("cpu");
+        mvc.perform(get(url)).andExpect(status().isOk());
+        verify(diagnostics).processes("memory");
     }
 
     @Test

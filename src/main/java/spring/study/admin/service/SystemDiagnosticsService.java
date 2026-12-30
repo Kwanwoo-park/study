@@ -1,9 +1,9 @@
 package spring.study.admin.service;
 
 import org.springframework.stereotype.Service;
+import spring.study.admin.component.ProcessCpuSampler;
 import spring.study.admin.dto.*;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -13,61 +13,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 @Service
 public class SystemDiagnosticsService {
-    private static final int PROCESS_LIMIT = 100;
     private static final int FILE_PAGE_SIZE = 100;
+    private final ProcessCpuSampler processCpu = new ProcessCpuSampler();
 
-    public SystemProcessSnapshot processes() {
-        Process process = null;
-        try {
-            // `comm` contains the executable name, never command-line arguments or credentials.
-            process = new ProcessBuilder("ps", "-eo", "pid=,rss=,comm=")
-                    .redirectErrorStream(true).start();
-            Process queriedProcess = process;
-            CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS).execute(() -> {
-                if (queriedProcess.isAlive()) queriedProcess.destroyForcibly();
-            });
-            List<SystemProcessRow> rows = new ArrayList<>();
-            try (BufferedReader reader = process.inputReader()) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    SystemProcessRow row = parseProcessLine(line);
-                    if (row != null) rows.add(row);
-                }
-            }
-            if (!process.waitFor(5, TimeUnit.SECONDS) || process.exitValue() != 0) {
-                throw new IllegalStateException("프로세스 목록을 조회할 수 없습니다.");
-            }
-            rows.sort(Comparator.comparingLong(SystemProcessRow::memoryBytes).reversed()
-                    .thenComparingLong(SystemProcessRow::pid));
-            return new SystemProcessSnapshot(rows.size(), rows.stream().limit(PROCESS_LIMIT).toList());
-        } catch (IOException e) {
-            throw new IllegalStateException("프로세스 목록을 조회할 수 없습니다.", e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("프로세스 조회가 중단되었습니다.", e);
-        } finally {
-            if (process != null && process.isAlive()) process.destroyForcibly();
-        }
-    }
-
-    static SystemProcessRow parseProcessLine(String line) {
-        String[] parts = line.trim().split("\\s+", 3);
-        if (parts.length != 3) return null;
-        try {
-            long pid = Long.parseLong(parts[0]);
-            long memoryBytes = Math.multiplyExact(Long.parseLong(parts[1]), 1024L);
-            if (pid <= 0 || memoryBytes < 0) return null;
-            String name = Paths.get(parts[2]).getFileName().toString();
-            return new SystemProcessRow(pid, name, memoryBytes);
-        } catch (ArithmeticException | IllegalArgumentException e) {
-            return null;
-        }
+    public SystemProcessSnapshot processes(String sort) {
+        return processCpu.sample(sort);
     }
 
     public SystemDiskSnapshot disk(String rootId, String relativePath, int page) {

@@ -63,10 +63,14 @@ public class AdminSystemApiFacade {
         return ApiResponses.object(redis.overview(target));
     }
 
-    public ResponseEntity<?> systemProcesses() {
+    public ResponseEntity<?> systemProcesses(String sort) {
+        if (!"cpu".equals(sort) && !"memory".equals(sort)) {
+            return BusinessResponse.INVALID_INPUT.expected(ApiResponses.badRequest(
+                    Map.of("message", "프로세스 정렬 기준을 확인해 주세요.")));
+        }
         return ApiResponses.ok(Map.of(
                 "result", 1L,
-                "process", diagnostics.processes()
+                "process", diagnostics.processes(sort)
         ));
     }
 
