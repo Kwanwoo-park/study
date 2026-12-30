@@ -56,6 +56,8 @@ export function bindCard(root, board, data, {env, modal = false, returnUrl = ''}
     }
     if (board.locked) {
         root.replaceChildren(modal ? profile : find('header'), preview(board, env.StudyUI));
+        // The feed keeps its header, but the profile modal's report link lives in the removed toolbar.
+        if (modal && !owner) root.append(report);
         return;
     }
     if (board.price > 0) {

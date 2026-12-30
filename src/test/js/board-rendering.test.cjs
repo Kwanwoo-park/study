@@ -5,7 +5,7 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 const {installTemplates, TemplateElement} = require('./template-fixture.cjs');
 const {createCommentPanel} = require('../../main/resources/static/js/comment/panel.mjs');
-const {feedCard} = require('../../main/resources/static/js/board/card.mjs');
+const {bindCard, feedCard} = require('../../main/resources/static/js/board/card.mjs');
 
 function page() {
     const document = {createElement: tag => new TemplateElement(tag), addEventListener() {}};
@@ -27,6 +27,7 @@ test('a locked card only displays its header and checkout preview', () => {
     const post = feedCard({}, {...board, locked: true}, page());
     assert.equal(post.children.length, 2);
     assert.equal(post.querySelector('.post-paywall').href, '/board/view?id=15');
+    assert.equal(post.querySelector('.report-button').href, '/report?targetType=BOARD&targetId=15');
     assert.equal(post.querySelector('strong').textContent, author.name);
     assert.match(post.textContent, /미리 보기/);
     assert.ok(!post.textContent.includes(board.content));
@@ -34,10 +35,25 @@ test('a locked card only displays its header and checkout preview', () => {
     assert.equal(post.querySelector('[data-comments]'), null);
 });
 
+test('a locked profile post can be reported without exposing the paid content', () => {
+    const env = page();
+    const post = env.StudyUI.clone('profile-post-template');
+    const returnUrl = '/member/search/detail?email=author%2Btest%40example.test#posts';
+    bindCard(post, {...board, locked: true}, {email: 'reader'}, {env, modal: true, returnUrl});
+    const report = post.querySelector('.report-button');
+    assert.equal(report.href, '/report?targetType=BOARD&targetId=15&returnUrl=' + encodeURIComponent(returnUrl));
+    assert.equal(post.querySelector('.post-paywall').href, '/board/view?id=15');
+    assert.equal(post.querySelector('.post-paywall').querySelector('.report-button'), null);
+    assert.equal(post.querySelector('[data-gallery]'), null);
+    assert.equal(post.querySelector('#modalContent'), null);
+    assert.equal(post.querySelector('.editDiv'), null);
+});
+
 test('paid cards bind per-post controls, swipe boundaries and author-only labels independently', () => {
     const env = page();
     const post = feedCard({email: 'reader', bookmarkedIds: [15], like_count: {15: 3}, comment_count: {15: 4}}, board, env);
     assert.equal(post.querySelector('[data-profile]').href, '/member/search/detail?email=author%2Btest%40example.test');
+    assert.equal(post.querySelector('.report-button').href, '/report?targetType=BOARD&targetId=15');
     assert.equal(post.querySelector('pre').textContent, board.content);
     assert.equal(post.querySelector('script'), null);
     assert.match(post.textContent, /구매 완료/);
