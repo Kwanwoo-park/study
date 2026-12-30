@@ -1,9 +1,11 @@
 // Run against local assets with deterministic HTTP fixtures, without requiring an account.
-const {readFileSync, writeFileSync, mkdtempSync, rmSync} = require('node:fs');
+const {readFileSync, mkdtempSync, rmSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const {join} = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {spawnSync} = require('node:child_process');
+const {createServer} = require('node:http');
+const {once} = require('node:events');
+const {promisify} = require('node:util');
+const execFile = promisify(require('node:child_process').execFile);
 const assert = require('node:assert/strict');
 
 function chatLinks(check) {
@@ -186,30 +188,64 @@ function fixtures() {
         } catch(error) { document.body.textContent='FAILED '+error.message+' '+document.body.innerText; }
     });
 }
-const dir=mkdtempSync(join(tmpdir(),'study-browser-'));
-try {
-    const file=join(dir,'test.html');
-    const code=name=>readFileSync('src/main/resources/static/js/studio/'+name+'.js','utf8');
-    const chat=join(dir,'chat.html');
-    const fixture=(markup,...scripts)=>'<!doctype html><meta charset=utf-8><body>'+markup+
-        '<script>('+fixtures.toString()+')()</script>'+['../common/calendar',...scripts]
-            .map(name=>'<script>'+code(name)+'</script>').join('');
-    writeFileSync(file,fixture('<main id="workspace"></main>','kit','organizer','work'));
-    writeFileSync(chat,fixture('<style>'+readFileSync('src/main/resources/static/css/chat/chat.css','utf8')+'</style>'+
-        '<ul class="list-group-flush"></ul><button id="chat-reply-cancel"></button><script>'+chatLinks.toString()+'</script>',
-        '../chat/quotes','../chat/message-view'));
+// Load actual module URLs over loopback so Chromium resolves the same imports as /studio.
+function fixtureServer() {
+    const resources = join(__dirname, '../../main/resources');
+    const read = file => readFileSync(join(resources, file), 'utf8');
+    const page = markup => '<!doctype html><meta charset="utf-8"><body><script>('
+        + fixtures.toString() + ')()</script>' + markup;
+    const scripts = html => html.match(/<script\b[^>]*\bsrc="\/js\/[^"]+"[^>]*><\/script>/g).join('\n');
+    const core = read('templates/fragments/common.html').match(/th:fragment="clientScripts">([\s\S]*?)<\/th:block>/)[1];
+    const studio = page('<main id="workspace"></main>' + scripts(core) + scripts(read('templates/studio/index.html')));
+    const chat = page(scripts(core) + '<style>' + read('static/css/chat/chat.css') + '</style>'
+        + '<ul class="list-group-flush"></ul><button id="chat-reply-cancel"></button><script>' + chatLinks.toString() + '</script>'
+        + '<script src="/js/chat/quotes.js"></script><script src="/js/chat/message-view.js"></script>');
+    return createServer((request, response) => {
+        const path = request.url.split('?')[0];
+        if (path === '/studio' || path === '/chat') {
+            response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+            return response.end(path === '/studio' ? studio : chat);
+        }
+        if (/^\/js\/(?:[\w-]+\/)*[\w-]+\.m?js$/.test(path)) {
+            try {
+                const source = read('static' + path);
+                response.writeHead(200, {'Content-Type': 'text/javascript; charset=utf-8'});
+                return response.end(source);
+            } catch (error) {
+                if (error.code !== 'ENOENT') throw error;
+            }
+        }
+        response.writeHead(404).end();
+    });
+}
+
+async function run() {
+    const server = fixtureServer();
+    const dir = mkdtempSync(join(tmpdir(), 'study-browser-'));
     const chrome=process.env.CHROME_BIN || (process.platform==='darwin'?
         '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':'google-chrome');
-    for(const route of ['#chat-links','#month','?date=2028-02-29#week','#notes','?room=team&section=manage#rooms','?room=team&section=tasks#rooms','?room=expired#rooms','?room=team&meeting=81#rooms','?room=team&task=9#rooms','?room=team#chat']) {
-        const page = route==='#chat-links' ? chat : file;
-        const run=spawnSync(chrome,['--headless','--no-first-run','--disable-background-networking',
-            '--disable-extensions','--disable-sync','--user-data-dir='+join(dir,'profile'),'--window-size=390,844',
-            '--virtual-time-budget=1500','--dump-dom',pathToFileURL(page).href+route],{encoding:'utf8',timeout:30000});
-        if(run.error)throw run.error;
-        assert.equal(run.status,0,run.stderr.slice(-500));
-        assert.match(run.stdout,/<body>WORKSPACE_OK<\/body>/,route+' '+run.stdout.slice(-450));
-        console.log('PASS '+route);
+    try {
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const origin = 'http://127.0.0.1:' + server.address().port;
+        const routes = ['#chat-links', '#month', '?date=2028-02-29#week', '#notes',
+            '?room=team&section=manage#rooms', '?room=team&section=tasks#rooms', '?room=expired#rooms',
+            '?room=team&meeting=81#rooms', '?room=team&task=9#rooms', '?room=team#chat'];
+        for (const route of routes) {
+            const path = route === '#chat-links' ? '/chat' : '/studio';
+            const {stdout} = await execFile(chrome, ['--headless','--no-first-run','--disable-background-networking',
+                '--disable-extensions','--disable-sync','--user-data-dir='+join(dir,'profile'),'--window-size=390,844',
+                '--virtual-time-budget=1500','--dump-dom',origin + path + route], {encoding:'utf8',timeout:30000});
+            assert.match(stdout, /<body>WORKSPACE_OK<\/body>/, route + ' ' + stdout.slice(-450));
+            console.log('PASS '+route);
+        }
+    } finally {
+        server.close();
+        rmSync(dir, {recursive:true,force:true,maxRetries:3});
     }
-} finally {
-    rmSync(dir,{recursive:true,force:true,maxRetries:3});
 }
+
+if (require.main === module) run().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

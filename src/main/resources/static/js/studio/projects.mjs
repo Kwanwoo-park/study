@@ -1,10 +1,9 @@
-(() => {
+export function createProjects(env, {store, link, title}) {
+    const {Study, location} = env;
     const {api,el,button,row,panel,caption,field,select,dialog,notify}=Study;
-    const {render:blocks,tools}=window.StudyBlocks;
-    const link=(name,href)=>el('a',{class:'studio-btn',href},name);
-    const title=name=>el('h2',{},name);
+    const {render:blocks,tools}=env.StudyBlocks;
     const grow={class:'studio-grow'};
-    const today=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
+    const {won, stamp, todayKorea: today} = env.StudyUI;
     const states=[['OPEN','예정'],['DOING','진행 중'],['DONE','완료']];
     const bodyField=(value='')=>el('textarea',{class:'note-body',maxlength:20000,'aria-label':'내용',
         placeholder:'한 줄에 한 블록씩 입력하세요. /를 누르면 블록을 선택할 수 있어요.'},value);
@@ -69,13 +68,13 @@
                     {title:name.value,body:body.value,revision:original.revision||0});
                 d.close(); refresh();
             }),'primary'));
-        d.guard=()=>!d.inert && (name.value===(original.title||'') && body.value===(original.body||'') || confirm('작성을 취소할까요?'));
+        d.guard=()=>!d.inert && (name.value===(original.title||'') && body.value===(original.body||'') || env.confirm('작성을 취소할까요?'));
     }
 
     function clone(doc,source) {
         if(source.templateId)source.templateRevision=doc.revision;
         const start=field('시작일',{type:'date',value:today()});
-        const key=crypto.randomUUID();
+        const key=env.crypto.randomUUID();
         const preview=button('복제 결과 미리보기',async()=>{
             if (!start.value)throw Error('시작일을 선택해 주세요.');
             const params=new URLSearchParams({start:start.value,...(source.templateId?source:{key:source.shareKey})});
@@ -97,8 +96,8 @@
             if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(key)) return [panel('잘못된 링크예요.',back)];
             try {
                 const doc=await api('/templates/shared/'+key);
-                if (doc.locked) return [back,window.TemplateStore.locked(doc,key,refresh)];
-                return [back,clone(doc,{shareKey:key}),doc.purchased && window.TemplateStore.information(doc,key)].filter(Boolean);
+                if (doc.locked) return [back,store.locked(doc,key,refresh)];
+                return [back,clone(doc,{shareKey:key}),doc.purchased && store.information(doc,key)].filter(Boolean);
             } catch(e) {
                 if (e.status===404) return [panel('공유가 종료되었거나 삭제된 템플릿이에요.',back)];
                 throw e;
@@ -119,7 +118,7 @@
                 const url=location.origin+'/studio#templates/'+t.shareKey;
                 const preview=el('div');
                 const copy=button('링크 복사',async()=>{
-                    try { await navigator.clipboard.writeText(url); notify('링크를 복사했어요.'); }
+                    try { await env.navigator.clipboard.writeText(url); notify('링크를 복사했어요.'); }
                     catch { const input=field('공유 링크',{value:url,readonly:true}); preview.replaceChildren(input); input.select(); }
                 });
                 const saveOptions=(starred,tags)=>api(path+'/settings','PUT',{starred,tags,revision:t.revision}).then(refresh);
@@ -133,23 +132,23 @@
                     }),
                     button('이전 버전',async()=>{
                         const list=await api(path+'/versions');
-                        const modal=dialog('이전 버전 · 최근 30개',...list.map(x=>row(button(x.savedAt.slice(0,16).replace('T',' ')+' · '+x.title,async()=>{
+                        const modal=dialog('이전 버전 · 최근 30개',...list.map(x=>row(button(stamp(x.savedAt)+' · '+x.title,async()=>{
                             const [old,current]=await Promise.all([api(path+'/versions/'+x.id),api(path)]);
                             if(old.revision!==current.revision)throw Error('현재 버전이 바뀌었어요. 다시 열어 주세요.');
                             modal.close();
                             editTemplate(refresh,old,t.id,current);
                         }))),!list.length&&caption('이전 버전이 없어요.'),caption('이전 내용을 확인하고 비공개로 저장하면 복원됩니다.'));
-                    }),t.price>0 && window.TemplateStore.settlement(t,refresh)));
-                const card=panel(row(title((t.starred?'★ ':'')+t.title),caption(t.restricted?'운영 정책으로 이 버전의 공유 및 판매가 제한됐어요':t.paused?'판매 일시정지':t.price?'판매 중 · '+t.price.toLocaleString('ko-KR')+'원':t.shareKey?'링크 공유 중':'비공개')),row(
+                    }),t.price>0 && store.settlement(t,refresh)));
+                const card=panel(row(title((t.starred?'★ ':'')+t.title),caption(t.restricted?'운영 정책으로 이 버전의 공유 및 판매가 제한됐어요':t.paused?'판매 일시정지':t.price?'판매 중 · '+won(t.price):t.shareKey?'링크 공유 중':'비공개')),row(
                     button('열기 · 복제',async()=>preview.replaceChildren(clone(await api(path),{templateId:t.id}))),
                     button('수정',async()=>editTemplate(refresh,await api(path),t.id)), t.shareKey && copy,
-                    !t.restricted && !t.price && button('판매 등록',()=>window.TemplateStore.sell(t,refresh)),
+                    !t.restricted && !t.price && button('판매 등록',()=>store.sell(t,refresh)),
                     (!t.restricted||t.shareKey) && button(t.price?'판매 종료':t.shareKey?'공유 중지':'링크 공유',async()=>{
-                        if (!confirm(t.price?'판매를 종료할까요? 구매자는 구매한 버전을 계속 사용해요.':t.shareKey?'기존 링크를 만료할까요? 이미 복제된 프로젝트는 유지돼요.':
+                        if (!env.confirm(t.price?'판매를 종료할까요? 구매자는 구매한 버전을 계속 사용해요.':t.shareKey?'기존 링크를 만료할까요? 이미 복제된 프로젝트는 유지돼요.':
                             '링크가 있는 모든 회원이 내용을 보고 복제할 수 있어요. 공유할까요?')) return;
                         await api(path+'/share','PUT',{revision:t.revision,shared:!t.shareKey}); refresh();
                     }),button('삭제',async()=>{
-                        if (confirm('템플릿과 공유 링크를 삭제할까요?')) { await api(path,'DELETE'); refresh(); }
+                        if (env.confirm('템플릿과 공유 링크를 삭제할까요?')) { await api(path,'DELETE'); refresh(); }
                     },'danger')),t.tags&&caption(t.tags),settings,preview);
                 entries.push({t,card});
                 return card;
@@ -160,7 +159,7 @@
         const rooms=await api('/rooms');
         const name=field('프로젝트 이름',{...grow,maxlength:120});
         const team=select('참여 범위',[['','나만 보기'],...rooms.map(r=>[r.id,'채팅방 · '+r.name])]);
-        const key=crypto.randomUUID();
+        const key=env.crypto.randomUUID();
         const d=dialog('새 프로젝트',row(name),team,caption('채팅방을 선택하면 해당 방의 현재 참여자와 앞으로 들어오는 참여자가 프로젝트를 볼 수 있어요.'),
             row(button('만들기',async()=>{
                 const id=await api('/projects','POST',{title:name.value,room:team.value||null,key});
@@ -174,17 +173,17 @@
         const path='/projects/'+p.id;
         const status=caption('변경 내용은 나만 보는 초안으로 임시저장돼요.');
         const revisions=el('div');
-        let base=p.revision, key=crypto.randomUUID(), timer, saving=Promise.resolve(), changed=false;
+        let base=p.revision, key=env.crypto.randomUUID(), timer, saving=Promise.resolve(), changed=false;
         const payload=()=>({title:name.value,body:body.value,revision:base});
         const discard=button('저장 없이 닫기',()=>{
-            if(confirm('저장되지 않은 편집 내용을 버리고 닫을까요?')) {
-                clearTimeout(timer);
+            if(env.confirm('저장되지 않은 편집 내용을 버리고 닫을까요?')) {
+                env.clearTimeout(timer);
                 d.close();
             }
         },'danger');
         discard.hidden=true;
         function editingLocked(action) {
-            clearTimeout(timer);
+            env.clearTimeout(timer);
             return lockEditor(d,action);
         }
         function draft() {
@@ -203,24 +202,24 @@
             return saving;
         }
         function later() {
-            changed=true;clearTimeout(timer);
+            changed=true;env.clearTimeout(timer);
             status.textContent='변경 사항이 있어요.';
-            timer=setTimeout(draft,1200);
+            timer=env.setTimeout(draft,1200);
         }
         for(const input of [name,body])input.addEventListener('input',later);
         const recover=button('내 초안 복구',async()=>{
             const rows=await api(path+'/drafts');
             if(conflict || d.inert || !d.open)return;
-            revisions.replaceChildren(...rows.map(x=>row(caption(x.savedAt.slice(0,16).replace('T',' ')),x.body.slice(0,65),
+            revisions.replaceChildren(...rows.map(x=>row(caption(stamp(x.savedAt)),x.body.slice(0,65),
                 button('불러오기',async()=>{
-                    if(changed && !confirm('편집 중인 내용을 초안으로 저장한 뒤 불러올까요?'))return;
+                    if(changed && !env.confirm('편집 중인 내용을 초안으로 저장한 뒤 불러올까요?'))return;
                     await editingLocked(async()=>{
                         if(changed && !(await draft()))return;
                         const latest=x.revision===base?null:await api(path);
-                        key=changed && key===x.key ? crypto.randomUUID() : x.key;
+                        key=changed && key===x.key ? env.crypto.randomUUID() : x.key;
                         if(p.manage)name.value=x.title;
                         body.value=x.body;
-                        window.StudyBlocks.resetHistory(body);
+                        env.StudyBlocks.resetHistory(body);
                         base=x.revision;
                         changed=true;
                         revisions.replaceChildren();
@@ -228,7 +227,7 @@
                         if(latest)compare(latest);
                     });
                 }),button('폐기',async()=>{
-                    if(confirm('이 초안을 지울까요?')){await api(path+'/drafts/'+x.key,'DELETE');revisions.replaceChildren();}
+                    if(env.confirm('이 초안을 지울까요?')){await api(path+'/drafts/'+x.key,'DELETE');revisions.replaceChildren();}
                 }))),...(!rows.length?[caption('저장된 초안이 없어요.')]:[]));
         });
         function compare(latest) {
@@ -243,7 +242,7 @@
                 row(button('최신 내용과 합치기',()=>{
                     const next=compareLines(latest.body,body.value).merged;
                     if(next.length>20000)throw Error('합친 내용이 20,000자를 넘어요.');
-                    window.StudyBlocks.change(body,0,body.value.length,next);
+                    env.StudyBlocks.change(body,0,body.value.length,next);
                     accept();
                 }),button('내 내용 유지',accept))));
             function accept(){
@@ -271,7 +270,7 @@
         const d=dialog('프로젝트 메모',row(name),tools(body),body,
             p.room && caption('이 채팅방의 참여자가 함께 읽고 수정해요.'),presence,status,row(recover,save,discard),revisions);
         if(p.room && !p.archived) {
-            const tab=crypto.randomUUID();
+            const tab=env.crypto.randomUUID();
             let stopped=false, pending=false;
             const update=async()=>{
                 if(stopped || pending || !d.open || !d.isConnected)return;
@@ -282,9 +281,9 @@
                 } catch { presence.textContent=''; }
                 finally { pending=false; }
             };
-            const pulse=setInterval(update,12000);
+            const pulse=env.setInterval(update,12000);
             d.addEventListener('close',()=>{
-                stopped=true; clearInterval(pulse);
+                stopped=true; env.clearInterval(pulse);
                 api(path+'/editors','PUT',{tab,editing:false},true).catch(()=>{});
             },{once:true});
             update();
@@ -292,7 +291,7 @@
         d.guard=()=>{
             if(d.inert)return false;
             if(!changed)return true;
-            if(confirm('내 초안을 저장한 뒤 닫을까요?')) {
+            if(env.confirm('내 초안을 저장한 뒤 닫을까요?')) {
                 editingLocked(async()=>{ if(await draft())d.close(); });
             }
             return false;
@@ -369,7 +368,7 @@
                 const d=dialog('카드 설명',title(card.body),tools(description),description,
                     button('저장',()=>lockEditor(d,()=>change(path+'/description','PUT',
                         {description:description.value,itemRevision:card.itemRevision},d)),'primary'));
-                d.guard=()=>!d.inert && (description.value===(card.description||'') || confirm('변경한 설명을 버릴까요?'));
+                d.guard=()=>!d.inert && (description.value===(card.description||'') || env.confirm('변경한 설명을 버릴까요?'));
             };
             const picker=select('상태 변경 · '+card.body,states,card.state);
             picker.disabled=!card.editable;
@@ -422,7 +421,7 @@
             d?.close(); await refresh();
         }
         const unlink=item=>item.removable && button('해제',()=>{
-            if (confirm('프로젝트에서 연결을 해제할까요? 원본은 유지돼요.')) return change('/items/'+item.id,'DELETE');
+            if (env.confirm('프로젝트에서 연결을 해제할까요? 원본은 유지돼요.')) return change('/items/'+item.id,'DELETE');
         });
         const done=p.cards.filter(c=>c.state==='DONE').length;
         const board=el('div');
@@ -437,7 +436,7 @@
         draw();
         const history=button('변경 이력',async()=>{
             const list=await api(path+'/history');
-            dialog('최근 변경 50건',...list.map(x=>row(caption(x.time.slice(0,16).replace('T',' ')),x.actor,x.text)),
+            dialog('최근 변경 50건',...list.map(x=>row(caption(stamp(x.time)),x.actor,x.text)),
                 !list.length && caption('변경 기록이 없어요.'));
         });
         const dates=p.cards.filter(c=>c.due).sort((a,b)=>a.due.localeCompare(b.due));
@@ -457,9 +456,9 @@
             ...(p.manage?[row(button('템플릿으로 저장',async()=>editTemplate(refresh,await api(path+'/template'))),
                 button(p.archived?'보관 해제':'보관하기',()=>change('/archive','PUT',{archived:!p.archived}))),
                 button('프로젝트 삭제',async()=>{
-                if (!confirm('프로젝트 메모와 연결을 삭제할까요? 기존 할 일과 자료는 유지돼요.')) return;
+                if (!env.confirm('프로젝트 메모와 연결을 삭제할까요? 기존 할 일과 자료는 유지돼요.')) return;
                 await api(path,'DELETE'); location.hash='projects';
             },'danger')]:[])];
     }
-    window.StudyProjects={projects,templates};
-})();
+    return {projects, templates};
+}

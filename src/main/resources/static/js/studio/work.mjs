@@ -1,4 +1,10 @@
-(() => {
+import {createRouter} from '../core/router.mjs';
+import {createOrganizer} from './organizer.mjs';
+import {createProjects} from './projects.mjs';
+import {createTemplateStore} from './template-store.mjs';
+
+export function startWorkspace(env) {
+    const {Study, StudyClient, StudyCalendar, StudyActivity, document, location} = env;
     const {api,el,row,panel,button,caption,field,select,dialog,notify,clock} = Study;
     const root = document.querySelector('#workspace');
     const title = value => el('h2',{},value);
@@ -6,7 +12,8 @@
     const link = (text,href) => el('a',{href,class:'studio-btn'},text);
     const item = (...nodes) => el('div',{class:'studio-item'},row(...nodes));
     const empty = text => panel(caption(text));
-    const current = new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const {won, stamp, todayKorea} = env.StudyUI;
+    const current = todayKorea();
     const params=new URLSearchParams(location.search);
     const {agenda, addTask, monthView, dayLabel, monday, shift} = StudyCalendar;
     const requestedDay = params.get('date');
@@ -23,7 +30,6 @@
     }
     const roomLink = (code, type, id) => workspaceLink('rooms', code, {[type]:id});
     const chatLink = code => workspaceLink('chat', code);
-    const {organizer, folders, trash, chat, quiet} = createStudioOrganizer({render, roomTabs, chatLink});
 
     async function today() {
         const [m,f]=await Promise.all([api('/month/'+current.slice(0,7)),api('/focus')]);
@@ -55,7 +61,6 @@
     }
     let folder = '';
     let room = params.get('room');
-    let generation = 0;
 
     function tabs(name, active, links, href = key => '#' + key) {
         return el('nav', {class:'cal-tabs','aria-label':name},
@@ -126,14 +131,14 @@
                 await api(path,'PUT',{content:content.value,visibility:visibility.value,publish,at});
                 render();
             }
-            return panel(row(title(states[p.status]),p.at && caption((trash?'자동 삭제 ':'발행 ')+p.at.slice(0,16).replace('T',' '))),
-                p.price > 0 && caption('유료 · '+p.price.toLocaleString('ko-KR')+'원 · '+p.preview),
+            return panel(row(title(states[p.status]),p.at && caption((trash?'자동 삭제 ':'발행 ')+stamp(p.at))),
+                p.price > 0 && caption('유료 · '+won(p.price)+' · '+p.preview),
                 row(p.photos.map(src=>el('img',{src,loading:'lazy',class:'post-thumb',alt:'첨부 사진'}))),
-                !trash && window.StudyBlocks?.tools(content,'post'), trash?label(p.content):content,trash ? button('원본 복구',async()=>{await api(path+'/restore','POST'); render();}) :
+                !trash && env.StudyBlocks?.tools(content,'post'), trash?label(p.content):content,trash ? button('원본 복구',async()=>{await api(path+'/restore','POST'); render();}) :
                     row(visibility,time,button('예약',()=>save(false,time.value)),button('임시저장',()=>save(false,null)),
                         button('지금 발행',()=>save(true,null),'primary')),
                 button('영구 삭제',async()=>{
-                    if(confirm('사진과 글을 영구 삭제할까요?')) {await api(path,'DELETE');render();}
+                    if(env.confirm('사진과 글을 영구 삭제할까요?')) {await api(path,'DELETE');render();}
                 },'danger'));
         }
         return [row(title('게시글 보관함'),link('새 글','/board/write')),caption('삭제한 글은 30일 동안 복구할 수 있어요.'),
@@ -142,9 +147,9 @@
 
     function protect(d,dirty,backedUp=()=>false) {
         const leave = e => { if (dirty()) { e.preventDefault(); e.returnValue=''; } };
-        window.addEventListener('beforeunload',leave);
-        d.guard=()=>!dirty() || confirm(backedUp() ? '공유하지 않고 이 브라우저에 임시본을 남길까요?' : '저장하지 않은 변경을 버리고 닫을까요?');
-        d.addEventListener('close',()=>window.removeEventListener('beforeunload',leave),{once:true});
+        env.addEventListener('beforeunload',leave);
+        d.guard=()=>!dirty() || env.confirm(backedUp() ? '공유하지 않고 이 브라우저에 임시본을 남길까요?' : '저장하지 않은 변경을 버리고 닫을까요?');
+        d.addEventListener('close',()=>env.removeEventListener('beforeunload',leave),{once:true});
     }
 
     async function openNote(n) {
@@ -158,20 +163,20 @@
         const dirty=()=>!readonly && (body.value!==original.content || name.value!==original.title);
         const preview=(text,value)=>panel(title(text),el('strong',{},value.title),el('pre',{},value.content));
         function replace(value) {
-            if(dirty() && !confirm('작성 중인 내용을 선택한 버전으로 바꿀까요?')) return;
+            if(dirty() && !env.confirm('작성 중인 내용을 선택한 버전으로 바꿀까요?')) return;
             name.value=value.title; body.value=value.content;
             body.focus();
         }
         let pending, copy;
         async function saveCopy() {
             if (!copy || copy.title!==name.value || copy.content!==body.value)
-                copy={title:name.value, content:body.value, color:'MINT', pinned:false, creationKey:crypto.randomUUID()};
-            const token=await fetch('/api/memos/csrf',{cache:'no-store'});
+                copy={title:name.value, content:body.value, color:'MINT', pinned:false, creationKey:env.crypto.randomUUID()};
+            const token=await StudyClient.request('/api/memos/csrf',{cache:'no-store'});
             if(!token.ok) throw Error('개인 메모를 열 수 없어요. 로그인 상태를 확인해 주세요.');
             const csrf=await token.json();
-            const saved=await fetch('/api/memos',{method:'POST',headers:{
+            const saved=await StudyClient.request('/api/memos',{method:'POST',headers:{
                 'Content-Type':'application/json',[csrf.headerName]:csrf.token
-            },body:JSON.stringify(copy)});
+            },jsonBody:copy});
             if(!saved.ok) throw Error('새 메모로 보관하지 못했어요. 잠시 후 다시 시도해 주세요.');
             notify('내 메모에 사본을 저장했어요. 공유된 원본은 그대로예요.');
             render();
@@ -186,7 +191,7 @@
             }
             changes.replaceChildren(title('다른 편집 내용이 있어요. 두 버전을 확인해 주세요.'),
                 row(preview('내 입력',{title:name.value,content:body.value}),preview('최신 저장본',latest)),
-                row(button('내 입력 복사',async()=>{await navigator.clipboard.writeText(name.value+'\n'+body.value);notify('복사했어요.');}),
+                row(button('내 입력 복사',async()=>{await env.navigator.clipboard.writeText(name.value+'\n'+body.value);notify('복사했어요.');}),
                     button('새 메모로 보관',saveCopy),
                     button('최신본에서 다시 편집',()=>{
                         replace(latest);
@@ -216,7 +221,7 @@
         async function save() {
             if(original.pending && !dirty()) return checkStatus();
             if (!pending || pending.title!==name.value || pending.content!==body.value || pending.version!==original.version)
-                pending={title:name.value,content:body.value,version:original.version,operationKey:crypto.randomUUID()};
+                pending={title:name.value,content:body.value,version:original.version,operationKey:env.crypto.randomUUID()};
             const draft=pending;
             changes.replaceChildren(caption('저장 요청을 보내는 중입니다.'));
             try {
@@ -234,7 +239,7 @@
                 conflict(await api(path));
             }
         }
-        const d=dialog('메모',name,!readonly && window.StudyBlocks?.tools(body),body,!readonly&&button('변경사항 저장',save,'primary'),changes,
+        const d=dialog('메모',name,!readonly && env.StudyBlocks?.tools(body),body,!readonly&&button('변경사항 저장',save,'primary'),changes,
             row(dir,button('폴더 이동',async()=>{
                 await api(path+'/folder','PUT',{name:dir.value});folder=dir.value.trim();render();notify('폴더를 변경했어요.');
             })));
@@ -258,7 +263,7 @@
             button('작업실 변경 이력',async()=>{
                 const edits=await api(path+'/edits');
                 history.replaceChildren(caption('최근 '+edits.length+'개 · 이전 버전을 불러온 후 저장하면 복원돼요.'),
-                    ...edits.map(h=>el('details',{},el('summary',{},h.editor+' · '+h.savedAt.slice(0,16).replace('T',' ')),
+                    ...edits.map(h=>el('details',{},el('summary',{},h.editor+' · '+stamp(h.savedAt)),
                         preview('수정 전',h),preview('수정 후',{title:h.afterTitle,content:h.afterContent}),
                         button('이전 버전 불러오기',()=>replace(h)))));
             }),history);
@@ -293,7 +298,7 @@
             list.push(item(label(p.title),date,...p.options.map((name,index)=>p.counts[index]===max &&
                 button(name+' · '+max+'표 확정',async()=>{
                     if(!date.value) throw Error('약속 시각을 선택해 주세요.');
-                    if(confirm(name+' · '+date.value.replace('T',' ')+'에 확정할까요?')) {
+                    if(env.confirm(name+' · '+date.value.replace('T',' ')+'에 확정할까요?')) {
                         await organizer(path+'/meeting',{pollId:p.id,option:index,at:date.value});
                         await render();
                     }
@@ -326,7 +331,7 @@
                     return;
                 }
                 function resolve(keep) {
-                    if(!keep && !confirm('입력한 내용을 최신본으로 바꿀까요?')) return;
+                    if(!keep && !env.confirm('입력한 내용을 최신본으로 바꿀까요?')) return;
                     apply(latest,keep);
                     controls.replaceChildren(save,caption('내용을 확인한 뒤 저장해 주세요.'));
                 }
@@ -344,7 +349,7 @@
     }
 
     function taskEditor(path,data,task,meetingId,selection='',onSaved) {
-        const key=crypto.randomUUID();
+        const key=env.crypto.randomUUID();
         const body=field('그룹 할 일',{value:task?.body||selection,maxlength:255,class:'studio-grow'});
         const due=field('마감일',{type:'date',value:task?.due});
         const person=select('담당자',data.members.map(m=>[m.id,m.name]),task?.assigneeId);
@@ -404,7 +409,7 @@
             function readDraft() {
                 if (!key) return null;
                 try {
-                    const draft=JSON.parse(localStorage.getItem(key));
+                    const draft=JSON.parse(env.localStorage.getItem(key));
                     if (Number.isSafeInteger(draft?.revision) &&
                         (draft.notes==null || typeof draft.notes==='string' && draft.notes.length<=8000) &&
                         (draft.at==null || typeof draft.at==='string')) return draft;
@@ -426,18 +431,18 @@
                 let backedUp=false;
                 const status=caption('');
                 const discard=button('임시본 삭제',()=>{
-                    if (!confirm('이 브라우저의 임시본을 삭제하고 편집을 닫을까요?')) return;
+                    if (!env.confirm('이 브라우저의 임시본을 삭제하고 편집을 닫을까요?')) return;
                     if (backup(false)) d.close();
                 });
                 function backup(keep=dirty()) {
                     if (!key) return false;
                     backedUp=false;
                     try {
-                        if (keep) localStorage.setItem(key,JSON.stringify({
+                        if (keep) env.localStorage.setItem(key,JSON.stringify({
                             revision:base.revision, notes:notes.value===(base.notes||'')?null:notes.value,
                             at:changedTime()?at.value:null
                         }));
-                        else localStorage.removeItem(key);
+                        else env.localStorage.removeItem(key);
                         backedUp=keep;
                         editButton.textContent=keep?'임시 회의록 복구':editLabel;
                         discard.hidden=!keep;
@@ -464,7 +469,7 @@
                     base=latest;
                     backup();
                 }
-                const describe=t=>t.at.slice(0,16).replace('T',' ')+' · 한국 시간\n'+(t.notes||'내용 없음');
+                const describe=t=>stamp(t.at)+' · 한국 시간\n'+(t.notes||'내용 없음');
                 const linked=el('div');
                 const draw=()=>linked.replaceChildren(...related.map(t=>item(label(t.body),caption(t.assignee+' · '+states[t.state]),
                     t.editable && button('수정',()=>taskEditor(path,data,t,null,'',refresh)))));
@@ -575,7 +580,7 @@
                 row(t.editable && button(t.done?'다시 열기':'완료',()=>change('/tasks/'+t.id+'?done='+!t.done,'PUT')),
                     t.meetingId && link('회의록',roomLink(room,'meeting',t.meetingId)),
                     t.editable && button('수정',()=>taskEditor(path,data,t)),
-                    t.removable && button('삭제',()=>{if(confirm('할 일을 삭제할까요?'))return change('/tasks/'+t.id,'DELETE');},'danger'))),
+                    t.removable && button('삭제',()=>{if(env.confirm('할 일을 삭제할까요?'))return change('/tasks/'+t.id,'DELETE');},'danger'))),
                 match);
         });
         if(selected && !data.tasks.some(t=>String(t.id)===selected)) tasks.unshift(target(item(caption('해당 할 일이 없어요.')),true));
@@ -590,7 +595,7 @@
         const people=select('역할을 맡을 회원',data.members.map(m=>[m.id,m.name]));
         const roles=data.hostId || data.canDelegate ? panel(title('방장 '+name(data.hostId)+' · 부방장 '+name(data.deputyId)),
             data.canDelegate && row(people,button('방장 위임',()=>{
-                if(confirm('방장 권한을 넘길까요?'))return change(path+'/roles','PUT',{role:'HOST',member:Number(people.value)});
+                if(env.confirm('방장 권한을 넘길까요?'))return change(path+'/roles','PUT',{role:'HOST',member:Number(people.value)});
             }),button('부방장 지정',()=>change(path+'/roles','PUT',{role:'DEPUTY',member:Number(people.value)})),
             data.deputyId && button('부방장 해제',()=>change(path+'/roles','PUT',{role:'DEPUTY',member:null})))):null;
         return [panel(title('방장 공지'),data.host ? row(notice,button('저장',()=>change(path+'/notice','PUT',{body:notice.value}))) :
@@ -606,11 +611,6 @@
             ...list.map(u=>item(label(u.name),button('다시 보기',async()=>{await api('/mute/'+u.id+'?mute=false','PUT');render();}))))];
     }
 
-    const pages = {today, week, saved, month, posts, notes, rooms, muted,
-        activity:()=>window.StudyActivity.activity(), profile:()=>window.StudyActivity.profile(render),
-        challenges:()=>window.StudyActivity.challenges(render), store:()=>window.TemplateStore.show(),
-        projects:()=>window.StudyProjects.projects(render,organizer),
-        templates:()=>window.StudyProjects.templates(render), folders, trash, chat, quiet};
     const groups = [
         {main:'today', name:'오늘과 활동', links:{today:'오늘', challenges:'챌린지', activity:'활동', profile:'프로필'}},
         {main:'projects', name:'프로젝트 도구', links:{projects:'내 프로젝트', templates:'템플릿', store:'스토어'}},
@@ -618,11 +618,11 @@
         {main:'folders', name:'보관함', links:{folders:'저장한 글', collection:'소장본', saved:'메시지', posts:'내 게시글', notes:'메모 관리'}}
     ];
 
-    async function render() {
-        const revision=++generation;
+    const moved = {tasks:'/todo', focus:'/todo#focus', collection:'/collection', reports:'/bug-report#history'};
+
+    function resolve() {
         const hash=location.hash.slice(1);
         const key=/^(projects|templates|challenges)\//.test(hash)?hash.split('/')[0]:hash;
-        const moved = {tasks:'/todo', focus:'/todo#focus', collection:'/collection', reports:'/bug-report#history'};
         if (Object.hasOwn(moved, key)) {
             location.replace(moved[key]);
             return;
@@ -634,29 +634,51 @@
             return;
         }
         const tab=Object.hasOwn(pages,key)&&pages[key]?key:'today';
-        const records = document.querySelector('#month-records');
-        if (records) records.hidden = tab !== 'month' || params.get('review') !== '1';
         const active = tab === 'trash' ? 'notes' : tab === 'chat' ? 'rooms' : tab;
         const group = groups.find(g => Object.hasOwn(g.links, active));
-        document.querySelectorAll('#studio-nav a, .planner-more a').forEach(a=>{
-            if (a.hash === '#' + (group?.main || active)) a.setAttribute('aria-current','page');
+        const navigation = group ? [tabs(group.name, active, group.links, key => key === 'collection' ? '/collection' : '#' + key)] : [];
+        return {tab, navigation, main:group?.main || active};
+    }
+
+    function pending({tab, navigation, main}) {
+        const records = document.querySelector('#month-records');
+        if (records) records.hidden = tab !== 'month' || !openReview;
+        document.querySelectorAll('#studio-nav a, .planner-more a').forEach(a => {
+            if (a.hash === '#' + main) a.setAttribute('aria-current','page');
             else a.removeAttribute('aria-current');
         });
-        const navigation = group ? [tabs(group.name, active, group.links, key => key === 'collection' ? '/collection' : '#' + key)] : [];
-        root.replaceChildren(...navigation,caption('불러오는 중…'));
-        try {
-            const nodes=await pages[tab](revision);
-            if (generation===revision) {
-                root.replaceChildren(...navigation,...nodes);
-                root.querySelector('.studio-target')?.focus();
-            }
-        } catch(e) {
-            if(generation===revision) root.replaceChildren(...navigation,panel(e.message,button('다시 시도',render)));
-        }
+        return [...navigation, caption('불러오는 중…')];
     }
-    window.addEventListener('hashchange',render);
-    window.addEventListener('pageshow', event => {
+
+    const render = createRouter({
+        target: env, root, resolve, pending,
+        async load({tab, navigation}) {
+            const nodes = await pages[tab]();
+            return [...navigation, ...nodes];
+        },
+        after() {
+            root.querySelector('.studio-target')?.focus();
+        },
+        error(error, {navigation}) {
+            return [...navigation, panel(error.message, button('다시 시도', render))];
+        }
+    });
+    const {organizer, folders, trash, chat, quiet} = createOrganizer(env, {render, roomTabs, chatLink, link, title});
+    const store = createTemplateStore(env);
+    const {projects, templates} = createProjects(env, {store, link, title});
+    const pages = {
+        today, week, saved, month, posts, notes, rooms, muted, folders, trash, chat, quiet,
+        activity: () => StudyActivity.activity(),
+        profile: () => StudyActivity.profile(render),
+        challenges: () => StudyActivity.challenges(render),
+        store: () => store.show(),
+        projects: () => projects(render, organizer),
+        templates: () => templates(render)
+    };
+    env.addEventListener('pageshow', event => {
         if (event.persisted && ['', '#today', '#week', '#month'].includes(location.hash)) render();
     });
-    render();
-})();
+    return render();
+}
+
+if (typeof window !== 'undefined') startWorkspace(window);

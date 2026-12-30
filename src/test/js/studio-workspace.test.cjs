@@ -5,8 +5,8 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 
 const readScript = name => readFileSync(join(__dirname, '../../main/resources/static/js', name + '.js'), 'utf8');
-const workspaceScripts = ['common/calendar', 'common/blocks', 'studio/organizer', 'studio/activity',
-    'board/payment', 'studio/template-store', 'studio/projects', 'studio/work'].map(readScript);
+const {startWorkspace} = require('../../main/resources/static/js/studio/work.mjs');
+const workspaceScripts = ['common/calendar', 'common/blocks', 'board/payment', 'studio/activity'].map(readScript);
 const exampleCode = '38ca8765-601d-4fe8-becd-8d7467bbf311';
 const settle = () => new Promise(setImmediate);
 
@@ -15,7 +15,7 @@ class Element extends EventTarget {
     dataset = {};
     classList = {add: value => { this.className = value; }};
     isConnected = true;
-    focus() {}
+    focus() { this.focused = true; }
     showModal() { this.open = true; }
     close() { this.open = false; }
     setRangeText(value, start, end) { this.value=this.value.slice(0,start)+value+this.value.slice(end); }
@@ -65,7 +65,7 @@ function loadPage(scripts, respond, {elements = {}, tabs = [], hash = '', search
     });
     context.window = context;
     context.addEventListener = (event, fn) => { context[event] = fn; };
-    vm.runInContext(readScript('studio/kit'), context);
+    for (const file of ['core/client', 'core/ui', 'studio/kit']) vm.runInContext(readScript(file), context);
     scripts.forEach(script => vm.runInContext(script, context));
     return {
         context, requests, location, body: document.body, blocks: context.StudyBlocks,
@@ -77,10 +77,12 @@ function loadPage(scripts, respond, {elements = {}, tabs = [], hash = '', search
 
 function workspace(hash, search, respond, admin = false) {
     const root = new Element('main'), records = new Element('div');
+    root.querySelector = selector => root.all().find(node => '.' + node.className === selector);
     const tabs = ['today', 'month', 'tasks', 'projects', 'rooms', 'folders', 'quiet'].map(key =>
         Object.assign(new Element('a'), {hash: '#' + key}));
     const elements = {'#workspace': root, '#month-records': records, '[data-admin-console]': admin};
     const page = loadPage(workspaceScripts, respond, {hash, search, elements, tabs});
+    startWorkspace(page.context);
     return {root, records, ...page, selected: () => root.all().find(a => a['aria-current'] === 'page')?.href};
 }
 
@@ -133,6 +135,7 @@ for (const task of [true,false]) test((task?'task':'meeting')+' conflict keeps e
         return {members:[{id:1,name:'회원'}],tasks:[writes.length?{...current,body:'최신',revision:2,state:'DOING'}:current]};
     });
     await settle();
+    if (task) assert.ok(page.root.querySelector('.studio-target').focused);
     await click(page.root,task?'수정':'회의록 · 일정 변경');
     const dialog=page.body.children.at(-1);
     const field=name=>dialog.all().find(e=>e!==dialog && e['aria-label']===name);
@@ -287,12 +290,41 @@ test('room settings keep the selected room and embedded mode, and show only its 
 test('a slow archive response cannot replace the newly selected view', async () => {
     const slow = Promise.withResolvers();
     const page = workspace('#folders', '', url => url.endsWith('/bookmarks') ? slow.promise : {quiet: {}});
+    assert.equal(page.root['aria-busy'], 'true');
     await page.go('#quiet');
+    assert.equal(page.root['aria-busy'], undefined);
     slow.resolve([{id: 3, text: '느린 결과'}]);
     await settle();
     assert.equal(page.current(), '#quiet');
     assert.match(page.root.textContent, /방해 금지/);
     assert.doesNotMatch(page.root.textContent, /느린 결과/);
+});
+
+test('a failed organizer read keeps archive navigation available for a retry', async () => {
+    let attempts = 0;
+    const page = workspace('#folders', '', (url, options) => {
+        assert.equal(url, '/api/organizer/bookmarks');
+        assert.equal(options.headers['X-Study-Action'], '1');
+        return ++attempts === 1 ? Response.json({}, {status:401}) : [{id:1, text:'저장한 항목'}];
+    });
+    await settle();
+    assert.equal(page.selected(), '#folders');
+    assert.match(page.root.textContent, /다시 로그인해 주세요/);
+    assert.equal(page.root['aria-busy'], undefined);
+    await click(page.root, '다시 시도');
+    assert.match(page.root.textContent, /저장한 항목/);
+    assert.equal(attempts, 2);
+});
+
+test('restoring the calendar refreshes its data and preserves the selected date', async () => {
+    const page = workspace('#month', '?date=2028-02-26', url => ({month:url.slice(-7), entries:[]}));
+    await settle();
+    page.context.pageshow({persisted:false});
+    assert.equal(page.requests.length, 1);
+    page.context.pageshow({persisted:true});
+    await settle();
+    assert.deepEqual(page.requests, Array(2).fill('/api/studio/month/2028-02'));
+    assert.equal(page.root.all().find(e => e['aria-pressed'] === 'true').dataset.day, '2028-02-26');
 });
 
 test('an admin opening a legacy trace goes directly to the console without loading studio data', () => {

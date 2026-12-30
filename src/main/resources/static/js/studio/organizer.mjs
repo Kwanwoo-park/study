@@ -1,23 +1,21 @@
 // The workspace owns navigation. These panels also use the API shared with the mobile clients.
-window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
+export function createOrganizer(env, {render, roomTabs, chatLink, link, title}) {
+    const {Study, StudyClient, location} = env;
     const {el, row, panel, button, caption, field, select, dialog, notify} = Study;
-    const link = (text, href) => el('a', {href, class:'studio-btn'}, text);
-    const title = text => el('h2', {}, text);
-    const stamp = value => value?.slice(0, 16).replace('T', ' ') || '';
+    const {stamp} = env.StudyUI;
     let folder = null;
 
     async function organizer(path, body) {
-        const response = await fetch('/api/organizer' + path, {
-            method: body ? 'POST' : 'GET', cache:'no-store',
-            headers: {'X-Study-Action':'1', 'Content-Type':'application/json'},
-            body: body && JSON.stringify(body)
-        });
-        if (!response.ok) {
-            const error = await response.json().catch(() => null);
-            throw Error(response.status === 401 ? '다시 로그인해 주세요.' :
-                error?.message || '내용과 권한을 확인한 뒤 다시 시도해 주세요.');
+        try {
+            return await StudyClient.json('/api/organizer' + path, {
+                method: body ? 'POST' : 'GET', cache:'no-store',
+                headers: {'X-Study-Action':'1', 'Content-Type':'application/json'},
+                jsonBody: body || undefined
+            }, {fallback:'내용과 권한을 확인한 뒤 다시 시도해 주세요.'});
+        } catch (error) {
+            if (error.status === 401) throw new Error('다시 로그인해 주세요.');
+            throw error;
         }
-        if (!body) return response.json();
     }
 
     async function save(path, body = {}, message = '저장했어요.') {
@@ -53,9 +51,9 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
                 row(caption(post.folder || '미분류'), el('span', {class:'studio-spacer'}),
                     button('폴더 이동', () => move(post)),
                     button('저장 취소', async () => {
-                        const response = await fetch('/api/board/bookmarks/' + post.id, {method:'DELETE'});
-                        const result = await response.json().catch(() => null);
-                        if (!response.ok || result?.saved !== false) throw Error(result?.message || '저장을 취소하지 못했어요.');
+                        const fallback = '저장을 취소하지 못했어요.';
+                        const result = await StudyClient.json('/api/board/bookmarks/' + post.id, {method:'DELETE'}, {fallback});
+                        if (result?.saved !== false) throw Error(result?.message || fallback);
                         await render();
                     })));
         }
@@ -79,7 +77,7 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
                 el('p', {}, m.excerpt), caption(stamp(m.expires) + '에 만료'),
                 row(button('복원', () => save('/trash/' + m.id + '/restore', {}, '내 메모에 복원했어요.')),
                     button('영구 삭제', () => {
-                        if (confirm('다시 복원할 수 없습니다. 삭제할까요?'))
+                        if (env.confirm('다시 복원할 수 없습니다. 삭제할까요?'))
                             return save('/trash/' + m.id + '/erase', {}, '영구 삭제했어요.');
                     }, 'danger')))))];
     }
@@ -117,7 +115,7 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
                 detail.messages.length > 0 && row(messages, button('공지로 지정', () => save(path + '/notice', {id:messages.value}))),
                 room.notice && button('공지 해제', () => save(path + '/notice', {id:''}))),
             group('놀이터 초대', button('옥상 놀이터에 초대', () => {
-                if (confirm('이 채팅방에 옥상 놀이터 초대장을 보낼까요?')) return save(path + '/invite', {}, '초대장을 보냈어요.');
+                if (env.confirm('이 채팅방에 옥상 놀이터 초대장을 보낼까요?')) return save(path + '/invite', {}, '초대장을 보냈어요.');
             })));
     }
 
@@ -144,4 +142,4 @@ window.createStudioOrganizer = function ({render, roomTabs, chatLink}) {
         return nodes;
     }
     return {organizer, folders, trash, chat, quiet};
-};
+}

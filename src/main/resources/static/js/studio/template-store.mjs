@@ -1,6 +1,7 @@
-(() => {
-    const {api,el,row,panel,button,field,caption,dialog}=window.Study;
-    const won=n=>Number(n).toLocaleString('ko-KR')+'원';
+export function createTemplateStore(env) {
+    const {Study, location} = env;
+    const {api,el,row,panel,button,field,caption,dialog}=Study;
+    const {won, stamp} = env.StudyUI;
     const open=(label,key)=>el('a',{class:'studio-btn',href:'#templates/'+key},label);
 
     function payment(title,doc,selling,submit) {
@@ -18,7 +19,7 @@
             if (!selling && account.amount<doc.price) throw Error('잔액이 부족해요.');
             const message=selling?'기존 공유 링크를 만료하고 스토어에 '+won(amount)+'으로 공개할까요?':
                 '모의 계좌 끝자리 '+account.account.slice(-4)+'에서 '+won(doc.price)+'을 결제할까요?';
-            if (!confirm(message)) return;
+            if (!env.confirm(message)) return;
             const data=selling?{preview:preview.value,price:amount,payoutAccount:account.account,revision:doc.revision}:
                 {account:account.account,expectedPrice:doc.price};
             select.disabled=true;
@@ -31,7 +32,7 @@
                 '현재 버전을 구매해요. 구매 내역에서 언제든 개인 프로젝트로 복제할 수 있어요.'),
             row(select),status,row(action));
         action.disabled=true;
-        window.BoardPayment.loadAccounts(select,status).then(data=>{
+        env.BoardPayment.loadAccounts(select,status).then(data=>{
             if (!data || !d.open) return;
             accounts=data.accounts;
             function balance() {
@@ -58,13 +59,13 @@
         let accounts=[];
         const action=button(label,async()=>{
             const account=accounts[selector.selectedIndex];
-            if(!account || !confirm(description+' · 계좌 끝자리 '+account.account.slice(-4)+'로 진행할까요?'))return;
+            if(!account || !env.confirm(description+' · 계좌 끝자리 '+account.account.slice(-4)+'로 진행할까요?'))return;
             await submit(account.account);
             d.close();
         },'primary');
         action.disabled=true;
         const d=dialog(label,description,extra,row(selector),status,row(action));
-        window.BoardPayment.loadAccounts(selector,status).then(data=>{
+        env.BoardPayment.loadAccounts(selector,status).then(data=>{
             if(!data || !d.open)return;
             accounts=data.accounts;
             action.disabled=false;
@@ -111,12 +112,12 @@
 
     function order(item,buyer,refresh) {
         const title=row(el('strong',{},item.title),caption(won(item.price)));
-        const time=caption(item.boughtAt.slice(0,16).replace('T',' ')+' · 거래번호 '+item.transactionId);
+        const time=caption(stamp(item.boughtAt)+' · 거래번호 '+item.transactionId);
         const history=button('환불 처리 이력',async()=>{
             const events=await api('/templates/orders/'+item.transactionId+'/refund');
             const labels={REQUEST:'요청',CANCEL:'취소',APPROVE:'승인',DECLINE:'거절'};
             dialog('환불 처리 이력',...events.map(e=>panel(row(el('strong',{},labels[e.action]),
-                caption(e.happenedAt.slice(0,16).replace('T',' '))),e.reason)),!events.length&&caption('처리 이력이 없어요.'));
+                caption(stamp(e.happenedAt))),e.reason)),!events.length&&caption('처리 이력이 없어요.'));
         });
         title.append(history);
         if(item.refundId)return panel(title,time,caption('환불 완료 · 거래번호 '+item.refundId));
@@ -199,5 +200,5 @@
         return [row(el('h2',{},'템플릿 스토어'),el('a',{href:'#templates',class:'studio-btn'},'내 템플릿 판매하기')),
             caption('모의 계좌로 거래합니다. 구매한 버전은 판매 종료 후에도 사용할 수 있어요.'),nav,searchBar,result];
     }
-    window.TemplateStore={sell,locked,show,settlement,information};
-})();
+    return {sell, locked, show, settlement, information};
+}
