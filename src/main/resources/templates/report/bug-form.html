@@ -1,17 +1,13 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/report :: page('버그 신고', ~{fragments/report :: bugStyles}, ~{::body})}">
-<body th:remove="tag">
-<main class="container report-page bug-page">
-    <th:block th:replace="~{fragments/report :: support('bugs')}"></th:block>
+      th:replace="~{layout/report :: page('bugs', '버그 신고', '접수된 내용은 관리자만 확인할 수 있습니다.',
+          ~{}, ~{::content}, ~{::script})}">
+<body>
+<th:block th:fragment="content">
     <details class="report-panel" id="history">
         <summary>내 버그 신고 내역</summary>
         <div id="bugHistory" role="status" aria-live="polite"></div>
     </details>
-    <header class="report-header">
-        <div th:replace="~{fragments/report :: heading('버그 신고',
-                '접수된 내용은 관리자만 확인할 수 있습니다.')}"></div>
-    </header>
     <form id="bugReportForm" class="report-panel" action="/api/bug-reports" method="post" autocomplete="off">
         <fieldset>
             <div class="form-group">
@@ -46,9 +42,7 @@
         <h2 class="report-section-title">버그 신고가 접수되었습니다.</h2>
         <button type="button" class="btn btn-outline-primary" id="newReport">다른 버그 신고</button>
     </section>
-</main>
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script th:replace="~{fragments/common :: commonScript}"></script>
+</th:block>
 <script type="module" src="/js/report/bug-form.mjs?v=20261230-components"></script>
 </body>
 </html>

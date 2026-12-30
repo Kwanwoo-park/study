@@ -1,18 +1,13 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <link th:fragment="styles" rel="stylesheet" href="/css/report/form.css?v=20260830">
+    <link th:fragment="styles" rel="stylesheet" href="/css/report/form.css?v=20261230-support">
     <th:block th:fragment="bugStyles">
         <link th:replace="~{fragments/report :: styles}">
-        <link rel="stylesheet" href="/css/report/bugs.css?v=20261214">
+        <link th:fragment="bugStyle" rel="stylesheet" href="/css/report/bugs.css?v=20261230-support">
     </th:block>
 </head>
 <body>
-<th:block th:fragment="support(section)">
-    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/member-navigation :: support(${section})}"></nav>
-</th:block>
-
 <div th:fragment="heading(heading, description)">
     <h1 class="report-title" th:text="${heading}"></h1>
     <p class="report-description" th:text="${description}"></p>
@@ -20,8 +15,10 @@
 
 <th:block th:fragment="listScripts">
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-    <script src="/js/common/format.js?v=20261216"></script>
-    <script th:fragment="formatScript" src="/js/report/format.js?v=20261224-studio"></script>
+    <th:block th:fragment="formats">
+        <script src="/js/common/format.js?v=20261216"></script>
+        <script th:fragment="formatScript" src="/js/report/format.js?v=20261224-studio"></script>
+    </th:block>
 </th:block>
 </body>
 </html>

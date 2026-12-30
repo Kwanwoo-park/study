@@ -6,6 +6,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 
 @Controller
@@ -17,9 +18,11 @@ public class AppealViewController {
     public String appeal(Model model,
                          @RequestParam(defaultValue = "") String email) {
         Member member = jwtManager.getLoginMember();
-        model.addAttribute("authenticated", member != null);
-        model.addAttribute("email", member == null ? email.trim() : member.getEmail());
-        model.addAttribute("name", member == null ? "" : member.getName());
+        if (member != null) {
+            MemberNavigation.addTo(model, member);
+            return "appeal/history";
+        }
+        model.addAttribute("email", email.trim());
         return "appeal/form";
     }
 }

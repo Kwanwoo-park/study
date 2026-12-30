@@ -1,18 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/report :: page('고객센터 · 내 신고 내역', ~{fragments/report :: styles}, ~{::body})}">
-<body th:remove="tag">
-<main class="container report-page report-history-page">
-    <th:block th:replace="~{fragments/report :: support('reports')}"></th:block>
-    <header class="report-header">
-        <div th:replace="~{fragments/report :: heading('내 신고 내역',
-                '일반 신고는 해당 게시글이나 댓글 등의 신고 메뉴에서 접수하세요. 여기서 신고와 금칙어 신청의 처리 결과를 확인할 수 있습니다.')}"></div>
-        <div class="report-actions">
-            <a class="btn btn-outline-secondary btn-sm text-nowrap" href="/board/main">돌아가기</a>
-            <a class="btn btn-primary btn-sm text-nowrap" href="/report?targetType=FORBIDDEN_WORD">금칙어 신청</a>
-        </div>
-    </header>
-
+      th:replace="~{layout/report :: page('reports', '내 신고 내역',
+          '게시글이나 댓글에서 접수한 신고와 금칙어 신청의 처리 결과를 확인할 수 있습니다.',
+          ~{::actions}, ~{::section}, ~{::scripts})}">
+<body>
+    <a th:fragment="actions" class="btn btn-primary btn-sm text-nowrap" href="/report?targetType=FORBIDDEN_WORD">금칙어 신청</a>
     <section class="report-panel" aria-labelledby="my-report-title">
         <div class="report-list-header">
             <h2 id="my-report-title" class="report-section-title">신고 목록</h2>
@@ -23,10 +15,9 @@
         <div id="myReportList" class="report-list"></div>
         <div id="myReportPagination" class="report-pagination" aria-label="신고 목록 페이지"></div>
     </section>
-</main>
-<th:block th:replace="~{fragments/report :: listScripts}"></th:block>
-<script type="module" src="/js/report/my.mjs?v=20261230-forms"></script>
-<script th:replace="~{fragments/common :: commonScript}"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+    <th:block th:fragment="scripts">
+        <th:block th:replace="~{fragments/report :: formats}"></th:block>
+        <script type="module" src="/js/report/my.mjs?v=20261230-refactor"></script>
+    </th:block>
 </body>
 </html>

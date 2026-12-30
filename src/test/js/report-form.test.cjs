@@ -4,6 +4,37 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const {mountReport} = require('../../main/resources/static/js/report/form.mjs');
+const {mountAppealHistory} = require('../../main/resources/static/js/appeal/history.mjs');
+const {TemplateElement} = require('./template-fixture.cjs');
+
+test('appeal history shows the signed-in member’s records as text and supports refresh', async () => {
+    const nodes = {};
+    const document = {
+        getElementById: id => nodes[id] ??= new TemplateElement('div'),
+        createElement: tag => new TemplateElement(tag)
+    };
+    const responses = [
+        {appeals: [{title: '<img>', content: '<b>사유</b>', status: 'PENDING'}],
+            sanctions: [{targetType: 'BOARD', reportReason: 'SPAM', sanctionType: 'WARNING', sanctionReason: '<input>'}]},
+        {appeals: [], sanctions: []}
+    ];
+    const context = vm.createContext({document, StudyClient: {async getJson(path) {
+        assert.equal(path, '/api/appeal/context');
+        return responses.shift();
+    }}});
+    for (const script of ['core/ui', 'common/format', 'report/format']) {
+        vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js', script + '.js'), 'utf8'), context);
+    }
+    await mountAppealHistory(context, vm.runInContext('ReportFormat', context));
+    assert.match(nodes.appealHistory.textContent, /<img>.*검토 대기.*<b>사유<\/b>/);
+    assert.equal(nodes.appealHistory.querySelector('img'), null);
+    assert.match(nodes.sanctionList.textContent, /게시글 신고.*경고.*스팸.*<input>/);
+    assert.equal(nodes.sanctionList.querySelector('input'), null);
+    nodes.refreshAppealsButton.dispatchEvent(new Event('click'));
+    await new Promise(setImmediate);
+    assert.match(nodes.appealHistory.textContent, /작성한 상소문이 없습니다/);
+    assert.match(nodes.sanctionList.textContent, /제재 내역이 없습니다/);
+});
 
 function reportForm(type, status = 200, source) {
     const requests = [];

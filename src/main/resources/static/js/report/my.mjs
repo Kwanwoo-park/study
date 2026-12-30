@@ -9,46 +9,52 @@ const pageSize = 10;
 let currentPage = 0;
 let loading = false;
 
-refreshButton.addEventListener('click', function() {
-    loadReports(currentPage);
-});
+refreshButton.addEventListener('click', () => loadReports(currentPage));
 
 loadReports(0);
 
+async function requestReport(path, fallback, options = {}) {
+    try {
+        const response = await StudyClient.request(path, {credentials: 'include', ...options});
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+            window.location.href = '/member/login?error=true&exception=Not Found&url=/report/my';
+            return null;
+        }
+        if (!response.ok || data.result < 0) {
+            setMessage(data.message || fallback, 'error');
+            return null;
+        }
+        return data;
+    } catch (error) {
+        console.error(error);
+        setMessage(fallback, 'error');
+    }
+    return null;
+}
+
 async function loadReports(page) {
     if (loading) return;
-
     loading = true;
     currentPage = Math.max(Number(page) || 0, 0);
     setMessage('신고 내역을 불러오는 중입니다.', '');
     list.innerHTML = '';
     pagination.innerHTML = '';
 
+    const fallback = '신고 내역을 불러오지 못했습니다.';
     try {
-        const response = await StudyClient.request(`/api/report/my?page=${currentPage}&size=${pageSize}`, {
-            credentials: 'include'
-        });
+        const path = `/api/report/my?page=${currentPage}&size=${pageSize}`;
+        const data = await requestReport(path, fallback);
+        if (!data) return;
 
-        const json = await response.json().catch(() => ({}));
-
-        if (response.status === 401) {
-            window.location.href = '/member/login?error=true&exception=Not Found&url=/report/my';
-            return;
-        }
-
-        if (!response.ok || json.result < 0) {
-            setMessage(json.message || '신고 내역을 불러오지 못했습니다.', 'error');
-            return;
-        }
-
-        renderReports(json.list);
-        if (json.totalPages > 1) {
-            renderPager(pagination, json, loadReports, {compact: true, infoClass: 'report-page-info'});
+        renderReports(data.list);
+        if (data.totalPages > 1) {
+            renderPager(pagination, data, loadReports, {compact: true, infoClass: 'report-page-info'});
         }
         setMessage('', '');
     } catch (error) {
         console.error(error);
-        setMessage('신고 내역을 불러오지 못했습니다.', 'error');
+        setMessage(fallback, 'error');
     } finally {
         loading = false;
     }
@@ -114,35 +120,18 @@ async function cancelReport(reportId, button) {
     button.disabled = true;
     setMessage('신고를 취소하는 중입니다.', '');
 
-    try {
-        const response = await StudyClient.request(`/api/report/${encodeURIComponent(reportId)}/cancel`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json; charset=utf-8'
-            },
-            credentials: 'include'
-        });
-
-        const json = await response.json().catch(() => ({}));
-
-        if (response.status === 401) {
-            window.location.href = '/member/login?error=true&exception=Not Found&url=/report/my';
-            return;
-        }
-
-        if (!response.ok || json.result < 0) {
-            setMessage(json.message || '신고 취소에 실패했습니다.', 'error');
-            button.disabled = false;
-            return;
-        }
-
-        await loadReports(currentPage);
-        setMessage('신고가 취소되었습니다.', 'success');
-    } catch (error) {
-        console.error(error);
-        setMessage('신고 취소에 실패했습니다.', 'error');
+    const path = `/api/report/${encodeURIComponent(reportId)}/cancel`;
+    const result = await requestReport(path, '신고 취소에 실패했습니다.', {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json; charset=utf-8'}
+    });
+    if (!result) {
         button.disabled = false;
+        return;
     }
+
+    await loadReports(currentPage);
+    setMessage('신고가 취소되었습니다.', 'success');
 }
 
 function formatDateTime(value) {

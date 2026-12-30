@@ -1,14 +1,31 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:fragment="page(pageTitle, styles, content)">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="page(section, pageTitle, description, actions, content, scripts)">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="${pageTitle}"></title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <th:block th:replace="${styles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead(|고객센터 · ${pageTitle}|)}"></th:block>
+    <link th:replace="~{fragments/report :: styles}">
+    <th:block th:if="${section == 'bugs'}">
+        <link th:replace="~{fragments/report :: bugStyle}">
+    </th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<th:block th:replace="${content}"></th:block>
+<main class="container report-page">
+    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <nav th:replace="~{fragments/member-navigation :: support(${section})}"></nav>
+    <header class="report-header">
+        <div th:replace="~{fragments/report :: heading(${pageTitle}, ${description})}"></div>
+        <div class="report-actions">
+            <a class="btn btn-outline-secondary btn-sm text-nowrap" data-page-back href="/board/main">돌아가기</a>
+            <th:block th:replace="${actions}"></th:block>
+        </div>
+    </header>
+    <th:block th:replace="${content}"></th:block>
+</main>
+<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
+<script src="/js/common/page-back.js?v=20261222-menu" defer></script>
+<th:block th:replace="${scripts}"></th:block>
+<th:block th:replace="~{fragments/common :: commonScript}"></th:block>
 </body>
 </html>

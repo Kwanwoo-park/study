@@ -1,27 +1,10 @@
-.container.bug-page {
-    padding: 16px clamp(12px, 3vw, 28px) calc(104px + env(safe-area-inset-bottom));
-}
-
-.bug-page > * {
-    flex-shrink: 0;
-}
-
-.bug-page .report-header {
-    flex-direction: row;
-    align-items: center;
-}
-
-.bug-page .report-actions {
+#bugReportForm .report-actions {
     grid-template-columns: 1fr;
 }
 
-.bug-page .report-actions button {
+#bugReportForm .report-actions button {
     min-height: 44px;
     min-width: 132px;
-}
-
-.bug-page .report-message:empty {
-    display: none;
 }
 
 .bug-hint, .bug-meta {

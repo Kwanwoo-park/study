@@ -2,7 +2,7 @@
     --appeal-soft: #fff7ed;
 }
 
-body {
+body.appeal-guest {
     min-height: 100vh;
     background: var(--surface-muted);
     color: var(--text-primary);
@@ -134,6 +134,7 @@ body {
 
 .appeal-history-item {
     padding: 14px;
+    overflow-wrap: anywhere;
     border: 1px solid var(--border-color);
     border-radius: 12px;
     background: var(--surface-muted);
@@ -142,19 +143,11 @@ body {
 .appeal-history-item summary { cursor: pointer; }
 .appeal-history-content { white-space: pre-wrap; overflow-wrap: anywhere; margin: 12px 0 0; }
 
-.appeal-history-item strong,
 .appeal-history-item span {
     display: block;
-}
-
-.appeal-history-item span {
     margin-top: 4px;
     font-size: 13px;
     line-height: 1.5;
-}
-
-.is-hidden {
-    display: none !important;
 }
 
 body.dark-mode {
@@ -179,12 +172,6 @@ body.dark-mode .appeal-card {
     }
 }
 
-.admin-appeal-page {
-    display: block;
-    padding: 24px;
-}
-
-.admin-appeal-header,
 .admin-appeal-card-header,
 .admin-appeal-meta,
 .admin-appeal-pagination {
@@ -194,15 +181,6 @@ body.dark-mode .appeal-card {
     gap: 12px;
 }
 
-.admin-appeal-header {
-    margin-bottom: 20px;
-}
-
-.admin-appeal-header h1 {
-    margin: 4px 0;
-}
-
-.admin-appeal-header p,
 .admin-appeal-card-header span,
 .admin-appeal-meta {
     color: var(--text-secondary);
@@ -215,6 +193,8 @@ body.dark-mode .appeal-card {
 
 .admin-appeal-card {
     padding: 18px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     border: 1px solid var(--border-color);
     border-radius: 14px;
     background: var(--surface-bg);
@@ -229,6 +209,7 @@ body.dark-mode .appeal-card {
 .admin-appeal-card-header strong,
 .admin-appeal-card-header span {
     display: block;
+    min-width: 0;
 }
 
 .admin-appeal-email {
@@ -281,7 +262,6 @@ body.dark-mode .appeal-card {
 }
 
 @media (max-width: 576px) {
-    .admin-appeal-header,
     .admin-appeal-card-header,
     .admin-appeal-meta {
         align-items: flex-start;

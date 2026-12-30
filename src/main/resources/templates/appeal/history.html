@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/report :: page('appeal', '내 상소 내역',
+          '제재 기록과 상소 처리 결과를 확인할 수 있습니다. 상소문은 계정이 차단된 상태에서만 작성할 수 있습니다.',
+          ~{}, ~{::section}, ~{::scripts})}">
+<body>
+    <section id="appealHistorySection" class="report-panel" aria-labelledby="appeals-title">
+        <div class="report-list-header">
+            <h2 id="appeals-title" class="report-section-title">상소 목록</h2>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="refreshAppealsButton">새로고침</button>
+        </div>
+        <div id="appealHistory" class="report-list" aria-live="polite">내역을 불러오는 중입니다.</div>
+    </section>
+    <section id="sanctionSection" class="report-panel" aria-labelledby="sanctions-title">
+        <h2 id="sanctions-title" class="report-section-title">내 신고·제재 내역</h2>
+        <div id="sanctionList" class="report-list" aria-live="polite">내역을 불러오는 중입니다.</div>
+    </section>
+    <th:block th:fragment="scripts">
+        <th:block th:replace="~{fragments/report :: formats}"></th:block>
+        <script type="module" src="/js/appeal/history.mjs?v=20261230-support"></script>
+    </th:block>
+</body>
+</html>

@@ -1,10 +1,44 @@
-.report-page {
-    width: min(880px, calc(100vw - 32px));
+.container.report-page {
+    padding: 0 clamp(12px, 3vw, 28px) 24px;
+    scrollbar-gutter: stable;
+}
+
+.report-page > * {
+    flex-shrink: 0;
+}
+
+.report-page .report-panel + .report-panel {
+    margin-top: 16px;
+}
+
+.report-page .appeal-history-item {
+    overflow-wrap: anywhere;
+}
+
+.report-page .appeal-history-item summary,
+.report-page #history summary {
+    cursor: pointer;
+}
+
+.report-page .appeal-history-item summary span {
+    display: block;
+    margin-top: 6px;
+    color: var(--text-secondary);
+    font-size: .86rem;
+}
+
+.report-page .appeal-history-content {
+    margin: 12px 0 0;
+    white-space: pre-wrap;
+}
+
+.report-page .report-message:empty {
+    display: none;
 }
 
 .report-header {
     display: flex;
-    align-items: flex-end;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
     margin-bottom: 18px;
@@ -293,11 +327,6 @@ body.dark-mode .report-status.canceled {
 }
 
 @media (max-width: 640px) {
-    .report-page {
-        width: min(100% - 24px, 880px);
-        padding-top: 20px;
-    }
-
     .report-header {
         align-items: flex-start;
         flex-direction: column;
@@ -316,7 +345,7 @@ body.dark-mode .report-status.canceled {
         gap: 0;
     }
 
-    .report-actions {
+    .report-panel .report-actions {
         display: grid;
         grid-template-columns: 1fr 1fr;
     }

@@ -1,9 +1,7 @@
 import {bindCounter, bindSubmit, messageFor} from '../core/forms.mjs';
-import {appealStatus} from './status.mjs';
+import {renderAppeals} from './list.mjs';
 
-const page = document.getElementById('appealPage');
 const form = document.getElementById('appealForm');
-const authenticated = page.dataset.authenticated === 'true';
 const email = document.getElementById('appealEmail');
 const verificationSend = document.getElementById('appealVerificationSend');
 const verificationCode = document.getElementById('appealVerificationCode');
@@ -16,7 +14,6 @@ const contentCount = document.getElementById('appealContentCount');
 const showMessage = messageFor(document.getElementById('appealMessage'));
 const submit = document.getElementById('appealSubmit');
 const back = document.getElementById('appealBack');
-const sanctionList = document.getElementById('sanctionList');
 const appealHistory = document.getElementById('appealHistory');
 const historySection = document.getElementById('appealHistorySection');
 let verifiedAppeals = [];
@@ -27,20 +24,16 @@ let resendSeconds = 0;
 
 back.addEventListener('click', () => {
     if (window.history.length > 1) window.history.back();
-    else window.location.href = authenticated ? '/board/main' : '/member/login';
+    else window.location.href = '/member/login';
 });
-if (authenticated) {
-    loadContext();
-} else {
-    bindCounter(content, contentCount);
-    bindSubmit(form, {button: submit, read: readAppeal, send: submitAppeal});
-    verificationSend.addEventListener('click', sendVerificationCode);
-    verificationConfirm.addEventListener('click', confirmCode);
-    email.addEventListener('input', resetVerification);
-    verificationCode.addEventListener('input', () => {
-        verificationCode.value = verificationCode.value.replace(/\D/g, '').slice(0, 6);
-    });
-}
+bindCounter(content, contentCount);
+bindSubmit(form, {button: submit, read: readAppeal, send: submitAppeal});
+verificationSend.addEventListener('click', sendVerificationCode);
+verificationConfirm.addEventListener('click', confirmCode);
+email.addEventListener('input', resetVerification);
+verificationCode.addEventListener('input', () => {
+    verificationCode.value = verificationCode.value.replace(/\D/g, '').slice(0, 6);
+});
 
 async function sendVerificationCode() {
     const requestedEmail = email.value.trim();
@@ -102,7 +95,7 @@ async function confirmCode() {
         }
 
         verifiedAppeals = data.appeals || [];
-        renderAppeals(verifiedAppeals);
+        renderAppeals(appealHistory, verifiedAppeals, window);
         historySection.hidden = false;
         verificationToken = data.verificationToken;
         updateWritingFields();
@@ -187,53 +180,6 @@ function resetVerification() {
     verificationStatus.classList.remove('verified', 'expired');
 }
 
-async function loadContext() {
-    try {
-        const data = await StudyClient.getJson('/api/appeal/context');
-        renderSanctions(data.sanctions);
-        renderAppeals(data.appeals);
-    } catch (error) {
-        console.error(error);
-        showHistoryError(error.data?.message);
-    }
-}
-
-function showHistoryError(detail) {
-    sanctionList.textContent = detail || '신고·제재 내역을 불러오지 못했습니다.';
-    appealHistory.textContent = detail || '상소 내역을 불러오지 못했습니다.';
-}
-
-function renderSanctions(sanctions) {
-    if (sanctions.length === 0) {
-        sanctionList.textContent = '본인에게 적용된 신고·제재 내역이 없습니다.';
-        return;
-    }
-
-    sanctionList.innerHTML = sanctions.map(item => `
-        <article class="appeal-history-item">
-            <strong>${escapeHtml(targetLabel(item.targetType))} 신고 · ${escapeHtml(actionLabel(item.sanctionType))}</strong>
-            <span>신고 사유: ${escapeHtml(reasonLabel(item.reportReason))}</span>
-            <span>제재 사유: ${escapeHtml(item.sanctionReason || '-')}</span>
-            <span>적용일: ${escapeHtml(shortDateTime(item.startedAt))}</span>
-        </article>`).join('');
-}
-
-function renderAppeals(appeals) {
-    if (appeals.length === 0) {
-        appealHistory.textContent = '작성한 상소문이 없습니다.';
-        return;
-    }
-    appealHistory.innerHTML = appeals.map(item => `
-        <article class="appeal-history-item">
-            <details>
-                <summary><b>${escapeHtml(item.title)}</b> · ${escapeHtml(appealStatus(item.status))}
-                    <span>접수일 · ${escapeHtml(shortDateTime(item.registerTime))}</span>
-                </summary>
-                <p class="appeal-history-content">${escapeHtml(item.content)}</p>
-            </details>
-        </article>`).join('');
-}
-
 function readAppeal() {
     const payload = {
         email: email.value.trim(),
@@ -266,7 +212,7 @@ async function submitAppeal(payload) {
         showMessage(data.message || '상소문이 접수되었습니다.', 'success');
         if (data.appeal) {
             verifiedAppeals.unshift(data.appeal);
-            renderAppeals(verifiedAppeals);
+            renderAppeals(appealHistory, verifiedAppeals, window);
         }
         title.value = '';
         content.value = '';
@@ -297,16 +243,4 @@ function updateWritingFields() {
     const locked = !verificationToken;
     fields.hidden = locked;
     fields.disabled = locked;
-}
-
-function targetLabel(value) {
-    return { MEMBER: '회원', BOARD: '게시글', COMMENT: '댓글', CHAT_MESSAGE: '채팅 메시지' }[value] || value || '-';
-}
-
-function actionLabel(value) {
-    return { WARNING: '경고', TEMPORARY_SUSPEND: '기간 정지', PERMANENT_BAN: '영구 차단' }[value] || value || '-';
-}
-
-function reasonLabel(value) {
-    return { SPAM: '스팸', ABUSE: '욕설·비방', HATE: '혐오', SEXUAL: '성적 내용', FRAUD: '사기', PERSONAL_INFO: '개인정보', COPYRIGHT: '저작권', ETC: '기타' }[value] || value || '-';
 }
