@@ -8,7 +8,9 @@
     const page = Math.max(0, Number.parseInt(params.get('page'), 10) || 0);
     const room = params.get('room');
     const meeting = params.get('meeting');
-    const tab = params.has('support') ? 'send' : room || params.has('bill') ? 'splits' : params.get('tab') || 'received';
+    const requestedTab = params.get('tab');
+    const tab = params.has('support') ? 'send' : room || params.has('bill') ? 'splits'
+        : ['sent', 'splits', 'settings'].includes(requestedTab) ? requestedTab : 'received';
     let options;
 
     const el = (tag, cls, ...items) => StudyUI.el(tag, {class: cls}, ...items);
@@ -338,7 +340,7 @@
 
     async function init() {
         try {
-            document.querySelector('[data-tab="' + (['received','sent','splits','settings'].includes(tab) ? tab : 'sent') + '"]')
+            document.querySelector('[data-tab="' + (tab === 'send' ? 'sent' : tab) + '"]')
                 ?.setAttribute('aria-current', 'page');
             options = await api('options');
             if (tab === 'send') await support();

@@ -1,10 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>후원 · 더치페이</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead('후원 · 더치페이')}"></th:block>
     <link rel="stylesheet" href="/css/account/payments.css?v=20261221">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -28,7 +25,7 @@
 </main>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <script src="/js/account/moves.js?v=20261230-modules"></script>
-<script src="/js/account/payments.js?v=20261230-modules"></script>
+<script src="/js/account/payments.js?v=20261230-tabs"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

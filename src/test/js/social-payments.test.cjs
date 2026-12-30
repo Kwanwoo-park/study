@@ -43,6 +43,7 @@ async function open(search, responder, accounts = [checking], stored = new Map()
     const root = new Element('main');
     root.dataset = {owner: '17'};
     const notice = new Element('p');
+    const tab = new Element('a');
     const requests = [];
     const location = {search, reload() { this.reloaded = true; }};
     const window = {confirm: () => true};
@@ -55,7 +56,10 @@ async function open(search, responder, accounts = [checking], stored = new Map()
         },
         document: {
             getElementById: id => id === 'paymentContent' ? root : notice,
-            querySelector: () => null,
+            querySelector(selector) {
+                tab.selector = selector;
+                return tab;
+            },
             createElement: tag => new Element(tag)
         },
         async fetch(path, config) {
@@ -75,8 +79,18 @@ async function open(search, responder, accounts = [checking], stored = new Map()
     for (const script of scripts) vm.runInContext(script, context);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(notice.textContent, '');
-    return {root, requests, window, location};
+    return {root, requests, window, location, tab};
 }
+
+test('an unknown payment tab highlights the same received history it loads', async () => {
+    const {root, tab} = await open('?tab=unknown', endpoint => {
+        assert.equal(endpoint, 'support?received=true&page=0');
+        return {items: []};
+    });
+    assert.equal(tab.selector, '[data-tab="received"]');
+    assert.equal(tab.getAttribute('aria-current'), 'page');
+    assert.match(root.textContent, /받은 후원/);
+});
 
 test('support presets, balance, explicit approval and lost-response retries use the same request key', async () => {
     let first = true;
