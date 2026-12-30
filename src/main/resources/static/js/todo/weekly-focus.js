@@ -2,9 +2,7 @@
     const panel=document.getElementById('weekly-focus');
     const rows=panel.querySelector('[aria-live]');
     try {
-        const response=await fetch('/api/studio/focus/week?weeksAgo='+Number(panel.dataset.weeks),{cache:'no-store'});
-        if(!response.ok) throw Error();
-        const entries=await response.json();
+        const entries=await StudyClient.json('/api/studio/focus/week?weeksAgo='+Number(panel.dataset.weeks),{cache:'no-store'});
         rows.textContent='총 '+entries.reduce((sum,e)=>sum+e.minutes,0)+'분';
         for(const entry of entries) {
             const line=document.createElement('p');

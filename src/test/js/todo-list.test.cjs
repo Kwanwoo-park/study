@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/todo/list.js'), 'utf8');
+const script = ['core/client.js', 'todo/list.js'].map(file =>
+    readFileSync(join(__dirname, '../../main/resources/static/js', file), 'utf8')).join('\n');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 class Element {

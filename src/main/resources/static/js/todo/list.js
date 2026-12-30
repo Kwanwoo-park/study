@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function createSection(prefix, completed) {
         return {
-            completed, page: 0, totalPages: 0, loading: false, loadFailed: false, generation: 0, controller: null,
+            completed, page: 0, totalPages: 0, loadFailed: false, request: StudyClient.latestRead(),
             list: document.getElementById(`${prefix}List`),
             empty: document.getElementById(`${prefix}Empty`),
             count: document.getElementById(`${prefix}Count`),
@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function isLoading() {
-        return sections.some(section => section.loading);
+        return sections.some(section => section.request.active);
     }
 
     function updateControls() {
@@ -58,7 +58,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     async function requestJson(url, options = {}) {
-        const response = await fetch(url, { credentials: 'include', cache: 'no-store', ...options });
+        const response = await StudyClient.request(url, { credentials: 'include', cache: 'no-store', ...options });
         if (response.status === 401) throw new Error('로그인이 만료되었습니다. 다시 로그인해 주세요.');
         let body;
         try {
@@ -284,11 +284,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     async function load(section, requestedPage = section.page) {
-        if (section.controller) section.controller.abort();
-        const requestGeneration = ++section.generation;
-        section.controller = new AbortController();
+        const signal = section.request.start();
         section.page = requestedPage;
-        section.loading = true;
         section.loadFailed = false;
         section.list.replaceChildren();
         section.empty.classList.add('is-hidden');
@@ -298,8 +295,8 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const query = new URLSearchParams({page: String(section.page), size: '20', completed: String(section.completed)});
             if (!section.completed && dueFilter.value) query.set('due', dueFilter.value);
-            const body = await requestJson(`/api/todo?${query}`, {signal: section.controller.signal});
-            if (requestGeneration !== section.generation) return false;
+            const body = await requestJson(`/api/todo?${query}`, {signal});
+            if (signal.aborted) return false;
             section.totalPages = body.totalPages;
             if (section.page > 0 && section.page >= section.totalPages) return await load(section, Math.max(0, section.totalPages - 1));
             body.list.forEach(todo => section.list.append(createRow(todo)));
@@ -308,7 +305,7 @@ document.addEventListener('DOMContentLoaded', function() {
             section.empty.classList.toggle('is-hidden', body.list.length > 0);
             return true;
         } catch (error) {
-            if (requestGeneration !== section.generation || error.name === 'AbortError') return false;
+            if (signal.aborted || error.name === 'AbortError') return false;
             section.loadFailed = true;
             section.pageNumber.textContent = '—';
             section.count.textContent = '';
@@ -316,11 +313,8 @@ document.addEventListener('DOMContentLoaded', function() {
             section.retry.classList.remove('is-hidden');
             return false;
         } finally {
-            if (requestGeneration === section.generation) {
-                section.loading = false;
-                section.controller = null;
-                updateControls();
-            }
+            section.request.finish(signal);
+            if (!signal.aborted) updateControls();
         }
     }
 
@@ -329,12 +323,7 @@ document.addEventListener('DOMContentLoaded', function() {
         mutating = true;
         updateControls();
         try {
-            const options = { method };
-            if (payload !== undefined) {
-                options.headers = { 'Content-Type': 'application/json' };
-                options.body = JSON.stringify(payload);
-            }
-            await requestJson(url, options);
+            await requestJson(url, {method, jsonBody: payload});
             const selection = document.getElementById('selectedTask');
             if (selection?.open) selection.close();
             onSuccess();
@@ -426,10 +415,7 @@ document.addEventListener('DOMContentLoaded', function() {
     window.addEventListener('hashchange', loadPersonal);
     window.addEventListener('pagehide', () => {
         initialized = false;
-        sections.forEach(section => {
-            section.generation++;
-            section.controller?.abort();
-        });
+        sections.forEach(section => section.request.cancel());
     });
     window.addEventListener('pageshow', event => {
         if (event.persisted) loadPersonal();
