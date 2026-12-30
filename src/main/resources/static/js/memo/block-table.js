@@ -107,7 +107,7 @@
         }
 
         function render(r, c) {
-            fields = rows.map((row, index) => Array.from({length: width}, (_, col) => field(index, col)));
+            fields = rows.map((_, index) => Array.from({length: width}, (_, col) => field(index, col)));
             const header = fields[0].map(input => el('th', {scope: 'col'}, input));
             const body = fields.slice(1).map(row => el('tr', {}, row.map(input => el('td', {}, input))));
             table.replaceChildren(el('thead', {}, el('tr', {}, header)), el('tbody', {}, body));

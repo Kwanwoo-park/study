@@ -2,6 +2,10 @@
 (() => {
     if (window.StudyBlocks) return;
     const check = /^(\s*- \[)([ xX])(\]\s+)(.*)$/;
+    function checkedLine(raw, done) {
+        return raw.replace(check, (_, prefix, _mark, space, body) => prefix + (done ? 'x' : ' ') + space + body);
+    }
+
     const template = /^\[템플릿] (\/studio#templates\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
     const challenge = /^\[챌린지] (\/studio#challenges\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
     const board = /^\[게시글] (\/board\/view\?id=[1-9]\d*)$/;
@@ -106,7 +110,7 @@
             if(b.kind!=='title') {
                 const toggle=b.kind==='check' && onCheck ? async done=>{
                     const lines=blocks.map(x=>x.raw);
-                    lines[index]=b.raw.replace(check,(_,prefix,mark,space,body)=>prefix+(done?'x':' ')+space+body);
+                    lines[index] = checkedLine(b.raw, done);
                     root.inert=true;
                     try { await onCheck(lines.join('\n')); }
                     catch(error) {
@@ -274,7 +278,7 @@
                 const entry=el('div',{class:'block-entry',draggable:'true'},draw(b,done=>{
                     remember();
                     b.done=done;
-                    b.raw=b.raw.replace(check,(_,a,x,c,body)=>a+(done?'x':' ')+c+body);
+                    b.raw = checkedLine(b.raw, done);
                 }),row(button('편집',()=>edit(i)),button('복제',()=>{
                     if(blocks.length>=500)throw Error('500블록까지만 편집할 수 있어요.');
                     remember(); blocks.splice(i+1,0,{...b}); refresh();
@@ -309,7 +313,7 @@
     }
 
     function insertMenu(input, direct, slashStart, attach) {
-        const {api,button,caption,dialog,el,field,row}=window.Study;
+        const {api, button, caption, dialog, field, row} = window.Study;
         const source=input.value, start=slashStart??input.selectionStart, end=input.selectionEnd;
         const choices=row();
         const d=dialog(attach ? direct : '블록 추가',choices,
@@ -376,7 +380,7 @@
         if (!value.trim() || value.length>8000) throw Error('게시글로 보낼 부분을 8,000자 이내로 선택해 주세요.');
         const owner=document.getElementById('memo-app').dataset.owner;
         if (!owner) throw Error('로그인 정보를 확인해 주세요.');
-        if (!confirm('선택한 부분만 게시글 작성 화면으로 가져갈까요? 사진과 공개 범위를 확인한 뒤 직접 게시할 수 있어요.')) return;
+        if (!confirm('선택한 부분만 게시글 작성 화면으로 가져갈까요? 첨부 파일과 공개 범위를 확인한 뒤 직접 게시할 수 있어요.')) return;
         sessionStorage.setItem('memo-to-post',JSON.stringify({owner,value,at:Date.now()}));
         location.assign('/board/write#excerpt');
     }
@@ -388,7 +392,7 @@
         if (!data) return;
         const saved=JSON.parse(data);
         if (input.form.dataset.draftKey!=='board:'+saved.owner || Date.now()-saved.at>120000) return;
-        const add=window.Study.button('사진 선택 후 메모 발췌문 추가',()=>{
+        const add=window.Study.button('파일 선택 후 메모 발췌문 추가',()=>{
             change(input,input.value.length,input.value.length,(input.value?'\n':'')+saved.value);
             add.remove();
         });
@@ -417,7 +421,7 @@
                 add(null,input.selectionStart-1);
         });
         const open=action=>()=>{
-            if (input.disabled || input.readOnly) return notify(mode==='post'?'먼저 사진을 선택해 주세요.':'편집이 가능한지 확인해 주세요.');
+            if (input.disabled || input.readOnly) return notify(mode==='post'?'먼저 사진이나 동영상을 선택해 주세요.':'편집이 가능한지 확인해 주세요.');
             action();
         };
         const previewButton=button('미리보기 · 체크',open(()=>preview(input)));

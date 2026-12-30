@@ -263,38 +263,45 @@
         return body?.message || '요청을 처리하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.';
     }
 
+    function latestPreview(note) {
+        if (!active || active.id !== note.id || !(active.version > note.version)) return note;
+        const {title, content, color, pinned, version} = active;
+        return {...note, title, preview: content.slice(0, 160), color, pinned, version};
+    }
+
+    function memoCard(memo) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'memo-card';
+        card.dataset.id = String(memo.id);
+        card.dataset.color = memo.color;
+        const heading = document.createElement('h3');
+        heading.textContent = memo.title;
+        const preview = document.createElement('p');
+        preview.textContent = memo.preview.trim() || '내용이 없는 메모입니다.';
+        const meta = document.createElement('div');
+        meta.className = 'memo-card-meta';
+        const time = document.createElement('span');
+        time.textContent = date(memo.updatedAt);
+        meta.append(time);
+        if (memo.pinned) {
+            const pin = icon('pin');
+            pin.setAttribute('aria-label', '고정된 메모');
+            pin.removeAttribute('aria-hidden');
+            meta.append(pin);
+        }
+        card.append(heading, preview, meta);
+        card.addEventListener('click', () => openMemo(memo.id));
+        return card;
+    }
+
     function renderList(notes) {
-        notes = notes.map(note => note.id === active?.id && active.version > note.version
-            ? {...note, title: active.title, preview: active.content.slice(0, 160), color: active.color, pinned: active.pinned, version: active.version} : note);
+        notes = notes.map(latestPreview);
         if (listColor) notes = notes.filter(note => note.color === listColor);
         listedMemos = notes;
         const list = byId('list');
         list.replaceChildren();
-        for (const memo of notes) {
-            const card = document.createElement('button');
-            card.type = 'button';
-            card.className = 'memo-card';
-            card.dataset.id = String(memo.id);
-            card.dataset.color = memo.color;
-            const heading = document.createElement('h3');
-            heading.textContent = memo.title;
-            const preview = document.createElement('p');
-            preview.textContent = memo.preview.trim() || '내용이 없는 메모입니다.';
-            const meta = document.createElement('div');
-            meta.className = 'memo-card-meta';
-            const time = document.createElement('span');
-            time.textContent = date(memo.updatedAt);
-            meta.append(time);
-            if (memo.pinned) {
-                const pin = icon('pin');
-                pin.setAttribute('aria-label', '고정된 메모');
-                pin.removeAttribute('aria-hidden');
-                meta.append(pin);
-            }
-            card.append(heading, preview, meta);
-            card.addEventListener('click', () => openMemo(memo.id));
-            list.append(card);
-        }
+        for (const memo of notes) list.append(memoCard(memo));
         if (!notes.length) {
             const empty = document.createElement('p');
             empty.className = 'memo-list-empty';
@@ -607,43 +614,66 @@
         loadList(0);
     }
 
-    byId('history')?.addEventListener('click', async () => {
+    async function openHistory() {
         const id = active?.id;
         if (!id || busy || saving) return;
         try {
             const {current, history} = await request('/' + id + '/history');
-            if (active?.id !== id) return;
-            const sources = [current, ...history];
-            const local = values();
-            const revision = byId('revision');
-            const label = memo => memo.title + '\n\n' + memo.content;
-            revision.replaceChildren(...sources.map((entry, i) => new Option(i ? date(entry.savedAt) + ' · ' + entry.title : '현재 저장본', i)));
-            byId('local').textContent = label(local);
-            revision.onchange = () => { byId('previous').textContent = label(sources[revision.selectedIndex]); };
-            revision.onchange();
-            const dialog = byId('versions');
-            const message = byId('restore-status');
-            message.textContent = '';
-            const keys = new Map();
-            async function copy(snapshot) {
-                const key = keys.get(snapshot) || crypto.randomUUID();
-                keys.set(snapshot, key);
-                byId('copy').disabled = byId('restore').disabled = true;
-                try {
-                    await request('', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({title: snapshot.title, content: snapshot.content, pinned: false,
-                            color: current.color, creationKey: key, operationKey: key})});
-                    dialog.close();
-                    status('새 메모에 복원했어요. 기존 글은 유지됩니다.');
-                    await loadList(0);
-                } catch (error) { message.textContent = error.message; }
-                finally { byId('copy').disabled = byId('restore').disabled = false; }
-            }
-            byId('copy').onclick = () => copy(local);
-            byId('restore').onclick = () => copy(sources[revision.selectedIndex]);
-            dialog.showModal();
-        } catch (error) { status(error.message, true); }
-    });
+            if (active?.id === id) showVersions(current, history);
+        } catch (error) {
+            status(error.message, true);
+        }
+    }
+
+    function showVersions(current, history) {
+        const sources = [current, ...history];
+        const local = values();
+        const revision = byId('revision');
+        const label = memo => memo.title + '\n\n' + memo.content;
+        revision.replaceChildren(...sources.map((entry, index) => {
+            const name = index ? date(entry.savedAt) + ' · ' + entry.title : '현재 저장본';
+            return new Option(name, index);
+        }));
+        byId('local').textContent = label(local);
+        revision.onchange = () => {
+            byId('previous').textContent = label(sources[revision.selectedIndex]);
+        };
+        revision.onchange();
+
+        // Reuse a key only for retries of the same snapshot in this dialog.
+        const keys = new Map();
+        function copy(snapshot) {
+            if (!keys.has(snapshot)) keys.set(snapshot, crypto.randomUUID());
+            return restoreCopy(snapshot, current.color, keys.get(snapshot));
+        }
+        byId('restore-status').textContent = '';
+        byId('copy').onclick = () => copy(local);
+        byId('restore').onclick = () => copy(sources[revision.selectedIndex]);
+        byId('versions').showModal();
+    }
+
+    async function restoreCopy(snapshot, color, key) {
+        const copy = byId('copy');
+        const restore = byId('restore');
+        copy.disabled = restore.disabled = true;
+        try {
+            const {title, content} = snapshot;
+            await request('', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({title, content, pinned: false, color, creationKey: key, operationKey: key})
+            });
+            byId('versions').close();
+            status('새 메모에 복원했어요. 기존 글은 유지됩니다.');
+            await loadList(0);
+        } catch (error) {
+            byId('restore-status').textContent = error.message;
+        } finally {
+            copy.disabled = restore.disabled = false;
+        }
+    }
+
+    byId('history')?.addEventListener('click', openHistory);
     byId('new').addEventListener('click', createDraft);
     byId('welcome-new').addEventListener('click', createDraft);
     form.addEventListener('submit', saveMemo);

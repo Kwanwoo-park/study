@@ -53,32 +53,20 @@ public class MemoApiFacade {
     }
 
     public ResponseEntity<?> history(Long id, Member member) {
-        requireMember(member);
-        MemoDraft draft = load(id, member);
-        if (draft.deleted()) throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
+        MemoDraft draft = visibleDraft(id, member);
         MemoResponseDto saved = draft.conflicted() ? memoService.find(id, member) : draft.response();
         return ApiResponses.ok(Map.of("current", saved, "history", memoService.history(id, member)));
     }
 
     public ResponseEntity<Payload<MemoResponseDto>> find(Long id, Member member) {
-        requireMember(member);
-
-        MemoDraft draft = load(id, member);
-
-        if (draft.deleted())
-            throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
-
-        return ApiResponses.object(draft.response());
+        return ApiResponses.object(visibleDraft(id, member).response());
     }
 
     public ResponseEntity<Payload<MemoResponseDto>> reload(Long id, Long version, Member member) {
         requireMember(member);
 
         return draftService.withLock(id, token -> {
-            MemoDraft draft = load(id, member);
-
-            if (draft.deleted())
-                throw new ResourceNotFoundException("메모가 삭제되었습니다");
+            MemoDraft draft = currentDraft(id, member);
 
             if (!draft.conflicted())
                 return ApiResponses.object(draft.response());
@@ -97,12 +85,7 @@ public class MemoApiFacade {
     public ResponseEntity<Payload<MemoSaveStatusDto>> status(Long id, Member member) {
         requireMember(member);
 
-        MemoDraft draft = load(id, member);
-
-        if (draft.deleted())
-            throw new ResourceNotFoundException("메모가 삭제되었습니다");
-
-        return ApiResponses.object(new MemoSaveStatusDto(draft));
+        return ApiResponses.object(new MemoSaveStatusDto(currentDraft(id, member)));
     }
 
     public ResponseEntity<Payload<MemoResponseDto>> create(MemoRequestDto request, Member member, boolean draftOnly) {
@@ -128,10 +111,11 @@ public class MemoApiFacade {
             Optional<MemoDraft> cached = draftService.find(created.id());
 
             if (cached.isPresent()) {
-                if (cached.get().ownerId() != member.getId() || cached.get().deleted())
+                MemoDraft draft = cached.get();
+                if (draft.ownerId() != member.getId() || draft.deleted())
                     throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
 
-                return ApiResponses.object(cached.get().response());
+                return ApiResponses.object(draft.response());
             }
 
             MemoDraft draft = MemoDraft.persisted(created, member.getId());
@@ -220,25 +204,7 @@ public class MemoApiFacade {
         for (Long id : draftService.due()) {
             try {
                 draftService.withLock(id, token -> {
-                    Optional<MemoDraft> current = draftService.find(id);
-
-                    if (current.isEmpty()) {
-                        draftService.remove(id, token);
-
-                        return null;
-                    }
-
-                    MemoDraft draft = current.get();
-
-                    if (!draft.pending() || draft.conflicted() || draftService.dueAt(draft) > System.currentTimeMillis()) {
-                        draftService.store(draft, token);
-                        return null;
-                    }
-
-                    if (draft.deleted())
-                        deleteStored(draft, token);
-                    else
-                        persist(draft, token);
+                    flush(id, token);
                     return null;
                 });
             } catch (ResponseStatusException exception) {
@@ -246,6 +212,23 @@ public class MemoApiFacade {
             } catch (RuntimeException exception) {
                 log.warn("Memo flush failed; retained for retry. memoId={}, error={}", id, exception.getClass().getSimpleName());
             }
+        }
+    }
+
+    private void flush(Long id, String token) {
+        Optional<MemoDraft> current = draftService.find(id);
+        if (current.isEmpty()) {
+            draftService.remove(id, token);
+            return;
+        }
+
+        MemoDraft draft = current.get();
+        if (!draft.pending() || draft.conflicted() || draftService.dueAt(draft) > System.currentTimeMillis()) {
+            draftService.store(draft, token);
+        } else if (draft.deleted()) {
+            deleteStored(draft, token);
+        } else {
+            persist(draft, token);
         }
     }
 
@@ -302,14 +285,28 @@ public class MemoApiFacade {
         if (operationKey != null)
             UUID.fromString(operationKey);
 
-        MemoDraft draft = load(id, member);
-        if (draft.deleted())
-            throw new ResourceNotFoundException("메모가 삭제되었습니다");
-        else if (draft.conflicted())
+        MemoDraft draft = currentDraft(id, member);
+        if (draft.conflicted())
             throw new BusinessStateException("다른 화면에서 메모가 변경됐어요. 작성한 내용을 복사한 뒤 저장본을 다시 열어 주세요");
-        else if ((operationKey == null || !operationKey.equals(draft.operationKey())) && (version == null || version != draft.memo().version()))
+
+        boolean repeated = operationKey != null && operationKey.equals(draft.operationKey());
+        boolean stale = version == null || version != draft.memo().version();
+        if (!repeated && stale)
             throw new BusinessStateException("다른 화면에서 변경된 메모입니다. 내용을 복사한 뒤 메모를 다시 열어 주세요");
 
+        return draft;
+    }
+
+    private MemoDraft visibleDraft(Long id, Member member) {
+        requireMember(member);
+        MemoDraft draft = load(id, member);
+        if (draft.deleted()) throw new ResourceNotFoundException("메모를 찾을 수 없습니다");
+        return draft;
+    }
+
+    private MemoDraft currentDraft(Long id, Member member) {
+        MemoDraft draft = load(id, member);
+        if (draft.deleted()) throw new ResourceNotFoundException("메모가 삭제되었습니다");
         return draft;
     }
 
