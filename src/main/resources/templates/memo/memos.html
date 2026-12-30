@@ -29,6 +29,7 @@
 </svg>
 <main class="memo-shell" id="memo-app" th:attr="data-owner=${draftOwnerId}">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <nav th:replace="~{fragments/member-navigation :: recordLinks('memo')}"></nav>
     <header class="memo-topbar">
         <div class="memo-brand">
             <span class="memo-brand-mark"><svg aria-hidden="true"><use href="#memo-icon-note"/></svg></span>
@@ -39,7 +40,6 @@
             <button type="button" class="memo-button memo-button-primary" id="memo-new"><svg aria-hidden="true"><use href="#memo-icon-plus"/></svg>새 메모</button>
         </div>
     </header>
-    <nav th:replace="~{fragments/member-navigation :: recordLinks('memo')}"></nav>
     <section class="memo-intro" aria-labelledby="memo-heading">
         <div>
             <th:block th:replace="~{fragments/common :: pageBack('/detail')}"></th:block>
@@ -140,13 +140,13 @@
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
 <script src="/js/memo/drafts.js?v=20261229-drafts" defer></script>
-<script src="/js/memo/memos.js?v=20261230-blocks-client" defer></script>
+<script src="/js/memo/memos.js?v=20261230-refactor" defer></script>
 <th:block th:replace="~{fragments/common :: commonScript}"></th:block>
 <script src="/js/studio/kit.js?v=20261230-components"></script>
 <script src="/js/memo/block-text.js?v=20261230-inline2"></script>
-<script src="/js/memo/block-table.js?v=20261230-inline2"></script>
+<script src="/js/memo/block-table.js?v=20261230-refactor"></script>
 <script src="/js/memo/block-link.js?v=20261230-inline2"></script>
 <script src="/js/memo/block-editor.js?v=20261230-inline2"></script>
-<script src="/js/common/blocks.js?v=20261230-inline2"></script>
+<script src="/js/common/blocks.js?v=20261230-refactor"></script>
 </body>
 </html>

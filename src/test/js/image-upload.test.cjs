@@ -212,6 +212,13 @@ test('diary guards unsaved text and photos, but does not prompt after successful
     await back.click();
     assert.equal(prompts, 2);
     assert.equal(beforeUnload(), true);
+    let stayed = false;
+    page.element('record-tabs').listeners.click[0]({
+        target: {closest: () => ({href: '/memos'})},
+        preventDefault() { stayed = true; }
+    });
+    assert.equal(stayed, true);
+    assert.equal(prompts, 3);
     await page.element('diaryForm').emit('submit');
     assert.equal(beforeUnload(), false);
 });

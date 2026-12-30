@@ -24,15 +24,19 @@ document.addEventListener('DOMContentLoaded', function() {
             (titleField.value !== titleField.defaultValue || contentField.value !== contentField.defaultValue);
     }
 
-    document.getElementById('diaryListLink').addEventListener('click', event => {
+    function leaveDiary(event) {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         if (isSaving || isPreparingImages) {
             event.preventDefault();
-            showMessage('처리가 끝나면 목록으로 이동해 주세요.');
+            showMessage('처리가 끝나면 이동해 주세요.');
         } else if (needsConfirmation()) {
-            if (confirm('저장하지 않은 글이나 사진 변경사항이 사라집니다. 목록으로 이동할까요?')) leaving = true;
+            if (confirm('저장하지 않은 글이나 사진 변경사항이 사라집니다. 이동할까요?')) leaving = true;
             else event.preventDefault();
         }
+    }
+    document.getElementById('diaryListLink').addEventListener('click', leaveDiary);
+    document.getElementById('record-tabs').addEventListener('click', event => {
+        if (event.target.closest('a[href]')) leaveDiary(event);
     });
     window.addEventListener('pageshow', () => { leaving = false; });
     window.addEventListener('beforeunload', event => {

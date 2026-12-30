@@ -75,6 +75,11 @@ export function startWorkspace(env) {
             return;
         }
         const tab = Object.hasOwn(pages, key) && pages[key] ? key : 'today';
+        if (tab === 'month' && openReview && !params.has('embedded')) {
+            const header = el('header', {class: 'studio-row'},
+                el('h1', {class: 'studio-grow'}, '월간 회고'), link('내 일정', '/studio#month'));
+            return {tab, navigation: [header], main: null};
+        }
         const active = tab === 'trash' ? 'notes' : tab === 'chat' ? 'rooms' : tab;
         const group = groups.find(g => Object.hasOwn(g.links, active));
         const navigation = group ? [tabs(group.name, active, group.links, key => key === 'collection' ? '/collection' : '#' + key)] : [];

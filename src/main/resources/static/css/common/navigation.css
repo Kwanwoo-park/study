@@ -275,6 +275,24 @@
 }
 
 /* The same four destinations are available from More and within a record. */
+.record-page {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+}
+body.record-page:has(> .navi) > main.container {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    margin-top: 0;
+    padding-inline: clamp(16px, 3vw, 32px);
+}
+.record-page > main > * { flex-shrink: 0; }
+#record-tabs {
+    width: min(100%, 100vw - 32px, 34rem);
+    margin: clamp(12px, 2vw, 24px) auto 16px;
+}
 .record-links {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -318,7 +336,7 @@
 .records-menu .record-links { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; gap: 8px; padding: 0; background: none; }
 .records-menu .record-links a { min-height: 64px; background: var(--surface-muted); font-size: 1rem; }
 .records-menu .record-links a:hover, .records-menu .record-links a[aria-current] { background: var(--accent-soft); }
-.memo-shell > .record-links { margin-bottom: 0; }
+.memo-shell > #record-tabs { margin-bottom: 0; }
 @media (max-height: 570px) {
     .memo-shell:has(.is-editing) > .record-links { display: none; }
 }

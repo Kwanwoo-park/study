@@ -361,9 +361,14 @@ test('monthly review opens before the calendar and keeps its record links in the
     const page = workspace('#month', '?date=2028-02-26&review=1', url => ({month: url.slice(-7), entries: []}));
     await settle();
     assert.equal(page.records.hidden, false);
+    assert.equal(page.current(), undefined);
+    assert.ok(page.root.all().some(node => node.href === '/studio#month'));
+    assert.equal(page.root.all().some(node => node.tag === 'nav'), false);
     assert.ok(page.root.all().some(node => node.tag === 'details' && node.open));
     await page.go('#week');
     assert.equal(page.records.hidden, true);
+    assert.equal(page.current(), '#month');
+    assert.equal(page.selected(), '#week');
 });
 
 test('old workspace URLs resolve to the integrated pages without an extra history entry', () => {

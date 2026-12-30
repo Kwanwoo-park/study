@@ -1,17 +1,14 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>내 일기</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/diary/list.css?v=20261221-grove">
+    <th:block th:replace="~{fragments/common :: pageHead('내 일기')}"></th:block>
+    <link rel="stylesheet" href="/css/diary/list.css?v=20261230-records">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<main class="container diary-list-page">
+<nav th:replace="~{fragments/member-navigation :: recordLinks('diary')}"></nav>
+<main class="container">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/member-navigation :: recordLinks('diary')}"></nav>
     <header class="d-flex align-items-center justify-content-between mb-4">
         <div>
             <h1 class="simple-page-title mb-1">내 일기</h1>
@@ -62,6 +59,6 @@
 </main>
 <script src="/js/diary/list.js?v=20261230-components"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-</body>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</body>
 </html>

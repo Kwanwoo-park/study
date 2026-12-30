@@ -1,11 +1,3 @@
-.container.diary-list-page {
-    margin: 32px auto 88px;
-    padding: clamp(16px, 3vw, 32px);
-    border: 1px solid var(--border-color);
-    border-radius: var(--panel-radius);
-    box-shadow: var(--panel-shadow);
-}
-
 .diary-list-actions {
     display: flex;
     flex-wrap: wrap;
@@ -60,14 +52,6 @@ body.dark-mode .diary-private-lock { filter: invert(1); }
 }
 
 @media (max-width: 768px) {
-    body .container.diary-list-page {
-        width: calc(100% - 24px);
-        min-height: calc(100vh - 130px);
-        max-height: none;
-        margin: 16px auto 86px;
-        padding: 20px;
-    }
-
     .diary-search-form {
         grid-template-columns: minmax(0, 1fr) auto;
     }

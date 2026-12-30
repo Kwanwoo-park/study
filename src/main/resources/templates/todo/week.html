@@ -1,17 +1,14 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>주간 회고</title>
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+    <th:block th:replace="~{fragments/common :: pageHead('주간 회고')}"></th:block>
     <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<nav th:replace="~{fragments/member-navigation :: recordLinks('week')}"></nav>
 <main class="container todo-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/member-navigation :: recordLinks('week')}"></nav>
     <header class="todo-page-header">
         <div>
             <h1 class="simple-page-title">주간 회고</h1>
