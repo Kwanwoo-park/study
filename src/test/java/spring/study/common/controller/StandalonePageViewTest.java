@@ -304,23 +304,23 @@ class StandalonePageViewTest {
     void workspaceHasOneCalendarAndOneNotificationFeedInBothLayouts() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
         String html = render(get("/studio").flashAttr("member", viewer));
-        String review = render(get("/studio").param("review", "1").flashAttr("member", viewer));
+        String review = render(get("/studio").param("review", "1").header("User-Agent", "Android").flashAttr("member", viewer));
         assertThat(html).contains("id=\"month-records\" hidden").containsOnlyOnce("id=\"notification-banner\"");
-        assertThat(review).containsOnlyOnce("id=\"record-tabs\"")
+        assertThat(review).contains("<body class=\"mobile-view\">").containsOnlyOnce("id=\"record-tabs\"")
                 .containsSubsequence("id=\"month-records\"", "aria-current=\"page\">월간 회고", "id=\"studio-nav\"")
                 .doesNotContain("id=\"month-records\" hidden");
         writePage("studio", html);
         writePage("month", review);
         assertThat(html).contains("href=\"#month\"", "href=\"/todo\"", "href=\"#rooms\"", "href=\"#folders\"")
                 .containsOnlyOnce("/js/common/calendar.js").containsOnlyOnce("/js/common/common.js")
-                .doesNotContain("data-title-only", "href=\"#ops\"");
-        String embedded = render(get("/studio").flashAttr("member", viewer).param("embedded", "1"));
+                .doesNotContain("data-title-only", "href=\"#ops\"", "mobile-view");
+        String embedded = render(get("/studio").flashAttr("member", viewer).param("embedded", "1").header("User-Agent", "Android"));
         for (String page : List.of(html, embedded)) {
             assertThat(page).containsOnlyOnce("/js/core/client.js").containsOnlyOnce("/js/common/theme.js")
                     .contains("href=\"#quiet\"", "href=\"#muted\"", "id=\"studio-nav\"")
                     .containsSubsequence("/js/core/ui.js", "/js/studio/kit.js", "/js/studio/work.mjs");
         }
-        assertThat(embedded).contains("data-title-only", "id=\"studio-nav\"")
+        assertThat(embedded).contains("data-title-only", "id=\"studio-nav\"").doesNotContain("mobile-view")
                 .containsOnlyOnce("/js/common/common.js").doesNotContain("id=\"notification-nav-icon\"", "id=\"month-records\"");
     }
 

@@ -53,6 +53,7 @@ class StudioSecurityTest {
         mvc.perform(get("/studio")).andExpect(status().isUnauthorized());
         mvc.perform(get("/studio").with(user(me))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("내 작업실")))
+                .andExpect(content().string(not(containsString("mobile-view"))))
                 .andExpect(content().string(not(containsString("data-admin-console"))));
         mvc.perform(get("/studio").with(user(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-admin-console")))

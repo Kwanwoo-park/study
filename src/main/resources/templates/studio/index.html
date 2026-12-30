@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/css/memo/block-editor.css?v=20261230-inline2">
     <link rel="stylesheet" href="/css/memo/block-table.css?v=20261230-inline2">
 </head>
-<body th:classappend="${isMobile and param.embedded == null} ? 'mobile-view' : ''">
+<body th:classappend="${isMobile == true and param.embedded == null} ? 'mobile-view' : ''">
 <th:block th:if="${param.embedded != null}">
     <script th:replace="~{fragments/common :: themeScript}"></script>
 </th:block>
