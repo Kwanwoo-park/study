@@ -12,7 +12,16 @@
         '게시글 첨부':'', 템플릿:'', 챌린지:''
     };
 
-    function parse(value) {
+    // The template importer and older clients toggle code on every line starting with ```.
+    // Mark escaped blocks explicitly so existing literal backslashes stay intact.
+    const escapedFences=' {escaped-fences}';
+    function serializeCode(prefix, body, suffix) {
+        const header = prefix.endsWith(escapedFences+'\n') ? prefix.slice(0,-escapedFences.length-1) : prefix.slice(0,-1);
+        if (!/^[^\S\n]*```/m.test(body)) return header+'\n'+body+suffix;
+        return header+escapedFences+'\n'+body.replace(/^([^\S\n]*)(\\*```)/gm,'$1\\$2')+suffix;
+    }
+
+    function parse(value, {memo = false} = {}) {
         const lines = value.split(/\r?\n/);
         const result = [];
         for (let i=0; i<lines.length; i++) {
@@ -20,9 +29,15 @@
             let kind='text', text=line, url, done;
             const match = check.exec(line);
             if (line.trimStart().startsWith('```')) {
-                kind='code';
-                while (i+1<lines.length && !lines[++i].trimStart().startsWith('```')) {}
-                text=lines.slice(start+1,lines[i].trimStart().startsWith('```') ? i : i+1).join('\n');
+                let end=i+1;
+                while (end<lines.length && !lines[end].trimStart().startsWith('```')) end++;
+                // An unfinished fence stays editable without hiding subsequent memo blocks.
+                if (end<lines.length || !memo) {
+                    kind='code';
+                    text=lines.slice(start+1,end).join('\n');
+                    if (line.endsWith(escapedFences)) text=text.replace(/^([^\S\n]*)\\(\\*```)/gm,'$1$2');
+                    i=Math.min(end,lines.length-1);
+                }
             } else if (/^\|.*\|$/.test(line)) {
                 kind='table';
                 while (/^\|.*\|$/.test(lines[i+1]||'')) i++;
@@ -58,8 +73,10 @@
             case 'rule': return el('hr');
             case 'code': return el('code',{},b.text);
             case 'table': return el('div',{class:'block-table'},el('table',{},el('tbody',{},
-                b.raw.split('\n').filter(line=>!/^[| :\-]+$/.test(line)).map((line,n)=>
-                    el('tr',{},line.slice(1,-1).split('|').map(cell=>el(n?'td':'th',{},cell.trim())))))));
+                b.raw.split('\n').map(line=>line.slice(1,-1).split('|'))
+                    .filter((cells,i)=>i!==1 || !cells.every(cell=>/^:?-{3,}:?$/.test(cell.trim())))
+                    .map((cells,n)=>el('tr',{},cells.map(cell=>
+                        el(n?'td':'th',{},cell.trim().replaceAll('&#124;', '|').replaceAll('&amp;', '&'))))))));
             case 'check': return el('label',{class:'block-check'},el('input',{type:'checkbox',checked:b.done,disabled:!toggle,
                 onchange:event=>toggle?.(event.target.checked)}),el('span',{},b.text));
             case 'image': {
@@ -124,7 +141,11 @@
     }
 
     const histories=new WeakMap();
-    function resetHistory(input) { histories.get(input)?.reset(); }
+    function resetHistory(input) {
+        const history=histories.get(input);
+        history?.reset();
+        history?.editor?.reset();
+    }
 
     function editorHistory(input) {
         const {el}=window.Study;
@@ -165,24 +186,27 @@
         }
         undo.onclick=()=>restore(past,future);
         redo.onclick=()=>restore(future,past);
-        input.addEventListener('keydown',event=>{
+        function shortcut(event) {
             if(event.isComposing || !(event.ctrlKey||event.metaKey) || event.altKey)return;
             const key=event.key.toLowerCase();
             if(key!=='z' && key!=='y')return;
             event.preventDefault();
             if(key==='y'||event.shiftKey)redo.onclick(); else undo.onclick();
-        });
-        input.addEventListener('beforeinput',event=>{
+        }
+        function beforeInput(event) {
             if(last!==input.value)reset();
             if(event.cancelable && ['historyUndo','historyRedo'].includes(event.inputType)) {
                 event.preventDefault();
                 if(event.inputType==='historyUndo')undo.onclick(); else redo.onclick();
             }
-        });
+        }
+        input.addEventListener('keydown',shortcut);
+        input.addEventListener('beforeinput',beforeInput);
         input.addEventListener('input',()=>record(true));
-        histories.set(input,{reset,record});
+        const history={reset,record,shortcut,beforeInput,undo,redo};
+        histories.set(input,history);
         reset();
-        return [undo,redo];
+        return history;
     }
 
     function change(input, start, end, value) {
@@ -284,13 +308,18 @@
         }
     }
 
-    function insertMenu(input, direct, slashStart) {
+    function insertMenu(input, direct, slashStart, attach) {
         const {api,button,caption,dialog,el,field,row}=window.Study;
         const source=input.value, start=slashStart??input.selectionStart, end=input.selectionEnd;
         const choices=row();
-        const d=dialog('블록 추가',choices,caption('줄 처음에 /를 입력해 열 수 있어요. 할 일의 @+2는 복제 시작일 이틀 뒤예요.'));
+        const d=dialog(attach ? direct : '블록 추가',choices,
+            !attach && caption('줄 처음에 /를 입력해 열 수 있어요. 할 일의 @+2는 복제 시작일 이틀 뒤예요.'));
         function insert(value,placeholder) {
             if (input.value!==source) throw Error('원본이 변경됐어요. 다시 열어 주세요.');
+            if (attach) {
+                if (attach(value)) d.close();
+                return;
+            }
             const prefix=start && source[start-1]!=='\n'?'\n':'';
             const suffix=source[end]==='\n'?'':'\n';
             change(input,start,end,prefix+value+suffix);
@@ -326,7 +355,7 @@
                 insert(snippet(key,selection),selection?'':hints[key]);
             }
         }
-        for (const name of Object.keys(commands)) choices.append(button(name,()=>choose(name)));
+        if (!attach) for (const name of Object.keys(commands)) choices.append(button(name,()=>choose(name)));
         if (direct) choose(direct).catch(window.Study.notify);
     }
 
@@ -368,25 +397,40 @@
 
     function tools(input, mode) {
         const {button,row,notify}=window.Study;
+        const history=editorHistory(input);
+        function add(name,slashStart) {
+            if (!history.editor) return insertMenu(input,name,slashStart);
+            if (history.editor.active()) return history.editor.insert();
+            return history.editor.insertFromSource(name,slashStart);
+        }
         input.addEventListener('keydown',event=>{
             if (event.isComposing || event.key!=='Enter' || event.shiftKey || input.readOnly || input.disabled) return;
             const line=input.value.slice(0,input.selectionStart).split('\n').pop();
             const name=line.startsWith('/') ? line.slice(1).trim() : '';
             if (Object.hasOwn(commands,name)) {
                 event.preventDefault();
-                insertMenu(input,name,input.selectionStart-line.length);
+                add(name,input.selectionStart-line.length);
             }
         });
         input.addEventListener('input',event=>{
             if (event.data==='/' && /(^|\n)\/$/.test(input.value.slice(0,input.selectionStart)))
-                insertMenu(input,null,input.selectionStart-1);
+                add(null,input.selectionStart-1);
         });
         const open=action=>()=>{
             if (input.disabled || input.readOnly) return notify(mode==='post'?'먼저 사진을 선택해 주세요.':'편집이 가능한지 확인해 주세요.');
             action();
         };
-        const bar=row(button('＋ 블록',open(()=>insertMenu(input))),button('미리보기 · 체크',open(()=>preview(input))),
-            ...editorHistory(input),
+        const previewButton=button('미리보기 · 체크',open(()=>preview(input)));
+        if ((mode==='memo' || mode==='memo-dialog') && window.MemoBlockEditor) {
+            history.editor=window.MemoBlockEditor(input,{
+                history,parse:value=>parse(value,{memo:true}),draw,previewButton,commands:Object.keys(commands),
+                attach:(name,insert)=>insertMenu(input,name,null,insert),
+                change:(start,end,value)=>change(input,start,end,value)
+            });
+            if (mode==='memo') input.after(history.editor.root);
+        }
+        const bar=row(button('＋ 블록',open(add)),
+            history.editor?.toggle,previewButton,history.undo,history.redo,
             mode==='post' && button('템플릿 첨부',open(()=>insertMenu(input,'템플릿'))),
             mode==='post' && button('챌린지 첨부',open(()=>insertMenu(input,'챌린지'))),
             mode==='memo' && button('템플릿 저장',open(()=>asTemplate(input))),
@@ -395,7 +439,13 @@
         return bar;
     }
 
-    window.StudyBlocks={parse,render,tools,snippet,change,resetHistory};
+    // Studio dialogs create their children before they are attached to the document.
+    function memoEditor(input) {
+        const bar=tools(input,'memo-dialog');
+        return window.Study.el('div',{class:'memo-block-host'},bar,input,histories.get(input).editor?.root);
+    }
+
+    window.StudyBlocks={parse,render,tools,snippet,change,resetHistory,memoEditor,serializeCode};
     const note=document.getElementById('memo-content');
     if (note) note.before(tools(note,'memo'));
     const post=document.querySelector('#boardWriteForm textarea#content');

@@ -6,6 +6,7 @@
     const form = byId('form');
     const title = byId('title');
     const content = byId('content');
+    const blocks = byId('blocks');
     const colors = [...document.querySelectorAll('.memo-color')];
     const saveHint = '입력을 멈추면 자동으로 저장돼요. 바로 저장하려면 ‘지금 저장’을 눌러주세요.';
     const conflictHint = '다른 화면에서 메모가 변경됐어요. 작성한 내용을 복사한 뒤 저장본을 다시 열어 주세요.';
@@ -96,6 +97,7 @@
         byId('welcome-new').disabled = busy || saving;
         title.disabled = busy;
         content.disabled = busy;
+        if (blocks) blocks.disabled = busy;
         for (const color of colors) {
             color.disabled = locked || Boolean(retryRequest);
             color.setAttribute('aria-pressed', String(color.dataset.color === active?.color));
@@ -221,7 +223,7 @@
             busy = false;
             updateControls();
         }
-        content.focus();
+        (blocks?.querySelector?.('textarea, input[type="text"]') || content).focus();
         if (dirty()) await performSave('manual');
     }
 
@@ -233,7 +235,9 @@
             const csrf = await csrfPromise;
             headers[csrf.headerName] = csrf.token;
         }
-        const response = await fetch(api + path, {credentials: 'same-origin', cache: 'no-store', ...options, headers});
+        const response = await StudyClient.request(api + path, {
+            credentials: 'same-origin', cache: 'no-store', ...options, headers
+        });
         if (response.status === 204) return null;
         const body = await response.json().catch(() => null);
         if (response.status === 403 && mutation && body?.code === 'CSRF_INVALID' && !csrfRetried) {
@@ -358,7 +362,9 @@
         if (event.inputType !== 'insertLineBreak' && event.inputType !== 'insertParagraph') return;
         if (composing || event.isComposing || !event.cancelable) return;
 
-        const {value, selectionStart: caret, selectionEnd} = content;
+        const field = event.target;
+        if (field !== content && field.dataset.kind !== 'text') return;
+        const {value, selectionStart: caret, selectionEnd} = field;
         if (caret !== selectionEnd || (caret < value.length && value[caret] !== '\n')) return;
         const start = value.lastIndexOf('\n', caret - 1) + 1;
         const line = value.slice(start, caret);
@@ -369,16 +375,16 @@
         const [prefix, indent, number, gap] = match;
         if (line === prefix) {
             event.preventDefault();
-            content.setRangeText('', start + indent.length, caret, 'end');
+            field.setRangeText('', start + indent.length, caret, 'end');
         } else {
             const next = String(Number(number) + 1).padStart(number.length, '0');
             const insertion = `\n${indent}${next}.${gap}`;
-            if (value.length + insertion.length > content.maxLength) return;
+            if (content.value.length + insertion.length > content.maxLength) return;
             event.preventDefault();
-            content.setRangeText(insertion, caret, caret, 'end');
-            if (caret === value.length) content.scrollTop = content.scrollHeight;
+            field.setRangeText(insertion, caret, caret, 'end');
+            if (field === content && caret === value.length) content.scrollTop = content.scrollHeight;
         }
-        inputChanged();
+        field.dispatchEvent(new Event('input', {bubbles: true}));
     }
 
     function inputChanged() {
@@ -643,8 +649,9 @@
     form.addEventListener('submit', saveMemo);
     title.addEventListener('input', inputChanged);
     content.addEventListener('beforeinput', numberMemoLine);
+    blocks?.addEventListener('beforeinput', numberMemoLine, true);
     content.addEventListener('input', inputChanged);
-    for (const input of [title, content]) {
+    for (const input of [title, content, blocks].filter(Boolean)) {
         input.addEventListener('compositionstart', () => { composing = true; clearTimeout(autosaveTimer); });
         input.addEventListener('compositionend', () => { composing = false; inputChanged(); });
     }

@@ -4,7 +4,8 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const {randomUUID} = require('node:crypto');
-const script = readFileSync(join(__dirname, '../../main/resources/static/js/memo/memos.js'), 'utf8');
+const script = ['core/client.js', 'memo/memos.js'].map(file =>
+    readFileSync(join(__dirname, '../../main/resources/static/js', file), 'utf8')).join('\n');
 const draftScript = readFileSync(join(__dirname, '../../main/resources/static/js/memo/drafts.js'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -36,6 +37,7 @@ class Element {
         this.selectionStart = this.selectionEnd = start + text.length;
     }
     addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
+    dispatchEvent(event) { return this.emit(event.type, event); }
     emit(type, properties = {}) {
         if (type === 'click' && this.disabled) return Promise.resolve();
         return Promise.all((this.listeners[type] || []).map(listener => listener({target: this, preventDefault() {}, ...properties})));
@@ -80,7 +82,7 @@ async function setup({empty = false, patchStatus = 200, dropDraftResponse = fals
     const saveStatus = () => ({id: stored.id, version: stored.version, pending: stored.pending, conflicted: false});
     const response = (body, status = 200) => ({status, ok: status >= 200 && status < 300, json: async () => body});
     vm.runInNewContext(draftScript + '\n' + script, {
-        document, window, URLSearchParams, Date: TestDate, crypto: {randomUUID},
+        document, window, URLSearchParams, Event, Date: TestDate, crypto: {randomUUID},
         localStorage: Object.assign(Object.create({
             getItem(key) { return this[key] ?? null; },
             setItem(key, value) { this[key] = storage[key] = value; },

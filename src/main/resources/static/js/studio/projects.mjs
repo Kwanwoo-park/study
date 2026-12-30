@@ -267,7 +267,7 @@ export function createProjects(env, {store, link, title}) {
             }
         }),'primary');
         const presence=caption('');
-        const d=dialog('프로젝트 메모',row(name),tools(body),body,
+        const d=dialog('프로젝트 메모',row(name),env.StudyBlocks.memoEditor(body),
             p.room && caption('이 채팅방의 참여자가 함께 읽고 수정해요.'),presence,status,row(recover,save,discard),revisions);
         if(p.room && !p.archived) {
             const tab=env.crypto.randomUUID();

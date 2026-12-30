@@ -157,15 +157,22 @@ export function startWorkspace(env) {
         let original=await api(path);
         const readonly=n.role==='READ';
         const name=field('제목',{value:original.title,readonly,maxlength:120});
-        const body=el('textarea',{class:'note-body',readonly,'aria-label':'메모 본문'},original.content);
+        const body=el('textarea',{class:'note-body',readonly,maxlength:20000,'aria-label':'메모 본문'},original.content);
+        const editor=readonly ? el('div',{},env.StudyBlocks.render(body.value)) : env.StudyBlocks.memoEditor(body);
+        function setBody(content) {
+            body.value=content;
+            if(readonly) editor.replaceChildren(env.StudyBlocks.render(content));
+            else env.StudyBlocks.resetHistory(body);
+        }
         const dir=field('폴더 이름',{value:n.folder||'',maxlength:50});
         const changes=el('div',{'aria-live':'polite'});
         const dirty=()=>!readonly && (body.value!==original.content || name.value!==original.title);
         const preview=(text,value)=>panel(title(text),el('strong',{},value.title),el('pre',{},value.content));
         function replace(value) {
             if(dirty() && !env.confirm('작성 중인 내용을 선택한 버전으로 바꿀까요?')) return;
-            name.value=value.title; body.value=value.content;
-            body.focus();
+            name.value=value.title;
+            setBody(value.content);
+            (editor.querySelector('.memo-blocks textarea') || body).focus();
         }
         let pending, copy;
         async function saveCopy() {
@@ -210,7 +217,7 @@ export function startWorkspace(env) {
             if(!readonly && (latest.conflicted || latest.version!==base.version)) return conflict(latest);
             // The server trims titles and fills empty ones. Keep any edits made since the request.
             if(name.value===base.title) name.value=latest.title;
-            if(body.value===base.content) body.value=latest.content;
+            if(body.value===base.content && body.value!==latest.content) setBody(latest.content);
             original=latest;
             showStatus();
             if(!latest.conflicted && !latest.pending) {
@@ -239,7 +246,7 @@ export function startWorkspace(env) {
                 conflict(await api(path));
             }
         }
-        const d=dialog('메모',name,!readonly && env.StudyBlocks?.tools(body),body,!readonly&&button('변경사항 저장',save,'primary'),changes,
+        const d=dialog('메모',name,editor,!readonly&&button('변경사항 저장',save,'primary'),changes,
             row(dir,button('폴더 이동',async()=>{
                 await api(path+'/folder','PUT',{name:dir.value});folder=dir.value.trim();render();notify('폴더를 변경했어요.');
             })));

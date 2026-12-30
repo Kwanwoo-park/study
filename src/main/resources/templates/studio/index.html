@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
     <link rel="stylesheet" href="/css/studio/projects.css?v=20261224-editions">
     <link rel="stylesheet" href="/css/studio/activity.css?v=20261224-studio">
+    <link rel="stylesheet" href="/css/memo/block-editor.css?v=20261230-inline2">
+    <link rel="stylesheet" href="/css/memo/block-table.css?v=20261230-inline2">
 </head>
 <body>
 <th:block th:if="${param.embedded == null}">
@@ -41,10 +43,14 @@
     <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
 </th:block>
 <script src="/js/studio/kit.js?v=20261230-components"></script>
-<script src="/js/common/blocks.js?v=20261224-editions"></script>
+<script src="/js/memo/block-text.js?v=20261230-inline2"></script>
+<script src="/js/memo/block-table.js?v=20261230-inline2"></script>
+<script src="/js/memo/block-link.js?v=20261230-inline2"></script>
+<script src="/js/memo/block-editor.js?v=20261230-inline2"></script>
+<script src="/js/common/blocks.js?v=20261230-inline2"></script>
 <script src="/js/common/calendar.js?v=20261225-period"></script>
 <script src="/js/board/payment.js?v=20261230-components"></script>
 <script src="/js/studio/activity.js?v=20261230-components"></script>
-<script type="module" src="/js/studio/work.mjs?v=20261230-components"></script>
+<script type="module" src="/js/studio/work.mjs?v=20261230-inline2"></script>
 </body>
 </html>

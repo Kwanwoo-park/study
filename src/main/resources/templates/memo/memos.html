@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="/css/memo/memos.css?v=20261229-drafts">
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
+    <link rel="stylesheet" href="/css/memo/block-editor.css?v=20261230-inline2">
+    <link rel="stylesheet" href="/css/memo/block-table.css?v=20261230-inline2">
 </head>
 <body class="memo-page">
 <th:block th:replace="~{fragments/common :: memberNavi(${email}, ${profile})}"></th:block>
@@ -138,9 +140,13 @@
     <p class="memo-status" id="memo-status" role="status" aria-live="polite">나만 볼 수 있는 메모예요. 입력을 멈추면 자동으로 저장돼요.</p>
 </main>
 <script src="/js/memo/drafts.js?v=20261229-drafts" defer></script>
-<script src="/js/memo/memos.js?v=20261229-drafts" defer></script>
+<script src="/js/memo/memos.js?v=20261230-blocks-client" defer></script>
 <th:block th:replace="~{fragments/common :: commonScript}"></th:block>
-<script src="/js/studio/kit.js?v=20261223-blocks"></script>
-<script src="/js/common/blocks.js?v=20261224-editions"></script>
+<script src="/js/studio/kit.js?v=20261230-components"></script>
+<script src="/js/memo/block-text.js?v=20261230-inline2"></script>
+<script src="/js/memo/block-table.js?v=20261230-inline2"></script>
+<script src="/js/memo/block-link.js?v=20261230-inline2"></script>
+<script src="/js/memo/block-editor.js?v=20261230-inline2"></script>
+<script src="/js/common/blocks.js?v=20261230-inline2"></script>
 </body>
 </html>

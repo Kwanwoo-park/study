@@ -1,0 +1,48 @@
+.memo-block-table {
+    min-width: 0;
+    width: 100%;
+    margin-block: 4px;
+    font-size: .875rem;
+}
+.memo-table-scroll {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    border: 1px solid var(--memo-line);
+    border-radius: 9px;
+}
+.memo-block-table table { width: 100%; border-collapse: collapse; }
+.memo-block-table :is(th, td) { min-width: 7.5rem; padding: 0; }
+.memo-block-table :is(th, td) + :is(th, td) { border-left: 1px solid var(--memo-line); }
+.memo-block-table th { font-weight: 650; background: var(--memo-canvas); }
+.memo-block-table td { border-top: 1px solid var(--memo-line); }
+.memo-blocks .memo-block-table input {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 0;
+    color: var(--memo-ink);
+    background: transparent !important;
+}
+.memo-blocks .memo-block-table input.is-current { box-shadow: inset 0 0 0 2px var(--memo-accent-soft); }
+.memo-blocks .memo-block-table input:focus { outline: 2px solid var(--memo-accent); outline-offset: -2px; }
+.memo-table-actions { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
+.memo-blocks .memo-table-actions button {
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--memo-muted);
+    font-size: .75rem;
+    white-space: nowrap;
+}
+.memo-table-actions button:nth-child(-n+2) { color: var(--memo-accent); }
+.memo-table-actions button:not(:disabled):hover { background: var(--memo-accent-soft); }
+.memo-table-actions button:nth-child(n+3):not(:disabled):hover { color: var(--danger-text); }
+@media (max-width: 760px) {
+    .memo-block-table { font-size: 1rem; }
+    .memo-blocks .memo-table-actions button { min-height: 38px; }
+}
