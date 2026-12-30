@@ -3,23 +3,12 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
+const {installTemplates, TemplateElement} = require('./template-fixture.cjs');
 
-const scripts = ['common/format', 'board/common-actions', 'board/editor', 'member/boardModal',
-    'member/list', 'follow/modal', 'favorite/modal', 'comment/modal'].map(name =>
+const {initMemberBoardModal} = require('../../main/resources/static/js/member/board-modal.mjs');
+const {bindDiscussion, memberModal} = require('../../main/resources/static/js/board/discussion.mjs');
+const scripts = ['core/client', 'core/ui'].map(name =>
     readFileSync(join(__dirname, `../../main/resources/static/js/${name}.js`), 'utf8'));
-
-function element(...classes) {
-    const classList = new Set(classes);
-    classList.remove = classList.delete;
-    classList.contains = classList.has;
-    classList.toggle = (name, enabled) => enabled ? classList.add(name) : classList.delete(name);
-    return {
-        classList, innerHTML: '', children: [], dataset: {}, addEventListener() {}, setAttribute() {},
-        replaceWith(...rows) { this.children = rows; },
-        append(...rows) { this.children.push(...rows); },
-        replaceChildren(...rows) { this.children = rows; }
-    };
-}
 
 function response(data, ok = true) {
     return {ok, json: async () => data};
@@ -32,7 +21,6 @@ function createPage(url, state = null, deletions = []) {
     const elements = new Map();
     const requested = [];
     const reloads = [];
-    let comment;
     let replacements = 0;
 
     const restore = state => listeners.forEach(listener => listener({state}));
@@ -55,20 +43,25 @@ function createPage(url, state = null, deletions = []) {
     };
     location.reload = () => reloads.push({url: location.href, state: history.state});
     const document = {
-        body: element(),
-        createElement: () => element(),
+        addEventListener() {},
+        body: new TemplateElement('body'),
+        createElement: tag => new TemplateElement(tag),
         getElementById(id) {
-            if (!elements.has(id)) elements.set(id, element('hidden'));
+            const inside = elements.get('boardModalBody')?.querySelector('#' + id);
+            if (inside) return inside;
+            if (!elements.has(id)) {
+                const element = new TemplateElement('div');
+                element.classList.add('hidden');
+                elements.set(id, element);
+            }
             return elements.get(id);
         },
     };
+    installTemplates(document);
     const window = vm.createContext({
         AbortController, history, document, location,
         addEventListener(name, listener) { if (name === 'popstate') listeners.push(listener); },
-        preloadAdjacentImages() {}, initBoardContent() {},
-        createCommentPanel() {
-            return {open(boardId, returnUrl) { comment = {boardId, returnUrl}; }, close() { comment = null; }};
-        },
+        preloadAdjacentImages() {}, requestAnimationFrame() {},
         fetch: async (path, options) => {
             const request = new URL(path, location);
             requested.push(request.pathname);
@@ -76,19 +69,23 @@ function createPage(url, state = null, deletions = []) {
                 assert.equal(options.method, 'DELETE');
                 return deletions.shift();
             }
+            if (request.pathname === '/api/comment/list') {
+                assert.equal(request.searchParams.get('id'), '8');
+                return response({result: 10, list: [{id: 17, member: {email: 'writer@example.test'}, comments: '답변'}],
+                    nextCursor: 0, totalCount: 1});
+            }
             if (request.pathname === '/api/favorite/list') return response({result: 10, list: [], nextCursor: 0});
             const board = {id: Number(request.searchParams.get('id')), img: [], registerTime: '2026-12-06',
                 member: {email: 'author@example.test', name: 'Author'}, content: 'Post'};
-            return response({result: 10, board});
+            return response({result: 10, board, email: board.member.email});
         },
         alert: deletions.length ? () => {} : assert.fail,
     });
     window.window = window;
     scripts.forEach(script => vm.runInContext(script, window));
-    if (location.pathname.startsWith('/member/')) window.initMemberBoardModal();
-    window.initFavoriteModal();
-    window.initCommentModal();
-    return {window, history, location, requested, reloads, restore, comment: () => comment, replacements: () => replacements,
+    const modal = location.pathname.startsWith('/member/') ? initMemberBoardModal(window) : {};
+    const discussion = bindDiscussion(window);
+    return {...modal, ...discussion, window, history, location, requested, reloads, restore, replacements: () => replacements,
         visible: id => !document.getElementById(id).classList.contains('hidden')};
 }
 
@@ -98,18 +95,19 @@ test('deleting from a profile modal clears its history state before refreshing t
         response({result: -404}, false),
         response({result: 1, email: 'author@example.test'})
     ]);
-    await page.window.openBoardModal(8);
+    await page.openBoardModal(8);
 
+    const remove = page.window.document.getElementById('modalDelete');
     page.window.confirm = () => false;
-    await page.window.fnDeleteModal(8);
+    await remove.onclick();
     assert.equal(page.requested.includes('/api/board/view/delete'), false);
     page.window.confirm = () => true;
-    await page.window.fnDeleteModal(8);
+    await remove.onclick();
     assert.equal(page.visible('boardModal'), true);
     assert.equal(page.history.state.boardId, 8);
     assert.deepEqual(page.reloads, []);
 
-    await page.window.fnDeleteModal(8);
+    await remove.onclick();
     assert.equal(page.visible('boardModal'), false);
     assert.equal(page.history.state, null);
     assert.deepEqual(page.reloads, [{url: 'https://example.test' + url, state: null}]);
@@ -128,13 +126,13 @@ test('a late follower response cannot reopen a closed modal or replace the next 
         if (requests.length === 1) return pending.promise;
         return response({result: 10, follower: [], nextCursor: 0});
     };
-    window.initFollowerModal();
-    const first = window.openFollowerModal('a+b@example.test');
+    const follower = memberModal('follower', window);
+    const first = follower.open('a+b@example.test');
     assert.match(requests[0].url, /email=a%2Bb%40example.test&cursor=0&limit=10/);
-    window.closeFollowerModal();
+    follower.close();
     assert.equal(location.pathname, '/member/detail');
     assert.equal(requests[0].signal.aborted, true);
-    await window.openFollowerModal('second@example.test');
+    await follower.open('second@example.test');
     const body = window.document.getElementById('followerModalBody');
     const current = body.children[0];
     pending.resolve(response({result: -1}));
@@ -142,13 +140,13 @@ test('a late follower response cannot reopen a closed modal or replace the next 
     assert.equal(location.search, '?email=second%40example.test');
     assert.ok(current);
     assert.equal(body.children[0], current);
-    window.closeFollowerModal();
+    follower.close();
     assert.equal(visible('followerModal'), false);
     assert.equal(location.pathname, '/member/detail');
 });
 
 test('the reaction count opens both members with their emoji and follow state', async () => {
-    const {window, visible} = createPage('/board/main');
+    const {window, visible, favorite} = createPage('/board/main');
     const viewer = {email: 'me@example.test', name: '나', profile: '/me'};
     const author = {email: 'author@example.test', name: '작성자', profile: '/author'};
     window.fetch = async url => {
@@ -159,21 +157,22 @@ test('the reaction count opens both members with their emoji and follow state', 
             following: {12: false, 7: true}
         });
     };
-    window.fnHref(8);
+    favorite.open(8);
     await new Promise(setImmediate);
     assert.equal(visible('favoriteModal'), true);
     const rows = window.document.getElementById('favoriteModalBody').children[0].children;
     assert.equal(rows.length, 2);
-    assert.match(rows[0].innerHTML, /👍 나/);
-    assert.doesNotMatch(rows[0].innerHTML, /data-action="follow"/);
-    assert.match(rows[1].innerHTML, /❤️ 작성자/);
-    assert.match(rows[1].innerHTML, /data-following="true"/);
+    assert.equal(rows[0].querySelector('[data-member-name]').textContent, '👍 나');
+    assert.equal(rows[0].querySelector('[data-member-index]'), null);
+    assert.equal(rows[0].querySelector('[data-action]'), null);
+    assert.equal(rows[1].querySelector('[data-member-name]').textContent, '❤️ 작성자');
+    assert.equal(rows[1].querySelector('[data-action]').dataset.following, 'true');
 });
 
 test('restores likes on a fresh load of the home page and closes with Back', async () => {
     const page = createPage('/board/main?tab=all#recent');
     const original = page.location.href;
-    await page.window.openFavoriteModal(8);
+    await page.favorite.open(8);
     assert.equal(page.location.href, original);
     assert.equal(page.visible('favoriteModal'), true);
 
@@ -184,7 +183,7 @@ test('restores likes on a fresh load of the home page and closes with Back', asy
     assert.equal(restored.visible('favoriteModal'), false);
     assert.equal(restored.replacements(), 0);
 
-    page.window.closeFavoriteModal();
+    page.favorite.close();
     assert.equal(page.history.state, null);
     assert.equal(page.location.href, original);
 });
@@ -193,11 +192,11 @@ for (const overlay of ['Favorite', 'Comment']) {
     test(`restores the profile, post and ${overlay.toLowerCase()} overlay, then closes them in order`, async () => {
         const url = '/member/detail?email=author%40example.test';
         const page = createPage(url);
-        await page.window.openBoardModal(7);
-        await page.window.openBoardModal(8, false);
+        await page.openBoardModal(7);
+        await page.openBoardModal(8, false);
         const boardState = page.history.state;
         assert.equal(boardState.boardId, 8);
-        await page.window[`open${overlay}Modal`](8);
+        await page[overlay.toLowerCase()].open(8);
         assert.equal(page.location.pathname + page.location.search, url);
 
         const restored = createPage(page.location.href, page.history.state);
@@ -205,7 +204,11 @@ for (const overlay of ['Favorite', 'Comment']) {
         assert.equal(restored.visible('boardModal'), true);
         assert.equal(restored.visible(modalId), true);
         assert.equal(restored.requested[0], '/api/board/detail');
-        if (overlay === 'Comment') assert.deepEqual(restored.comment(), {boardId: 8, returnUrl: url});
+        if (overlay === 'Comment') {
+            await new Promise(setImmediate);
+            const report = restored.window.document.getElementById('commentModalList').querySelector('.comment-modal-report-link');
+            assert.equal(new URL(report.href, restored.location.href).searchParams.get('returnUrl'), url);
+        }
 
         restored.restore(boardState);
         assert.equal(restored.visible('boardModal'), true);
@@ -215,9 +218,9 @@ for (const overlay of ['Favorite', 'Comment']) {
         assert.equal(restored.visible('boardModal'), false);
         assert.equal(restored.replacements(), 0);
 
-        page.window[`close${overlay}Modal`]();
+        page[overlay.toLowerCase()].close();
         assert.equal(page.history.state, boardState);
-        page.window.closeBoardModal();
+        page.closeBoardModal();
         assert.equal(page.history.state, null);
     });
 }

@@ -1,5 +1,6 @@
 // Both the detail page and the profile modal use the same controls and HTTP contract.
-function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
+export function createBoardEditor({prefix = '', afterUpdate, afterDelete}, env = window) {
+    const {document, StudyClient, StudyUI, ImageUpload, URL} = env;
     function field(name) {
         const id = prefix ? prefix + name[0].toUpperCase() + name.slice(1) : name;
         return document.getElementById(id);
@@ -14,9 +15,9 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
         const input = field('editContent');
         input.style.display = 'inline';
         input.maxLength = 8000;
-        if (window.StudyBlocks && !input.dataset.blocks) {
+        if (env.StudyBlocks && !input.dataset.blocks) {
             input.dataset.blocks = 'true';
-            input.before(window.StudyBlocks.tools(input, 'post'));
+            input.before(env.StudyBlocks.tools(input, 'post'));
         }
     }
 
@@ -28,31 +29,30 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
     async function save(id, content) {
         const visibility = field('editVisibility').checked ? 'PUBLIC' : 'PRIVATE';
         try {
-            const response = await fetch('/api/board/view', {
+            const response = await StudyClient.request('/api/board/view', {
                 method: 'PATCH',
                 credentials: 'include',
-                headers: {'Content-Type': 'application/json; charset=utf-8'},
-                body: JSON.stringify({id, content, visibility}),
+                jsonBody: {id, content, visibility},
             });
             const {result} = await response.json();
             if (Number(result) === -1) {
-                alert('부적절한 내용 감지되었습니다');
+                env.alert('부적절한 내용 감지되었습니다');
             } else if (Number(result) === -3) {
-                alert('금칙어를 사용하여 계정이 정지되었습니다');
-                window.location.reload();
+                env.alert('금칙어를 사용하여 계정이 정지되었습니다');
+                env.location.reload();
             } else if (!response.ok || Number(result) === -10) {
-                alert('다시 시도하여주십시오');
+                env.alert('다시 시도하여주십시오');
             } else {
                 afterUpdate(id);
             }
         } catch {
-            alert('다시 시도하여주십시오');
+            env.alert('다시 시도하여주십시오');
         }
     }
 
     function addPhotos(id) {
         const button = field('addPhotos');
-        const dialog = document.getElementById('board-photo-picker').content.firstElementChild.cloneNode(true);
+        const dialog = StudyUI.clone('board-photo-picker');
         const picker = dialog.querySelector('input');
         const list = dialog.querySelector('.board-photo-list');
         const pick = dialog.querySelector('[data-pick]');
@@ -127,7 +127,7 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
             update(true);
             status.textContent = '사진을 추가하고 있습니다.';
             try {
-                const response = await fetch('/api/boardImg/save?id=' + encodeURIComponent(id), {
+                const response = await StudyClient.request('/api/boardImg/save?id=' + encodeURIComponent(id), {
                     method: 'POST', credentials: 'include', body: ImageUpload.buildFormData(selected.keys()),
                 });
                 const data = await response.json();
@@ -148,14 +148,14 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
         cancel.onclick = close;
         dialog.oncancel = event => { if (busy) event.preventDefault(); };
         dialog.onclose = () => {
-            window.removeEventListener('popstate', close);
-            window.removeEventListener('pagehide', close);
+            env.removeEventListener('popstate', close);
+            env.removeEventListener('pagehide', close);
             for (const url of selected.values()) URL.revokeObjectURL(url);
             selected.clear();
             dialog.remove();
         };
-        window.addEventListener('popstate', close);
-        window.addEventListener('pagehide', close);
+        env.addEventListener('popstate', close);
+        env.addEventListener('pagehide', close);
         document.body.append(dialog);
         dialog.showModal();
         picker.click();
@@ -163,27 +163,35 @@ function createBoardEditor({prefix = '', afterUpdate, afterDelete}) {
 
     async function remove(id) {
         const permanent = field('delete').dataset.permanent === 'true';
-        if (!confirm(permanent ? '다른 회원의 게시글을 영구 삭제할까요? 복원할 수 없습니다.' : '게시글을 휴지통으로 옮길까요?')) return;
+        if (!env.confirm(permanent ? '다른 회원의 게시글을 영구 삭제할까요? 복원할 수 없습니다.' : '게시글을 휴지통으로 옮길까요?')) return;
         try {
-            const response = await fetch('/api/board/view/delete?id=' + encodeURIComponent(id), {
+            const response = await StudyClient.request('/api/board/view/delete?id=' + encodeURIComponent(id), {
                 method: 'DELETE',
                 credentials: 'include',
             });
             const data = response.ok ? await response.json() : null;
             if (data?.result !== 1) {
-                alert('다시 시도하여주십시오');
+                env.alert('다시 시도하여주십시오');
                 return;
             }
-            alert('삭제가 완료되었습니다');
+            env.alert('삭제가 완료되었습니다');
             afterDelete(data);
         } catch {
-            alert('다시 시도하여주십시오');
+            env.alert('다시 시도하여주십시오');
         }
     }
 
-    return {
-        edit, remove, addPhotos, cancelVisibility,
-        saveContent: id => save(id, field('editContent').value),
-        saveVisibility: id => save(id, field('content').dataset?.blockSource ?? field('content').textContent),
-    };
+    const saveContent = id => save(id, field('editContent').value);
+    const saveVisibility = id => save(id, field('content').dataset?.blockSource ?? field('content').textContent);
+
+    function bind(id) {
+        field('addPhotos').onclick = () => addPhotos(id);
+        field('edit').onclick = edit;
+        field('complete').onclick = () => saveContent(id);
+        field('delete').onclick = () => remove(id);
+        field('visibilitySaveButton').onclick = () => saveVisibility(id);
+        field('visibilityCancelButton').onclick = cancelVisibility;
+    }
+
+    return {bind, edit, remove, addPhotos, cancelVisibility, saveContent, saveVisibility};
 }

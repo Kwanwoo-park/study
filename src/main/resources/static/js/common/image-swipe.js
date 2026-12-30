@@ -42,7 +42,9 @@
         element.imageSwipeNavigate = navigateWithAnimation;
 
         function navigateWithAnimation(direction) {
-            if (animating || !canMove(direction)) return false;
+            // A false return lets gallery and chat controls advance immediately.
+            if (animating || dragging) return true;
+            if (!canMove(direction)) return false;
             animateSlide(direction);
             return true;
         }

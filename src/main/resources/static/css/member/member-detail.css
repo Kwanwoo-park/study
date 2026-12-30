@@ -91,6 +91,7 @@
     gap: clamp(6px, 1.2vw, 15px);
     margin: 0 auto 20px;
 }
+.imgGrid > .page-more { grid-column: 1 / -1; }
 .imgGrid > .board-gallery {
     padding: 0;
     border: 1px solid var(--border-color);
@@ -292,6 +293,13 @@ body.modal-open {
     padding: 4px 10px;
     font-size: 13px;
     font-weight: 700;
+}
+
+.board-modal-content .modal-discussion {
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
 }
 
 .board-modal-content .like {

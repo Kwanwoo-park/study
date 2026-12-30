@@ -1,6 +1,43 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="discussionRows">
+  <template id="comment-row-template">
+    <li class="comment-modal-item">
+      <div class="comment-modal-profile-row">
+        <img class="comment-modal-profile-img" alt="프로필">
+        <a class="comment-modal-profile-link"></a>
+        <div class="comment-modal-actions">
+          <button type="button" class="comment-text-button" data-comment-action="edit">수정</button>
+          <button type="button" class="comment-text-button" data-comment-action="delete">삭제</button>
+          <a class="comment-modal-report-link">신고</a>
+        </div>
+      </div>
+      <pre class="comment-modal-text"></pre>
+      <textarea class="form-control comment-modal-edit is-hidden" rows="4" aria-label="댓글 수정"></textarea>
+      <div class="comment-modal-reply-row">
+        <button type="button" class="comment-text-button" data-comment-action="reply">답글 달기</button>
+        <button type="button" class="comment-text-button" data-comment-action="replies" aria-expanded="false" hidden></button>
+      </div>
+    </li>
+  </template>
+  <template id="reply-row-template">
+    <div class="comment-modal-reply-item">
+      <img class="comment-modal-profile-img" alt="프로필">
+      <div class="comment-modal-reply-content">
+        <a class="comment-modal-profile-link"></a>
+        <pre class="comment-modal-reply-text"><a class="comment-modal-profile-link" data-mention></a> <span data-reply-text></span></pre>
+        <div class="comment-modal-actions">
+          <button type="button" class="comment-text-button" data-comment-action="edit-reply">수정</button>
+          <button type="button" class="comment-text-button" data-comment-action="cancel-edit" hidden>취소</button>
+          <button type="button" class="comment-text-button" data-comment-action="delete-reply">삭제</button>
+        </div>
+        <textarea class="form-control" aria-label="답글 수정" hidden></textarea>
+      </div>
+    </div>
+  </template>
+</th:block>
 <th:block th:fragment="commentModal">
+  <th:block th:replace="~{fragments/comment-modal :: discussionRows}"></th:block>
   <div id="commentModal" class="comment-modal hidden">
     <div id="commentModalOverlay" class="comment-modal-overlay"></div>
 

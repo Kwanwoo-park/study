@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
-const source = readFileSync(join(__dirname, '../../main/resources/static/js/board/payment.js'), 'utf8');
+const source = ['core/client.js', 'core/ui.js', 'board/payment.js'].map(file =>
+    readFileSync(join(__dirname, '../../main/resources/static/js', file), 'utf8')).join('\n');
 
 class Field {
     constructor() { this.selectedIndex = 0; this.disabled = true; }

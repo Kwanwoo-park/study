@@ -2,7 +2,7 @@
     const {api,el,field,row,panel,select,button,dialog,caption,notify}=window.Study;
     const link=(name,href)=>el('a',{class:'studio-btn',href},name);
     const h=name=>el('h2',{},name);
-    const localDay=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const {won: money, todayKorea: localDay} = window.StudyUI;
     const codeFormat=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
     const scopes={PRIVATE:'개인',ROOM:'채팅방',LINK:'링크 초대'};
     function metrics(...values) {
@@ -115,7 +115,6 @@
         load(0).catch(notify);
     }
 
-    const money=n=>Number(n).toLocaleString('ko-KR')+'원';
 
     async function profile(refresh) {
         const [p,options]=await Promise.all([api('/profile'),api('/profile/options')]);

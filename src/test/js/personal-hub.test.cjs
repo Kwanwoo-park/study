@@ -4,7 +4,9 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 
-const sections = readFileSync(join(__dirname, '../../main/resources/static/js/search/sections.js'), 'utf8');
+const client = ['core/client.js', 'core/ui.js'].map(file =>
+    readFileSync(join(__dirname, '../../main/resources/static/js', file), 'utf8')).join('\n') + '\n';
+const sections = client + readFileSync(join(__dirname, '../../main/resources/static/js/search/sections.js'), 'utf8');
 const script = sections + '\n' + readFileSync(join(__dirname, '../../main/resources/static/js/board/personal-hub.js'), 'utf8');
 const settle = () => new Promise(setImmediate);
 const response = sections => ({ok: true, json: async () => sections});
@@ -108,7 +110,7 @@ test('member search keeps typed text when switching scopes and ignores late resu
     const requests = [];
     let submit, address;
     const page = readFileSync(join(__dirname, '../../main/resources/static/js/search/page.js'), 'utf8');
-    vm.runInNewContext(page, {
+    vm.runInNewContext(client + page, {
         document: {
             getElementById: id => ({'search-form': form, 'search-query': input, 'search-results': results,
                 'member-search-more': more})[id],

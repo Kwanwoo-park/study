@@ -23,7 +23,7 @@ function fnSave() {
 
 async function saveProfileImage(file) {
     try {
-        const response = await fetch(`/api/member/detail/action`, {
+        const response = await StudyClient.request('/api/member/detail/action', {
             method: 'PATCH',
             body: ImageUpload.buildFormData([file]),
             credentials: "include",

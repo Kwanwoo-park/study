@@ -3,7 +3,7 @@
     if (!hub) return;
 
     const results = hub.querySelector('[aria-live]');
-    let controller;
+    const request = StudyClient.latestRead();
     const settings = document.getElementById('hub-settings');
     // The indices are persisted by WorkspaceService, independent of which sections have items today.
     const types = ['TODAY', 'OVERDUE', 'CHAT', 'MEMO', 'MEETING', 'TASK', 'VIDEO'];
@@ -63,15 +63,10 @@
 
     async function load(saved) {
         if (!hub.open) return;
-        controller?.abort();
-        controller = new AbortController();
-        const {signal} = controller;
+        const signal = request.start();
         results.textContent = '불러오는 중…';
         try {
-            const preferences = saved || Promise.resolve(fetch('/api/studio/layout', {signal, cache: 'no-store'})).then(response => {
-                if (!response.ok) throw new Error();
-                return response.json();
-            });
+            const preferences = saved || StudyClient.getJson('/api/studio/layout', {signal, cache: 'no-store'});
             const [{sections, partial}, layout] = await Promise.all([SearchSections.load('', 'ALL', signal), preferences]);
             if (signal.aborted) return;
             if (layout.hidden.length === types.length) results.textContent = '모든 항목이 숨겨져 있습니다. 설정에서 표시할 항목을 선택하세요.';
@@ -83,9 +78,8 @@
 
     function syncVisibility() {
         if (!hub.open) {
-            controller?.abort();
-            controller = null;
-        } else if (!controller) {
+            request.cancel();
+        } else if (!request.active) {
             load();
         }
     }

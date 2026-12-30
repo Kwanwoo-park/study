@@ -22,10 +22,9 @@
         dialog.showModal();
 
         try {
-            const response = await fetch('/api/chat/rooms', {cache: 'no-store'});
-            const data = await response.json();
+            const data = await StudyClient.getJson('/api/chat/rooms', {cache: 'no-store'});
             if (draft !== current || !dialog.open) return;
-            if (!response.ok || !Array.isArray(data.list)) throw new Error('채팅방을 불러오지 못했습니다.');
+            if (!Array.isArray(data.list)) throw new Error('채팅방을 불러오지 못했습니다.');
             for (const room of data.list) rooms.add(new Option(room.groupName || room.name, room.roomId));
             rooms.disabled = !data.list.length;
             status.textContent = data.list.length ? '' : '참여 중인 채팅방이 없습니다.';
@@ -63,13 +62,11 @@
         status.textContent = '공유하는 중입니다.';
         try {
             current.messageId ??= crypto.randomUUID();
-            const response = await fetch('/api/chat/message/share-board', {
+            const data = await StudyClient.json('/api/chat/message/share-board', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({id: current.messageId, roomId, boardId: Number(current.boardId)})
-            });
-            const data = await response.json();
-            if (!response.ok || data.id !== current.messageId) throw new Error(data.message || '게시글을 공유하지 못했습니다.');
+                jsonBody: {id: current.messageId, roomId, boardId: Number(current.boardId)}
+            }, {fallback: '게시글을 공유하지 못했습니다.'});
+            if (data.id !== current.messageId) throw new Error(data.message || '게시글을 공유하지 못했습니다.');
             if (draft !== current || !dialog.open) return;
             status.textContent = name + ' 채팅방에 공유했습니다.';
             send.hidden = true;

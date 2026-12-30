@@ -33,8 +33,35 @@
         <th:block th:replace="~{fragments/board-tools :: scripts}"></th:block>
     </main>
     <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=false)}"></th:block>
-    <script th:replace="~{fragments/board-feed :: pager}"></script>
-    <script src="/js/board/main.js?v=20261222-reactions"></script>
+    <th:block th:replace="~{fragments/board-feed :: cardTemplates}"></th:block>
+    <template id="feed-post-template">
+        <article class="feed-post">
+            <header class="post-header">
+                <a class="post-profile" data-profile><img class="profile-img" alt=""><strong data-author></strong></a>
+                <a class="post-date"></a>
+                <a class="report-button">신고</a>
+            </header>
+            <div data-paid></div>
+            <pre></pre>
+            <div data-gallery></div>
+            <div class="post-actions">
+                <span data-reaction></span>
+                <button type="button" class="post-count" data-likes title="반응한 사람" aria-label="반응한 사람 보기">
+                    <span class="post-label">반응 </span><span data-like-count></span>
+                </button>
+                <button type="button" class="post-comments" data-comments>
+                    <img class="icon" src="/img/ic_chat_black.png" alt="">
+                    <span class="post-label">댓글 </span><span data-comment-count></span>
+                </button>
+                <span data-tools></span>
+            </div>
+            <a class="btn btn-sm btn-outline-primary mt-2" data-support>작성자 후원하기</a>
+        </article>
+    </template>
+    <template id="feed-empty-template">
+        <div class="feed-empty"><h2>아직 게시글이 없어요</h2><a class="btn btn-primary" href="/board/write">첫 글 쓰기</a></div>
+    </template>
+    <script type="module" src="/js/board/main.mjs?v=20261230-shared"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
 </body>
 </html>

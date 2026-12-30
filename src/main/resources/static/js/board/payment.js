@@ -1,6 +1,6 @@
 (() => {
     const endpoint = '/api/board/purchase';
-    const won = value => Number(value).toLocaleString('ko-KR') + '원';
+    const {won} = StudyUI;
 
     function accountLink(status, message) {
         const link = document.createElement('a');
@@ -13,9 +13,7 @@
         select.disabled = true;
         status.textContent = '입출금 계좌를 불러오고 있어요.';
         try {
-            const response = await fetch(endpoint, {cache: 'no-store'});
-            if (!response.ok) throw new Error();
-            const data = await response.json();
+            const data = await StudyClient.json(endpoint, {cache: 'no-store'});
             if (!data.accounts.length) {
                 accountLink(status, '활성 입출금 계좌가 필요해요.');
                 return;
@@ -55,10 +53,10 @@
             button.disabled = select.disabled = true;
             status.textContent = '결제 중입니다.';
             try {
-                const response = await fetch(endpoint, {
+                const response = await StudyClient.request(endpoint, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json', 'X-XSRF-TOKEN': data.token},
-                    body: JSON.stringify({boardId: Number(panel.dataset.boardId), account: select.value, expectedPrice: price}),
+                    jsonBody: {boardId: Number(panel.dataset.boardId), account: select.value, expectedPrice: price},
                 });
                 const result = await response.json();
                 if (response.ok && result.result === 10) {

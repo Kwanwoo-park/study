@@ -4,11 +4,46 @@
 <th:block th:fragment="styles">
     <link th:replace="~{fragments/board-feed :: contentStyle}">
     <link rel="stylesheet" href="/css/comment/modal.css?v=20261229-review">
-    <link rel="stylesheet" href="/css/favorite/modal.css?v=20261224">
+    <link rel="stylesheet" href="/css/member/list.css?v=20261230-components">
+    <link rel="stylesheet" href="/css/favorite/modal.css?v=20261230-components">
 </th:block>
-<button th:fragment="bookmark(boardId, saved)" class="board-bookmark-icon" type="button" aria-label="나만 저장"
-        th:title="${saved ? '저장 취소' : '나만 저장'}"
-        th:attr="data-board-bookmark=${boardId},data-saved=${saved},aria-pressed=${saved}"></button>
+<!-- Detail renders these fragments with values. Lists clone the same markup with empty bindings. -->
+<th:block th:fragment="cardTemplates" th:with="postId=null,photos=null,amount=null,seller=null,saved=false">
+    <template id="board-paid-template">
+        <p th:fragment="paidLabel(amount, seller)" class="post-paid-label">
+            <span data-sale th:if="${seller == null or seller}">판매 중</span>
+            <span data-purchase th:unless="${seller == true}">구매 완료</span>
+            · <span data-price th:text="${amount != null} ? |${#numbers.formatInteger(amount, 1, 'COMMA')}원| : ''"></span>
+        </p>
+    </template>
+    <template id="board-preview-template">
+        <a class="post-paywall"><span class="post-lock"></span><strong></strong><span class="post-price"></span></a>
+    </template>
+    <template id="board-gallery-template">
+        <div th:fragment="gallery(postId, photos)" class="main-image-wrapper board-gallery"
+             th:with="multiple=${photos == null or photos.size() gt 1}">
+            <button th:if="${multiple}" type="button" class="arrow is-invisible" data-previous aria-label="이전 사진"
+                    th:id="${postId != null} ? |left${postId}|">‹</button>
+            <img class="board-gallery-image" alt="게시글 사진" th:id="${postId != null} ? |main_img${postId}|"
+                 th:src="${photos != null} ? ${photos[0].imgSrc}">
+            <button th:if="${multiple}" type="button" class="arrow" data-next aria-label="다음 사진"
+                    th:id="${postId != null} ? |right${postId}|">›</button>
+            <span th:if="${multiple}" class="image-counter" th:id="${postId != null} ? |imageCounter${postId}|"
+                  th:text="${photos != null} ? |1 / ${photos.size()}|"></span>
+        </div>
+    </template>
+    <template id="board-tools-template">
+        <div th:fragment="tools(postId, saved)" class="post-tools" th:remove="${postId != null} ? tag : none">
+            <button th:fragment="bookmark(postId, saved)" class="board-bookmark-icon" type="button" aria-label="나만 저장"
+                    th:title="${saved ? '저장 취소' : '나만 저장'}"
+                    th:attr="data-board-bookmark=${postId},data-saved=${saved},aria-pressed=${saved}"></button>
+            <a class="board-task-icon" th:href="${postId != null} ? @{/todo(boardId=${postId})}"
+               aria-label="할 일로 저장" title="할 일로 저장"></a>
+            <button type="button" class="board-share-icon" th:attr="data-board-share=${postId}"
+                    aria-haspopup="dialog" aria-label="채팅으로 공유" title="채팅으로 공유"></button>
+        </div>
+    </template>
+</th:block>
 <th:block th:fragment="interactions(withFollow)">
     <th:block th:replace="~{fragments/comment-modal :: commentModal}"></th:block>
     <th:block th:replace="~{fragments/favorite-modal :: favoriteModal}"></th:block>
@@ -18,22 +53,14 @@
         <th:block th:replace="~{fragments/member-list :: followModal('following', '팔로잉')}"></th:block>
     </th:block>
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-    <th:block th:replace="~{fragments/member-list :: scripts}"></th:block>
-    <script th:if="${withFollow}" src="/js/follow/modal.js?v=20261218-list"></script>
-    <script src="/js/comment/panel.js?v=20261229-review"></script>
-    <script src="/js/comment/modal.js?v=20261206-modal-history"></script>
-    <script src="/js/favorite/modal.js?v=20261218-list"></script>
-    <script src="/js/common/image-swipe.js"></script>
+    <template th:replace="~{fragments/member-list :: row}"></template>
+    <script src="/js/common/image-swipe.js?v=20261230-swipe"></script>
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-    <script src="/js/studio/kit.js?v=20261223-blocks"></script>
+    <script src="/js/studio/kit.js?v=20261230-components"></script>
     <script src="/js/studio/social.js?v=20261222-reactions"></script>
-    <script src="/js/board/common-actions.js?v=20261224-reactions"></script>
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
     <script src="/js/common/blocks.js?v=20261224-studio"></script>
-    <script src="/js/board/content.js?v=20261223"></script>
-    <script src="/js/board/bookmarks.js?v=20261208-icon"></script>
 </th:block>
-<script th:fragment="pager" src="/js/board/pager.js?v=20261217"></script>
 <th:block th:fragment="editor">
     <link rel="stylesheet" href="/css/board/photos.css?v=20261229">
     <template id="board-photo-picker">
@@ -51,6 +78,5 @@
         </dialog>
     </template>
     <script src="/js/common/image-upload.js?v=20261229-preview"></script>
-    <script src="/js/board/editor.js?v=20261229-review"></script>
 </th:block>
 </html>

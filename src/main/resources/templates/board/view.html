@@ -16,8 +16,8 @@
         <div class="board-view-toolbar">
             <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
             <h1 class="simple-page-title">게시글</h1>
-            <button type="button" th:unless="${previous == 0}" id="left" class="btn btn-outline-secondary btn-sm" aria-label="이전 게시글" th:onclick="openAdjacentBoard([[${previous}]])">←</button>
-            <button type="button" th:unless="${next == 0}" id="right" class="btn btn-outline-secondary btn-sm" aria-label="다음 게시글" th:onclick="openAdjacentBoard([[${next}]])">→</button>
+            <a th:unless="${previous == 0}" id="left" class="btn btn-outline-secondary btn-sm" aria-label="이전 게시글" th:href="@{/board/view(id=${previous})}">←</a>
+            <a th:unless="${next == 0}" id="right" class="btn btn-outline-secondary btn-sm" aria-label="다음 게시글" th:href="@{/board/view(id=${next})}">→</a>
         </div>
 		<header class="board-post-header">
 			<a class="profile" th:href="@{/member/search/detail(email=${board.member.email})}">
@@ -25,24 +25,19 @@
 				<span th:text="${board.member.name}" class="name"></span>
 			</a>
 			<div class="board-owner-actions" th:if="${!board.locked and (isAdmin == true or #strings.equals(board.member.email, member))}">
-                <button type="button" id="addPhotos" class="board-owner-action"
-                        th:onclick="boardEditor.addPhotos([[${board.id}]])">사진 추가</button>
-				<button type="button" id="edit" class="board-owner-action" onclick="boardEditor.edit()">수정</button>
-				<button type="button" id="complete" class="board-owner-action is-hidden"
-						th:onclick="boardEditor.saveContent([[${board.id}]])">저장</button>
-				<button type="button" id="delete" class="board-owner-action" th:attr="data-permanent=${board.member.email != member}"
-						th:onclick="fnDelete([[${board.id}]])">삭제</button>
+                <button type="button" id="addPhotos" class="board-owner-action">사진 추가</button>
+				<button type="button" id="edit" class="board-owner-action">수정</button>
+				<button type="button" id="complete" class="board-owner-action is-hidden">저장</button>
+				<button type="button" id="delete" class="board-owner-action" th:attr="data-permanent=${board.member.email != member}">삭제</button>
 				<div class="visibility-editor">
 					<label th:replace="~{fragments/common :: visibilitySwitch('editVisibility', ${board.visibility.name() == 'PUBLIC'}, false)}"></label>
 					<div class="visibility-actions">
 						<button type="button"
 								id="visibilitySaveButton"
-								class="btn btn-primary btn-sm"
-								th:onclick="boardEditor.saveVisibility([[${board.id}]])">저장</button>
+								class="btn btn-primary btn-sm">저장</button>
 						<button type="button"
 								id="visibilityCancelButton"
-								class="btn btn-outline-secondary btn-sm"
-								onclick="boardEditor.cancelVisibility()">취소</button>
+								class="btn btn-outline-secondary btn-sm">취소</button>
 					</div>
 				</div>
 			</div>
@@ -72,35 +67,25 @@
             </div>
         </section>
         <th:block th:unless="${board.locked}">
-        <p class="post-paid-label" th:if="${board.price > 0}">
-            <span th:text="${#strings.equals(board.member.email, member)} ? '판매 중' : '구매 완료'"></span>
-            <span th:text="| · ${#numbers.formatInteger(board.price, 1, 'COMMA')}원|"></span>
-        </p>
+        <th:block th:if="${board.price > 0}">
+            <p th:replace="~{fragments/board-feed :: paidLabel(${board.price}, ${#strings.equals(board.member.email, member)})}"></p>
+        </th:block>
         <pre th:text="${board.content}" id="content"></pre>
         <textarea th:text="${board.content}" class="form-control is-hidden mb-3" rows="5" id="editContent"
                   aria-label="게시글 본문" name="content"></textarea>
-		<div th:unless="${boardImages.isEmpty()}" class="main-image-wrapper board-gallery">
-			<button th:if="${boardImages.size() > 1}" type="button" class="arrow is-invisible" aria-label="이전 사진" th:id="'left' + ${board.id}" th:onclick="fnLeft([[${board.id}]], boardImages)">‹</button>
-			<img th:src="${boardImages[0].imgSrc}" class="board-gallery-image" alt="게시글 사진"
-				 th:id="'main_img' + ${board.id}" th:ondblclick="fnOnlyLike([[${board.id}]])">
-			<input type="hidden" th:id="'img' + ${board.id}" th:value="0">
-			<button th:if="${boardImages.size() > 1}" type="button" class="arrow" aria-label="다음 사진" th:id="'right' + ${board.id}" th:onclick="fnRight([[${board.id}]], boardImages)">›</button>
-			<span th:if="${boardImages.size() > 1}" class="image-counter" th:id="'imageCounter' + ${board.id}" th:text="'1 / ' + ${boardImages.size()}"></span>
-		</div>
+        <th:block th:unless="${boardImages.isEmpty()}">
+            <div th:replace="~{fragments/board-feed :: gallery(${board.id}, ${boardImages})}"></div>
+        </th:block>
 		<div class="info">
 			<div class="icon-box">
                 <span id="detailReaction" th:attr="data-id=${board.id},data-mine=${reaction},data-author=${board.member.email != member ? board.member.id : null}"></span>
-                <button type="button" class="discussion-link" id="favorite-list" th:onclick="fnHref([[${board.id}]])">반응</button>
+                <button type="button" class="discussion-link" id="favorite-list" th:data-likes="${board.id}">반응</button>
                 <label for="favorite-list" th:id="'like_cnt' + ${board.id}" th:text="${favoriteCount}"></label>
-                <button type="button" class="discussion-link" id="comment-list" th:onclick="fnComment([[${board.id}]])">
+                <button type="button" class="discussion-link" id="comment-list" th:data-comments="${board.id}">
                     <img th:id="'comment' + ${board.id}" src="/img/ic_chat_black.png" class="icon" alt="">댓글
                 </button>
                 <label for="comment-list" th:id="'comment_cnt' + ${board.id}" th:text="${commentCount}"></label>
-				<button th:replace="~{fragments/board-feed :: bookmark(${board.id}, ${bookmarked})}"></button>
-				<a class="board-task-icon" th:href="@{/todo(boardId=${board.id})}"
-				   aria-label="할 일로 저장" title="할 일로 저장"></a>
-				<button type="button" class="board-share-icon" th:attr="data-board-share=${board.id}"
-				        aria-haspopup="dialog" aria-label="채팅으로 공유" title="채팅으로 공유"></button>
+                <th:block th:replace="~{fragments/board-feed :: tools(${board.id}, ${bookmarked})}"></th:block>
 				<a th:unless="${#strings.equals(board.member.email, member)}"
 				   class="btn btn-outline-danger btn-sm report-button"
 				   th:href="@{/report(targetType='BOARD',targetId=${board.id})}">신고</a>
@@ -113,14 +98,11 @@
 	</div>
     <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=false)}"></th:block>
     <script th:replace="~{fragments/board-feed :: editor}"></script>
-    <script th:if="${board.locked}" src="/js/board/payment.js?v=20261221-paid"></script>
-    <script src="/js/board/view.js?v=20261225"></script>
+    <script th:if="${board.locked}" src="/js/board/payment.js?v=20261230-components"></script>
+    <script type="module" src="/js/board/view.mjs?v=20261230-shared"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
-    <script th:if="${boardImages.size() > 1}" th:inline="javascript">
-        const boardImages = /*[[${boardImages}]]*/ [];
-        enableBoardImageSwipe(/*[[${board.id}]]*/ 0, boardImages);
-        preloadAdjacentImages(boardImages, 0);
-    </script>
+    <script id="board-images" type="application/json" th:if="${!board.locked and !boardImages.isEmpty()}"
+            th:inline="javascript">[[${boardImages}]]</script>
 	<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 	</body>
 </html>

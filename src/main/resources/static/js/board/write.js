@@ -45,8 +45,8 @@ async function fnSave(mode = 'live') {
         if (!sale.preview) return alert('구매 전 소개를 입력해 주세요.');
         if (!sale.payoutAccount || payoutAccount.disabled) return alert('정산받을 입출금 계좌를 선택해 주세요.');
         const action = mode === 'draft' ? '임시 저장' : mode === 'schedule' ? '예약' : '게시';
-        const price = Number(sale.price).toLocaleString('ko-KR');
-        if (!confirm('유료 게시글을 ' + action + '할까요?\n\n판매가 ' + price + '원\n정산 계좌 끝자리 ' +
+        const price = StudyUI.won(sale.price);
+        if (!confirm('유료 게시글을 ' + action + '할까요?\n\n판매가 ' + price + '\n정산 계좌 끝자리 ' +
                 sale.payoutAccount.slice(-4) + '\n구매 전 소개\n' + sale.preview)) return;
     }
     const terms = JSON.stringify(sale);
@@ -65,7 +65,7 @@ async function fnSave(mode = 'live') {
         if (mode === 'draft') data.append('draft', 'true');
         if (at) data.append('publishAt', at);
         data.append('visibility', selectedVisibility);
-        const response = await fetch('/api/board/write', {
+        const response = await StudyClient.request('/api/board/write', {
             method: 'POST',
             body: data,
             credentials: 'include',

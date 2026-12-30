@@ -1,3 +1,5 @@
+import {createCommentPanel} from './panel.mjs';
+
 const commentPanel = createCommentPanel({
     list: document.getElementById('commentList'),
     input: document.getElementById('comments'),

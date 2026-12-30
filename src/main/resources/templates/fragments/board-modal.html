@@ -2,8 +2,8 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <th:block th:fragment="profileStyles">
   <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-  <link rel="stylesheet" href="/css/follow/modal.css?v=20261218">
-  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261229-photos">
+  <link rel="stylesheet" href="/css/follow/modal.css?v=20261230-components">
+  <link rel="stylesheet" href="/css/member/member-detail.css?v=20261230-paging">
   <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
   <link rel="stylesheet" href="/css/studio/activity.css?v=20261224-studio">
 </th:block>
@@ -28,8 +28,50 @@
   </div>
   <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=true)}"></th:block>
   <script th:replace="~{fragments/board-feed :: editor}"></script>
-  <script src="/js/member/boardModal.js?v=20261229-review"></script>
-  <script th:replace="~{fragments/board-feed :: pager}"></script>
-  <script src="/js/member/profile.js?v=20261223-menu"></script>
+  <th:block th:replace="~{fragments/board-feed :: cardTemplates}"></th:block>
+  <template id="profile-tile-template">
+    <button type="button" class="board-gallery" aria-label="게시글 보기">
+      <span class="post-lock"></span>
+      <img alt="" class="board-gallery-image" loading="lazy">
+    </button>
+  </template>
+  <template id="profile-post-template">
+    <article>
+      <a class="modal-profile" data-profile><img class="modal-profile-img" alt=""><span data-author></span></a>
+      <div class="editDiv">
+        <button type="button" class="btn btn-outline-primary btn-sm" id="modalAddPhotos">사진 추가</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="modalEdit">수정</button>
+        <button type="button" class="btn btn-primary btn-sm" id="modalComplete" style="display: none;">저장</button>
+        <button type="button" class="btn btn-outline-danger btn-sm" id="modalDelete">삭제</button>
+        <div class="visibility-editor">
+          <label th:replace="~{fragments/common :: visibilitySwitch('modalEditVisibility', false, false)}"></label>
+          <div class="visibility-actions">
+            <button type="button" id="modalVisibilitySaveButton" class="btn btn-primary btn-sm">저장</button>
+            <button type="button" id="modalVisibilityCancelButton" class="btn btn-outline-secondary btn-sm">취소</button>
+          </div>
+        </div>
+      </div>
+      <div data-paid></div>
+      <div data-gallery></div>
+      <div class="modal-info">
+        <div class="icon-box">
+          <span data-reaction></span>
+          <button type="button" class="modal-discussion" data-comments aria-label="댓글 보기">
+            <img src="/img/ic_chat_black.png" class="icon" alt="">
+          </button>
+          <span data-tools></span>
+          <a class="btn btn-outline-danger btn-sm report-button">신고</a>
+        </div>
+        <a class="btn btn-outline-primary btn-sm" data-support>작성자 후원하기</a>
+        <button type="button" class="like modal-discussion" data-likes>반응 <span data-like-count></span>개</button>
+        <span class="name" data-author></span>
+        <pre class="modal-content-pre" id="modalContent"></pre>
+        <textarea class="form-control" rows="5" id="modalEditContent" aria-label="게시글 본문" style="display: none;"></textarea>
+        <button type="button" class="comment modal-discussion" data-comments>댓글 <span data-comment-count></span>개 모두 보기</button>
+        <time class="modal-created-date" aria-label="작성 일자"></time>
+      </div>
+    </article>
+  </template>
+  <script type="module" src="/js/member/profile.mjs?v=20261230-shared"></script>
 </th:block>
 </html>
