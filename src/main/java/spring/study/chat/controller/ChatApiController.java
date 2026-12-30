@@ -136,7 +136,7 @@ public class ChatApiController {
     }
 
     @PostMapping("/createRoom")
-    public ResponseEntity<?> createRoom(@RequestParam String name) {
+    public ResponseEntity<?> createRoom(@RequestParam(defaultValue = "") String name) {
         Member member = jwtManager.requireMember();
         return chatApiFacade.createRoom(name, member);
     }

@@ -50,6 +50,8 @@
 .profile1 { grid-column: span 2; }
 .profile2 { grid-row: span 2; }
 .chat-room-list-item .text { min-width: 0; }
+.chat-room-label { display: flex; align-items: center; gap: 8px; }
+.chat-room-size { flex: none; color: var(--text-secondary); font-size: .83rem; font-weight: 500; }
 .chatname, .chat-last-message {
     display: block;
     overflow: hidden;
@@ -58,6 +60,7 @@
 }
 .chatname { color: var(--text-primary); font-weight: 700; }
 .chat-last-message { margin-top: 4px; color: var(--text-secondary); font-size: .91rem; }
+.chat-last-message:empty, .chat-unread-badge[hidden] { display: none; }
 @media (max-width: 576px) {
     .directory-header { padding: 16px 2px 10px; gap: 12px; }
     .chat-room-list-item { padding-left: 4px; gap: 12px; }
@@ -183,16 +186,15 @@ body.chat-conversation .chat-room-container {
 }
 
 .chat-room-participants {
-    flex: 1 1 120px;
+    flex: 1 1 200px;
     min-width: 0;
     max-width: 100%;
     color: var(--text-primary);
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 700;
     line-height: 1.4;
     overflow: hidden;
     text-align: left;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 

@@ -9,13 +9,19 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.H2JpaTest;
+import spring.study.chat.client.ChatChanges;
+import spring.study.chat.controller.ChatRoomDetailsController;
 import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.dto.ChatMessageResponseDto;
 import spring.study.chat.dto.ChatPollRequest;
 import spring.study.chat.dto.ChatPollResponse;
+import spring.study.chat.dto.ChatRoomDetailsResponse;
+import spring.study.chat.dto.ChatRoomNameRequest;
 import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.dto.MobileChatRoomResponse;
@@ -36,6 +42,7 @@ import spring.study.chat.service.ChatPresenceService;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatRoomService;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.notification.service.NotificationService;
@@ -47,6 +54,12 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @H2JpaTest
 @Import({ChatPollService.class, ChatPollVoteService.class, ChatRoomService.class, ChatRoomMemberService.class,
@@ -76,6 +89,7 @@ class ChatRecoveryPersistenceTest {
     @Autowired private ChatPollService polls;
     @Autowired private ChatPollVoteService votes;
     @Autowired private PlatformTransactionManager transactionManager;
+    private final ChatChanges changes = mock(ChatChanges.class);
 
     @Test
     void legacyDirectRoomNamesStayPrivateEvenAfterTheOtherParticipantLeaves() {
@@ -91,6 +105,154 @@ class ChatRecoveryPersistenceTest {
         roomMembers.save(peer, room);
         assertThat(roomMembers.details(room, viewer).name()).isEqualTo(peer.getName());
         assertThat(roomMembers.details(room, viewer).direct()).isTrue();
+    }
+
+    @Test
+    void roomTitleApiPublishesOnlyToIntendedViewersAndReturnsTheEffectiveTitle() throws Exception {
+        Member host = chatMember("host", "01090100001");
+        Member guest = chatMember("guest", "01090100002");
+        ChatRoom room = roomService.createRoom("", 2L);
+        room.setHostId(host.getId());
+        roomMembers.save(host, room);
+        roomMembers.save(guest, room);
+        JwtManager auth = mock(JwtManager.class);
+        when(auth.requireMember()).thenReturn(guest, host, guest);
+        when(auth.getLoginMember()).thenReturn(host, guest);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatRoomDetailsController(auth, roomFacade())).build();
+        String path = "/api/chat/rooms/" + room.getRoomId();
+        mvc.perform(put(path + "/alias").contentType("application/json").content("{\"name\":\"내 모임\"}"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.name").value("내 모임"))
+                .andExpect(jsonPath("$.canRename").value(false)).andExpect(jsonPath("$.participantCount").value(2));
+        verify(changes).personal(guest, room.getRoomId(), "ROOM", null);
+        verifyNoMoreInteractions(changes);
+        mvc.perform(get(path + "/details")).andExpect(jsonPath("$.alias").doesNotExist())
+                .andExpect(jsonPath("$.groupName").value("")).andExpect(jsonPath("$.showParticipantCount").value(false))
+                .andExpect(jsonPath("$.name").value("guest"));
+        mvc.perform(put(path + "/title").contentType("application/json").content("{\"name\":\"스터디\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("스터디"));
+        verify(changes).room(room, host, "ROOM", null);
+        mvc.perform(get(path + "/details")).andExpect(jsonPath("$.name").value("내 모임"))
+                .andExpect(jsonPath("$.groupName").value("스터디"));
+        mvc.perform(put(path + "/title").contentType("application/json").content("{\"name\":\"\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoMoreInteractions(changes);
+    }
+
+    @Test
+    void staleRoomAnnouncementCannotOverwriteANewerTitle() {
+        ChatRoom room = roomService.createRoom("기존 제목", 1L);
+        em.flush();
+        // Simulate a title change after the announcement editor read the room.
+        em.getEntityManager().createQuery("update room r set r.name = :name where r.id = :id")
+                .setParameter("name", "새 제목").setParameter("id", room.getId()).executeUpdate();
+        room.setAnnouncement("새 공지");
+        em.flush();
+        em.clear();
+        ChatRoom updated = roomService.find(room.getRoomId());
+        assertThat(updated.groupName()).isEqualTo("새 제목");
+        assertThat(updated.getAnnouncement()).isEqualTo("새 공지");
+    }
+
+    @Test
+    void directRoomKeepsTheActualPeerWhenAnAdministratorJoinsFirst() {
+        Member me = chatMember("me", "01090100001");
+        Member admin = chatMember("admin", "01090100002");
+        admin.setRole(Role.ADMIN);
+        Member peer = chatMember("peer", "01090100003");
+        ChatRoom room = roomService.createDirectRoom(me, peer);
+        roomMembers.save(me, room);
+        roomMembers.save(admin, room);
+        assertThat(roomMembers.details(room, me).name()).isEqualTo("1대1 대화");
+        roomMembers.save(peer, room);
+        assertThat(roomMembers.directory(me).get(0).title()).isEqualTo("peer");
+        assertThat(roomMembers.details(room, me).name()).isEqualTo("peer");
+    }
+
+    @Test
+    void automaticRoomTitlesUseMembershipOrderInEveryViewAndKeepAllNamesSearchable() {
+        Member viewer = chatMember("viewer", "01090100001");
+        Member last = chatMember("last", "01090100002");
+        Member first = chatMember("zeta", "01090100003");
+        Member second = chatMember("beta", "01090100004");
+        ChatRoom room = roomService.createRoom("", 4L);
+        roomMembers.save(viewer, room);
+        assertThat(roomMembers.details(room, viewer).name()).isEqualTo("나만 남은 채팅방");
+        roomMembers.save(first, room);
+        roomMembers.save(second, room);
+        roomMembers.save(last, room);
+        em.flush();
+        em.clear();
+
+        ChatRoomRow row = roomMembers.directory(viewer).get(0);
+        assertThat(row.title()).isEqualTo("zeta, beta 외 1명");
+        assertThat(row.searchNames()).contains("last").doesNotContain("viewer");
+        assertThat(row.showParticipantCount()).isFalse();
+        ChatRoomDetailsResponse details = roomMembers.details(row.room(), viewer);
+        assertThat(details.name()).isEqualTo(row.title());
+        assertThat(details.direct()).isFalse();
+        assertThat(details.groupName()).isEmpty();
+        assertThat(details.participantCount()).isEqualTo(4);
+        assertThat(MobileChatRoomResponse.from(row, false).name()).isEqualTo(row.title());
+        assertThat(roomService.adminRooms()).extracting(AdminChatRoom::name).containsExactly("단체 채팅방");
+        roomMembers.delete(first, row.room());
+        assertThat(roomMembers.details(row.room(), viewer).name()).isEqualTo("beta, last");
+        roomMembers.save(first, row.room());
+        assertThat(roomMembers.details(row.room(), viewer).name()).isEqualTo("beta, last 외 1명");
+    }
+
+    @Test
+    void aliasesArePrivateAndCanBeClearedIndependentlyOfTheSharedTitle() {
+        Member host = chatMember("host", "01090100001");
+        Member deputy = chatMember("deputy", "01090100002");
+        Member user = chatMember("user", "01090100003");
+        Member guest = chatMember("guest", "01090100004");
+        ChatRoom room = roomService.createRoom("스터디", 3L);
+        room.setHostId(host.getId());
+        room.setDeputyId(deputy.getId());
+        for (Member member : List.of(host, deputy, user)) roomMembers.save(member, room);
+        ChatRoomApiFacade api = roomFacade();
+        String id = room.getRoomId();
+        ChatRoomNameRequest reset = new ChatRoomNameRequest("  ");
+        api.alias(id, user, new ChatRoomNameRequest("  내 모임  "));
+        api.title(id, deputy, new ChatRoomNameRequest("공부방"));
+        em.flush();
+        em.clear();
+
+        ChatRoomRow mine = roomMembers.directory(user).get(0);
+        assertThat(mine.title()).isEqualTo("내 모임");
+        assertThat(mine.searchNames()).contains("내 모임", "공부방", "host", "deputy");
+        assertThat(mine.showParticipantCount()).isTrue();
+        assertThat(MobileChatRoomResponse.from(mine, false).name()).isEqualTo("내 모임");
+        ChatRoomDetailsResponse theirs = roomMembers.details(mine.room(), host);
+        assertThat(theirs.name()).isEqualTo("공부방");
+        assertThat(theirs.canRename()).isTrue();
+        assertThat(theirs.alias()).isNull();
+        assertThat(roomMembers.directory(host).get(0).searchNames()).doesNotContain("내 모임");
+        assertThat(api.alias(id, user, reset).getBody().fields().name()).isEqualTo("공부방");
+        assertThat(api.title(id, host, reset).getBody().fields().name()).isEqualTo("deputy, user");
+        assertThatThrownBy(() -> api.title(id, user, reset)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.alias(id, user, new ChatRoomNameRequest("가".repeat(81))))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.alias(id, guest, reset)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void directRoomsAllowOnlyPersonalNamesEvenWhenTheViewerHasAHostRole() {
+        Member viewer = chatMember("viewer", "01090100001");
+        Member peer = chatMember("peer", "01090100002");
+        ChatRoom room = roomService.createDirectRoom(viewer, peer);
+        room.setHostId(viewer.getId());
+        roomMembers.save(viewer, room);
+        roomMembers.save(peer, room);
+        ChatRoomNameRequest alias = new ChatRoomNameRequest("별명");
+        ChatRoomApiFacade api = roomFacade();
+        ChatRoomDetailsResponse details = api.alias(room.getRoomId(), viewer, alias).getBody().fields();
+        assertThat(details.name()).isEqualTo("별명");
+        assertThat(details.canRename()).isFalse();
+        assertThat(details.showParticipantCount()).isFalse();
+        assertThat(roomMembers.details(room, peer).name()).isEqualTo("viewer");
+        assertThatThrownBy(() -> api.title(room.getRoomId(), viewer, alias)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -350,7 +512,7 @@ class ChatRecoveryPersistenceTest {
 
     private ChatRoomApiFacade roomFacade() {
         return new ChatRoomApiFacade(roomService, roomMembers, null, mock(ChatPresenceService.class),
-                history, mock(NotificationService.class));
+                history, mock(NotificationService.class), changes);
     }
 
     @Test

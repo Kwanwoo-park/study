@@ -17,6 +17,8 @@ import spring.study.chat.dto.ChatMemberSummary;
 import spring.study.chat.dto.ChatMessageEventDto;
 import spring.study.chat.dto.ChatMessageRequestDto;
 import spring.study.chat.dto.ChatMessageResponseDto;
+import spring.study.chat.dto.ChatRoomNameRequest;
+import spring.study.chat.dto.ChatRoomTitle;
 import spring.study.chat.dto.ChatSearchResult;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageDeleteScope;
@@ -166,9 +168,7 @@ public class ChatApiFacade {
 
     @Transactional
     public ResponseEntity<?> createRoom(String name, Member member) {
-        if (name == null || name.isBlank() || name.strip().length() > 80)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "채팅방 이름을 1~80자로 입력해 주세요.");
-        ChatRoom room = roomService.createRoom(name.strip(), 1L);
+        ChatRoom room = roomService.createRoom(new ChatRoomNameRequest(name).normalized(), 1L);
         room.setHostId(member.getId());
 
         roomMemberService.save(member, room);
@@ -202,28 +202,38 @@ public class ChatApiFacade {
         Member second = memberService.findByIdForUpdate(Math.max(member.getId(), peer.getId())).orElseThrow();
         ChatRoom room = roomService.direct(first, second);
         // Recheck after locking the room. Someone may have left since the initial snapshot.
-        Set<Long> participants = room == null ? Set.of() : roomMemberService.lockParticipantIds(room);
+        Map<Long, ChatRoomMember> participants = room == null ? Map.of() : roomMemberService.lockParticipants(room);
         if (room != null && room.getDirectPair() == null) {
-            if (participants.equals(Set.of(first.getId(), second.getId()))) {
+            if (participants.keySet().equals(Set.of(first.getId(), second.getId()))) {
                 room.setDirectPair(ChatRoom.pair(first.getId(), second.getId()));
                 room.setDirectRoom(true);
             } else {
                 room = null;
             }
         }
+        String alias = null;
+        boolean peerPresent = true;
         if (room == null) {
             if (!create) return null;
             room = roomService.createDirectRoom(first, second);
             roomMemberService.save(first, room);
             roomMemberService.save(second, room);
             if(changes!=null) changes.room(room,member,"ROOM",null);
-        } else if (!participants.contains(member.getId())) {
-            // Only the person explicitly opening the thread rejoins.
-            roomMemberService.save(member,room);
-            if(changes!=null) changes.room(room,member,"ROOM",null);
-            room.addCount();
+        } else {
+            peerPresent = participants.containsKey(peer.getId());
+            ChatRoomMember mine = participants.get(member.getId());
+            if (mine == null) {
+                // Only the person explicitly opening the thread rejoins.
+                roomMemberService.save(member,room);
+                if(changes!=null) changes.room(room,member,"ROOM",null);
+                room.addCount();
+            } else {
+                alias = mine.getTitleAlias();
+            }
         }
-        return ApiResponses.ok(Map.of("result", room.getId(), "room", room));
+        Member other = first.getId().equals(member.getId()) ? second : first;
+        String displayName = ChatRoomTitle.direct(alias, peerPresent ? other.getName() : null);
+        return ApiResponses.ok(Map.of("result", room.getId(), "room", room, "displayName", displayName));
     }
 
     public ResponseEntity<?> sendImage(List<MultipartFile> files, String roomId, Member member) {

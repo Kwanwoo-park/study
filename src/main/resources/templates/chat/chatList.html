@@ -1,12 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/chat/chat.css?v=20261221-grove">
+    <th:block th:replace="~{fragments/common :: pageHead('채팅 · Kwanwoo Study')}"></th:block>
+    <link rel="stylesheet" href="/css/chat/chat.css?v=20261230-refresh">
     <link rel="stylesheet" href="/css/chat/client-tools.css">
-    <title>채팅 · Kwanwoo Study</title>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
@@ -18,7 +15,7 @@
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="room-archive" aria-pressed="false" hidden>보관한 채팅</button>
                 <a href="/studio#chat" class="btn btn-outline-secondary btn-sm">고정 · 보관 · 예약 관리</a>
             </div>
-            <input type="search" class="form-control" id="room-filter" aria-label="채팅방 또는 참여자 이름 검색" placeholder="채팅방 또는 참여자 이름으로 검색">
+            <input type="search" class="form-control" id="room-filter" aria-label="별명, 채팅방 이름 또는 참여자 이름 검색" placeholder="별명, 채팅방 이름, 참여자 검색">
         </header>
         <th:block th:replace="~{fragments/chat-directory :: tools}"></th:block>
         <script defer src="/js/chat/organize.js?v=20261230-modules"></script>
@@ -32,10 +29,13 @@
                          th:class="${row.profileClass(index.index)}" alt="">
                 </div>
                 <div class="text">
-                    <strong class="chatname" th:text="${row.title()}"></strong>
-                    <span class="chat-last-message" th:unless="${hiddenPreviews.contains(room.id)}" th:text="${room.lastMessage}"></span>
+                    <div class="chat-room-label">
+                        <strong class="chatname"><span th:text="${row.title()}"></span></strong>
+                        <span class="chat-room-size" th:hidden="${!row.showParticipantCount()}" th:text="|${row.participantCount()}명|"></span>
+                    </div>
+                    <span class="chat-last-message" th:text="${hiddenPreviews.contains(room.id) ? '' : room.lastMessage}"></span>
                 </div>
-                <span class="chat-unread-badge" th:if="${unread > 0}" th:text="${unread > 99 ? '99+' : unread}"></span>
+                <span class="chat-unread-badge" th:hidden="${unread <= 0}" th:text="${unread <= 0 ? '' : (unread > 99 ? '99+' : unread)}"></span>
             </a>
         </div>
         <div class="directory-empty" role="status">

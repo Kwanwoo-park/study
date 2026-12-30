@@ -18,6 +18,27 @@
                 </div>
                 <p id="chat-details-update" class="chat-details-muted" role="status" hidden></p>
                 <p id="room-online" class="chat-details-muted" hidden></p>
+                <details class="chat-tool" name="room-tool" id="chat-details-names" hidden>
+                    <summary>채팅방 이름 설정</summary>
+                    <form id="chat-details-alias-form" autocomplete="off">
+                        <label for="chat-details-alias-input" class="fw-semibold mb-1">나만 보는 별명</label>
+                        <div class="input-group">
+                            <input id="chat-details-alias-input" class="form-control" maxlength="80" placeholder="기본 이름 사용">
+                            <button id="chat-details-alias-save" class="btn btn-primary" aria-label="내 별명 저장">저장</button>
+                        </div>
+                        <p>별명을 지우고 저장하면 기본 이름으로 돌아가요.</p>
+                    </form>
+                    <form id="chat-details-title-form" class="border-top pt-3 mt-3" autocomplete="off" hidden>
+                        <label for="chat-details-title-input" class="fw-semibold mb-1">단체방 공통 제목</label>
+                        <div class="input-group">
+                            <input id="chat-details-title-input" class="form-control" maxlength="80" placeholder="참여자 이름으로 자동 표시">
+                            <button id="chat-details-title-save" class="btn btn-outline-primary" aria-label="공통 제목 저장">저장</button>
+                        </div>
+                        <p>별명을 설정하지 않은 참여자에게 보여요. 비워 두면 참여자 이름으로 표시해요.</p>
+                    </form>
+                    <p id="chat-details-common-name" hidden></p>
+                    <p id="chat-details-name-status" class="chat-details-muted" role="status"></p>
+                </details>
                 <details th:if="${groupRoom}" class="chat-tool" name="room-tool">
                     <summary>채팅방 초대</summary>
                     <p>링크나 코드를 받은 회원은 이 방에 입장할 수 있어요.</p>

@@ -1,3 +1,5 @@
+import {bindRoomTitles} from './room-titles.mjs';
+
 export function bindRoomDetails(window, api, tools) {
     const {document, StudyUI} = window;
     const {room} = api;
@@ -15,6 +17,11 @@ export function bindRoomDetails(window, api, tools) {
     let hideTimer = null;
     const membersRequest = window.StudyClient.latestRead();
     const imagesRequest = window.StudyClient.latestRead();
+    const titles = bindRoomTitles(get, api, (data, saved) => {
+        membersRequest.cancel();
+        renderMembers(data, saved);
+    });
+    let membersTimer;
     let photos = [];
     let nextCursor = null;
     let galleryPreview = false;
@@ -56,7 +63,8 @@ export function bindRoomDetails(window, api, tools) {
 
     function clearDetails() {
         closePreview();
-        membersRequest.cancel();
+        // The same read updates the conversation header after the panel closes.
+        titles.clear();
         imagesRequest.cancel();
         photos = [];
         nextCursor = null;
@@ -66,6 +74,7 @@ export function bindRoomDetails(window, api, tools) {
 
     function accessDenied(error) {
         if (![401, 403, 404].includes(error.status)) return;
+        membersRequest.cancel();
         clearDetails();
         get('member-count').textContent = '';
         more.hidden = true;
@@ -73,38 +82,58 @@ export function bindRoomDetails(window, api, tools) {
         status(imagesStatus, error.message, true);
     }
 
+    function renderMembers(data, saved) {
+        const name = data.name || '채팅방';
+        const size = document.getElementById('chat-room-size');
+        document.getElementById('chat-room-title').textContent = name;
+        size.hidden = !data.showParticipantCount;
+        size.textContent = data.showParticipantCount ? `${data.participantCount}명` : '';
+        for (const id of ['audio-call-start', 'video-call-start']) {
+            document.getElementById(id).hidden = data.participants.length < 2;
+        }
+        if (!opened) return;
+        titles.render(data, saved);
+        get('room-name').textContent = name;
+        members.replaceChildren();
+        get('member-count').textContent = `(${data.participants.length}명)`;
+        for (const member of data.participants) {
+            const row = document.createElement('li');
+            const link = document.createElement('a');
+            link.className = 'chat-details-member';
+            link.href = member.me
+                ? `/member/detail?email=${encodeURIComponent(member.email)}`
+                : `/member/search/detail?email=${encodeURIComponent(member.email)}&source=chat`;
+            const avatar = label((member.name || '?').slice(0, 1), 'chat-details-avatar');
+            const source = safeImageUrl(member.profile);
+            if (source) {
+                const image = document.createElement('img');
+                image.src = source;
+                image.alt = '';
+                image.loading = 'lazy';
+                image.addEventListener('error', () => image.remove());
+                avatar.append(image);
+            }
+            link.append(avatar, label(member.name || '알 수 없는 회원', 'chat-details-member-name'));
+            if (member.me) link.append(label('나', 'chat-details-me'));
+            row.append(link);
+            members.append(row);
+        }
+        status(membersStatus, data.participants.length ? '' : '참여자가 없습니다.');
+    }
+
+    // The account event and the room's enter/leave message describe the same change.
+    function refreshMembers() {
+        window.clearTimeout(membersTimer);
+        membersTimer = window.setTimeout(loadMembers, 100);
+    }
+
     async function loadMembers() {
+        window.clearTimeout(membersTimer);
         const signal = membersRequest.start();
-        status(membersStatus, '참여자를 불러오는 중입니다…');
+        if (opened) status(membersStatus, '참여자를 불러오는 중입니다…');
         try {
             const data = await api.read('/details', signal);
-            if (!opened || signal.aborted) return;
-            members.replaceChildren();
-            get('room-name').textContent = data.name || '채팅방';
-            get('member-count').textContent = `(${data.participants.length}명)`;
-            for (const member of data.participants) {
-                const row = document.createElement('li');
-                const link = document.createElement('a');
-                link.className = 'chat-details-member';
-                link.href = member.me
-                    ? `/member/detail?email=${encodeURIComponent(member.email)}`
-                    : `/member/search/detail?email=${encodeURIComponent(member.email)}&source=chat`;
-                const avatar = label((member.name || '?').slice(0, 1), 'chat-details-avatar');
-                const source = safeImageUrl(member.profile);
-                if (source) {
-                    const image = document.createElement('img');
-                    image.src = source;
-                    image.alt = '';
-                    image.loading = 'lazy';
-                    image.addEventListener('error', () => image.remove());
-                    avatar.append(image);
-                }
-                link.append(avatar, label(member.name || '알 수 없는 회원', 'chat-details-member-name'));
-                if (member.me) link.append(label('나', 'chat-details-me'));
-                row.append(link);
-                members.append(row);
-            }
-            status(membersStatus, data.participants.length ? '' : '참여자가 없습니다.');
+            if (!signal.aborted) renderMembers(data);
         } catch (error) {
             if (!opened || signal.aborted || error.name === 'AbortError') return;
             accessDenied(error);
@@ -262,11 +291,20 @@ export function bindRoomDetails(window, api, tools) {
                 photos = photos.filter(photo => !excludedMessages.has(photo.messageId));
                 renderPhotos();
             }
-        } else if (opened && ['IMAGE', 'ENTER', 'QUIT'].includes(change.type)) {
+        } else if (change.type === 'ENTER' || change.type === 'QUIT') {
+            refreshMembers();
+        } else if (opened && change.type === 'IMAGE') {
             update.textContent = '채팅방에 변경 사항이 있습니다. 새로고침하면 최신 내역을 볼 수 있습니다.';
             update.hidden = false;
-            if (change.type !== 'IMAGE') loadMembers();
         }
     });
-    window.addEventListener('pagehide', close);
+    window.addEventListener('pagehide', () => {
+        window.clearTimeout(membersTimer);
+        membersRequest.cancel();
+        close();
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) refreshMembers();
+    });
+    return refreshMembers;
 }

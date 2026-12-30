@@ -6,8 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import spring.study.chat.dto.AdminChatRoom;
+import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.entity.ChatRoom;
-import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.service.ChatRoomMemberService;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatRoomService;
@@ -15,9 +15,6 @@ import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
-
-import java.util.ArrayList;
-import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -59,27 +56,17 @@ public class ChatViewFacade {
         if (joinedOnly && !participant) return "redirect:/chat/chatList?unavailable=true";
         if (room == null || (!participant && !room.allowsJoin(member))) return "redirect:/chat/chatList";
 
-        List<ChatRoomMember> participants = roomMemberService.find(room);
+        ChatRoomRow row = ChatRoomRow.forViewer(room, member, roomMemberService.find(room), 0, null);
         model.addAttribute("room", room.getRoomId());
         model.addAttribute("member", member.getEmail());
         model.addAttribute("isAdmin", member.getRole() == Role.ADMIN);
         model.addAttribute("flag", !participant);
-        model.addAttribute("participantNames", getParticipantNames(participants, member));
-        model.addAttribute("audioCallAvailable", participants.size() + (participant ? 0 : 1) >= 2);
+        model.addAttribute("roomTitle", row.title());
+        model.addAttribute("participantCount", row.participantCount());
+        model.addAttribute("showParticipantCount", row.showParticipantCount());
+        model.addAttribute("audioCallAvailable", row.participantCount() >= 2);
         model.addAttribute("groupRoom", room.groupName() != null);
 
         return "chat/chatRoom";
-    }
-
-    private List<String> getParticipantNames(List<ChatRoomMember> participants, Member currentMember) {
-        List<String> names = new ArrayList<>(participants.stream()
-                .map(roomMember -> roomMember.getMember().getName())
-                .toList());
-
-        if (!names.contains(currentMember.getName())) {
-            names.add(currentMember.getName());
-        }
-
-        return names;
     }
 }

@@ -1,7 +1,10 @@
 package spring.study.chat.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import spring.study.member.entity.Member;
 
 import java.io.Serializable;
@@ -11,6 +14,7 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Entity
+@DynamicUpdate
 @IdClass(ChatRoomMemberId.class)
 public class ChatRoomMember implements Serializable {
     @Id @JoinColumn(name = "member_id")
@@ -23,6 +27,15 @@ public class ChatRoomMember implements Serializable {
 
     private LocalDateTime lastReadAt;
     private String lastReadId;
+
+    @JsonIgnore
+    @Column(name = "title_alias", length = 80)
+    private String titleAlias;
+
+    @JsonIgnore
+    @CreationTimestamp
+    @Column(name = "joined_at", updatable = false)
+    private LocalDateTime joinedAt;
 
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean pushMuted;

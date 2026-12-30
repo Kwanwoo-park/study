@@ -38,7 +38,7 @@
                 read('client/calls' + (all ? '' : '?roomId=' + encodeURIComponent(get('room').value))),
                 all ? read('rooms').catch(() => null) : null
             ]);
-            const titles = all && new Map((rooms?.list || []).map(room => [room.roomId, room.groupName || room.name]));
+            const titles = all && new Map((rooms?.list || []).map(room => [room.roomId, room.name]));
             list.replaceChildren(...calls.map(call => entry(call, titles)));
             status.textContent = calls.length ? '최근 통화 ' + calls.length + '건' : '통화 기록이 없어요.';
         } catch {

@@ -35,9 +35,12 @@ public class ChatRoomMemberService {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public Set<Long> lockParticipantIds(ChatRoom room) {
-        return chatRoomMemberRepository.lockParticipants(room).stream()
-                .map(c -> c.getMember().getId()).collect(java.util.stream.Collectors.toSet());
+    public Map<Long, ChatRoomMember> lockParticipants(ChatRoom room) {
+        Map<Long, ChatRoomMember> participants = new HashMap<>();
+        for (ChatRoomMember membership : chatRoomMemberRepository.lockParticipants(room)) {
+            participants.put(membership.getMember().getId(), membership);
+        }
+        return participants;
     }
 
     @Transactional(readOnly = true)
@@ -79,7 +82,7 @@ public class ChatRoomMemberService {
 
     @Transactional(readOnly = true)
     public List<ChatRoomRow> directory(Member viewer) {
-        List<ChatRoom> rooms = chatRoomMemberRepository.roomsOf(viewer);
+        List<ChatRoomMemberRepository.DirectoryRoom> rooms = chatRoomMemberRepository.roomsOf(viewer);
         if (rooms.isEmpty()) return List.of();
         return rows(viewer, rooms, chatRoomMemberRepository.unreadByRoom(viewer, ChatMessageStatus.ACTIVE));
     }
@@ -99,26 +102,26 @@ public class ChatRoomMemberService {
         chatRoomMemberRepository.withParticipants(ids).forEach(r -> rooms.put(r.getId(), r));
         return replies.stream().filter(hit -> rooms.containsKey(hit.getRoomKey())).map(hit -> {
             ChatRoom room = rooms.get(hit.getRoomKey());
-            List<Member> people = room.getChatRoomMembers().stream().map(ChatRoomMember::getMember)
-                    .filter(p -> !p.getId().equals(viewer.getId())).sorted(Comparator.comparing(Member::getId)).toList();
-            return new ChatRoomRow(room, people, hit.getUnread(), hit.getMessageId());
+            return ChatRoomRow.forViewer(room, viewer, room.getChatRoomMembers(), hit.getUnread(), hit.getMessageId());
         }).toList();
     }
 
-    private List<ChatRoomRow> rows(Member viewer, List<ChatRoom> rooms,
+    private List<ChatRoomRow> rows(Member viewer, List<ChatRoomMemberRepository.DirectoryRoom> rooms,
                                    List<? extends ChatRoomMemberRepository.RoomUnread> counts) {
         Map<Long, List<Member>> participants = new HashMap<>();
-        for (ChatRoomMember peer : chatRoomMemberRepository.otherParticipants(viewer)) {
-            participants.computeIfAbsent(peer.getRoom().getId(), key -> new ArrayList<>()).add(peer.getMember());
+        for (ChatRoomMemberRepository.DirectoryPeer peer : chatRoomMemberRepository.otherParticipants(viewer)) {
+            participants.computeIfAbsent(peer.getRoomKey(), key -> new ArrayList<>()).add(peer.getParticipant());
         }
         Map<Long, Long> unread = new HashMap<>();
         for (ChatRoomMemberRepository.RoomUnread count : counts) {
             unread.put(count.getRoomKey(), count.getUnread());
         }
 
-        return rooms.stream().map(room -> new ChatRoomRow(room,
-                participants.getOrDefault(room.getId(), List.of()),
-                unread.getOrDefault(room.getId(), 0L))).toList();
+        return rooms.stream().map(mine -> {
+            ChatRoom room = mine.getRoom();
+            return new ChatRoomRow(room, participants.getOrDefault(room.getId(), List.of()),
+                    unread.getOrDefault(room.getId(), 0L), null, mine.getTitleAlias());
+        }).toList();
     }
 
     @Transactional(readOnly = true)
@@ -141,16 +144,15 @@ public class ChatRoomMemberService {
 
     @Transactional(readOnly = true)
     public ChatRoomDetailsResponse details(ChatRoom room, Member viewer) {
-        List<ChatRoomParticipant> members = chatRoomMemberRepository.findByRoomOrderByMember_NameAscMember_IdAsc(room).stream()
+        List<ChatRoomMember> memberships = chatRoomMemberRepository.findByRoomOrderByMember_NameAscMember_IdAsc(room);
+        ChatRoomRow row = ChatRoomRow.forViewer(room, viewer, memberships, 0, null);
+        List<ChatRoomParticipant> members = memberships.stream()
                 .map(ChatRoomMember::getMember)
                 .map(member -> new ChatRoomParticipant(member.getName(), member.getEmail(), member.getProfile(), member.getId().equals(viewer.getId())))
                 .toList();
 
-        boolean direct = room.groupName() == null;
-        String title = direct ? members.stream().filter(person -> !person.me())
-                .map(ChatRoomParticipant::name).filter(name -> name != null && !name.isBlank())
-                .findFirst().orElse("1대1 대화") : room.groupName();
-        return new ChatRoomDetailsResponse(room.getRoomId(), title, members, direct);
+        return new ChatRoomDetailsResponse(room.getRoomId(), row.title(), members, room.groupName() == null,
+                row.alias(), room.groupName(), room.canRename(viewer), row.participantCount(), row.showParticipantCount());
     }
 
     @Transactional

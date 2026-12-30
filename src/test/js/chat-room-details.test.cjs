@@ -7,7 +7,7 @@ const {TemplateElement} = require('./template-fixture.cjs');
 
 class Element extends EventTarget {
     children = [];
-    classList = {add() {}, toggle() {}};
+    classList = {add() {}, remove() {}, toggle() {}};
     set innerHTML(value) { assert.fail('Member names and photo metadata must be rendered as text'); }
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren(...nodes) { this.children = nodes; }
@@ -35,8 +35,8 @@ async function openRoom(reply) {
     Object.assign(window, {
         document: {body: new Element(), getElementById, createElement: () => new Element(), addEventListener() {}},
         clearTimeout, setTimeout,
-        fetch: async path => {
-            const {status = 200, body} = reply(path);
+        fetch: async (path, options) => {
+            const {status = 200, body} = await reply(path, options);
             return {status, ok: status === 200, json: async () => body};
         },
     });
@@ -46,8 +46,72 @@ async function openRoom(reply) {
         await new Promise(setImmediate);
     }
     await click('open');
-    return {element, click, previews};
+    return {element, click, previews, getElementById};
 }
+
+test('private and common names save separately and update the header without discarding another draft', async () => {
+    const requests = [];
+    let room = {...details, canRename: true, groupName: '', name: '민수', participantCount: 2};
+    const {element, getElementById, click} = await openRoom((path, options) => {
+        if (path.endsWith('/images')) return {body: {images: []}};
+        if (options.method === 'PUT') {
+            const {name} = JSON.parse(options.body);
+            requests.push([path, name]);
+            const key = path.endsWith('/alias') ? 'alias' : 'groupName';
+            room = {...room, [key]: name};
+            room.name = room.alias || room.groupName || '민수';
+            room.showParticipantCount = Boolean(room.alias || room.groupName);
+        }
+        return {body: room};
+    });
+    async function submit(key) {
+        element(key + '-form').dispatchEvent(new Event('submit'));
+        await new Promise(setImmediate);
+    }
+    const header = getElementById('chat-room-title');
+    const size = getElementById('chat-room-size');
+    assert.equal(size.hidden, true);
+    assert.equal(element('title-form').hidden, false);
+    element('title-input').value = '주말 모임';
+    element('alias-input').value = '  내가 보는 이름  ';
+    await submit('alias');
+    assert.equal(header.textContent, '내가 보는 이름');
+    assert.equal(size.hidden, false);
+    assert.equal(size.textContent, '2명');
+    await click('refresh');
+    assert.equal(element('title-input').value, '주말 모임');
+    await submit('title');
+    assert.equal(header.textContent, '내가 보는 이름');
+    element('alias-input').value = ' ';
+    await submit('alias');
+    assert.equal(header.textContent, '주말 모임');
+    assert.equal(element('room-name').textContent, '주말 모임');
+    assert.deepEqual(requests, [
+        ['/api/chat/rooms/room-a/alias', '내가 보는 이름'],
+        ['/api/chat/rooms/room-a/title', '주말 모임'],
+        ['/api/chat/rooms/room-a/alias', '']
+    ]);
+    room.canRename = false;
+    await click('refresh');
+    assert.equal(element('title-form').hidden, true);
+    await submit('title');
+    assert.equal(requests.length, 3);
+});
+
+test('closing the details panel while refreshing still updates the room header', async () => {
+    let resolveRead;
+    const {element, getElementById, click} = await openRoom(path => {
+        if (path.endsWith('/images')) return {body: {images: []}};
+        return new Promise(resolve => { resolveRead = resolve; });
+    });
+    await click('close');
+    resolveRead({body: {...details, name: '새 공통 제목', showParticipantCount: true, participantCount: 2}});
+    await new Promise(setImmediate);
+    assert.equal(getElementById('chat-room-title').textContent, '새 공통 제목');
+    assert.equal(getElementById('chat-room-size').textContent, '2명');
+    assert.equal(element('members').children.length, 0);
+    assert.equal(element('names').hidden, true);
+});
 
 test('paginates images without duplicates and opens the shared swipe preview', async () => {
     const older = {id: 20, messageId: 'older', imgSrc: 'https://example.test/older.png'};

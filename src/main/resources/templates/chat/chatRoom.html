@@ -1,14 +1,11 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/chat/chat.css?v=20261229-call-chat">
+    <th:block th:replace="~{fragments/common :: pageHead('채팅방 · Kwanwoo Study')}"></th:block>
+    <link rel="stylesheet" href="/css/chat/chat.css?v=20261230-titles">
     <link rel="stylesheet" href="/css/chat/room-details.css?v=room-polls">
     <link rel="stylesheet" href="/css/chat/search.css?v=20261216-pages">
     <link rel="stylesheet" href="/css/chat/client-tools.css">
-    <title>채팅방 · Kwanwoo Study</title>
 </head>
 <body class="chat-conversation" th:classappend="${isMobile} ? 'mobile-view' : ''">
     <script th:replace="~{fragments/common :: themeScript}"></script>
@@ -18,11 +15,11 @@
     <input type="hidden" id="flag" th:value="${flag}">
     <header class="chat-room-header">
         <th:block th:replace="~{fragments/common :: pageBack('/chat/chatList')}"></th:block>
-        <div class="chat-room-participants">
-                <a id="chat-organize" class="btn btn-sm btn-outline-secondary" th:href="@{/studio(room=${room})} + '#chat'">방 관리</a>
-                <script defer src="/js/chat/organize.js?v=20261230-modules"></script>
-                <span th:each="name, stat : ${participantNames}"
-                      th:text="${name + (stat.last ? '' : ', ')}">참여자</span>
+        <div class="chat-room-label chat-room-participants">
+            <strong class="chatname" id="chat-room-title" th:text="${roomTitle}">채팅방</strong>
+            <span class="chat-room-size" id="chat-room-size" th:hidden="${!showParticipantCount}" th:text="|${participantCount}명|"></span>
+            <a id="chat-organize" class="btn btn-sm btn-outline-secondary flex-shrink-0" th:href="@{/studio(room=${room})} + '#chat'">방 관리</a>
+            <script defer src="/js/chat/organize.js?v=20261230-modules"></script>
         </div>
         <div class="chat-room-header-actions">
             <button type="button" id="chat-search-open" class="chat-details-icon-button chat-search-trigger"
@@ -89,7 +86,7 @@
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <script src="/js/common/image-swipe.js?v=20261230-swipe"></script>
     <script src="/js/chat/image-preview.js"></script>
-    <script src="/js/common/image-upload.js?v=20261116"></script>
+    <script src="/js/common/image-upload.js?v=20261230-board-media"></script>
     <script src="/js/chat/quotes.js"></script>
     <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
@@ -98,8 +95,8 @@
     <script src="/js/chat/resources.js?v=20261221-links"></script>
     <script src="/js/studio/social.js?v=20261229-parity"></script>
     <script src="/js/chat/sender.js?v=20261230-modules"></script>
-    <script type="module" src="/js/chat/room-tools.mjs?v=20261230-modules"></script>
-    <script defer src="/js/chat/chat.js?v=20261230-modules"></script>
+    <script type="module" src="/js/chat/room-tools.mjs?v=20261230-refresh"></script>
+    <script defer src="/js/chat/chat.js?v=20261230-titles"></script>
     <script src="/js/common/push-preference.js?v=20261230-components"></script>
     <script defer src="/js/chat/search.js?v=20261230-modules"></script>
     <script src="/js/common/ringtone.js?v=20261216"></script>

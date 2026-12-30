@@ -237,6 +237,9 @@ class StudioPersistenceTest {
                     ? "모임" : me.getEmail() + " " + other.getEmail()).count(2L).build();
             em.persist(chat);
             if (!"outside".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(me).build());
+            if ("pair".equals(code) || "alone".equals(code)) {
+                em.persist(ChatRoomMember.builder().room(chat).member(stranger).build());
+            }
             if (!"alone".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(other).build());
             if ("outside".equals(code)) em.persist(ChatRoomMember.builder().room(chat).member(stranger).build());
         }
@@ -245,7 +248,7 @@ class StudioPersistenceTest {
 
         List<RoomAccess.Room> rooms = inOneQuery(() -> community.rooms(me));
         assertThat(rooms).extracting(r -> r.id(), r -> r.name()).containsExactlyInAnyOrder(
-                tuple("pair", "other"), tuple("alone", "대화방"), tuple("group", "모임"));
+                tuple("pair", "other"), tuple("alone", "1대1 대화"), tuple("group", "모임"));
     }
 
     private <T> T inOneQuery(Supplier<T> query) {

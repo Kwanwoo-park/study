@@ -3,9 +3,10 @@
     <details class="chat-tool">
         <summary>단체 채팅방 만들기 · 초대로 입장</summary>
         <form id="create-chat-room" class="input-group mb-2">
-            <input class="form-control" name="roomName" aria-label="새 단체 채팅방 이름" placeholder="새 채팅방 이름" maxlength="80" required>
+            <input class="form-control" name="roomName" aria-label="새 단체 채팅방 이름 (선택)" placeholder="채팅방 이름 (선택)" maxlength="80">
             <button class="btn btn-primary" type="submit">만들기</button>
         </form>
+        <p>이름을 비워 두면 참여자 이름으로 표시해요.</p>
         <form id="join-chat-room" class="input-group">
             <input class="form-control" name="invite" aria-label="초대 링크 또는 방 코드" placeholder="초대 링크 또는 방 코드" maxlength="2048" required>
             <button class="btn btn-outline-primary" type="submit">입장</button>
@@ -28,5 +29,5 @@
         <div class="tool-list" id="chat-device-list"></div>
     </details>
     <th:block th:replace="~{chat/callHistory :: history(false)}"></th:block>
-    <script defer src="/js/chat/list.js?v=20261230-modules"></script>
+    <script defer src="/js/chat/list.js?v=20261230-refresh"></script>
 </th:block>

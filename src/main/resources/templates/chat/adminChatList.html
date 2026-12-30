@@ -1,12 +1,9 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
+  <th:block th:replace="~{fragments/common :: pageHead('채팅방 목록 · Kwanwoo Study')}"></th:block>
   <link rel="stylesheet" href="/css/chat/admin-list.css?v=20260918">
   <link rel="stylesheet" href="/css/chat/client-tools.css">
-  <title>채팅방 목록 · Kwanwoo Study</title>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>

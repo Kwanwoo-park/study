@@ -48,10 +48,10 @@ public class SplitBillApiFacade {
         Set<Long> attending = meeting == null ? Set.of() : new HashSet<>(em.createQuery("""
                 select a.member.id from MeetingAttendance a where a.poll=:poll and a.answer='YES'
                 """, Long.class).setParameter("poll", meeting).getResultList());
-        List<Candidate> members = rooms.people(room).stream().filter(p -> p.id() != me.getId())
+        RoomAccess.RoomPeers directory = rooms.peers(room, me);
+        List<Candidate> members = directory.peers().stream().sorted(Comparator.comparing(RoomAccess.Person::name))
                 .map(p -> new Candidate(p.id(), p.name(), attending.contains(p.id()))).toList();
-        return new Room(Objects.requireNonNullElse(room.groupName(), "1:1 채팅방"),
-                meeting == null ? null : meeting.getTitle(), members);
+        return new Room(directory.title(), meeting == null ? null : meeting.getTitle(), members);
     }
 
     private ChatPoll meeting(ChatRoom room, Long id) {

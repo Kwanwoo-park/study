@@ -23,7 +23,7 @@ export function createRoomApi(window) {
 
     async function read(path, signal) {
         try {
-            const value = await json(path, {signal}, '불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.');
+            const value = await json(path, {signal, retryBurst: path === '/details'}, '불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.');
             if (!value) throw new Error('서버 응답을 확인할 수 없습니다. 다시 시도해 주세요.');
             return value;
         } catch (error) {

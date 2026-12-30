@@ -17,6 +17,7 @@ import java.util.Optional;
 
 @Repository
 public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, Long> {
+    @EntityGraph(attributePaths = "member")
     @Transactional(readOnly = true)
     List<ChatRoomMember> findByRoom(ChatRoom room);
 
@@ -46,22 +47,31 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     @Query("update RoomTask t set t.owner=:next, t.revision=t.revision+1 where t.room=:room and t.owner=:leaving and t.done=false")
     void preserveTasks(ChatRoom room, Member leaving, Member next);
 
+    interface DirectoryRoom {
+        ChatRoom getRoom();
+        String getTitleAlias();
+    }
+
     @Query("""
-            select r from ChatRoomMember mine join mine.room r
+            select r as room, mine.titleAlias as titleAlias from ChatRoomMember mine join mine.room r
             where mine.member = :viewer
             order by r.lastChatTime desc nulls last, r.id
             """)
-    List<ChatRoom> roomsOf(@Param("viewer") Member viewer);
+    List<DirectoryRoom> roomsOf(@Param("viewer") Member viewer);
+
+    interface DirectoryPeer {
+        Long getRoomKey();
+        Member getParticipant();
+    }
 
     @Query("""
-            select peer from ChatRoomMember peer
-            join fetch peer.member
-            join fetch peer.room
+            select peer.room.id as roomKey, participant as participant
+            from ChatRoomMember peer join peer.member participant
             where peer.member <> :viewer
               and peer.room in (select mine.room from ChatRoomMember mine where mine.member = :viewer)
-            order by peer.room.id, peer.member.id
+            order by peer.room.id, peer.joinedAt nulls first, peer.member.id
             """)
-    List<ChatRoomMember> otherParticipants(@Param("viewer") Member viewer);
+    List<DirectoryPeer> otherParticipants(@Param("viewer") Member viewer);
 
     @org.springframework.data.jpa.repository.Modifying
     @Query("""

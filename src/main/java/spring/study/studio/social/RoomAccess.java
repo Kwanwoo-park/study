@@ -4,13 +4,16 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import spring.study.chat.dto.ChatRoomTitle;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatMessageStatus;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.member.entity.Member;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 
 import static spring.study.studio.Checks.allowed;
 import static spring.study.studio.Checks.found;
@@ -25,21 +28,37 @@ public class RoomAccess {
     public record Person(long id, String name) {}
     public record Pin(String id, String text) {}
 
-    private record RoomName(ChatRoom room, String peer) {
-        Room display() {
-            String title = room.groupName();
-            return new Room(room.getRoomId(), title != null ? title : Objects.requireNonNullElse(peer, "대화방"));
+    private record RoomName(ChatRoom room, String alias, Long peerId, String legacyEmail, String peer) {}
+
+    private record RoomLabel(String code, String groupName, String alias) {
+        Room display(List<String> peers) {
+            return new Room(code, ChatRoomTitle.resolve(groupName, alias, peers, name -> name));
         }
     }
 
     public List<Room> rooms(Member viewer) {
-        // Keep the first peer in name order, without loading member entities for every direct chat.
-        return em.createQuery("""
-                select r, (select min(peer.member.name) from ChatRoomMember peer
-                           where peer.room = r and peer.member <> :viewer)
+        // Only legacy direct rooms need an email to identify the other party.
+        List<RoomName> rows = em.createQuery("""
+                select r, mine.titleAlias, person.id,
+                    case when r.directPair is null and (r.directRoom is null or r.directRoom = true)
+                        then person.email else null end, person.name
                 from ChatRoomMember mine join mine.room r
-                where mine.member = :viewer order by r.lastChatTime desc, r.id desc
-                """, RoomName.class).setParameter("viewer", viewer).getResultList().stream().map(RoomName::display).toList();
+                left join r.chatRoomMembers peer on peer.member <> :viewer and mine.titleAlias is null
+                    and (r.directRoom is null or r.directRoom = true or r.name = '')
+                left join peer.member person
+                where mine.member = :viewer
+                order by r.lastChatTime desc, r.id desc, peer.joinedAt nulls first, peer.member.id
+                """, RoomName.class).setParameter("viewer", viewer).getResultList();
+        Map<RoomLabel, List<String>> titles = new LinkedHashMap<>();
+        for (RoomName row : rows) {
+            String groupName = row.room().groupName();
+            RoomLabel label = new RoomLabel(row.room().getRoomId(), groupName, row.alias());
+            List<String> names = titles.computeIfAbsent(label, ignored -> new ArrayList<>());
+            if (row.peer() != null && (groupName != null || row.room().belongsToPair(row.peerId(), row.legacyEmail()))) {
+                names.add(row.peer());
+            }
+        }
+        return titles.entrySet().stream().map(entry -> entry.getKey().display(entry.getValue())).toList();
     }
 
     public ChatRoom room(Member viewer, String code) {
@@ -61,6 +80,31 @@ public class RoomAccess {
     public List<Person> people(ChatRoom room) {
         return em.createQuery("select c.member.id, c.member.name from ChatRoomMember c where c.room = :room order by c.member.name", Person.class)
                 .setParameter("room", room).getResultList();
+    }
+
+    public record RoomPeers(String title, List<Person> peers) {}
+
+    public RoomPeers peers(ChatRoom room, Member viewer) {
+        record Participant(long id, String name, String alias, String legacyEmail) {}
+        List<Participant> members = em.createQuery("""
+                select c.member.id, c.member.name, case when c.member = :viewer then c.titleAlias else null end,
+                    case when :legacy = true then c.member.email else null end
+                from ChatRoomMember c where c.room = :room order by c.joinedAt nulls first, c.member.id
+                """, Participant.class).setParameter("viewer", viewer).setParameter("room", room)
+                .setParameter("legacy", room.groupName() == null && room.getDirectPair() == null).getResultList();
+        String alias = null;
+        String directName = null;
+        List<Person> peers = new ArrayList<>();
+        for (Participant member : members) {
+            if (member.id() == viewer.getId()) alias = member.alias();
+            else {
+                peers.add(new Person(member.id(), member.name()));
+                if (room.groupName() == null && room.belongsToPair(member.id(), member.legacyEmail())) directName = member.name();
+            }
+        }
+        String title = room.groupName() == null ? ChatRoomTitle.direct(alias, directName)
+                : ChatRoomTitle.resolve(room.groupName(), alias, peers, Person::name);
+        return new RoomPeers(title, peers);
     }
 
     public Member assignee(ChatRoom room, long id) {

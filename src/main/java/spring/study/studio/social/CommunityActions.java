@@ -26,7 +26,7 @@ public class CommunityActions {
 
     @PutMapping("/rooms/{code}/roles")
     public void delegate(@AuthenticationPrincipal Member me,@PathVariable String code,@RequestBody Delegation edit) {
-        collaboration.delegate(me,code,edit.role(),edit.member());
+        tasks.delegate(me, code, edit.role(), edit.member());
     }
 
     @PatchMapping("/tasks/{id}")

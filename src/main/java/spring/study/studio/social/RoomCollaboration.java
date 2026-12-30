@@ -14,6 +14,7 @@ import spring.study.studio.MemberMark;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import static spring.study.studio.Checks.*;
@@ -85,11 +86,12 @@ public class RoomCollaboration {
         }
     }
 
-    public void delegate(Member me, String code, String role, Long id) {
+    public Optional<ChatRoom> delegate(Member me, String code, String role, Long id) {
         ChatRoom room = access.lock(me, code);
         allowed(room.groupName()!=null && (me.getRole()==spring.study.member.entity.Role.ADMIN || me.getId().equals(room.getHostId())));
         require("HOST".equals(role) || "DEPUTY".equals(role), "역할을 확인해 주세요.");
         if (id != null) access.assignee(room, id);
+        Long previous = "HOST".equals(role) ? room.getHostId() : room.getDeputyId();
         if ("HOST".equals(role)) {
             require(id!=null,"새 방장을 선택해 주세요.");
             room.setHostId(id);
@@ -98,6 +100,7 @@ public class RoomCollaboration {
             require(id==null || !id.equals(room.getHostId()),"방장과 부방장은 다른 회원이어야 합니다.");
             room.setDeputyId(id);
         }
+        return Objects.equals(previous, id) ? Optional.empty() : Optional.of(room);
     }
 
     public record CreatedTask(RoomTask task, Optional<RoomNotice> notice) {}

@@ -5,26 +5,26 @@ import spring.study.member.entity.Member;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
-public record MobileChatRoomResponse(String roomId, String name, String lastMessage, LocalDateTime lastChatTime, long unreadCount, List<ChatMemberSummary> participants, String groupName) {
+public record MobileChatRoomResponse(String roomId, String name, String lastMessage, LocalDateTime lastChatTime,
+                                     long unreadCount, List<ChatMemberSummary> participants, String groupName,
+                                     int participantCount, boolean showParticipantCount) {
     public static MobileChatRoomResponse from(ChatRoom room, List<Member> participants, long unreadCount) {
-        return from(room, participants, unreadCount, false);
+        return from(new ChatRoomRow(room, participants, unreadCount), false);
     }
 
-    public static MobileChatRoomResponse from(ChatRoom room, List<Member> participants, long unreadCount, boolean hidden) {
-        String displayName = room.getName();
-        if (!participants.isEmpty())
-            displayName = participants.stream().map(Member::getName).collect(Collectors.joining(" · "));
-
+    public static MobileChatRoomResponse from(ChatRoomRow row, boolean hidden) {
+        ChatRoom room = row.room();
         return new MobileChatRoomResponse(
                 room.getRoomId(),
-                displayName,
+                row.title(),
                 hidden ? null : room.getLastMessage(),
                 room.getLastChatTime(),
-                unreadCount,
-                participants.stream().map(ChatMemberSummary::from).toList(),
-                room.groupName()
+                row.unreadCount(),
+                row.participants().stream().map(ChatMemberSummary::from).toList(),
+                room.groupName(),
+                row.participantCount(),
+                row.showParticipantCount()
         );
     }
 }

@@ -50,14 +50,14 @@ class PersonalHubFacadeTest {
         TodoResponseDto overdue = new TodoResponseDto(2L, "검토", false, null, null, today.minusDays(1));
         when(todos.findByDueDate(viewer, TodoDueFilter.TODAY, 0, 5)).thenReturn(new PageImpl<>(List.of(due)));
         when(todos.findByDueDate(viewer, TodoDueFilter.OVERDUE, 0, 5)).thenReturn(new PageImpl<>(List.of(overdue)));
-        ChatRoom room = ChatRoom.builder().roomId("room").build();
-        when(rooms.unreadReplies(viewer)).thenReturn(List.of(new ChatRoomRow(room, List.of(), 3, "message")));
+        ChatRoom room = ChatRoom.builder().roomId("room").name("공통 이름").build();
+        when(rooms.unreadReplies(viewer)).thenReturn(List.of(new ChatRoomRow(room, List.of(), 3, "message", "내 모임")));
         when(memos.recent(viewer)).thenReturn(List.of(memo));
 
         assertThat(hub.load(viewer, "  ")).containsExactly(
                 new HubSection("오늘 할 일", List.of(new Item("TODAY", 1L, "발표", "2026-12-18"))),
                 new HubSection("기한이 지난 할 일", List.of(new Item("OVERDUE", 2L, "검토", "2026-12-17"))),
-                new HubSection("내 메시지에 온 답장", List.of(new Item("CHAT", "room", "채팅방", "3건", "message"))),
+                new HubSection("내 메시지에 온 답장", List.of(new Item("CHAT", "room", "내 모임", "3건", "message"))),
                 new HubSection("최근 편집한 메모", List.of(new Item("MEMO", 4L, "회의", "요약"))));
         verifyNoInteractions(boards);
     }

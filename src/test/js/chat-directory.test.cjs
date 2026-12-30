@@ -2,6 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
+const {withCore} = require('./chat-room-fixture.cjs');
 
 test('filtering and clearing the chat directory leave archived rooms hidden', () => {
     const filter = new EventTarget();
@@ -15,12 +16,12 @@ test('filtering and clearing the chat directory leave archived rooms hidden', ()
         };
         return row;
     });
-    const document = {
+    const document = Object.assign(new EventTarget(), {
         getElementById: () => filter,
         querySelectorAll: () => rows,
         querySelector: () => ({})
-    };
-    vm.runInNewContext(readFileSync('src/main/resources/static/js/chat/list.js', 'utf8'), {window, document});
+    });
+    vm.runInContext(readFileSync('src/main/resources/static/js/chat/list.js', 'utf8'), withCore({window, document}));
 
     filter.value = ' team ';
     window.dispatchEvent(new Event('pageshow'));
@@ -38,6 +39,56 @@ test('filtering and clearing the chat directory leave archived rooms hidden', ()
     assert.equal(rows[2].hidden, true);
 });
 
+test('returning to the directory refreshes labels and search once without resetting pins or archives', async () => {
+    const filter = Object.assign(new EventTarget(), {value: '주말'});
+    const title = {textContent: '원래 이름'};
+    const elements = {
+        '.chatname': {get textContent() { return '고정 · ' + title.textContent; }},
+        '.chatname span': title, '.chat-room-size': {}, '.chat-unread-badge': {},
+        '.chat-room-list-item': {classList: {toggle() {}}}, '.chat-last-message': {textContent: '기존 메시지'}
+    };
+    const row = {
+        dataset: {roomCode: 'group', participants: '기존 멤버'}, hidden: true,
+        querySelector: name => elements[name],
+        classList: {toggle(key, value) { row.filtered = value; }}
+    };
+    const document = Object.assign(new EventTarget(), {
+        getElementById: () => filter, querySelectorAll: () => [row], querySelector: () => ({})
+    });
+    const timers = new Set();
+    const window = Object.assign(new EventTarget(), {
+        setTimeout(callback) { timers.add(callback); return callback; },
+        clearTimeout(callback) { timers.delete(callback); }
+    });
+    const requests = [];
+    const fetch = async path => {
+        requests.push(path);
+        return Response.json({list: [{
+            roomId: 'group', name: '내 별명', groupName: '주말 모임', showParticipantCount: true, participantCount: 4,
+            participants: [{name: '소연'}, {name: '재민'}, {name: '다현'}], lastMessage: null, unreadCount: 0
+        }]});
+    };
+    vm.runInContext(readFileSync('src/main/resources/static/js/chat/list.js', 'utf8'), withCore({window, document, fetch}));
+    window.dispatchEvent(new Event('pageshow'));
+    assert.equal(row.filtered, true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+    assert.equal(timers.size, 1);
+    await [...timers][0]();
+    assert.deepEqual(requests, ['/api/chat/rooms']);
+    assert.equal(filter.value, '주말');
+    assert.equal(row.filtered, false);
+    assert.equal(row.hidden, true);
+    assert.equal(elements['.chatname'].textContent, '고정 · 내 별명');
+    assert.equal(elements['.chat-room-size'].textContent, '4명');
+    assert.equal(elements['.chat-last-message'].textContent, '');
+    assert.equal(elements['.chat-unread-badge'].hidden, true);
+    filter.value = '다현';
+    filter.dispatchEvent(new Event('input'));
+    assert.equal(row.filtered, false);
+});
+
 test('only a room code or a same-origin room invitation can navigate to the chat', () => {
     const nodes = {};
     const get = key => nodes[key] ??= new EventTarget();
@@ -45,7 +96,7 @@ test('only a room code or a same-origin room invitation can navigate to the chat
     const window = Object.assign(new EventTarget(), {
         location: {origin: 'https://example.test', assign: url => opened.push(url)}
     });
-    const document = {getElementById: get, querySelectorAll: () => [], querySelector: () => ({})};
+    const document = {getElementById: id => id === 'room-filter' ? null : get(id), querySelectorAll: () => [], querySelector: () => ({})};
     vm.runInNewContext(readFileSync('src/main/resources/static/js/chat/list.js', 'utf8'), {window, document, URL});
     const form = get('join-chat-room');
     for (const value of ['https://other.test/chat/chatRoom?roomId=code', 'a&roomId=b', 'abc-123',
@@ -54,6 +105,27 @@ test('only a room code or a same-origin room invitation can navigate to the chat
         form.dispatchEvent(new Event('submit'));
     }
     assert.deepEqual(opened, ['/chat/chatRoom?roomId=abc-123', '/chat/chatRoom?roomId=team']);
+});
+
+test('an empty title creates a group with automatic naming', async () => {
+    const nodes = {};
+    const get = key => nodes[key] ??= new EventTarget();
+    const opened = [];
+    const window = Object.assign(new EventTarget(), {location: {assign: url => opened.push(url)}});
+    const document = {getElementById: id => id === 'room-filter' ? null : get(id), querySelectorAll: () => [], querySelector: () => ({})};
+    const requests = [];
+    const StudyClient = {async json(path, options) {
+        requests.push([path, options.method]);
+        return {roomId: 'group'};
+    }};
+    vm.runInNewContext(readFileSync('src/main/resources/static/js/chat/list.js', 'utf8'), {window, document, StudyClient});
+    const form = get('create-chat-room');
+    form.elements = {roomName: {value: '   '}};
+    form.querySelector = () => ({});
+    form.dispatchEvent(new Event('submit'));
+    await new Promise(setImmediate);
+    assert.deepEqual(requests, [['/api/chat/createRoom?name=', 'POST']]);
+    assert.deepEqual(opened, ['/chat/chatRoom?roomId=group']);
 });
 
 test('the archive toggle scopes the existing room and participant search', async () => {

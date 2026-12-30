@@ -82,10 +82,16 @@ class CollaborationPersistenceTest {
         Object first = ((Map<?,?>)facade.createRoom(request(b),a).getBody()).get("room");
         String code = ((ChatRoom)first).getRoomId();
         assertThat(code).isNotEqualTo(group.getRoomId());
+        tx.write(() -> {
+            ms.requireMembership(a, rs.findForUpdate(code)).setTitleAlias("내 별명");
+            return null;
+        });
+        assertThat(((Map<?, ?>) facade.createRoom(request(b), a).getBody()).get("displayName")).isEqualTo("내 별명");
+        assertThat(((Map<?, ?>) facade.createRoom(request(a), b).getBody()).get("displayName")).isEqualTo(a.getName());
         tx.write(()->{ChatRoom room = rs.findForUpdate(code);ms.delete(a,room);room.subCount();return null;});
-        facade.createRoom(request(a),b);
+        assertThat(((Map<?, ?>) facade.createRoom(request(a), b).getBody()).get("displayName")).isEqualTo("1대1 대화");
         assertThat(ms.exist(a,rs.find(code))).isFalse();
-        facade.createRoom(request(b),a);
+        assertThat(((Map<?, ?>) facade.createRoom(request(b), a).getBody()).get("displayName")).isEqualTo(b.getName());
         assertThat(ms.exist(a,rs.find(code))).isTrue();
         assertThat(rs.find(code).getCount()).isEqualTo(2);
         assertThat(ms.directory(a)).hasSize(2);
@@ -127,7 +133,9 @@ class CollaborationPersistenceTest {
             for (Member member : List.of(host,fallback,deputy)) ms.save(member,room);
             return room.getRoomId();
         });
-        collab.delegate(host,code,"DEPUTY",deputy.getId());
+        collaboration.delegate(host, code, "DEPUTY", deputy.getId());
+        collaboration.delegate(host, code, "DEPUTY", deputy.getId());
+        verify(changes).room(eq(rs.find(code)), eq(host), eq("ROOM"), isNull());
         collaboration.createTask(host,code,new TaskEdit("read",host.getId(),null));
         tx.write(()->{ms.delete(host,rs.findForUpdate(code));return null;});
         RoomCollaboration.Details details = collab.detail(deputy,code);

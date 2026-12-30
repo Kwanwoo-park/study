@@ -3,7 +3,7 @@
     const rows = document.querySelectorAll('[data-room-code]');
     const message = document.querySelector('.directory-empty p');
 
-    function filterByParticipant() {
+    function filterRooms() {
         const query = filter.value.trim().toLocaleLowerCase();
         for (const row of rows) {
             const name = (row.querySelector('.chatname').textContent + ' ' + (row.dataset?.participants || '')).toLocaleLowerCase();
@@ -14,8 +14,56 @@
     }
 
     if (filter) {
-        filter.addEventListener('input', filterByParticipant);
-        window.addEventListener('pageshow', filterByParticipant);
+        const read = StudyClient.latestRead();
+        let timer, nextRead = 0;
+        const refresh = async () => {
+            if (document.hidden) return;
+            nextRead = Date.now() + 2000;
+            const signal = read.start();
+            try {
+                const data = await StudyClient.getJson('/api/chat/rooms', {cache: 'no-store', redirect: 'error', signal});
+                if (signal.aborted) return;
+                const rooms = new Map(data.list.map(room => [room.roomId, room]));
+                // A change in our own memberships needs fresh room links and organizer settings.
+                if (rooms.size !== rows.length || [...rows].some(row => !rooms.has(row.dataset.roomCode))) {
+                    window.location.reload();
+                    return;
+                }
+                for (const row of rows) {
+                    const room = rooms.get(row.dataset.roomCode);
+                    // Only replace the title. The organizer owns its pinned prefix and archive state.
+                    row.querySelector('.chatname span').textContent = room.name;
+                    const count = row.querySelector('.chat-room-size');
+                    count.hidden = !room.showParticipantCount;
+                    count.textContent = count.hidden ? '' : room.participantCount + '명';
+                    row.dataset.participants = [room.groupName, ...room.participants.map(peer => peer.name)]
+                        .filter(Boolean).join(' ');
+                    row.querySelector('.chat-last-message').textContent = room.lastMessage || '';
+                    const unread = room.unreadCount;
+                    row.querySelector('.chat-room-list-item').classList.toggle('has-unread', unread > 0);
+                    const badge = row.querySelector('.chat-unread-badge');
+                    badge.hidden = !(unread > 0);
+                    badge.textContent = badge.hidden ? '' : unread > 99 ? '99+' : String(unread);
+                }
+                filterRooms();
+            } catch { /* Keep the rendered directory available offline. */ }
+            finally { read.finish(signal); }
+        };
+        function queueRefresh() {
+            window.clearTimeout(timer);
+            if (!document.hidden) timer = window.setTimeout(refresh, Math.max(150, nextRead - Date.now()));
+        }
+        filter.addEventListener('input', filterRooms);
+        document.addEventListener('visibilitychange', queueRefresh);
+        window.addEventListener('focus', queueRefresh);
+        window.addEventListener('pagehide', () => {
+            window.clearTimeout(timer);
+            read.cancel();
+        });
+        window.addEventListener('pageshow', event => {
+            filterRooms();
+            if (event.persisted) queueRefresh();
+        });
     }
 
     const create = document.getElementById('create-chat-room');
@@ -34,10 +82,6 @@
         const name = create.elements.roomName.value.trim();
         const button = create.querySelector('button');
         if (button.disabled) return;
-        if (!name) {
-            status.textContent = '채팅방 이름을 입력해 주세요.';
-            return;
-        }
         button.disabled = true;
         status.textContent = '채팅방을 만들고 있어요.';
         try {

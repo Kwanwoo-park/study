@@ -40,8 +40,7 @@ public class RoomPlanner {
     public List<Room> list(Member owner, List<ChatRoomRow> directory) {
         HashMap<Long, String> names = new HashMap<>();
         for (ChatRoomRow row : directory) {
-            String title = row.room().groupName();
-            names.put(row.room().getId(), title == null || title.isBlank() ? row.previewName() : title);
+            names.put(row.room().getId(), row.title());
         }
         HashMap<Long, ChatMessage> notices = new HashMap<>();
         for (ChatMessage message : em.createQuery("""

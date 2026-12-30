@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ValueConstants;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import spring.study.admin.controller.AdminApiController;
 import spring.study.chat.controller.ChatApiController;
+import spring.study.chat.controller.ChatRoomDetailsController;
 import spring.study.common.web.ApiResponses;
 import spring.study.jwt.controller.DeviceSessionController;
 import spring.study.jwt.controller.MobileAuthController;
@@ -103,7 +104,7 @@ class MobileContractTest {
                 mock(spring.study.organizer.OrganizerController.class),
                 mock(PersonalHubController.class), mock(RecommendationController.class), mock(DeviceSessionController.class),
                 mock(spring.study.chat.client.ClientController.class), mock(spring.study.chat.client.ChatFiles.class),
-                mock(MobilePushController.class), mock(ChatApiController.class)).build();
+                mock(MobilePushController.class), mock(ChatApiController.class), mock(ChatRoomDetailsController.class)).build();
         RequestMappingHandlerMapping mappings = mvc.getDispatcherServlet()
                 .getWebApplicationContext().getBean(RequestMappingHandlerMapping.class);
         // The HTML and native catalogs share the path and HTTP method but have different query parameters.

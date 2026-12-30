@@ -61,8 +61,7 @@ public class PersonalHubApiFacade {
     }
 
     private static Item replyItem(ChatRoomRow row) {
-        String name = row.previewName();
-        return new Item("CHAT", row.room().getRoomId(), name.isBlank() ? "채팅방" : name,
+        return new Item("CHAT", row.room().getRoomId(), row.title(),
                 row.unreadCount() + "건", row.firstReplyId());
     }
 

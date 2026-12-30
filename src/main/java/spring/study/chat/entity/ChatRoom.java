@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.data.annotation.LastModifiedDate;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -19,6 +20,7 @@ import java.util.regex.Pattern;
 @Getter
 @Setter
 @Entity(name = "room")
+@DynamicUpdate
 public class ChatRoom implements Serializable {
     private static final Pattern LEGACY_DIRECT_NAME = Pattern.compile("[^\\s@]+@[^\\s@]+ [^\\s@]+@[^\\s@]+");
 
@@ -103,24 +105,44 @@ public class ChatRoom implements Serializable {
     }
 
     public boolean allowsJoin(Member member) {
-        if (member.getRole() == Role.ADMIN || !directChat()) return true;
-        if (directPair != null)
-            return directPair.startsWith(member.getId() + ":") || directPair.endsWith(":" + member.getId());
+        return member.getRole() == Role.ADMIN || !directChat() || belongsToPair(member.getId(), member.getEmail());
+    }
+
+    // An administrator joining a direct chat does not become the other party.
+    public boolean belongsToPair(Long id, String email) {
+        if (directPair != null) return directPair.startsWith(id + ":") || directPair.endsWith(":" + id);
         // Keep invitation links issued before pair IDs were introduced.
-        return name.startsWith(member.getEmail() + " ") || name.endsWith(" " + member.getEmail());
+        return email != null && (name.startsWith(email + " ") || name.endsWith(" " + email));
     }
 
     public boolean canManage(Member participant) {
         return participant.getRole() == Role.ADMIN || participant.getId().equals(hostId) || participant.getId().equals(deputyId);
     }
 
+    public boolean canRename(Member participant) {
+        return !directChat() && (participant.getId().equals(hostId) || participant.getId().equals(deputyId));
+    }
+
+    public void renameGroup(String title) {
+        if (directChat()) throw new IllegalStateException("1대1 대화에는 공통 제목이 없습니다.");
+        // Explicitly mark legacy groups before a new name can affect legacy pair detection.
+        directRoom = false;
+        name = title;
+    }
+
+    // null identifies a direct room. An empty group title uses participant names.
     public String groupName() {
         return directChat() ? null : name;
     }
 
     // Legacy direct rooms store both addresses in the field used for lookup only.
     public String getName() {
-        return directChat() ? "1대1 대화" : name;
+        return publicName(directRoom, name);
+    }
+
+    public static String publicName(Boolean directRoom, String name) {
+        if (isDirect(directRoom, name)) return "1대1 대화";
+        return name == null || name.isBlank() ? "단체 채팅방" : name;
     }
 
     private boolean directChat() {

@@ -3,6 +3,7 @@ package spring.study.studio.facade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.chat.client.ChatChanges;
 import spring.study.member.entity.Member;
 import spring.study.notification.service.NotificationService;
 import spring.study.studio.social.TaskChange;
@@ -20,6 +21,12 @@ public class CollaborationFacade {
     private final Meetings meetings;
     private final RoomCollaboration tasks;
     private final NotificationService notifications;
+    private final ChatChanges changes;
+
+    public void delegate(Member actor, String code, String role, Long memberId) {
+        tasks.delegate(actor, code, role, memberId)
+                .ifPresent(room -> changes.room(room, actor, "ROOM", null));
+    }
 
     public void createTask(Member owner, String room, TaskEdit edit) {
         tasks.create(owner, room, edit).ifPresent(this::send);

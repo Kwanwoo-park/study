@@ -39,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import spring.study.admin.controller.AdminApiController;
 import spring.study.admin.facade.AdminApiFacade;
+import spring.study.admin.facade.AdminDashboardApiFacade;
 import spring.study.chat.controller.ChatViewController;
 import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.facade.ChatViewFacade;
@@ -46,6 +47,7 @@ import spring.study.chat.service.ChatRoomService;
 import spring.study.common.component.GlobalExceptionHandler;
 import spring.study.common.facade.CommonApiFacade;
 import spring.study.common.service.JwtManager;
+import spring.study.common.web.ApiResponses;
 import spring.study.jwt.controller.MobileAuthController;
 import spring.study.jwt.facade.MobileAuthApiFacade;
 import spring.study.member.dto.MemberSearchResponseDto;
@@ -81,6 +83,7 @@ class MobileDirectoryTest {
     @Mock private BoardService boards;
     @Mock private RooftopRoom rooftop;
     @InjectMocks private MobileReadApiFacade reads;
+    @Mock private AdminDashboardApiFacade dashboard;
     @InjectMocks private AdminApiFacade admin;
     @InjectMocks private ChatViewFacade chatPage;
     @InjectMocks private MobileAuthApiFacade mobileAuth;
@@ -91,7 +94,7 @@ class MobileDirectoryTest {
         CommonApiFacade common = new CommonApiFacade();
         mvc = MockMvcBuilders.standaloneSetup(
                 new AccountApiController(auth, accountApiFacade),
-                new AdminApiController(auth, common, admin, null, null, null, null, null, null),
+                new AdminApiController(auth, common, admin, null, null, null, null, null, null, dashboard),
                 new ChatApiController(auth, common, chat, null, null, null, null),
                 new ChatViewController(chatPage), new MobileAuthController(mobileAuth, auth),
                 new MemberApiController(auth, common, memberApiFacade, null),
@@ -180,6 +183,16 @@ class MobileDirectoryTest {
     }
 
     @Test
+    void groupRoomCanBeCreatedWithoutAnExplicitTitle() throws Exception {
+        ChatRoom room = ChatRoom.builder().id(42L).roomId("auto").name("").count(1L).build();
+        when(auth.getLoginMember()).thenReturn(viewer);
+        when(rooms.createRoom("", 1L)).thenReturn(room);
+        mvc.perform(post("/api/chat/createRoom")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomId").value("auto"));
+        verify(membership).save(viewer, room);
+    }
+
+    @Test
     void createGroupRoomReturnsPublicRoomIdAlongsideNumericResult() throws Exception {
         ChatRoom room = ChatRoom.builder().id(17L).roomId("4acd2014-cd5c-4212-b691-c1cb083ae558").name("모임").count(1L).build();
         when(auth.getLoginMember()).thenReturn(viewer);
@@ -207,6 +220,24 @@ class MobileDirectoryTest {
         mvc.perform(get(online)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("잘못된 접근입니다"));
         verify(auth).logout();
+    }
+
+    @Test
+    void dashboardRequiresAdminAndServesOnlyTheSummary() throws Exception {
+        String path = "/api/admin/dashboard";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        when(auth.getLoginMember()).thenReturn(viewer);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(dashboard);
+
+        when(auth.getLoginMember()).thenReturn(Member.builder().role(Role.ADMIN).build());
+        when(dashboard.dashboard()).thenReturn(ApiResponses.object(
+                new AdminDashboardApiFacade.Snapshot(0, 0, 3L, 1, List.of(), List.of())));
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().json("""
+                        {"result":10,"unacknowledged":0,"pendingReports":0,"loginLocks":3,"failedJobs":1,
+                         "reports":[],"incidents":[]}
+                        """, JsonCompareMode.STRICT));
     }
 
     @Test

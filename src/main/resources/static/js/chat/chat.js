@@ -100,8 +100,11 @@ const roomMembership = prepareRoom();
 
 function applyAccountChange(event, replay) {
     const id = event.id;
-    if (event.action === 'RESET') return loadHistory({reset: true});
-    if (event.action === 'ROOM' && replay) return refreshCallAvailability();
+    if (event.action === 'RESET' || event.action === 'ROOM') {
+        window.chatRoomTools?.refreshMembers();
+        if (event.action === 'RESET') return loadHistory({reset: true});
+        return;
+    }
     if (event.action === 'LEFT' && event.mine) {
         window.location.replace('/chat/chatList');
         return;
@@ -149,7 +152,7 @@ function prepareRoom() {
             document.getElementById('audio-call-start').disabled = false;
             document.getElementById('video-call-start').disabled = false;
             connectChatSocket();
-            refreshCallAvailability();
+            window.chatRoomTools?.refreshMembers();
         }
         return joined;
     });
@@ -251,7 +254,6 @@ function deactivateChatPresence() {
 
 function onMessageReceived(e) {
     const json = JSON.parse(e.body);
-    if (json.type === 'ENTER' || json.type === 'QUIT') refreshCallAvailability();
 
     if (json.action === 'POLL_UPDATED') {
         window.dispatchEvent(new Event('chat:polls-updated'));
@@ -264,20 +266,6 @@ function onMessageReceived(e) {
 
     fnDraw(json)
     window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: {roomId, type: json.type}}));
-}
-
-let membershipVersion = 0;
-async function refreshCallAvailability() {
-    const version = ++membershipVersion;
-    try {
-        const response = await fetchRead('/api/chat/rooms/' + encodeURIComponent(roomId) + '/details');
-        if (!response.ok) return;
-        const details = await response.json();
-        if (version !== membershipVersion) return;
-        for (const id of ['audio-call-start', 'video-call-start']) {
-            document.getElementById(id).hidden = details.participants.length < 2;
-        }
-    } catch { /* Keep the last known membership until the next refresh. */ }
 }
 
 async function loadHistory({previous = false, reset = false} = {}) {
