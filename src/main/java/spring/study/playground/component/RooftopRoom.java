@@ -17,6 +17,7 @@ public class RooftopRoom {
     public static final int CAPACITY = 8;
     private static final double WALK_SPEED = 4.4;
     private static final double BENCH_EXIT = .85;
+    private static final Set<String> GESTURES = Set.of("wave", "clap", "dance", "sit");
     private final Map<String, Player> players = new LinkedHashMap<>();
     private final Map<Long, AvatarPosition> pendingPositions = new HashMap<>();
     private final List<Line> pendingChat = new ArrayList<>();
@@ -185,17 +186,20 @@ public class RooftopRoom {
         rosterChanged = true;
     }
 
-    synchronized void wave(String connection, long now) { gesture(connection,"wave",now); }
+    synchronized void wave(String connection, long now) {
+        gesture(connection, "wave", now);
+    }
 
-    synchronized void gesture(String connection,String value,long now) {
-        if (!java.util.Set.of("wave","clap","dance","sit").contains(value)) throw new IllegalArgumentException("지원하지 않는 동작입니다.");
-        Player p = players.get(connection);
-        if (p != null) {
-            p.gesture=value;
-            p.waveUntil = now + ("wave".equals(value)?1600:3800);
-            p.waving = true;
-            rosterChanged = true;
-        }
+    synchronized void gesture(String connection, String value, long now) {
+        if (!GESTURES.contains(value))
+            throw new IllegalArgumentException("지원하지 않는 동작입니다.");
+
+        Player player = players.get(connection);
+        if (player == null) return;
+        player.gesture = value;
+        player.waveUntil = now + ("wave".equals(value) ? 1600 : 3800);
+        player.waving = true;
+        rosterChanged = true;
     }
 
     synchronized void customize(String connection, AvatarProfile avatar) {
@@ -417,25 +421,8 @@ public class RooftopRoom {
     }
 
     private void advance(Player p, long now, double dt) {
-        if (p.waving && now >= p.waveUntil) {
-            p.waving = false;
-            p.gesture=null;
-            rosterChanged = true;
-        }
-        double oldX = p.x;
-        double oldZ = p.z;
-        if (now <= p.inputUntil && (p.dx != 0 || p.dz != 0)) {
-            double x = p.x + p.dx * WALK_SPEED * dt;
-            double z = p.z + p.dz * WALK_SPEED * dt;
-            if (GARDEN.walkable(x, p.z)) p.x = x;
-            if (GARDEN.walkable(p.x, z)) p.z = z;
-            double angle = Math.atan2(p.dx, p.dz);
-            if (angle != p.angle) rosterChanged = true;
-            p.angle = angle;
-        }
-        boolean moving = p.x != oldX || p.z != oldZ;
-        if (moving || moving != p.walking) rosterChanged = true;
-        p.walking = moving;
+        if (p.endGesture(now)) rosterChanged = true;
+        if (p.walk(now, dt)) rosterChanged = true;
         int pad = GARDEN.padAt(p.x, p.z);
         if (pad >= 0 && p.pad != pad) lights.step(pad, now);
         p.pad = pad;
@@ -480,6 +467,29 @@ public class RooftopRoom {
             this.avatar = avatar;
             // The admission profile owns the element, never an outfit update.
             this.element = avatar.element() == null ? BattleElement.random() : avatar.element();
+        }
+
+        boolean endGesture(long now) {
+            if (!waving || now < waveUntil) return false;
+            waving = false;
+            gesture = null;
+            return true;
+        }
+
+        boolean walk(long now, double dt) {
+            boolean wasWalking = walking;
+            double oldX = x;
+            double oldZ = z;
+            double oldAngle = angle;
+            if (now <= inputUntil && (dx != 0 || dz != 0)) {
+                double nextX = x + dx * WALK_SPEED * dt;
+                double nextZ = z + dz * WALK_SPEED * dt;
+                if (GARDEN.walkable(nextX, z)) x = nextX;
+                if (GARDEN.walkable(x, nextZ)) z = nextZ;
+                angle = Math.atan2(dx, dz);
+            }
+            walking = x != oldX || z != oldZ;
+            return walking || wasWalking || angle != oldAngle;
         }
 
         AvatarPosition position() {

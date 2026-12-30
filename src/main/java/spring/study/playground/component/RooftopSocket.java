@@ -42,6 +42,8 @@ public class RooftopSocket extends TextWebSocketHandler {
     private static final CloseStatus IP_BLOCKED = new CloseStatus(4004, "IP blocked");
     private static final int ACTION_BYTES = 2048;
     private static final int SIGNAL_BYTES = 32 * 1024;
+    private static final Set<String> VOICE_ACTIONS = Set.of("voiceJoin", "voiceLeave", "voiceSignal");
+    private static final Set<String> PAUSED_ACTIONS = Set.of("chat", "wear", "savePreset", "lights", "battle");
     private final RooftopAccess access;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private spring.study.studio.ops.Maintenance maintenance;
@@ -113,8 +115,7 @@ public class RooftopSocket extends TextWebSocketHandler {
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws IOException {
-        String id = session.getId();
-        Client client = clients.get(id);
+        Client client = clients.get(session.getId());
         if (client == null || !client.ready) return;
         long now = now();
         if (!client.allowFrame(now)) {
@@ -125,30 +126,21 @@ public class RooftopSocket extends TextWebSocketHandler {
         try {
             JsonNode data = mapper.readTree(message.getPayload());
             String type = field(data, "type");
-            if (maintenance!=null && maintenance.current().active() &&
-                    java.util.Set.of("chat","wear","savePreset","lights","battle").contains(type))
+            if (maintenance != null && maintenance.current().active() && PAUSED_ACTIONS.contains(type))
                 throw new IllegalStateException("점검 중입니다. 종료 후 다시 시도해 주세요.");
             if (!"voiceSignal".equals(type) && message.getPayloadLength() > ACTION_BYTES) {
                 close(client, CloseStatus.TOO_BIG_TO_PROCESS);
                 return;
             }
-            if (type.equals("voiceJoin") || type.equals("voiceLeave") || type.equals("voiceSignal")) {
+            errorType = switch (type) {
+                case "history" -> "historyError";
+                case "battle" -> "battleError";
+                default -> "error";
+            };
+            if (VOICE_ACTIONS.contains(type)) {
                 handleVoice(client, type, data);
-                return;
-            }
-            if ("history".equals(type)) errorType = "historyError";
-            if ("battle".equals(type)) errorType = "battleError";
-            if (!"ping".equals(type)) limits.check(RateLimit.WS_MESSAGE, RateLimit.member(client.login.memberId()));
-            switch (type) {
-                case "ping" -> send(client, "pong", true);
-                case "move" -> room.move(id, axis(data, "dx"), axis(data, "dz"), now);
-                case "wave" -> room.wave(id, now);
-                case "gesture" -> room.gesture(id,field(data,"gesture"),now);
-                case "sit" -> room.sit(id);
-                case "lights" -> room.startLights(id, now);
-                case "battle" -> handleBattle(id, data, now);
-                case "chat", "wear", "report", "history", "progress", "savePreset" -> handleAction(client, type, data, now);
-                default -> throw new IllegalArgumentException("지원하지 않는 동작입니다.");
+            } else {
+                dispatch(client, type, data, now);
             }
         } catch (RateLimitExceeded exceeded) {
             send(client, errorType, exceeded.getMessage());
@@ -160,6 +152,22 @@ public class RooftopSocket extends TextWebSocketHandler {
             send(client, errorType, invalid.getMessage());
         } catch (ResponseStatusException invalid) {
             send(client, errorType, invalid.getReason() == null ? "요청을 처리하지 못했습니다." : invalid.getReason());
+        }
+    }
+
+    private void dispatch(Client client, String type, JsonNode data, long now) throws IOException {
+        String id = client.socket.getId();
+        if (!"ping".equals(type)) limits.check(RateLimit.WS_MESSAGE, RateLimit.member(client.login.memberId()));
+        switch (type) {
+            case "ping" -> send(client, "pong", true);
+            case "move" -> room.move(id, axis(data, "dx"), axis(data, "dz"), now);
+            case "wave" -> room.wave(id, now);
+            case "gesture" -> room.gesture(id, field(data, "gesture"), now);
+            case "sit" -> room.sit(id);
+            case "lights" -> room.startLights(id, now);
+            case "battle" -> handleBattle(id, data, now);
+            case "chat", "wear", "report", "history", "progress", "savePreset" -> handleAction(client, type, data, now);
+            default -> throw new IllegalArgumentException("지원하지 않는 동작입니다.");
         }
     }
 
@@ -215,9 +223,7 @@ public class RooftopSocket extends TextWebSocketHandler {
         if (route == null) return; // The peer may have left while ICE candidates were being gathered.
         String kind = field(data, "kind");
         String sdp = field(data, "sdp");
-        List<String> media = sdp.lines().filter(line -> line.startsWith("m=")).toList();
-        if (!(kind.equals("offer") || kind.equals("answer")) || sdp.length() > 24 * 1024
-                || !sdp.startsWith("v=0") || media.size() != 1 || !media.get(0).startsWith("m=audio ")) {
+        if (!validVoiceSignal(kind, sdp)) {
             throw new IllegalArgumentException("음성 연결 정보를 확인해 주세요.");
         }
         Client peer = clients.get(route.connection());
@@ -227,6 +233,13 @@ public class RooftopSocket extends TextWebSocketHandler {
         } catch (IOException | IllegalStateException disconnected) {
             close(peer, CloseStatus.SERVER_ERROR);
         }
+    }
+
+    private static boolean validVoiceSignal(String kind, String sdp) {
+        if (!kind.equals("offer") && !kind.equals("answer")) return false;
+        if (sdp.length() > 24 * 1024 || !sdp.startsWith("v=0")) return false;
+        List<String> media = sdp.lines().filter(line -> line.startsWith("m=")).limit(2).toList();
+        return media.size() == 1 && media.get(0).startsWith("m=audio ");
     }
 
     private void handleAction(Client client, String type, JsonNode data, long now) throws IOException {
@@ -251,20 +264,22 @@ public class RooftopSocket extends TextWebSocketHandler {
                 growth.savePreset(member.getId(), data.path("slot").asInt(), OutfitReader.read(data.path("look")));
                 send(client, "presetSaved", growth.progress(member.getId()));
             }
-            case "wear" -> {
-                AvatarLook outfit = OutfitReader.read(data.path("look"));
-                growth.checkReward(member.getId(), outfit);
-                String name = data.has("characterName") ? field(data, "characterName") : null;
-                AvatarProfile avatar = avatars.save(member.getId(), outfit, name);
-                room.customize(id, avatar);
-                if (name == null) send(client, "saved", avatar.look());
-                else send(client, "avatarSaved", avatar);
-            }
+            case "wear" -> wear(client, member.getId(), data);
             case "report" -> {
                 chat.report(member, field(data, "id"), field(data, "reason"));
                 send(client, "reported", true);
             }
         }
+    }
+
+    private void wear(Client client, long memberId, JsonNode data) throws IOException {
+        AvatarLook outfit = OutfitReader.read(data.path("look"));
+        growth.checkReward(memberId, outfit);
+        String name = data.has("characterName") ? field(data, "characterName") : null;
+        AvatarProfile avatar = avatars.save(memberId, outfit, name);
+        room.customize(client.socket.getId(), avatar);
+        if (name == null) send(client, "saved", avatar.look());
+        else send(client, "avatarSaved", avatar);
     }
 
     private static double axis(JsonNode data, String key) {
@@ -310,15 +325,7 @@ public class RooftopSocket extends TextWebSocketHandler {
     void broadcast() {
         try {
             long now = now();
-            for (RooftopRoom.BattleUpdate update : room.battleUpdates(now)) {
-                Client client = clients.get(update.connection());
-                if (client == null || !client.ready) continue;
-                try {
-                    send(client, "battle", update.view());
-                } catch (IOException | IllegalStateException failure) {
-                    close(client, CloseStatus.SERVER_ERROR);
-                }
-            }
+            broadcastBattles(now);
             RooftopRoom.Frame frame = room.tick(now);
             if (frame == null) return;
             TextMessage message = packet("frame", frame);
@@ -332,6 +339,18 @@ public class RooftopSocket extends TextWebSocketHandler {
             }
         } catch (RuntimeException | JsonProcessingException failure) {
             log.error("옥상 상태 전송 실패", failure);
+        }
+    }
+
+    private void broadcastBattles(long now) {
+        for (RooftopRoom.BattleUpdate update : room.battleUpdates(now)) {
+            Client client = clients.get(update.connection());
+            if (client == null || !client.ready) continue;
+            try {
+                send(client, "battle", update.view());
+            } catch (IOException | IllegalStateException failure) {
+                close(client, CloseStatus.SERVER_ERROR);
+            }
         }
     }
 
