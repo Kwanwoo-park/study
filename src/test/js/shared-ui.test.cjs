@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
+const {createBoardEditor} = require('../../main/resources/static/js/board/editor.mjs');
+const {toggleReaction, renderBoardReactions} = require('../../main/resources/static/js/board/common-actions.mjs');
 
 function page(scripts, globals = {}) {
     const context = vm.createContext(globals);
@@ -12,6 +14,63 @@ function page(scripts, globals = {}) {
     }
     return context;
 }
+
+test('JSON writes preserve headers, skip retries and leave multipart requests intact', async () => {
+    const requests = [];
+    const {StudyClient} = page(['core/client.js'], {
+        fetch(url, options) {
+            requests.push(options);
+            return new Response(null, {status: 429, headers: {'Retry-After': '1'}});
+        }
+    });
+    const headers = new Headers({'X-Study-Action': '1'});
+    await StudyClient.request('/save', {method: 'POST', headers, jsonBody: {id: 7}, retryBurst: true});
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body, '{"id":7}');
+    assert.equal(requests[0].headers['x-study-action'], '1');
+    assert.equal(requests[0].headers['Content-Type'], 'application/json; charset=utf-8');
+    assert.equal(headers.has('Content-Type'), false);
+    const body = new FormData();
+    await StudyClient.request('/upload', {method: 'POST', body});
+    assert.equal(requests[1].body, body);
+    assert.equal(requests[1].headers, undefined);
+    await assert.rejects(StudyClient.request('/save', {body, jsonBody: {}}), /jsonBody/);
+});
+
+test('finishing a cancelled read leaves the newer search in progress', () => {
+    const {StudyClient} = page(['core/client.js'], {AbortController});
+    const query = StudyClient.latestRead();
+    const old = query.start();
+    const current = query.start();
+    query.finish(old);
+    assert.ok(old.aborted && !current.aborted && query.active);
+    query.finish(current);
+    assert.equal(query.active, false);
+});
+
+test('list search waits for composition, submits once and cancels pending work on clear', () => {
+    let scheduled, focused;
+    const {StudyUI} = page(['core/ui.js'], {
+        setTimeout(fn) { scheduled = fn; }, clearTimeout() { scheduled = null; }
+    });
+    const input = Object.assign(new EventTarget(), {value: ' 일기 ', focus() { focused = true; }});
+    const form = new EventTarget();
+    const clear = new EventTarget();
+    const queries = [];
+    StudyUI.bindListSearch({input, form, clear, showClear(visible) { clear.hidden = !visible; },
+        search: (query, force) => queries.push([query, force])});
+    input.dispatchEvent(Object.assign(new Event('input'), {isComposing: true}));
+    assert.equal(scheduled, null);
+    input.dispatchEvent(new Event('compositionend'));
+    assert.equal(typeof scheduled, 'function');
+    form.dispatchEvent(new Event('submit'));
+    assert.equal(scheduled, null);
+    input.dispatchEvent(new Event('input'));
+    clear.dispatchEvent(new Event('click'));
+    assert.equal(scheduled, null);
+    assert.ok(clear.hidden && focused);
+    assert.deepEqual(queries, [['일기', true], ['', false]]);
+});
 
 test('shared formatters escape text and preserve the two report detail formats', () => {
     const ctx = page(['common/format.js', 'report/format.js']);
@@ -36,7 +95,7 @@ for (const prefix of ['', 'modal']) {
         };
         const requests = [];
         const updated = [];
-        const ctx = page(['board/editor.js'], {
+        const ctx = page(['core/client.js'], {
             document: {getElementById: id => fields[id]},
             fetch: async (url, request) => {
                 assert.equal(url, '/api/board/view');
@@ -45,7 +104,7 @@ for (const prefix of ['', 'modal']) {
                 return {ok: true, json: async () => ({result: 1})};
             }
         });
-        const editor = ctx.createBoardEditor({prefix, afterUpdate: id => updated.push(id)});
+        const editor = createBoardEditor({prefix, afterUpdate: id => updated.push(id)}, ctx);
         await editor.saveVisibility(5);
         editor.cancelVisibility();
         await editor.saveContent(5);
@@ -57,21 +116,48 @@ for (const prefix of ['', 'modal']) {
     });
 }
 
+test('rapid gallery and chat navigation only advances once per swipe animation', () => {
+    const timers = [];
+    const {window} = page(['common/image-swipe.js'], {window: {
+        requestAnimationFrame: callback => callback(),
+        setTimeout: callback => timers.push(callback)
+    }});
+    const image = Object.assign(new EventTarget(), {
+        dataset: {}, style: {removeProperty() {}}, classList: new Set(), offsetWidth: 100
+    });
+    let index = 0;
+    const next = () => { index++; };
+    window.initImageSwipe(image, {canNext: () => index < 2, onNext: next});
+    const click = () => {
+        if (!window.animateImageSwipe(image, 'next')) next();
+    };
+    click();
+    click();
+    assert.equal(index, 0);
+    assert.equal(timers.length, 1);
+    timers.shift()();
+    assert.equal(index, 1);
+    click();
+    timers.shift()();
+    assert.equal(index, 2);
+    assert.equal(window.animateImageSwipe(image, 'next'), false);
+});
+
 test('double tapping a liked photo leaves it liked and the heart toggles it once', async () => {
     const fields = {like7: {dataset: {reaction: '👏'}, setAttribute() {}}, like_cnt7: {textContent: '5'}};
     const calls = [];
-    const ctx = page(['board/common-actions.js'], {
+    const ctx = page([], {
         document: {getElementById: id => fields[id]},
         Study: {notify: assert.fail, api: async (url, method) => {
             calls.push([url, method]);
             return calls.length === 1 ? {mine: null, counts: {'👏': 4}} : {mine: '❤️', counts: {'👏': 4, '❤️': 1}};
         }}
     });
-    await ctx.fnOnlyLike(7);
+    await toggleReaction(7, true, ctx);
     assert.deepEqual(calls, []);
-    await ctx.fnLike(7);
+    await toggleReaction(7, false, ctx);
     assert.equal(fields.like_cnt7.textContent, '4');
-    await ctx.fnOnlyLike(7);
+    await toggleReaction(7, true, ctx);
     assert.equal(fields.like_cnt7.textContent, '5');
     assert.deepEqual(calls, [['/reactions/board/7?emoji=', 'PUT'], ['/reactions/board/7?emoji=' + encodeURIComponent('❤️'), 'PUT']]);
 });
@@ -85,7 +171,7 @@ test('switching a board reaction replaces the selected emoji without adding a se
         querySelectorAll() { return this.options; }
     };
     const calls = [];
-    const ctx = page(['board/common-actions.js', 'studio/social.js'], {
+    const ctx = page(['studio/social.js'], {
         window: {}, document: {getElementById: id => fields[id], querySelector: () => null},
         Study: {
             dialog: () => dialog, row: () => row, notify: assert.fail,
@@ -96,7 +182,7 @@ test('switching a board reaction replaces the selected emoji without adding a se
             }
         }
     });
-    await ctx.window.studyReactions('board', 7, null, data => ctx.renderBoardReactions(7, data));
+    await ctx.window.studyReactions('board', 7, null, data => renderBoardReactions(7, data, ctx));
     const option = emoji => row.options.find(button => button.label.includes(emoji));
     assert.equal(option('❤️')['aria-pressed'], 'true');
     assert.equal(fields.like_cnt7.textContent, '3');
@@ -144,7 +230,7 @@ test('a stopped ringtone cannot play when an earlier audio context resumes late'
 test('call alerts discard external links and share one preference lookup while loading', async () => {
     const requests = [];
     const read = [];
-    const ctx = page(['common/read.js', 'common/ringtone.js', 'common/call-alerts.js'], {
+    const ctx = page(['core/client.js', 'common/read.js', 'common/ringtone.js', 'common/call-alerts.js'], {
         URL, navigator: {},
         window: {location: {origin: 'https://example.test'}, clearTimeout() {}, clearInterval() {}},
         document: {getElementById: () => null, body: {classList: {remove() {}}}},

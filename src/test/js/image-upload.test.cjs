@@ -135,12 +135,16 @@ function loadPage(path, globals = {}) {
     });
     context.window = context;
     vm.runInContext(helper, context);
+    for (const file of ['core/client.js', 'core/ui.js']) {
+        vm.runInContext(readFileSync(join(scripts, file), 'utf8'), context);
+    }
     if (path === 'chat/chat.js') {
         for (const file of ['common/read.js', 'chat/message-view.js', 'chat/sender.js']) {
             vm.runInContext(readFileSync(join(scripts, file), 'utf8'), context);
         }
     }
-    vm.runInContext(readFileSync(join(scripts, path), 'utf8'), context, { filename: path });
+    if (path.endsWith('.mjs')) Object.assign(context, require(join(scripts, path)));
+    else vm.runInContext(readFileSync(join(scripts, path), 'utf8'), context, {filename: path});
     if (docEvents.DOMContentLoaded) docEvents.DOMContentLoaded();
     return { context, element, calls, alerts, messages, docEvents };
 }
@@ -331,7 +335,7 @@ test('paid post publishing includes the selected payout account and changing pri
 
 test('post photo editor keeps both selections, excludes individual files and preserves a failed upload', async () => {
     const revoked = [], updated = [];
-    const {context, element, calls} = loadPage('board/editor.js', {
+    const {context, element, calls} = loadPage('board/editor.mjs', {
         removeEventListener() {},
         URL: {createObjectURL: file => 'blob:' + file.name, revokeObjectURL: value => revoked.push(value)},
     });
@@ -342,7 +346,7 @@ test('post photo editor keeps both selections, excludes individual files and pre
     element('board-photo-picker').content = {firstElementChild: {cloneNode: () => dialog}};
     element('[data-pick]').focus = () => {};
     element('addPhotos').isConnected = true;
-    context.createBoardEditor({afterUpdate: id => updated.push(id)}).addPhotos(13);
+    context.createBoardEditor({afterUpdate: id => updated.push(id)}, context).addPhotos(13);
     const picker = element('input');
     for (const names of [['first.jpg', 'skip.jpg'], ['last.jpg']]) {
         picker.files = names.map(name => transientFile(name));

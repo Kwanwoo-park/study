@@ -284,7 +284,21 @@ Facade 이름으로 응답 용도를 구분합니다.
 | 화면 리소스 | `fragments/common` | Bootstrap을 사용하는 화면은 `bootstrapStyles`, jQuery와 Bootstrap 스크립트가 모두 필요한 화면은 `bootstrapScripts`를 포함합니다. 공통 CSS만 필요하면 `commonStyles`를 씁니다. |
 | 게시글 피드·상세·프로필 | `fragments/board-feed`, `fragments/board-modal` | `styles`와 `interactions`에서 댓글·반응·공유에 필요한 리소스를 함께 관리합니다. 프로필만 `withFollow=true`로 팔로우 모달을 추가합니다. |
 | 모바일 로그인 | `MobileAuthApiFacade`, `LoginSessions` | 비밀번호와 OAuth 인증 후 같은 절차로 세션을 시작합니다. 관리자는 추가 인증을 마쳐야 로그인 시각과 접속 상태를 갱신합니다. |
-| 팔로워·팔로잉·게시글 반응 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.js` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
+| 팔로워·팔로잉·게시글 반응 | `FollowService.followingByRow`, `fragments/member-list`, `js/member/list.mjs` | 현재 페이지의 회원 ID로 팔로우 여부를 조회합니다. 응답의 키는 각 목록의 행 ID입니다. 화면과 모달은 페이지 조회와 취소 처리를 공유합니다. |
+
+### 웹 화면 구성
+
+게시글 상세는 Thymeleaf가 본문과 첫 사진을 내려줍니다. 결제 전에는 서버가 미리보기와 결제 정보만 제공합니다. 피드와 프로필 모달은 [게시글 공통 조각](src/main/resources/templates/fragments/board-feed.html)을 `<template>`으로 받아 [카드 모듈](src/main/resources/static/js/board/card.mjs)에서 데이터를 채웁니다. 갤러리나 저장·공유 버튼을 변경할 때는 상세와 목록 양쪽을 확인합니다.
+
+공통 스크립트는 `fragments/common :: clientScripts`에서 먼저 읽습니다. 일반 스크립트와 ES 모듈 모두 `StudyClient`와 `StudyUI`를 사용할 수 있습니다. 화면별 진입점에서는 필요한 기능만 `import`하고, 각 화면이 조회 조건과 표시할 내용을 결정합니다.
+
+| 필요한 동작 | 공통 모듈 | 사용 방법 |
+| --- | --- | --- |
+| 서버 요청 | [client.js](src/main/resources/static/js/core/client.js) | `getJson`은 HTTP 오류와 음수 `result`를 검사합니다. 응답 코드를 직접 처리할 때는 `request`를 쓰고 JSON을 보낼 때는 `jsonBody`에 값을 전달합니다. `retryBurst`를 켠 GET만 서버의 1초 제한에 한 번 재시도합니다. |
+| 검색과 화면 표시 | [ui.js](src/main/resources/static/js/core/ui.js) | `bindListSearch`로 입력·제출·지우기를 연결하고 `StudyClient.latestRead()`로 이전 조회를 취소합니다. 반복 행은 `clone`으로 복제하거나 `el`로 만들고 사용자 입력은 텍스트로 표시합니다. |
+| 목록 조회 | [cursor-list.mjs](src/main/resources/static/js/core/cursor-list.mjs) · [pagination.mjs](src/main/resources/static/js/core/pagination.mjs) | 피드·회원·댓글 목록은 스크롤, 더 보기, 실패한 페이지 재시도를 공유합니다. 신고·상소·거래 내역에서는 페이지 번호로 이동합니다. |
+| 입력과 제출 | [forms.mjs](src/main/resources/static/js/core/forms.mjs) | 입력 길이와 안내 문구를 갱신합니다. `bindSubmit`은 유효성 검사를 통과한 뒤 전송이 끝날 때까지 중복 제출을 막습니다. |
+| 뒤로 가기와 탭 이동 | [history-modal.mjs](src/main/resources/static/js/core/history-modal.mjs) · [router.mjs](src/main/resources/static/js/core/router.mjs) | 댓글·반응·팔로우 목록은 방문 기록에 따라 모달을 엽니다. 작업실과 관리자 탭은 해시를 기준으로 전환하며 늦게 도착한 이전 탭의 응답을 건너뜁니다. |
 
 ## Redis와 Kafka의 역할
 

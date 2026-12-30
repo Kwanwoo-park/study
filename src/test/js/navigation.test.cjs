@@ -9,6 +9,7 @@ const source = name => readFileSync(join(scripts, name), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function loadCommon(context) {
+    vm.runInContext(source('core/client.js'), context);
     for (const script of ['read', 'ringtone', 'call-alerts', 'common']) {
         vm.runInContext(source('common/' + script + '.js'), context);
     }
@@ -47,6 +48,7 @@ test('password login only resumes a destination on the same site', () => {
         const {context} = environment();
         context.window.location = {href: origin + '/member/login?url=' + encodeURIComponent(target)};
         context.document.getElementById = () => ({value: '', addEventListener() {}});
+        vm.runInContext(source('core/client.js'), context);
         vm.runInContext(source('member/login.js'), context);
         assert.equal(context.loginDestination(), expected);
     }
@@ -67,6 +69,7 @@ test('password login respects Retry-After for the submitted account only', async
         requests++;
         return {status: 429, headers: new Map([['Retry-After', '900']]), json: async () => ({message: '로그인 5회 실패'})};
     };
+    vm.runInContext(source('core/client.js'), context);
     vm.runInContext(source('member/login.js'), context);
     const submit = () => elements['login-form'].submit({preventDefault() {}});
     elements.email.value = 'member@example.test';
@@ -172,21 +175,20 @@ test('navigation replaces history while notification links preserve it', async (
 
 test('a post initializes reactions and leaves the page only after successful deletion', async () => {
     const {context, replaced, navigated} = environment();
-    const placeholder = {
-        dataset: {id: '43', mine: '👍', author: '8'},
-        replaceWith(control) { this.control = control; },
-    };
-    context.document.getElementById = id => id === 'detailReaction' ? placeholder : id === 'delete' ? {dataset: {}} : null;
+    const {bindPost} = require('../../main/resources/static/js/board/view.mjs');
+    const {TemplateElement} = require('./template-fixture.cjs');
+    const fields = Object.fromEntries(['delete', 'edit', 'addPhotos', 'complete', 'visibilitySaveButton', 'visibilityCancelButton']
+        .map(id => [id, new TemplateElement('button')]));
+    fields.detailReaction = {dataset: {id: '42', mine: '👍', author: '8'}, replaceWith(control) { this.control = control; }};
+    context.document.getElementById = id => fields[id] || null;
+    context.document.createElement = tag => new TemplateElement(tag);
     context.confirm = () => true;
-    context.boardReactionControl = (...args) => args;
-    context.initBoardContent = context.initCommentModal = context.initFavoriteModal = () => {};
-    vm.runInContext(source('board/editor.js'), context);
-    vm.runInContext(source('board/view.js'), context);
-    assert.deepEqual(placeholder.control, ['43', '👍', '8']);
     loadCommon(context);
+    bindPost(context);
+    assert.equal(fields.detailReaction.control.querySelector('#like42').dataset.reaction, '👍');
 
     context.fetch = async () => ({ok: false, json: async () => ({result: -404})});
-    await context.fnDelete(42);
+    await fields.delete.onclick();
     assert.deepEqual(replaced, []);
     assert.deepEqual(navigated, []);
 
@@ -195,7 +197,7 @@ test('a post initializes reactions and leaves the page only after successful del
         assert.equal(request.method, 'DELETE');
         return {ok: true, json: async () => ({result: 1, email: 'owner+tag@example.test'})};
     };
-    await context.fnDelete(42);
+    await fields.delete.onclick();
     assert.deepEqual(replaced, ['/member/detail?email=owner%2Btag%40example.test']);
     assert.deepEqual(navigated, []);
 });
@@ -222,10 +224,8 @@ test('leaving a profile closes its menu and clears the expanded state', () => {
     const {context, events} = environment();
     const actions = control(), toggle = control();
     context.document.querySelector = name => ({'.profileActions': actions, '.profileMenuToggle': toggle})[name] || control();
-    for (const type of ['MemberBoard', 'Comment', 'Favorite', 'Follower', 'Following']) {
-        context['init' + type + 'Modal'] = () => {};
-    }
-    vm.runInContext(source('member/profile.js'), context);
+    const {bindProfileMenu} = require('../../main/resources/static/js/member/profile.mjs');
+    bindProfileMenu({...context.window, document: context.document});
     toggle.listeners.click({stopPropagation() {}});
     assert.equal(actions.classList.contains('open'), true);
     events.pagehide({persisted: true});
@@ -238,6 +238,7 @@ test('leaving a board dismisses the share dialog unless a send is in progress', 
     const share = control(), close = control();
     share.close = () => { share.open = false; };
     context.document.getElementById = id => ({'board-share': share, 'board-share-close': close})[id] || control();
+    vm.runInContext(source('core/client.js'), context);
     vm.runInContext(source('board/share.js'), context);
     share.open = true;
     close.disabled = true;
@@ -373,6 +374,8 @@ test('password recovery navigates only after server email verification and store
         assert.equal(JSON.parse(request.body).email, 'member@example.test');
         return {ok: true, json: async () => ({status: 'ok', verificationToken: 'verified-token'})};
     };
+    vm.runInContext(source('core/client.js'), context);
+    vm.runInContext(source('member/resend.js'), context);
     vm.runInContext(source('member/email_find.js'), context);
     await elements.get('find').listeners.click();
     assert.deepEqual(navigated, ['/member/updatePassword/member%40example.test']);

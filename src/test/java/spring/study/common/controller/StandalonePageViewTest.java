@@ -191,6 +191,13 @@ class StandalonePageViewTest {
             if (route.getKey().startsWith("follow")) {
                 assertThat(html).contains("data-mode=\"" + route.getKey() + "\"", "data-target-email=\"author@example.test\"");
             }
+            assertThat(html).containsOnlyOnce("/js/core/client.js").containsOnlyOnce("/js/core/ui.js");
+            String entry = switch (route.getKey()) {
+                case "board" -> "board/view";
+                case "comment" -> "comment/list";
+                default -> "member/list-page";
+            };
+            assertThat(html).containsOnlyOnce("type=\"module\" src=\"/js/" + entry + ".mjs");
             int navigationStart = html.indexOf("<nav class=\"navi\"");
             assertThat(navigationStart).as(route.getKey()).isNotNegative();
             assertThat(html.substring(navigationStart, html.indexOf("</nav>", navigationStart)))
@@ -287,6 +294,10 @@ class StandalonePageViewTest {
                 .containsOnlyOnce("/js/common/calendar.js").containsOnlyOnce("/js/common/common.js")
                 .doesNotContain("data-title-only", "href=\"#ops\"");
         String embedded = render(get("/studio").flashAttr("member", viewer).param("embedded", "1"));
+        for (String page : List.of(html, embedded)) {
+            assertThat(page).containsOnlyOnce("/js/core/client.js")
+                    .containsSubsequence("/js/core/ui.js", "/js/studio/kit.js", "/js/studio/work.mjs");
+        }
         assertThat(embedded).contains("data-title-only", "id=\"studio-nav\"")
                 .containsOnlyOnce("/js/common/common.js").doesNotContain("id=\"notification-nav-icon\"");
     }
@@ -298,7 +309,7 @@ class StandalonePageViewTest {
         assertThat(render("/account")).containsSubsequence("data-owner=\"1\"", "/js/common/format.js",
                 "/js/account/format.js", "/js/account/moves.js", "/js/account/page.js", "/js/common/common.js");
         assertThat(render(get("/account/transactions").param("account", "100")))
-                .containsSubsequence("data-account=\"100\"", "/js/account/format.js", "/js/account/transactions.js")
+                .containsSubsequence("data-account=\"100\"", "/js/account/format.js", "/js/account/transactions.mjs")
                 .containsOnlyOnce("id=\"notification-banner\"").doesNotContain("/js/account/page.js");
     }
 
@@ -331,6 +342,9 @@ class StandalonePageViewTest {
                 model().attribute("email", viewer.getEmail()), model().attribute("member", author),
                 model().attribute("board_count", 3L));
         assertThat(gallery).contains("data-owner=\"2\"", "id=\"follow\"", "id=\"memberTransferBtn\"").doesNotContain("gallery-empty");
+        assertThat(gallery).containsOnlyOnce("id=\"profile-post-template\"")
+                .contains("id=\"modalEditVisibility\"", "/js/member/profile.mjs", "/js/member/member-detail.mjs",
+                        "data-follow-list=\"follower\"", "data-follow-list=\"following\"");
         for (String modal : List.of("followerModal", "followingModal", "favoriteModal", "commentModal")) {
             assertThat(gallery).containsOnlyOnce("id=\"" + modal + "\"");
         }
@@ -375,11 +389,13 @@ class StandalonePageViewTest {
         when(bookmarks.contains(owner, 43L)).thenReturn(true);
 
         String html = render(get("/board/view").param("id", "43"));
-        assertThat(html).contains("data-saved=\"true\"", "id=\"like_cnt43\">3<", "id=\"comment_cnt43\">7<");
+        assertThat(html).contains("data-saved=\"true\"", "id=\"like_cnt43\">3<", "id=\"comment_cnt43\">7<",
+                "data-likes=\"43\"", "data-comments=\"43\"");
         if (imageCount == 0) {
-            assertThat(html).doesNotContain("id=\"main_img43\"", "src=\"/img/IMG_0111.jpeg\"");
+            assertThat(html).doesNotContain("id=\"board-images\"", "id=\"main_img43\"", "src=\"/img/IMG_0111.jpeg\"");
         } else {
-            assertThat(html).contains("id=\"main_img43\"", "src=\"/img/first-photo.webp\"");
+            assertThat(html).contains("id=\"main_img43\"", "src=\"/img/first-photo.webp\"")
+                    .containsPattern("id=\"board-images\"[^>]*>\\s*\\[\\{");
         }
         if (imageCount == 2) {
             assertThat(html).contains("id=\"left43\"", "id=\"right43\"", "id=\"imageCounter43\">1 / 2", "second-photo.webp");
@@ -408,6 +424,7 @@ class StandalonePageViewTest {
         assertThat(locked).contains("오늘의 여행 기록", "1,250원", "id=\"boardCheckout\"")
                 .doesNotContain(post.getContent(), "private/paid-board/", "91999999", "91988888", "main_img91", "id=\"editContent\"", "/account/payments?support=");
         String unlocked = render("/board/view?id=91");
+        assertThat(unlocked).contains("구매 완료").doesNotContain("판매 중");
         assertThat(unlocked).contains(post.getContent(), "/api/boardImg/paid/91/33", "/account/payments?support=12")
                 .doesNotContain("private/paid-board/", "91999999", "91988888", "id=\"boardCheckout\"");
         for (String page : List.of(locked, unlocked)) {
@@ -430,6 +447,9 @@ class StandalonePageViewTest {
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         assertThat(render("/board/main")).containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
                 .containsOnlyOnce("id=\"feed-posts\"")
+                .containsOnlyOnce("id=\"board-gallery-template\"")
+                .contains("data-previous", "data-next", "data-sale", "data-purchase", "class=\"post-tools\"")
+                .containsSubsequence("/js/core/client.js", "id=\"feed-post-template\"", "/js/board/main.mjs")
                 .containsSubsequence("id=\"feed-posts\"", "<aside class=\"feed-side\"", "role=\"tablist\"",
                         "id=\"personal-hub\"", "id=\"feed-activity\"", "id=\"feed-discover\"", "</aside>")
                 .contains("aria-controls=\"feed-panel-activity\"", "aria-labelledby=\"feed-tab-activity\"",
@@ -561,14 +581,14 @@ class StandalonePageViewTest {
         assertThat(menu).containsPattern("<details[^>]*id=\"admin-tools\"[^>]* open")
                 .contains("/admin/operations", "/admin/service-review", "/admin/report/bugs", "/admin/ip-blocks",
                         "/admin/recommendation", "/admin/kafka", "/admin/redis")
-                .doesNotContain("/js/admin/operations.js", "/admin/github");
+                .doesNotContain("/js/admin/operations.mjs", "/admin/github");
         assertThat(render(get("/admin/operations").param("trace", "sample"), NO_STORE))
-                .contains("id=\"admin-operations\"", "href=\"#traces\"", "/js/admin/operations.js",
-                        "href=\"#audits\"", "href=\"#review\"", "href=\"#usage\"", "/js/admin/work-review.js",
-                        "/js/admin/audit-history.js", "/js/admin/ops-statistics.js", "/css/admin/operations.css")
+                .containsSubsequence("/js/core/client.js", "/js/core/ui.js", "/js/studio/kit.js", "/js/admin/operations.mjs")
+                .contains("id=\"admin-operations\"", "href=\"#traces\"",
+                        "href=\"#audits\"", "href=\"#review\"", "href=\"#usage\"", "/css/admin/operations.css")
                 .doesNotContain("/js/admin/system-status.js", "id=\"system-status\"");
         assertThat(render(get("/admin/service-review"), NO_STORE, model().attributeExists("pushRows", "days", "audit")))
-                .doesNotContain("/js/admin/operations.js", "/js/admin/system-status.js");
+                .doesNotContain("/js/admin/operations.mjs", "/js/admin/system-status.js");
     }
 
     @Test
