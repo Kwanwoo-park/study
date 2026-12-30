@@ -78,19 +78,19 @@ MySQL 스키마를 수동 관리한다면 [추천 영상 목록 SQL](../src/main
 
 ## 백업 복원 검증
 
-MySQL 도구가 설치된 환경에서 다음 명령은 별도의 임시 데이터 디렉터리와 Unix 소켓만 사용합니다. 샘플 DB를 덤프해 새 스키마로 복원하고, 첨부 파일의 SHA-256과 게시글의 이미지 객체 키를 검증합니다.
+MySQL 도구가 설치된 환경에서 다음 명령은 별도의 임시 데이터 디렉터리와 Unix 소켓만 사용합니다. 샘플 DB를 덤프해 새 스키마로 복원하고, 일반 사진·동영상·유료 사진의 저장 경로와 복사 전후 파일의 SHA-256을 확인합니다.
 
 ```sh
 python3 tools/recovery-drill/verify.py
 ```
 
-실제 백업은 `mysqldump --single-transaction --no-tablespaces --set-gtid-purged=OFF`로 애플리케이션 스키마의 SQL 덤프를 생성합니다. `--databases` 없이 단일 스키마를 덤프합니다. 서비스 이미지가 저장된 S3 버킷을 읽기 전용 자격증명으로 로컬 디렉터리에 복사합니다. 버킷 내 객체 키의 디렉터리 구조를 유지합니다. 관리자 파일 버킷도 복원할 때는 해당 내보내기 경로를 `--admin-attachments`로 전달합니다.
+실제 백업은 `mysqldump --single-transaction --no-tablespaces --set-gtid-purged=OFF --hex-blob`로 애플리케이션 스키마의 SQL 덤프를 생성합니다. `--databases` 없이 단일 스키마를 덤프합니다. 덤프에는 첨부 파일의 복호화 키가 포함되므로 접근을 제한합니다. 서비스 사진과 동영상이 저장된 S3 버킷을 읽기 전용 자격증명으로 로컬 디렉터리에 복사합니다. `private/board-video/`와 `private/paid-board/`를 포함해 버킷 내 객체 키의 디렉터리 구조를 유지합니다. 관리자 파일 버킷도 복원할 때는 해당 내보내기 경로를 `--admin-attachments`로 전달합니다.
 
 ```sh
 python3 tools/recovery-drill/verify.py --dump /path/to/study.sql.gz --attachments /path/to/s3-export
 ```
 
-복원 시험은 이미지 객체의 유무와 복사한 파일의 체크섬을 확인합니다. 운영과 같은 버전의 MySQL에서도 정기적으로 실행하고 복원 소요 시간과 누락 파일 여부를 기록합니다. [AWS 복구 검증](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html)
+복원 시험은 DB가 참조하는 파일의 유무와 복사 전후의 체크섬을 확인합니다. 암호화된 게시글 첨부 파일은 `board_img.photo_key`가 32바이트인지도 확인합니다. 키의 길이만으로 복호화 성공을 보장할 수 없으므로 복원한 환경에서 표본 영상과 유료 사진을 직접 열어 봅니다. 운영과 같은 버전의 MySQL에서도 정기적으로 실행하고 복원 소요 시간과 누락 파일 여부를 기록합니다. [AWS 복구 검증](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html)
 
 ## 일정과 보관함 운영
 

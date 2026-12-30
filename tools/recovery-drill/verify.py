@@ -55,18 +55,22 @@ def mysql_instance(root):
 
 def fixture(root, cli):
     source = root / "fixture-s3"
-    source.mkdir()
-    (source / "fixture.jpg").write_bytes(b"attachment fixture")
+    for key in ("fixture.jpg", "private/board-video/fixture/16.mp4", "private/paid-board/blocks/fixture.png"):
+        attachment = source / key
+        attachment.parent.mkdir(parents=True, exist_ok=True)
+        attachment.write_bytes(b"attachment fixture")
     subprocess.run(cli + ["--execute", """
         CREATE DATABASE drill_source;
         USE drill_source;
-        CREATE TABLE board_img (id BIGINT PRIMARY KEY, img_src VARCHAR(500));
-        INSERT INTO board_img VALUES (1, 'https://example.test/fixture.jpg');
+        CREATE TABLE board_img (id BIGINT PRIMARY KEY, img_src VARCHAR(500), photo_key VARBINARY(32));
+        INSERT INTO board_img VALUES (1, 'https://example.test/fixture.jpg', NULL),
+            (2, 'private/board-video/fixture/16.mp4', RANDOM_BYTES(32)),
+            (3, 'private/paid-board/blocks/fixture.png', RANDOM_BYTES(32));
     """], check=True)
     dump = root / "fixture.sql"
     dump_cli = ["mysqldump", "--no-defaults", "--no-login-paths", "--protocol=socket",
                 f"--socket={root / 'mysql.sock'}", "--user=root", "--no-tablespaces", "--single-transaction",
-                "--set-gtid-purged=OFF", "drill_source"]
+                "--set-gtid-purged=OFF", "--hex-blob", "drill_source"]
     with dump.open("wb") as output:
         subprocess.run(dump_cli, stdout=output, check=True)
     return dump, source
@@ -94,9 +98,17 @@ def restore_objects(source, destination):
     return set(before)
 
 
-def s3_path(url):
-    parsed = urlsplit(url)
+PROTECTED_MEDIA = ("private/board-video/", "private/paid-board/")
+
+
+def s3_path(location, table=None):
+    # Protected board attachments store literal S3 keys rather than delivery URLs.
+    if table == "board_img" and location.startswith(PROTECTED_MEDIA):
+        return location
+    parsed = urlsplit(location)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    if table == "member" and not parsed.hostname.endswith(".amazonaws.com"):
         return None
     path = parsed.path.lstrip("/")
     if parsed.hostname.startswith(("s3.", "s3-")) and parsed.hostname.endswith(".amazonaws.com"):
@@ -125,19 +137,28 @@ def restore(cli, root, dump, attachments, admin_attachments):
 
     tables = set(query("SHOW TABLES"))
     references = set()
+    protected = False
     for table, column in (("board_img", "img_src"), ("chat_message_img", "img_src"),
                           ("diary_image", "image_url"), ("collection", "img_src"), ("member", "profile")):
         if table not in tables:
             continue
-        for url in query(f"SELECT {column} FROM {table}"):
-            if table == "member" and not (urlsplit(url).hostname or "").endswith(".amazonaws.com"):
-                continue
-            key = s3_path(url)
+        for location in query(f"SELECT {column} FROM {table}"):
+            key = s3_path(location, table)
             if key:
                 references.add(key)
+                if table == "board_img" and location.startswith(PROTECTED_MEDIA):
+                    protected = True
     missing = references - objects
     if missing:
-        raise RuntimeError(f"{len(missing)} image keys are missing from the export")
+        raise RuntimeError(f"{len(missing)} attachment keys are missing from the export")
+
+    if protected:
+        # Count bad rows in MySQL. Never print or export the decryption keys.
+        paths = " OR ".join(f"img_src LIKE '{prefix}%'" for prefix in PROTECTED_MEDIA)
+        invalid = int(query(f"SELECT COUNT(*) FROM board_img WHERE ({paths}) "
+                            "AND (photo_key IS NULL OR OCTET_LENGTH(photo_key) <> 32)")[0])
+        if invalid:
+            raise RuntimeError(f"{invalid} protected attachments have missing or invalid decryption keys")
 
     if admin_objects is not None:
         if "admin_file" not in tables:
@@ -146,7 +167,7 @@ def restore(cli, root, dump, attachments, admin_attachments):
         if missing_admin:
             raise RuntimeError(f"{len(missing_admin)} admin file keys are missing from the export")
         print(f"Verified {len(admin_objects)} admin attachment checksums.")
-    print(f"Restored MySQL dump. Verified {len(objects)} image checksums and {len(references)} image keys.")
+    print(f"Restored MySQL dump. Verified {len(objects)} attachment checksums and {len(references)} attachment keys.")
 
 
 def main():
