@@ -21,11 +21,8 @@
     async function refresh(action, term) {
         clear.disabled = toggle.disabled = true;
         try {
-            const options = action ? {method:'POST', headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({action, query:term})} : {};
-            const response = await fetch(path, {...options,cache:'no-store'});
-            if (!response.ok) throw Error();
-            const data = await response.json();
+            const options = action ? {method:'POST', jsonBody:{action, query:term}} : {};
+            const data = await StudyClient.json(path, {...options, cache: 'no-store'});
             if (!data.available) throw Error();
             show('popular-terms', data.popular.map(({term,yesterday}, i) => {
                 const move = yesterday == null ? '신규' : yesterday === i+1 ? '' :
@@ -70,8 +67,8 @@
         let sent = false;
         function finish() { if (!sent) { sent = true; submit(); } }
         setTimeout(finish,600);
-        fetch(path,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({action:'SEARCH',query:term})}).then(finish,finish);
+        StudyClient.request(path,{method:'POST',keepalive:true,
+            jsonBody:{action:'SEARCH',query:term}}).then(finish,finish);
     });
     refresh();
 })();

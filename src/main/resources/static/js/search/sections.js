@@ -59,9 +59,7 @@ const SearchSections = (() => {
             : [['SAVED', 'TODO', 'MEMO'].includes(scope) ? personal : discover];
         if (scope !== 'ALL') params.set('scope', scope);
         const replies = await Promise.allSettled(paths.map(async path => {
-            const response = await fetch(path + '?' + params, {signal, cache: 'no-store'});
-            if (!response.ok) throw new Error('검색 실패');
-            const sections = await response.json();
+            const sections = await StudyClient.getJson(path + '?' + params, {signal, cache: 'no-store'});
             if (!Array.isArray(sections)) throw new Error('잘못된 응답');
             return sections;
         }));

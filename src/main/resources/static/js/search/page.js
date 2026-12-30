@@ -5,8 +5,11 @@
     const more = document.getElementById('member-search-more');
     const scope = form.elements.scope.value;
     const links = form.querySelectorAll('[data-scope]');
-    let controller;
-    let timer;
+    const request = StudyClient.latestRead();
+    const pending = StudyUI.debounce(query => {
+        history.replaceState(null, '', scopeUrl(scope, query));
+        search(query);
+    });
     let nextBeforeId;
 
     function scopeUrl(scope, query) {
@@ -44,20 +47,15 @@
             results.textContent = '검색어를 입력해 주세요.';
             return;
         }
-        controller?.abort();
-        controller = new AbortController();
-        const {signal} = controller;
+        const signal = request.start();
         if (beforeId == null) results.textContent = '검색 중…';
         if (more) more.disabled = true;
         try {
             if (scope === 'MEMBER') {
                 const params = new URLSearchParams({name: query});
                 if (beforeId != null) params.set('beforeId', beforeId);
-                const response = await fetch('/api/member/search?' + params,
-                    {signal, credentials: 'include', cache: 'no-store'});
-                if (!response.ok) throw new Error();
-                const data = await response.json();
-                if (data.result < 0 || !Array.isArray(data.list)) throw new Error();
+                const data = await StudyClient.getJson('/api/member/search?' + params, {signal, cache: 'no-store'});
+                if (!Array.isArray(data.list)) throw new Error();
                 if (signal.aborted) return;
                 showMembers(data.list, beforeId != null);
                 nextBeforeId = data.nextBeforeId;
@@ -79,22 +77,19 @@
     more?.addEventListener('click', () => {
         if (!more.disabled && nextBeforeId != null) search(input.value.trim(), nextBeforeId);
     });
-    input.addEventListener('input', () => {
+    input.addEventListener('input', event => {
         const query = input.value.trim();
         for (const link of links) link.href = scopeUrl(link.dataset.scope, query);
         if (scope !== 'MEMBER') return;
         nextBeforeId = null;
         more.hidden = true;
-        clearTimeout(timer);
-        controller?.abort();
-        timer = setTimeout(() => {
-            history.replaceState(null, '', scopeUrl(scope, query));
-            search(query);
-        }, 250);
+        request.cancel();
+        if (event.isComposing) pending.cancel();
+        else pending.schedule(query);
     });
     form.addEventListener('submit', () => {
-        clearTimeout(timer);
-        controller?.abort();
+        pending.cancel();
+        request.cancel();
     });
     search(input.value.trim());
 })();
