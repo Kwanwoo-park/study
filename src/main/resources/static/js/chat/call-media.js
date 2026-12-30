@@ -27,6 +27,45 @@ function callMedia(peers) {
         }
     }
 
+    // Signaling may deliver ICE candidates before the remote offer or answer.
+    function addCandidate({connection, pendingCandidates}, candidate) {
+        if (connection.remoteDescription) return connection.addIceCandidate(candidate);
+        pendingCandidates.push(candidate);
+    }
+
+    async function setRemote({connection, pendingCandidates}, type, sdp) {
+        await connection.setRemoteDescription({type, sdp});
+        while (pendingCandidates.length) {
+            await connection.addIceCandidate(pendingCandidates.shift());
+        }
+    }
+
+    function connectedCount() {
+        return Array.from(peers.values()).filter(peer => peer.connection.connectionState === 'connected').length;
+    }
+
+    async function measureQuality() {
+        const reports = await Promise.all(Array.from(peers.values(), ({connection}) =>
+            connection.getStats().catch(() => new Map())));
+        let rtt = 0, samples = 0, lost = 0, received = 0;
+        for (const report of reports) {
+            for (const value of report.values()) {
+                if (value.type === 'candidate-pair' && value.state === 'succeeded' && value.nominated &&
+                    Number.isFinite(value.currentRoundTripTime)) {
+                    rtt += value.currentRoundTripTime * 1000;
+                    samples++;
+                } else if (value.type === 'inbound-rtp') {
+                    lost += Math.max(0, value.packetsLost || 0);
+                    received += value.packetsReceived || 0;
+                }
+            }
+        }
+        return {
+            rttMs: samples ? Math.round(rtt / samples) : null,
+            lossPercent: lost + received ? 100 * lost / (lost + received) : null
+        };
+    }
+
     function cancel(email) {
         const peer = peers.get(email);
         if (!peer || peer.failureTimeout == null) return;
@@ -65,5 +104,5 @@ function callMedia(peers) {
         return true;
     }
 
-    return {capture, prepareOffer, close, remove, recover, cancel};
+    return {capture, prepareOffer, addCandidate, setRemote, connectedCount, measureQuality, close, remove, recover, cancel};
 }
