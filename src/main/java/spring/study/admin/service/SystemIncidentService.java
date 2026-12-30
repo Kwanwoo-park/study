@@ -1,6 +1,7 @@
 package spring.study.admin.service;
 
 import spring.study.admin.dto.IncidentRequestContext;
+import spring.study.admin.dto.PendingIncidentSummary;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.domain.Page;
@@ -69,6 +70,11 @@ public class SystemIncidentService {
     }
 
     @Transactional(readOnly = true)
+    public Page<PendingIncidentSummary> pendingSummaries(int limit) {
+        return systemIncidentRepository.findByAcknowledgedFalseOrderByOccurredAtDescIdDesc(PageRequest.of(0, limit));
+    }
+
+    @Transactional(readOnly = true)
     public Page<SystemIncident> findOne(long id) {
         return new org.springframework.data.domain.PageImpl<>(systemIncidentRepository.findById(id).stream().toList());
     }
@@ -77,6 +83,12 @@ public class SystemIncidentService {
         if ("4xx".equals(status)) return HttpStatus.Series.CLIENT_ERROR;
         if ("5xx".equals(status)) return HttpStatus.Series.SERVER_ERROR;
         return null;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SystemIncident> pendingHistory(int page) {
+        PageRequest request = PageQueries.newestFirst(page, HISTORY_PAGE_SIZE, "occurredAt");
+        return PageQueries.withLastPageFallback(request, systemIncidentRepository::findByAcknowledgedFalse);
     }
 
     @Transactional(readOnly = true)

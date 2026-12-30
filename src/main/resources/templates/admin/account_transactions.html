@@ -2,12 +2,13 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/admin :: page('계좌 거래 흐름 · 관리자', 'accounts', ~{::head}, ~{::body}, ~{})}">
 <head th:remove="tag">
-  <th:block th:replace="~{fragments/admin-navigation :: baseStyles}"></th:block>
+  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
   <link rel="stylesheet" href="/css/admin/account-flow.css">
 </head>
 <body th:remove="tag">
 <main class="container account-flow">
-  <h1 class="simple-page-title">계좌 거래 흐름</h1>
+  <th:block th:replace="~{fragments/admin-navigation :: tabHeading('account-flow-title', '계좌 거래 흐름',
+      ${days == 0} ? |${report.lastDay}까지 전체 기간| : |${report.firstDay} ~ ${report.lastDay}|, ~{})}"></th:block>
   <form action="/admin/account/transactions" method="get">
     <label>조회 기간
       <select class="form-control" name="days">
@@ -23,7 +24,6 @@
     </label>
     <button class="btn btn-primary" type="submit">조회</button>
   </form>
-  <p th:text="${days == 0} ? |${report.lastDay}까지 전체 기간| : |${report.firstDay} ~ ${report.lastDay}|"></p>
   <dl class="flow-totals">
     <div><dt>계좌 간 이동</dt><dd th:text="|${#numbers.formatInteger(report.totals.betweenAccounts, 1, 'COMMA')}원|"></dd></div>
     <div><dt>계좌로 유입</dt><dd th:text="|${#numbers.formatInteger(report.totals.inflow, 1, 'COMMA')}원|"></dd></div>

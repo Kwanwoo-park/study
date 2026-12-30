@@ -86,6 +86,15 @@ public class LoginMonitor {
         }
     }
 
+    // Count only unexpired entries, without fetching account labels or scanning the 24 hourly hashes.
+    public Long activeLockCount() {
+        try {
+            return redis.opsForZSet().count(KEY + "locks", Instant.now().getEpochSecond() + 1, Double.POSITIVE_INFINITY);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            return null;
+        }
+    }
+
     public Snapshot snapshot() {
         long now = Instant.now().getEpochSecond();
         Map<String, Long> totals = new HashMap<>();

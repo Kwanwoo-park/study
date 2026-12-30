@@ -64,6 +64,7 @@ public class AdminViewFacade {
     }
 
     public String systemIncidentHistory(Model model, int page, String status) {
+        if ("pending".equals(status)) return incidentPage(model, status, incidents.pendingHistory(page));
         HttpStatus.Series series = SystemIncidentService.statusSeries(status);
         return incidentPage(model, series == null ? "all" : status, incidents.findHistory(page, series));
     }
@@ -80,7 +81,7 @@ public class AdminViewFacade {
         model.addAttribute("incidentLookup", ipLocations.incidentLookupEnabled());
         model.addAttribute("incidentGroups", groups);
         model.addAttribute("incidentLocations", ipLocations.cachedLocations(groups.keySet()));
-        model.addAttribute("pendingCount", incidents.countUnacknowledged());
+        model.addAttribute("pendingCount", "pending".equals(status) ? page.getTotalElements() : incidents.countUnacknowledged());
         model.addAttribute("startedAt", deploymentMetadata.snapshot().startedAt());
         return "admin/system_incidents";
     }

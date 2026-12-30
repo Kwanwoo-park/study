@@ -2,34 +2,32 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/admin :: page('서버 장애 로그 · 관리자', 'incidents', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
 <body th:remove="tag">
-<main class="container">
-  <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
-  <section class="admin-incident-dashboard admin-incident-history" aria-labelledby="incident-history-title">
-    <header class="admin-incident-header">
-      <div>
-        <h1 id="incident-history-title" class="simple-page-title mb-0">서버 장애 로그</h1>
-        <p th:text="|${incidentStatus == 'all' ? '저장된' : incidentStatus} 기록 ${incidents.totalElements}건|"></p>
-      </div>
-      <div class="admin-incident-summary">
-        <span class="admin-incident-count" th:classappend="${pendingCount > 0} ? 'has-incidents' : ''"
-              th:text="|전체 미확인 ${pendingCount}건|"></span>
-        <button type="button" data-acknowledge="all" th:attr="data-pending-count=${pendingCount}"
-                th:disabled="${pendingCount == 0}" class="btn btn-outline-danger btn-sm">전체 확인</button>
-        <a class="btn btn-outline-secondary btn-sm"
-           th:href="@{/admin/system/incidents(status=${incidentStatus},page=${incidents.number})}">새로고침</a>
-      </div>
-    </header>
-    <nav class="d-flex flex-wrap mb-3" aria-label="HTTP 상태 코드 필터">
+<main class="container" th:with="filterLabel=${incidentStatus == 'pending' ? '미확인' : incidentStatus}">
+  <th:block th:replace="~{fragments/admin-navigation :: tabHeading('incident-history-title', '서버 장애 로그',
+      |${incidentStatus == 'all' ? '저장된' : filterLabel} 기록 ${incidents.totalElements}건|, ~{::actions})}">
+    <div th:fragment="actions" class="admin-incident-summary">
+      <span class="admin-incident-count" th:classappend="${pendingCount > 0} ? 'has-incidents' : ''"
+            th:text="|전체 미확인 ${pendingCount}건|"></span>
+      <button type="button" data-acknowledge="all" th:attr="data-pending-count=${pendingCount}"
+              th:disabled="${pendingCount == 0}" class="btn btn-outline-danger btn-sm">전체 확인</button>
+      <a class="btn btn-outline-secondary btn-sm"
+         th:href="@{/admin/system/incidents(status=${incidentStatus},page=${incidents.number})}">새로고침</a>
+    </div>
+  </th:block>
+  <section class="admin-incident-history" aria-labelledby="incident-history-title">
+    <nav class="d-flex flex-wrap mb-3" aria-label="장애 기록 필터">
       <a class="btn btn-sm mr-2" th:classappend="${incidentStatus == 'all'} ? 'btn-primary' : 'btn-outline-primary'"
          th:attr="aria-current=${incidentStatus == 'all' ? 'page' : null}" th:href="@{/admin/system/incidents}">전체</a>
+      <a class="btn btn-sm mr-2" th:classappend="${incidentStatus == 'pending'} ? 'btn-primary' : 'btn-outline-primary'"
+         th:attr="aria-current=${incidentStatus == 'pending' ? 'page' : null}" th:href="@{/admin/system/incidents(status='pending')}">미확인</a>
       <a class="btn btn-sm mr-2" th:classappend="${incidentStatus == '4xx'} ? 'btn-primary' : 'btn-outline-primary'"
          th:attr="aria-current=${incidentStatus == '4xx' ? 'page' : null}" th:href="@{/admin/system/incidents(status='4xx')}">4xx</a>
       <a class="btn btn-sm" th:classappend="${incidentStatus == '5xx'} ? 'btn-primary' : 'btn-outline-primary'"
          th:attr="aria-current=${incidentStatus == '5xx' ? 'page' : null}" th:href="@{/admin/system/incidents(status='5xx')}">5xx</a>
     </nav>
-    <div class="admin-incident-list">
+    <div class="admin-incident-list admin-incident-dashboard">
       <div th:if="${incidents.empty}" class="admin-incident-empty"
-           th:text="${incidentStatus == 'all' ? '저장된 장애 기록이 없습니다.' : incidentStatus + ' 기록이 없습니다.'}"></div>
+           th:text="${incidentStatus == 'all' ? '저장된 장애 기록이 없습니다.' : filterLabel + ' 기록이 없습니다.'}"></div>
       <article th:each="incident : ${incidents.content}" class="admin-incident-card"
                th:classappend="${incident.acknowledged} ? 'acknowledged' : ''">
         <div class="admin-incident-card-header">

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import spring.study.admin.dto.PendingIncidentSummary;
 import spring.study.admin.entity.SystemIncident;
 import spring.study.common.dto.EntityIdProjection;
 
@@ -38,6 +39,10 @@ public interface SystemIncidentRepository extends JpaRepository<SystemIncident, 
 
     @Transactional(readOnly = true)
     List<SystemIncident> findTop30ByAcknowledgedFalseOrderByOccurredAtDesc();
+
+    Page<PendingIncidentSummary> findByAcknowledgedFalseOrderByOccurredAtDescIdDesc(Pageable pageable);
+
+    Page<SystemIncident> findByAcknowledgedFalse(Pageable pageable);
 
     Page<SystemIncident> findByHttpStatusBetween(int firstStatus, int lastStatus, Pageable pageable);
 

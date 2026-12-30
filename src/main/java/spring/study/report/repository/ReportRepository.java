@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
 import spring.study.member.entity.Member;
+import spring.study.report.dto.PendingReportSummary;
 import spring.study.report.entity.Report;
 import spring.study.report.entity.ReportStatus;
 import spring.study.report.entity.ReportTargetType;
@@ -19,6 +20,8 @@ import java.util.Optional;
 
 @Repository
 public interface ReportRepository extends JpaRepository<Report, Long> {
+    Page<PendingReportSummary> findByStatusOrderByRegisterTimeDescIdDesc(ReportStatus status, Pageable pageable);
+
     @EntityGraph(attributePaths = "reporter")
     @Transactional(readOnly = true)
     Page<Report> findByReporter(Member reporter, Pageable pageable);

@@ -1,215 +1,79 @@
-window.addEventListener('DOMContentLoaded', async () => {
-    await Promise.allSettled([loadActivityCards(), loadRecentReports()]);
-});
-
-async function loadActivityCards() {
-    await loadActivityCard('/member/online', 'user-status', {
-        label: 'LIVE',
-        title: '현재 접속자',
-        unit: '명',
-        emptyMessage: '현재 접속 중인 사용자가 없습니다.',
-    }, memberActivity);
-    await loadActivityCard('/member/new', 'new-user', {
-        label: 'LAST 24 HOURS',
-        title: '신규 가입자',
-        unit: '명',
-        emptyMessage: '최근 가입한 사용자가 없습니다.',
-    }, memberActivity);
-    await loadActivityCard('/board/new', 'new-board', {
-        label: 'LAST 7 DAYS',
-        title: '신규 게시글',
-        unit: '건',
-        emptyMessage: '최근 등록된 게시글이 없습니다.',
-    }, boardActivity);
-    await loadActivityCard('/chat/active', 'active-chat-room', {
-        label: 'LAST 1 HOUR',
-        title: '활성 채팅방',
-        unit: '개',
-        emptyMessage: '최근 활성화된 채팅방이 없습니다.',
-    }, chatActivity);
-}
-
-async function loadActivityCard(path, elementId, config, toItem) {
-    const target = document.getElementById(elementId);
-    try {
-        const data = await readJson('/api/admin' + path);
-        renderActivityCard(target, {...config, count: data.count, items: data.list.map(toItem)});
-    } catch (error) {
-        renderActivityCard(target, {...config, count: '—', unit: '', items: [], emptyMessage: '목록을 불러오지 못했습니다.'});
-    }
-}
-
-async function loadRecentReports() {
-    const reportDiv = document.getElementById('recent-report-list');
-    reportDiv.innerHTML = '<div class="admin-report-empty">신고 목록을 불러오는 중입니다.</div>';
-
-    try {
-        const data = await readJson('/api/admin/report');
-        fnRecentReportDraw(data.list);
-    } catch (error) {
-        console.error(error);
-        reportDiv.innerHTML = '<div class="admin-report-empty">신고 목록을 불러오지 못했습니다.</div>';
-    }
-}
-
-function fnRecentReportDraw(reports) {
-    const reportDiv = document.getElementById('recent-report-list');
-    reportDiv.innerHTML = '';
-
-    if (reports.length === 0) {
-        reportDiv.innerHTML = '<div class="admin-report-empty">접수 대기 중인 신고가 없습니다.</div>';
-        return;
-    }
-
-    reports.forEach(report => {
-        const card = document.createElement('article');
-        card.className = 'admin-report-card';
-        card.onclick = function() {
-            window.location.href = '/admin/report';
-        };
-        card.innerHTML = `
-            <div class="admin-report-card-title">
-                <strong>#${report.id} ${escapeHtml(ReportFormat.target(report.targetType))}</strong>
-                <span>${escapeHtml(ReportFormat.reason(report))}</span>
-            </div>
-            <div class="admin-report-card-meta">${ReportFormat.targetLabel(report.targetType)}: ${escapeHtml(report.targetId)}</div>
-            <div class="admin-report-card-meta">신고자: ${escapeHtml(report.reporterName)}</div>
-            <p>${escapeHtml(report.description)}</p>
-        `;
-        reportDiv.append(card);
+window.addEventListener('DOMContentLoaded', () => {
+    const {el, stamp} = StudyUI;
+    const status = document.getElementById('dashboard-status');
+    const refresh = document.getElementById('dashboard-refresh');
+    const actions = document.getElementById('dashboard-actions');
+    const lists = document.getElementById('dashboard-lists');
+    const reports = document.getElementById('recent-report-list');
+    const incidents = document.getElementById('recent-incident-list');
+    const clock = new Intl.DateTimeFormat('ko-KR', {
+        timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
     });
-}
 
-function memberActivity(member) {
-    return {
-        badge: getInitial(member.name),
-        imageUrl: member.profile,
-        imageAlt: `${member.name} 프로필`,
-        title: member.name,
-        description: member.email,
-    };
-}
-
-function boardActivity(board) {
-    return {
-        badge: '#',
-        imageUrl: board.imageUrl,
-        imageAlt: `게시글 #${board.id} 대표 이미지`,
-        title: `게시글 #${board.id}`,
-        description: `작성자 · ${board.memberName}`,
-        onClick: () => fnBoardMove(board.id),
-    };
-}
-
-function chatActivity(room) {
-    return {
-        badge: 'C',
-        title: `채팅방 #${room.id}`,
-        description: room.lastMessage ? `최근 메시지 · ${room.lastMessage}` : '아직 메시지가 없습니다.',
-        onClick: () => fnChatRoomMove(room.roomId),
-    };
-}
-
-function renderActivityCard(container, config) {
-    const header = document.createElement('header');
-    const heading = document.createElement('div');
-    const label = document.createElement('span');
-    const title = document.createElement('h3');
-    const count = document.createElement('strong');
-    const unit = document.createElement('span');
-    const list = document.createElement('ul');
-
-    header.className = 'admin-activity-card-header';
-    heading.className = 'admin-activity-card-heading';
-    label.className = 'admin-activity-label';
-    count.className = 'admin-activity-count';
-    unit.className = 'admin-activity-unit';
-    list.className = 'admin-activity-list';
-
-    label.innerText = config.label;
-    title.innerText = config.title;
-    count.innerText = config.count;
-    unit.innerText = config.unit;
-
-    heading.append(label, title);
-    count.append(unit);
-    header.append(heading, count);
-
-    if (config.count > config.items.length) {
-        const note = document.createElement('span');
-        note.className = 'admin-activity-label';
-        note.innerText = '목록 ' + config.items.length + config.unit + ' 표시';
-        heading.append(note);
+    function renderActions(data) {
+        const items = [
+            ['미확인 장애', data.unacknowledged, '건', '/admin/system/incidents?status=pending', 'danger'],
+            ['접수 대기 신고', data.pendingReports, '건', '/admin/report', 'warning'],
+            ['로그인 일시 잠금', data.loginLocks, '개 계정', '/admin/login-security', 'warning'],
+            ['최근 실행 실패', data.failedJobs, '개 작업', '/admin/operations#jobs/failed', 'danger']
+        ];
+        const links = items.filter(([, count]) => count !== 0).map(([label, count, unit, href, tone]) =>
+            el('a', {href, class: 'dashboard-action', 'data-tone': tone},
+                el('span', {}, label),
+                el('strong', {}, count == null ? '확인 불가' : count.toLocaleString('ko-KR') + unit)));
+        actions.replaceChildren(...(links.length ? links :
+            [el('p', {class: 'dashboard-ok'}, '현재 조치가 필요한 항목이 없습니다.')]));
     }
 
-    if (config.items.length === 0) {
-        const empty = document.createElement('li');
-        empty.className = 'admin-activity-empty';
-        empty.innerText = config.emptyMessage;
-        list.append(empty);
-    } else {
-        config.items.forEach(item => list.append(createActivityItem(item)));
+    function entry(href, tag, title, detail, time) {
+        return el('li', {}, el('a', {href},
+            el('span', {class: 'dashboard-tag'}, tag),
+            el('span', {class: 'dashboard-entry'},
+                el('strong', {}, title),
+                el('span', {}, detail, el('time', {datetime: time}, stamp(time))))));
     }
 
-    container.replaceChildren(header, list);
-}
-
-function createActivityItem(item) {
-    const row = document.createElement('li');
-    const badge = document.createElement('span');
-    const text = document.createElement('span');
-    const title = document.createElement('strong');
-    const description = document.createElement('span');
-
-    row.className = 'admin-activity-item';
-    badge.className = 'admin-activity-item-badge';
-    text.className = 'admin-activity-item-text';
-    description.className = 'admin-activity-item-description';
-
-    badge.innerText = item.badge;
-
-    if (item.imageUrl) {
-        const image = document.createElement('img');
-        image.className = 'admin-activity-item-image';
-        image.alt = item.imageAlt || '';
-        image.addEventListener('load', () => badge.classList.add('has-image'));
-        image.addEventListener('error', () => {
-            badge.classList.remove('has-image');
-            image.remove();
-        });
-        image.src = item.imageUrl;
-        badge.append(image);
+    function renderList(list, rows, item, empty) {
+        list.replaceChildren(...(rows.length ? rows.slice(0, 5).map(item) :
+            [el('li', {class: 'dashboard-empty'}, empty)]));
     }
 
-    title.innerText = item.title;
-    description.innerText = item.description;
-    text.append(title, description);
-    row.append(badge, text);
-
-    if (item.onClick) {
-        const arrow = document.createElement('span');
-        arrow.className = 'admin-activity-item-arrow';
-        arrow.innerText = '›';
-        row.classList.add('is-clickable');
-        row.tabIndex = 0;
-        row.setAttribute('role', 'link');
-        row.append(arrow);
-        row.addEventListener('click', item.onClick);
-        row.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                item.onClick();
-            }
-        });
+    async function load() {
+        if (refresh.disabled) return;
+        refresh.disabled = true;
+        status.textContent = '조회 중…';
+        try {
+            const data = await readJson('/api/admin/dashboard');
+            renderActions(data);
+            renderList(reports, data.reports, report => entry(
+                '/admin/report#report-' + encodeURIComponent(report.id),
+                ReportFormat.target(report.targetType), ReportFormat.reason({reason: report.reason}),
+                '신고 #' + report.id, report.registerTime), '접수 대기 중인 신고가 없습니다.');
+            renderList(incidents, data.incidents, incident => entry(
+                '/admin/system/incidents?id=' + encodeURIComponent(incident.id),
+                'HTTP ' + incident.httpStatus, incident.requestMethod + ' ' + incident.requestPath,
+                incident.occurrenceCount.toLocaleString('ko-KR') + '회 발생', incident.occurredAt),
+                '미확인 장애가 없습니다.');
+            lists.hidden = !data.reports.length && !data.incidents.length;
+            status.textContent = clock.format() + ' 조회';
+            refresh.textContent = '새로고침';
+        } catch (error) {
+            reports.replaceChildren();
+            incidents.replaceChildren();
+            actions.replaceChildren();
+            lists.hidden = true;
+            status.textContent = error.status === 401 || error.status === 403
+                ? '관리자 로그인을 확인해 주세요.' : '조치 내역을 불러오지 못했습니다.';
+            refresh.textContent = '다시 시도';
+        } finally {
+            refresh.disabled = false;
+        }
     }
 
-    return row;
-}
-
-function getInitial(name) {
-    const normalizedName = String(name || '').trim();
-    return normalizedName ? normalizedName.charAt(0).toUpperCase() : '?';
-}
+    refresh.addEventListener('click', load);
+    window.addEventListener('pageshow', event => { if (event.persisted) load(); });
+    return load();
+});
 
 function formatBytes(bytes) {
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -222,12 +86,4 @@ function formatBytes(bytes) {
     }
 
     return value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1) + units[unitIndex];
-}
-
-function fnBoardMove(id) {
-    window.location.href = `/board/view?id=` + id;
-}
-
-function fnChatRoomMove(id) {
-    window.location.href = `/chat/chatRoom?roomId=` + id;
 }

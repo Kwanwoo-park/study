@@ -47,7 +47,7 @@ class AdminSessionCheckTest {
         JwtManager auth = mock(JwtManager.class);
         when(auth.requireMember()).thenReturn(Member.builder().role(Role.ADMIN).build());
         MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                new AdminApiController(auth, null, members, null, null, null, withdrawal, null, null),
+                new AdminApiController(auth, null, members, null, null, null, withdrawal, null, null, null),
                 new AdminFileController(files), new IpBlockController(blocks))
                 .addInterceptors(new AdminSessionCheck()).build();
 
@@ -77,7 +77,7 @@ class AdminSessionCheckTest {
         when(auth.requireMember()).thenReturn(reviewer);
         ReportApiFacade reports = mock(ReportApiFacade.class);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                new AdminApiController(auth, null, null, null, null, null, null, null, reports))
+                new AdminApiController(auth, null, null, null, null, null, null, null, reports, null))
                 .addInterceptors(new AdminSessionCheck()).build();
         for (ReportAction action : List.of(ReportAction.PERMANENT_BAN, ReportAction.TEMPORARY_SUSPEND)) {
             mvc.perform(admin(report(action), 601)).andExpect(status().isForbidden())

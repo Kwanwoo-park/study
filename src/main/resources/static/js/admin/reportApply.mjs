@@ -18,11 +18,25 @@ export function mountReports(window, format) {
                     reload: () => loadPendingReports('pending')
                 })
             }, '접수');
-            return reports.card(report, button);
+            const item = reports.card(report, button);
+            item.id = 'report-' + report.id;
+            item.tabIndex = -1;
+            return item;
         }
     });
 
-    window.addEventListener('load', () => loadPendingReports('pending'));
+    window.addEventListener('load', async () => {
+        const data = await loadPendingReports('pending');
+        const hash = window.location?.hash;
+        if (!data || !/^#report-\d+$/.test(hash)) return;
+        const item = window.document.getElementById(hash.slice(1));
+        if (!item) {
+            window.document.getElementById('report-moved').hidden = false;
+            return;
+        }
+        item.focus({preventScroll: true});
+        item.scrollIntoView({block: 'center'});
+    });
 }
 
 if (typeof window !== 'undefined') mountReports(window, ReportFormat);

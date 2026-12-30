@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import spring.study.admin.dto.RedisOverview;
 import spring.study.admin.facade.AdminAppealApiFacade;
 import spring.study.admin.facade.AdminApiFacade;
+import spring.study.admin.facade.AdminDashboardApiFacade;
 import spring.study.admin.facade.AdminSystemApiFacade;
 import spring.study.appeal.entity.AppealStatus;
 import spring.study.chat.facade.AudioCallApiFacade;
@@ -45,6 +46,7 @@ public class AdminApiController {
     private final MemberWithdrawalApiFacade withdrawal;
     private final ForbiddenApiFacade forbiddenApiFacade;
     private final ReportApiFacade reportApiFacade;
+    private final AdminDashboardApiFacade dashboard;
 
     @PatchMapping("/member/permit")
     public ResponseEntity<?> memberPermit(@RequestBody MemberRequestDto requestDto) {
@@ -135,6 +137,11 @@ public class AdminApiController {
     @PatchMapping("/appeal/{appealId}/reject")
     public ResponseEntity<?> rejectAppeal(@PathVariable Long appealId) {
         return asAdmin(member -> appeals.rejectAppeal(appealId));
+    }
+
+    @GetMapping("/dashboard")
+    public ResponseEntity<?> dashboard() {
+        return readSystem(dashboard::dashboard);
     }
 
     @GetMapping("/member/online")

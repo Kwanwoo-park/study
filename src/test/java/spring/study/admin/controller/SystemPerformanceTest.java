@@ -41,7 +41,7 @@ class SystemPerformanceTest {
     @BeforeEach
     void setup() {
         mvc = MockMvcBuilders.standaloneSetup(new AdminApiController(auth, new CommonApiFacade(),
-                null, system, null, null, null, null, null))
+                null, system, null, null, null, null, null, null))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

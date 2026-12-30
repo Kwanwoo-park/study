@@ -57,6 +57,25 @@ test('a late history response cannot overwrite the selected filter or pagination
     assert.equal(app.getElementById('report-history-pagination').children.length, 2);
 });
 
+test('a dashboard link focuses the selected report after the list has loaded', async () => {
+    const app = setup('reportApply', async () => response({list: [{...report, id: 9}, report]}));
+    app.window.location = {hash: '#report-7'};
+    const list = app.getElementById('report-list');
+    let focused, scrolled;
+    app.window.document.getElementById = id => {
+        const item = list.children.find(child => child.id === id);
+        if (item) {
+            item.focus = () => { focused = item; };
+            item.scrollIntoView = () => { scrolled = item; };
+        }
+        return item || app.getElementById(id);
+    };
+    await app.window.load();
+    assert.equal(focused, list.children[1]);
+    assert.equal(scrolled, focused);
+    assert.equal(focused.tabIndex, -1);
+});
+
 test('accepting a pending report updates it once and reloads the list', async () => {
     const paths = [];
     const app = setup('reportApply', async (path, options) => {

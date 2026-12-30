@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import spring.study.member.entity.Member;
+import spring.study.report.dto.PendingReportSummary;
 import spring.study.report.dto.ReportProcessRequestDto;
 import spring.study.report.dto.ReportRequestDto;
 import spring.study.report.dto.ReportResponseDto;
@@ -34,6 +35,11 @@ public class ReportService {
 
     private final ReportRepository reportRepository;
     private final ApplicationEventPublisher activityEvents;
+
+    @Transactional(readOnly = true)
+    public Page<PendingReportSummary> recentPending(int limit) {
+        return reportRepository.findByStatusOrderByRegisterTimeDescIdDesc(ReportStatus.PENDING, PageRequest.of(0, limit));
+    }
 
     @Transactional
     public Report create(ReportRequestDto requestDto, Member reporter) {

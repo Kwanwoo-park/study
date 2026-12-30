@@ -1,7 +1,7 @@
 import {createRouter} from '../core/router.mjs';
 import {createAuditHistory} from './audit-history.mjs';
 import {createDiagnostics} from './diagnostics.mjs';
-import {createStatistics} from './ops-statistics.mjs';
+import {createStatistics} from './ops-statistics.mjs?v=20261230-usage-trends';
 import {createWorkReview} from './work-review.mjs';
 import {opsComponents, at, incidents} from './ops-components.mjs';
 
@@ -32,7 +32,7 @@ export function mountOperations(target) {
                 el('span', {}, '조회 ' + at(data.at) + ' (한국 시간)'),
                 checkedAt && el('span', {}, '마지막 경보 점검 ' + checked)),
             el('div', {class:'ops-metrics'},
-                signal('미확인 장애', data.unacknowledged, incidents),
+                signal('미확인 장애', data.unacknowledged, incidents + '?status=pending'),
                 signal('최근 1분 5xx', data.recentFailures, incidents + '?status=5xx'),
                 signal('직전 실행 실패', data.failedJobs, '#jobs/failed', '개'),
                 signal('중지한 기능', Object.values(data.flags).filter(value => !value).length, null, '개')),

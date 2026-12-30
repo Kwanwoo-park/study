@@ -26,28 +26,72 @@ test('two rapid likes share a request and render the authoritative count', async
     assert.equal(icon.dataset.reaction, '❤️');
 });
 
-test('an unavailable activity card does not prevent other cards or reports loading', async () => {
+function adminDashboard(responses) {
     const calls = [];
-    let start;
+    const listeners = {};
+    const elements = {};
+    const get = id => elements[id] ??= new TemplateElement('div');
     const scope = {
-        window: {addEventListener: (name, fn) => { start = fn; }},
-        document: {getElementById: () => ({})},
+        window: {addEventListener: (name, fn) => { listeners[name] = fn; }},
+        document: {getElementById: get, createElement: tag => new TemplateElement(tag)},
         fetch: async url => {
             calls.push(url);
-            if (url.endsWith('/online')) throw Error('unavailable');
-            return {ok: true, json: async () => ({result: 1, count: 0, list: []})};
+            const data = responses.shift();
+            if (data instanceof Error) throw data;
+            return {ok: true, json: async () => ({result: 10, pendingReports: 0, unacknowledged: 0,
+                loginLocks: 0, failedJobs: 0, incidents: [], reports: [], ...data})};
         }
     };
     load(scope, 'core/client');
+    load(scope, 'core/ui');
     load(scope, 'common/read');
     load(scope, 'report/format');
     load(scope, 'admin/main');
-    const states = [];
-    scope.renderActivityCard = (el, data) => states.push(data.count);
-    await start();
-    assert.deepEqual(states, ['—', 0, 0, 0]);
-    assert.equal(calls.includes('/api/admin/report'), true);
-    assert.equal(calls.includes('/api/admin/chat/active'), true);
+    const refresh = async () => {
+        get('dashboard-refresh').dispatchEvent(new Event('click'));
+        await new Promise(setImmediate);
+    };
+    return {get, calls, refresh, start: listeners.DOMContentLoaded, actions: get('dashboard-actions')};
+}
+
+test('the dashboard reads one summary and links directly to pending work without exposing private data', async () => {
+    const page = adminDashboard([{
+        pendingReports: 15, unacknowledged: 4, loginLocks: 1, failedJobs: 2,
+        reports: [{id: 7, targetType: 'BOARD', reason: 'SPAM', registerTime: '2026-12-30T09:30:27',
+            reporterName: 'private', description: 'private'}],
+        incidents: [{id: 8, httpStatus: 503, requestMethod: 'GET', requestPath: '/board/all',
+            occurrenceCount: 3, occurredAt: '2026-12-30T10:00:00', requestIp: 'private'}]
+    }]);
+    await page.start();
+    assert.deepEqual(page.calls, ['/api/admin/dashboard']);
+    assert.deepEqual(page.actions.querySelectorAll('a').map(a => a.href), [
+        '/admin/system/incidents?status=pending', '/admin/report', '/admin/login-security', '/admin/operations#jobs/failed'
+    ]);
+    assert.match(page.actions.textContent, /접수 대기 신고15건/);
+    const reports = page.get('recent-report-list');
+    const incidents = page.get('recent-incident-list');
+    assert.equal(reports.querySelector('a').href, '/admin/report#report-7');
+    assert.match(reports.textContent, /게시글.*스팸.*09:30/);
+    assert.equal(incidents.querySelector('a').href, '/admin/system/incidents?id=8');
+    assert.match(incidents.textContent, /HTTP 503.*GET \/board\/all.*3회 발생/);
+    assert.doesNotMatch(reports.textContent + incidents.textContent, /private/);
+});
+
+test('a healthy dashboard requires known zero counts and a failed refresh can be retried', async () => {
+    const page = adminDashboard([{}, {loginLocks: null}, new Error('unavailable'), {}]);
+    await page.start();
+    assert.match(page.actions.textContent, /조치가 필요한 항목이 없습니다/);
+    assert.equal(page.get('dashboard-lists').hidden, true);
+    await page.refresh();
+    assert.equal(page.actions.querySelector('a').href, '/admin/login-security');
+    assert.match(page.actions.textContent, /확인 불가/);
+    assert.equal(page.actions.querySelector('.dashboard-ok'), null);
+    await page.refresh();
+    assert.equal(page.actions.textContent, '');
+    assert.equal(page.get('dashboard-refresh').textContent, '다시 시도');
+    await page.refresh();
+    assert.equal(page.get('dashboard-refresh').textContent, '새로고침');
+    assert.match(page.actions.textContent, /조치가 필요한 항목이 없습니다/);
 });
 
 test('gallery paging preserves both cursors through a failure and ignores concurrent scrolls', async () => {
