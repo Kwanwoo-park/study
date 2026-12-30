@@ -85,12 +85,8 @@ public class MemberApiFacade {
         String problem = PasswordPolicy.problem(dto.getPassword(), dto.getEmail());
         if (problem != null) return invalidInput(problem);
         if (!StringUtils.hasText(dto.getName())) return invalidInput("이름이 입력되지 않았습니다");
-        if (!StringUtils.hasText(dto.getPhone())) return invalidInput("전화번호가 입력되지 않았습니다");
-        if (!StringUtils.hasText(dto.getBirth())) return invalidInput("생년월일이 입력되지 않았습니다");
-
-        if (dto.getBirth().equals("1900-01-01")) {
-            return failure(HttpStatus.BAD_REQUEST, -2L, "유효하지 않은 생년월일 입니다");
-        }
+        ResponseEntity<?> contactError = validateContact(dto);
+        if (contactError != null) return contactError;
 
         if (forbiddenService.findWordList(Status.APPROVAL, dto.getName()) != 0) {
             return failure(HttpStatus.UNPROCESSABLE_CONTENT, -1L, "금칙어를 사용하였습니다");
@@ -190,12 +186,8 @@ public class MemberApiFacade {
         if (!member.getEmail().equals(dto.getEmail())) {
             return failure(HttpStatus.FORBIDDEN, -1L, "본인의 회원 정보만 변경할 수 있습니다.");
         }
-        if (!StringUtils.hasText(dto.getPhone())) return invalidInput("전화번호가 입력되지 않았습니다");
-        if (!StringUtils.hasText(dto.getBirth())) return invalidInput("생년월일이 입력되지 않았습니다");
-
-        if (dto.getBirth().equals("1900-01-01")) {
-            return failure(HttpStatus.BAD_REQUEST, -2L, "유효하지 않은 생년월일 입니다");
-        }
+        ResponseEntity<?> contactError = validateContact(dto);
+        if (contactError != null) return contactError;
 
         int result = memberService.updatePhoneAndBirth(member.getId(), dto.getPhone(), dto.getBirth());
 
@@ -208,6 +200,16 @@ public class MemberApiFacade {
     public ResponseEntity<MemberSearchPage> search(String name, Member viewer, Long beforeId) {
         Slice<MemberSearchResponseDto> page = memberService.findMembersByName(viewer, name, beforeId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(MemberSearchPage.from(page));
+    }
+
+    private ResponseEntity<?> validateContact(MemberRequestDto dto) {
+        if (!StringUtils.hasText(dto.getPhone())) return invalidInput("전화번호가 입력되지 않았습니다");
+        if (!StringUtils.hasText(dto.getBirth())) return invalidInput("생년월일이 입력되지 않았습니다");
+
+        if (dto.getBirth().equals("1900-01-01")) {
+            return failure(HttpStatus.BAD_REQUEST, -2L, "유효하지 않은 생년월일 입니다");
+        }
+        return null;
     }
 
     private ResponseEntity<?> invalidInput(String message) {

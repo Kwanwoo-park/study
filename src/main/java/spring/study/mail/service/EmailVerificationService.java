@@ -15,6 +15,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.HtmlUtils;
 import spring.study.mail.component.EmailCodeVerifier;
 import spring.study.mail.component.EmailVerificationGuard;
 import spring.study.common.component.RequestRateLimiter;
@@ -156,21 +157,21 @@ public class EmailVerificationService {
     }
 
     public String verifiedSignupEmail(String attemptId) {
-        RegistrationEmail registration = findRegistration(attemptId);
-        return registration != null && registration.verified()
-                && !verificationGuard.isBlocked(emailDigest(registration.address())) ? registration.address() : null;
+        return signupEmail(attemptId, true);
     }
 
     public String pendingSignupEmail(String attemptId) {
-        RegistrationEmail registration = findRegistration(attemptId);
-        return registration != null && !registration.verified()
-                && !verificationGuard.isBlocked(emailDigest(registration.address())) ? registration.address() : null;
+        return signupEmail(attemptId, false);
     }
 
-    private RegistrationEmail findRegistration(String attemptId) {
+    private String signupEmail(String attemptId, boolean verified) {
         if (attemptId == null) return null;
-        return RegistrationEmail.decode(redisTemplate.opsForValue()
-                .get(key(EmailVerificationPurpose.REGISTRATION, attemptId, "code")));
+        String codeKey = key(EmailVerificationPurpose.REGISTRATION, attemptId, "code");
+        RegistrationEmail registration = RegistrationEmail.decode(redisTemplate.opsForValue().get(codeKey));
+        if (registration == null || registration.verified() != verified) return null;
+
+        String address = registration.address();
+        return verificationGuard.isBlocked(emailDigest(address)) ? null : address;
     }
 
     public boolean consumeRegistration(String attemptId, String email) {
@@ -323,21 +324,11 @@ public class EmailVerificationService {
             helper.setTo(recipient);
             helper.setFrom(fromAddress, "Kwanwoo.site");
             helper.setSubject("Kwanwoo.site " + purpose.getTitle());
-            helper.setText("""
-                    <div style="font-family:Arial,sans-serif;line-height:1.6">
-                      <h2>%s</h2>
-                      <p>%s</p>
-                      <p>아래 인증번호를 인증을 요청한 화면에 입력해주세요.</p>
-                      <p class="verification-code" style="font-size:24px;font-weight:700;letter-spacing:4px">%s</p>
-                      <p>인증번호는 5분 동안 유효합니다. 본인이 요청하지 않았다면 이 메일을 무시해주세요.</p>
-                    </div>
-                    """.formatted(purpose.getTitle(), org.springframework.web.util.HtmlUtils.htmlEscape(details), code), true);
+            helper.setText(verificationBody(purpose, code, details), true);
             if (messageId != null) message.setHeader("Message-ID", messageId);
             emailSender.send(message);
         } catch (MessagingException | UnsupportedEncodingException | MailException exception) {
-            if (exception instanceof MailSendException failure
-                    && (rejectsRecipient(failure.getCause(), recipient)
-                    || Arrays.stream(failure.getMessageExceptions()).anyMatch(cause -> rejectsRecipient(cause, recipient)))) {
+            if (exception instanceof MailSendException failure && rejectsRecipient(failure, recipient)) {
                 pauseDelivery(recipient.getAddress());
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                         "수신 주소가 인증 메일을 거절하여 24시간 동안 발송을 중지합니다.");
@@ -346,13 +337,30 @@ public class EmailVerificationService {
         }
     }
 
+    private String verificationBody(EmailVerificationPurpose purpose, String code, String details) {
+        return """
+                <div style="font-family:Arial,sans-serif;line-height:1.6">
+                  <h2>%s</h2>
+                  <p>%s</p>
+                  <p>아래 인증번호를 인증을 요청한 화면에 입력해주세요.</p>
+                  <p class="verification-code" style="font-size:24px;font-weight:700;letter-spacing:4px">%s</p>
+                  <p>인증번호는 5분 동안 유효합니다. 본인이 요청하지 않았다면 이 메일을 무시해주세요.</p>
+                </div>
+                """.formatted(purpose.getTitle(), HtmlUtils.htmlEscape(details), code);
+    }
+
     public static final class DeliveryFailure extends IllegalStateException {
         public DeliveryFailure(Exception cause) {
             super("인증 메일을 발송하지 못했습니다", cause);
         }
     }
 
-    private boolean rejectsRecipient(Throwable failure, InternetAddress recipient) {
+    private boolean rejectsRecipient(MailSendException failure, InternetAddress recipient) {
+        return hasInvalidRecipient(failure.getCause(), recipient)
+                || Arrays.stream(failure.getMessageExceptions()).anyMatch(cause -> hasInvalidRecipient(cause, recipient));
+    }
+
+    private boolean hasInvalidRecipient(Throwable failure, InternetAddress recipient) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof SendFailedException rejected && rejected.getInvalidAddresses() != null
                     && Arrays.asList(rejected.getInvalidAddresses()).contains(recipient)) {
