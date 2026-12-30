@@ -4,9 +4,12 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.regex.Pattern;
 
 public final class ClientIpResolver {
     public static final String RESOLVED_ADDRESS = ClientIpResolver.class.getName() + ".resolvedAddress";
+
+    private static final Pattern OCTET = Pattern.compile("[0-9]{1,3}");
 
     public static String resolve(HttpServletRequest request) {
         if (request == null) return "UNKNOWN";
@@ -41,19 +44,17 @@ public final class ClientIpResolver {
         if (value.indexOf(':') >= 0)
             return value.matches("[0-9a-fA-F:.]+");
 
-        String[] parts = value.split("\\.", -1);
+        return isIpv4Literal(value);
+    }
 
-        if (parts.length != 4)
-            return false;
+    public static boolean isIpv4Literal(String value) {
+        if (value == null) return false;
+        String[] parts = value.split("\\.", -1);
+        if (parts.length != 4) return false;
 
         for (String part : parts) {
-            if (!part.matches("\\d{1,3}"))
-                return false;
-
-            if (Integer.parseInt(part) > 255)
-                return false;
+            if (!OCTET.matcher(part).matches() || Integer.parseInt(part) > 255) return false;
         }
-
         return true;
     }
 

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
+import spring.study.common.component.ClientIpResolver;
 import spring.study.common.dto.IpLocationResponse;
 
 import java.net.InetAddress;
@@ -262,22 +263,7 @@ public class IpLocationService {
         if (value.indexOf(':') >= 0)
             return value.matches("[0-9a-fA-F:]+");
 
-        String[] parts = value.split("\\.", -1);
-
-        if (parts.length != 4)
-            return false;
-
-        for (String part : parts) {
-            if (!part.matches("\\d{1,3}"))
-                return false;
-
-            int number = Integer.parseInt(part);
-
-            if (number > 255)
-                return false;
-        }
-
-        return true;
+        return ClientIpResolver.isIpv4Literal(value);
     }
 
     private boolean isInternal(String ipAddress) {
