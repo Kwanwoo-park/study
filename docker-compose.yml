@@ -1,6 +1,6 @@
 services:
   db:
-    image: mysql:8.0.33
+    image: mysql:26.10.0.1
     container_name: mysql
     restart: always
     environment:
