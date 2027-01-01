@@ -34,7 +34,7 @@ services:
       - backend
 
   zookeeper:
-    image: confluentinc/cp-zookeeper:7.5.0
+    image: confluentinc/cp-zookeeper:7.9.1
     container_name: zookeeper
     restart: always
     environment:
