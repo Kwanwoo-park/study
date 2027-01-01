@@ -30,12 +30,15 @@ public final class SchemaMigration {
             throw new IllegalArgumentException("Use jdbc:mysql://host[:port]/database without credentials or options");
         }
         if (!Files.isDirectory(SQL)) throw new IllegalStateException("Missing migration directory");
+        V20270101_02__drop_legacy_book_scores_and_sessions legacyCleanup =
+                new V20270101_02__drop_legacy_book_scores_and_sessions();
         FluentConfiguration config = Flyway.configure()
                 .dataSource(url, user, password)
                 .locations("filesystem:" + SQL.toAbsolutePath())
                 .javaMigrations(
                         new V20261230_01__retire_empty_tables(),
-                        new V20270101_01__drop_retired_tables())
+                        new V20270101_01__drop_retired_tables(),
+                        legacyCleanup)
                 .baselineOnMigrate(false)
                 .cleanDisabled(true)
                 .validateMigrationNaming(true)
@@ -81,7 +84,16 @@ public final class SchemaMigration {
             throw new IllegalStateException("Confirm the last applied SQL and run migrationBaseline first.");
         }
         switch (operation) {
-            case "migrateDatabase" -> flyway.migrate();
+            case "migrateDatabase" -> {
+                for (MigrationInfo pending : flyway.info().pending()) {
+                    if (legacyCleanup.getVersion().equals(pending.getVersion())) {
+                        try (Connection connection = DriverManager.getConnection(url, user, password)) {
+                            V20270101_02__drop_legacy_book_scores_and_sessions.preflight(connection);
+                        }
+                    }
+                }
+                flyway.migrate();
+            }
             case "validateMigrations" -> {
                 flyway.validate();
                 if (flyway.info().pending().length != 0) throw new IllegalStateException("Pending migrations");

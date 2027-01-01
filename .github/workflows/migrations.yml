@@ -51,7 +51,7 @@ jobs:
           STUDY_TEST_MYSQL_PASSWORD: ephemeral
         run: |
           docker exec -e MYSQL_PWD=ephemeral-integration "${{ job.services.mysql.id }}" mysql -uroot \
-            -e "GRANT ALL ON \`study\\_integration\\_%\`.* TO 'ci'@'%'"
+            -e "GRANT ALL ON \`study\\_integration\\_%\`.* TO 'ci'@'%'; CREATE DATABASE legacy; GRANT ALL ON legacy.* TO 'ci'@'%'"
           bash gradlew infrastructureTest --tests '*MySqlSchemaIntegrationTest'
       - name: Upgrade an existing schema and check repeat runs
         run: |
@@ -93,3 +93,16 @@ jobs:
           mysql -h127.0.0.1 -uci rehearsal -e "SELECT deputy_id,direct_pair FROM room; SELECT request_key,meeting_id,revision FROM room_task; SELECT source_kind,source_id,rooftop FROM focus_session; SELECT visitor_id FROM garden_entry; SELECT slot FROM roof_tile; SELECT memo_id FROM shared_edit"
           mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO room(id,direct_pair) VALUES(41,'1:2'),(42,NULL),(43,NULL)"
           if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO room(id,direct_pair) VALUES(44,'1:2')"; then exit 1; fi
+      - name: Remove populated legacy Hibernate tables and JDBC sessions once
+        env:
+          STUDY_MIGRATION_URL: jdbc:mysql://127.0.0.1:3306/legacy
+        run: |
+          mysql -h127.0.0.1 -uci legacy < src/test/mysql/pre-flyway.sql
+          mysql -h127.0.0.1 -uci legacy < src/test/mysql/legacy-retired.sql
+          STUDY_BASELINE_VERSION=20261230_05 bash gradlew migrationBaseline migrateDatabase validateMigrations
+          test "$(mysql -h127.0.0.1 -uci -N legacy -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('book','game_score','weekly_game_score','SPRING_SESSION','SPRING_SESSION_ATTRIBUTES')")" = 0
+          test "$(mysql -h127.0.0.1 -uci -N legacy -e 'SELECT COUNT(*) FROM member WHERE member_id=1')" = 1
+          mysql -h127.0.0.1 -uci legacy < src/test/mysql/legacy-retired.sql
+          bash gradlew migrateDatabase validateMigrations
+          test "$(mysql -h127.0.0.1 -uci -N legacy -e 'SELECT COUNT(*) FROM book, game_score, weekly_game_score, SPRING_SESSION, SPRING_SESSION_ATTRIBUTES')" = 1
+          test "$(mysql -h127.0.0.1 -uci -N legacy -e "SELECT COUNT(*) FROM flyway_schema_history WHERE success AND version='20270101.02'")" = 1

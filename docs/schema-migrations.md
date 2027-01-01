@@ -23,13 +23,27 @@
 
 ## 종료된 기능의 테이블 정리
 
-[`V20270101_01`](../src/migration/java/spring/study/migration/V20270101_01__drop_retired_tables.java)은 **데이터가 남아 있어도 대상 테이블을 통째로 삭제합니다.** [`V20261230_01`](../src/migration/java/spring/study/migration/V20261230_01__retire_empty_tables.java)에서 빈 테이블만 정리한 DB에도 `./gradlew migrateDatabase validateMigrations` 실행 시 한 번 적용됩니다. 서버 재시작만으로는 실행되지 않습니다. 처음 기준선을 등록할 때는 실제 적용한 마지막 SQL 버전을 지정합니다.
+**구조와 의존성 검사를 통과하면 데이터가 남아 있어도 테이블을 삭제합니다.** 구버전의 쓰기와 외부 작업을 중지하고 백업의 복원 가능 여부를 확인합니다. [점검 SQL](../tools/db-tables/audit.sql)로 목록을 확인하고, 다른 스키마와 프로시저, 외부 서비스에서 참조하는지도 확인합니다. 특히 다른 앱이 같은 DB에 JDBC 세션을 저장하고 있으면 이번 배포를 중지합니다.
 
-- **대상**은 `login_ip_attempt`, `client_error_ip_attempt`, `ip`, `book`, `book_borrow`, `image_cleanup_task`, `diary_todo`, `book_review`, `game_score`, `weekly_game_score`입니다. 다른 테이블에는 삭제를 시도하지 않습니다.
-- **삭제 범위**에는 과거 미니게임 점수와 독후감도 들어갑니다. 옛 일기별 할 일은 `todo`로 이관되지 않습니다. `image_cleanup_task`의 대기 작업은 실행하지 않고 기록만 삭제하므로 저장소의 원본 파일은 그대로 남습니다. 삭제 후에는 백업에서 복원해야 합니다.
-- **삭제 조건**은 과거 컬럼 이름·기본 자료형·기본 키와 일치하는 InnoDB 테이블입니다. 다른 테이블의 외래 키나 뷰가 참조하거나 자체 트리거 또는 예상 밖의 외래 키가 있으면 유지합니다. 외래 키 검사가 꺼져 있어도 건너뜁니다. 삭제 직전 해당 테이블의 쓰기 잠금을 얻고 조건을 다시 검사합니다.
-- **배포 전**에는 구버전 쓰기와 외부 작업을 중지하고 백업을 확인합니다. 다른 스키마, 프로시저, 외부 서비스에서 참조하는지도 확인합니다. [점검 SQL](../tools/db-tables/audit.sql)로 미리 목록을 볼 수 있습니다. 배포 계정에는 `LOCK TABLES`와 `DROP` 권한이 필요합니다. 전역 또는 해당 스키마의 `SELECT`, `SHOW VIEW`, `TRIGGER` 직접 권한을 확인할 수 없으면 숨겨진 의존성이 있을 수 있어 정리를 건너뜁니다.
-- **결과**는 배포 로그의 `V20270101_01`에서 확인합니다. `DROPPED`는 삭제 완료, `ABSENT_OR_NOT_INNODB`는 대상 없음 또는 엔진 불일치, `SCHEMA_CHANGED`는 구조 차이, `SKIPPED`는 권한 확인 불가를 뜻합니다. 이전 버전의 `HAS_ROWS`는 당시의 결과입니다. 새 버전이 성공으로 기록되면 건너뛴 테이블과 나중에 다시 만든 테이블도 이후 배포에서 재검사하지 않습니다. 잠금 실패나 SQL 오류로 배포가 중단되면 이미 완료된 DDL을 확인합니다.
+| 버전 | 한 번만 검사하는 대상 |
+| --- | --- |
+| [`V20261230_01`](../src/migration/java/spring/study/migration/V20261230_01__retire_empty_tables.java) | 비어 있는 종료 테이블만 정리했습니다. |
+| [`V20270101_01`](../src/migration/java/spring/study/migration/V20270101_01__drop_retired_tables.java) | `login_ip_attempt`, `client_error_ip_attempt`, `ip`, `book`, `book_borrow`, `image_cleanup_task`, `diary_todo`, `book_review`, `game_score`, `weekly_game_score`를 확인합니다. |
+| [`V20270101_02`](../src/migration/java/spring/study/migration/V20270101_02__drop_legacy_book_scores_and_sessions.java) | `cond`와 `borw`가 `SMALLINT`인 `book`, `game`이 `ENUM('PAIRS','SEQUENCE','SYMBOLS')`인 `game_score`와 `weekly_game_score`, 예전 JDBC 세션 저장소 `SPRING_SESSION_ATTRIBUTES`와 `SPRING_SESSION`을 확인합니다. |
+
+- **기존 배포에서 20270101.01이 성공했어도** 새 코드를 받은 뒤 기존 마이그레이션 환경변수를 설정한 셸에서 `./gradlew migrateDatabase validateMigrations`를 실행하면 후속 버전이 적용됩니다. 이력을 삭제하거나 기준선을 다시 설정하지 않습니다. 서버 재시작만으로는 실행되지 않습니다.
+- **삭제 범위**에는 과거 점수와 독후감도 들어갑니다. 옛 일기별 할 일은 `todo`로 이관되지 않습니다. `image_cleanup_task`의 대기 작업은 실행하지 않고 기록만 삭제하므로 저장소의 원본 파일은 그대로 남습니다. JDBC 세션과 속성은 두 테이블이 모두 일치할 때만 한 명령으로 삭제합니다.
+- **삭제 조건**은 과거 컬럼과 기본 키가 일치하는 InnoDB 테이블입니다. 예상하지 못한 외래 키, 참조 뷰, 트리거가 있으면 보존합니다. 삭제 직전 쓰기 잠금을 얻고 다시 검사합니다.
+- **권한**은 전역 또는 해당 스키마에 직접 부여한 `SELECT`, `SHOW VIEW`, `TRIGGER`, `LOCK TABLES`, `DROP`이 필요합니다. `V20270101_02` 적용 전에 대상 구조가 일치하는데 이 권한을 확인할 수 없거나 외래 키 검사가 꺼져 있으면 실행을 중지합니다. 사전 검사 실패 시 권한과 설정을 확인한 뒤 같은 명령을 다시 실행할 수 있습니다.
+- **결과**는 배포 로그의 버전별 `DROPPED`로 확인합니다. `ABSENT_OR_NOT_INNODB`는 대상 없음 또는 엔진 불일치, `SCHEMA_CHANGED`는 구조 차이, `UNEXPECTED_FK`·`REFERENCED_BY_VIEW`·`HAS_TRIGGER`는 의존성 보호를 의미합니다. `V20270101_01`의 `SKIPPED`는 권한 확인 실패입니다. 성공 이력이 있는 버전은 다시 실행되지 않습니다. 도중에 SQL 오류가 나면 이미 완료된 DDL을 확인합니다.
+
+다음 조회에서 반환된 이름은 후속 정리 이후에도 남은 테이블입니다. 결과가 비어 있으면 해당 DB에서 보이는 대상 5개가 모두 사라진 상태입니다.
+
+```sql
+SELECT table_name FROM information_schema.tables
+WHERE table_schema = DATABASE()
+  AND table_name IN ('book','game_score','weekly_game_score','SPRING_SESSION','SPRING_SESSION_ATTRIBUTES');
+```
 
 이후 따로 정리가 필요할 때만 [수동 점검 절차](../tools/db-tables/README.md)를 사용합니다. 이전에 적용한 버전의 코드와 SQL은 변경하지 않습니다.
 

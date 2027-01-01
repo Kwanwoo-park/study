@@ -1,6 +1,6 @@
 # MySQL 테이블 점검과 종료 테이블 정리
 
-**일반 배포에서는 별도 SQL을 실행할 필요가 없습니다.** `./gradlew migrateDatabase validateMigrations`에 포함된 [Flyway V20270101_01](../../docs/schema-migrations.md#종료된-기능의-테이블-정리)이 아래 10개를 한 번 확인하고 구조와 의존성 검사를 통과한 테이블을 **데이터와 함께 삭제합니다.** 성공 후 다시 실행되지 않습니다. 아래 2~3단계의 수동 도구는 빈 테이블만 정리합니다.
+**일반 배포에서는 별도 SQL을 실행할 필요가 없습니다.** `./gradlew migrateDatabase validateMigrations`에 포함된 [Flyway 정리 작업](../../docs/schema-migrations.md#종료된-기능의-테이블-정리)은 구조와 의존성 검사를 통과한 테이블을 **데이터와 함께 삭제합니다.** 각 버전은 성공 후 다시 실행되지 않습니다. 아래 2~3단계의 수동 도구는 기존 10개 중 빈 테이블만 정리하며 JDBC 세션 테이블은 처리하지 않습니다.
 
 2026-12-30 서버 코드 기준으로 JPA 엔티티 88개, 컬렉션 4개, 채팅 JDBC 전용 8개가 사용됩니다. 1단계는 배포 전후에 선택적으로 실행할 수 있습니다. 2~3단계는 추후 수동 정리가 필요할 때만 사용합니다. 수동 생성기는 컬럼 이름을 비교하므로 기본 키와 자료형도 직접 대조하세요.
 
@@ -21,7 +21,7 @@ mysql --login-path=study-admin --database="$DB_NAME" --table < tools/db-tables/a
 | `HISTORY` | `flyway_schema_history`, `study_schema_migration`은 이력 확인용으로 유지합니다. |
 | `VIEW`, `REVIEW` | 뷰 또는 목록 밖 테이블입니다. 외부 서비스, 배치, 운영 도구의 사용 여부를 확인합니다. 정리 SQL에서 제외합니다. |
 | `MISSING_*` | 코드에서 기대한 테이블이 보이지 않습니다. 스키마·권한·배포 버전을 확인합니다. |
-| `RETIRED` | 아래 10개에만 해당합니다. `estimated_rows`는 추정치입니다. 배포 전 두 번째 결과에서 `has_rows = 1`인 테이블의 백업을 확인합니다. |
+| `RETIRED` | 아래 12개에만 해당합니다. `estimated_rows`는 추정치입니다. 배포 전 두 번째 결과에서 `has_rows = 1`인 테이블의 백업을 확인합니다. |
 
 | 종료 후보 | 확인할 사항 |
 | --- | --- |
@@ -31,6 +31,7 @@ mysql --login-path=study-admin --database="$DB_NAME" --table < tools/db-tables/a
 | `diary_todo` | [이전 일기별 할 일](../../docs/todo-service.md#일기-안의-할-일을-사용하던-버전에서-전환)입니다. 현재 `todo`로 자동 이관되지 않습니다. |
 | `image_cleanup_task` | 미처리 작업도 삭제됩니다. 원본 이미지는 지우지 않으며 현재 대기열 `image_deletion`은 유지합니다. |
 | `game_score`, `weekly_game_score`, `book_review` | 기존에 보존했던 미니게임 점수와 독후감도 이번 삭제 대상입니다. |
+| `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES` | JDBC 세션과 그 속성입니다. 다른 앱이 이 DB에 세션을 저장하지 않는지 확인합니다. `V20270101_02`에서 두 테이블을 함께 검사하고 정리합니다. |
 
 ## 2. 수동으로 선택한 빈 테이블의 정리 SQL 생성
 

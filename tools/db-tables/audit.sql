@@ -24,7 +24,8 @@ SET @study_jdbc = '["chat_attachment", "chat_call_identity", "chat_call_log", "c
                      "chat_change_cursor", "chat_client_issue", "chat_cloud_draft", "chat_device"]';
 SET @study_history = '["flyway_schema_history", "study_schema_migration"]';
 SET @study_retired = '["book", "book_borrow", "book_review", "client_error_ip_attempt", "diary_todo",
-                       "game_score", "image_cleanup_task", "ip", "login_ip_attempt", "weekly_game_score"]';
+                       "game_score", "image_cleanup_task", "ip", "login_ip_attempt", "weekly_game_score",
+                       "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES"]';
 
 WITH catalog AS (
     SELECT n, 'JPA' AS kind FROM JSON_TABLE(@study_entities, '$[*]' COLUMNS(n VARCHAR(64) PATH '$')) x
