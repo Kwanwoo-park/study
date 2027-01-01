@@ -1,6 +1,6 @@
-# MySQL 테이블 점검과 빈 테이블 정리
+# MySQL 테이블 점검과 종료 테이블 정리
 
-**일반 배포에서는 별도로 실행할 필요가 없습니다.** `./gradlew migrateDatabase validateMigrations`에 포함된 [Flyway 마이그레이션](../../docs/schema-migrations.md#종료된-기능의-테이블-정리)이 아래 종료 후보 10개를 한 번 확인하고 조건을 충족한 빈 테이블만 삭제합니다. 이미 적용한 뒤 비게 된 테이블은 자동 정리하지 않습니다.
+**일반 배포에서는 별도 SQL을 실행할 필요가 없습니다.** `./gradlew migrateDatabase validateMigrations`에 포함된 [Flyway V20270101_01](../../docs/schema-migrations.md#종료된-기능의-테이블-정리)이 아래 10개를 한 번 확인하고 구조와 의존성 검사를 통과한 테이블을 **데이터와 함께 삭제합니다.** 성공 후 다시 실행되지 않습니다. 아래 2~3단계의 수동 도구는 빈 테이블만 정리합니다.
 
 2026-12-30 서버 코드 기준으로 JPA 엔티티 88개, 컬렉션 4개, 채팅 JDBC 전용 8개가 사용됩니다. 1단계는 배포 전후에 선택적으로 실행할 수 있습니다. 2~3단계는 추후 수동 정리가 필요할 때만 사용합니다. 수동 생성기는 컬럼 이름을 비교하므로 기본 키와 자료형도 직접 대조하세요.
 
@@ -21,7 +21,7 @@ mysql --login-path=study-admin --database="$DB_NAME" --table < tools/db-tables/a
 | `HISTORY` | `flyway_schema_history`, `study_schema_migration`은 이력 확인용으로 유지합니다. |
 | `VIEW`, `REVIEW` | 뷰 또는 목록 밖 테이블입니다. 외부 서비스, 배치, 운영 도구의 사용 여부를 확인합니다. 정리 SQL에서 제외합니다. |
 | `MISSING_*` | 코드에서 기대한 테이블이 보이지 않습니다. 스키마·권한·배포 버전을 확인합니다. |
-| `RETIRED` | 아래 10개에만 해당합니다. `estimated_rows`는 추정치입니다. 두 번째 결과의 `has_rows = 0`인 것만 검토합니다. |
+| `RETIRED` | 아래 10개에만 해당합니다. `estimated_rows`는 추정치입니다. 배포 전 두 번째 결과에서 `has_rows = 1`인 테이블의 백업을 확인합니다. |
 
 | 종료 후보 | 확인할 사항 |
 | --- | --- |
@@ -29,10 +29,10 @@ mysql --login-path=study-admin --database="$DB_NAME" --table < tools/db-tables/a
 | `ip` | 과거 회원별 IP 기록입니다. 이름이 짧아 다른 시스템의 동명 테이블인지 확인합니다. |
 | `book`, `book_borrow` | 이전 도서·대출 기능입니다. 대출 기록에 다른 서비스가 접근하는지 확인합니다. |
 | `diary_todo` | [이전 일기별 할 일](../../docs/todo-service.md#일기-안의-할-일을-사용하던-버전에서-전환)입니다. 현재 `todo`로 자동 이관되지 않습니다. |
-| `image_cleanup_task` | 예전 이미지 삭제 대기열입니다. 미처리 작업이 있다면 보존합니다. 현재 대기열은 `image_deletion`입니다. |
-| `game_score`, `weekly_game_score`, `book_review` | [과거 미니게임 점수와 독후감](../../docs/schema-migrations.md)은 보존 대상입니다. 보관할 행이 전혀 없고 이전 버전으로 되돌릴 계획이 없을 때만 빈 테이블을 정리합니다. |
+| `image_cleanup_task` | 미처리 작업도 삭제됩니다. 원본 이미지는 지우지 않으며 현재 대기열 `image_deletion`은 유지합니다. |
+| `game_score`, `weekly_game_score`, `book_review` | 기존에 보존했던 미니게임 점수와 독후감도 이번 삭제 대상입니다. |
 
-## 2. 선택한 테이블의 정리 SQL 생성
+## 2. 수동으로 선택한 빈 테이블의 정리 SQL 생성
 
 기존 서버의 쓰기와 관련 배치를 중지하고, 적용 대상과 백업 복원 가능 여부를 확인합니다. 이전 마이그레이션과 구버전 서버는 종료 테이블을 참조할 수 있습니다. 현재 버전으로 전환을 마친 뒤 복원본에서 먼저 검증하세요. 메타데이터는 계정 권한에 따라 일부가 보이지 않을 수 있으므로 다른 스키마의 참조, 프로시저·이벤트·외부 작업도 확인합니다.
 

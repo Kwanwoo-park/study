@@ -679,7 +679,7 @@ Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`를 사용할 수 
 2. 처음 Flyway로 전환하는 기존 DB만 [기준선 확인 절차](docs/schema-migrations.md#처음-전환할-때)를 따릅니다. 실제로 적용한 마지막 버전을 확인한 뒤 `STUDY_BASELINE_VERSION`을 지정해 `./gradlew migrationBaseline`을 한 번 실행합니다. 기준선까지의 SQL은 실행되지 않습니다.
 3. `./gradlew migrateDatabase validateMigrations`로 미적용 마이그레이션을 실행하고 적용 이력과 체크섬을 검증합니다. 운영 기동 시 Hibernate `validate`로 엔티티 매핑도 확인합니다.
 
-이 단계에서 [종료된 기능의 빈 테이블 정리](docs/schema-migrations.md#종료된-기능의-테이블-정리)가 한 번 자동 실행됩니다. 별도 정리 SQL을 실행할 필요가 없습니다. 배포 로그에서 `V20261230_01`을 검색하면 테이블별 결과를 확인할 수 있습니다. JAR만 교체하거나 Compose를 재시작할 때는 마이그레이션이 실행되지 않습니다.
+이 단계에서 [종료된 기능의 테이블 정리](docs/schema-migrations.md#종료된-기능의-테이블-정리)가 한 번 실행됩니다. **`V20270101_01`은 지정한 10개 중 구조와 의존성 검사를 통과한 테이블을 남은 데이터와 함께 삭제합니다.** 적용 전 백업을 확인하고 배포 로그에서 `V20270101_01`로 테이블별 결과를 확인합니다. 별도 정리 SQL은 필요 없습니다. JAR만 교체하거나 Compose를 재시작하면 마이그레이션은 실행되지 않습니다.
 
 | 기존 서버의 변경 범위 | 확인할 내용 |
 | --- | --- |

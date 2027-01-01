@@ -61,14 +61,16 @@ jobs:
           mysql -h127.0.0.1 -uci rehearsal -e "CREATE TABLE score_reference (score_id BIGINT, FOREIGN KEY (score_id) REFERENCES weekly_game_score(id))"
           STUDY_BASELINE_VERSION=20261214_02 bash gradlew migrationBaseline
           bash gradlew migrateDatabase validateMigrations
-          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='game_score'")" = 0
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('game_score','login_ip_attempt','book_review')")" = 0
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM member WHERE member_id=1')" = 1
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT ip_id FROM ip_reference')" = 1
           mysql -h127.0.0.1 -uci rehearsal -e "SELECT id FROM weekly_game_score; SELECT comparison_at FROM client_error_ip_attempt"
-          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT failed_attempts FROM login_ip_attempt WHERE ip_address='192.0.2.1'")" = 3
-          # The versioned cleanup must not revisit a preserved table that becomes empty later.
-          mysql -h127.0.0.1 -uci rehearsal -e "DELETE FROM login_ip_attempt WHERE ip_address='192.0.2.1'"
+          # Recreating an eligible table must not trigger another cleanup on the next deploy.
+          mysql -h127.0.0.1 -uci rehearsal -e "CREATE TABLE login_ip_attempt (ip_address VARCHAR(45) PRIMARY KEY, failed_attempts INT NOT NULL) ENGINE=InnoDB; INSERT INTO login_ip_attempt VALUES ('192.0.2.1', 3)"
           bash gradlew migrateDatabase validateMigrations
-          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e 'SELECT COUNT(*) FROM login_ip_attempt')" = 0
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT failed_attempts FROM login_ip_attempt WHERE ip_address='192.0.2.1'")" = 3
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(*) FROM flyway_schema_history WHERE success AND version='20261230.01'")" = 1
+          test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(*) FROM flyway_schema_history WHERE success AND version='20270101.01'")" = 1
           test "$(mysql -h127.0.0.1 -uci -N rehearsal -e "SELECT COUNT(*) FROM report WHERE pending_word IS NULL AND action IN ('WARNING','NONE')")" = 2
           mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO report VALUES (3,'FORBIDDEN_WORD','NONE','sample')"
           if mysql -h127.0.0.1 -uci rehearsal -e "INSERT INTO report VALUES (4,'FORBIDDEN_WORD','NONE','sample')"; then exit 1; fi

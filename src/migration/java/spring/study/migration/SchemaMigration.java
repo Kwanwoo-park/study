@@ -33,7 +33,9 @@ public final class SchemaMigration {
         FluentConfiguration config = Flyway.configure()
                 .dataSource(url, user, password)
                 .locations("filesystem:" + SQL.toAbsolutePath())
-                .javaMigrations(new V20261230_01__retire_empty_tables())
+                .javaMigrations(
+                        new V20261230_01__retire_empty_tables(),
+                        new V20270101_01__drop_retired_tables())
                 .baselineOnMigrate(false)
                 .cleanDisabled(true)
                 .validateMigrationNaming(true)
