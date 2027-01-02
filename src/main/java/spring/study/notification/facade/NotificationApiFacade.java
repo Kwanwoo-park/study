@@ -15,6 +15,7 @@ import spring.study.notification.component.NotificationStreams;
 import spring.study.notification.dto.NotificationItem;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.NotificationPeriod;
+import spring.study.notification.entity.Status;
 import spring.study.notification.service.NotificationService;
 
 import java.time.LocalDateTime;
@@ -50,10 +51,9 @@ public class NotificationApiFacade {
         ));
     }
 
-    public ResponseEntity<?> history(Member member, Group group, NotificationPeriod period,
-                                     LocalDateTime asOf, LocalDateTime beforeTime, Long beforeId) {
+    public ResponseEntity<?> history(Member member, Group group, NotificationPeriod period, LocalDateTime asOf, LocalDateTime beforeTime, Long beforeId, Status beforeStatus) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(notificationService.findHistory(member, group, period, asOf, beforeTime, beforeId));
+                .body(notificationService.findHistory(member, group, period, asOf, beforeTime, beforeId, beforeStatus));
     }
 
     public ResponseEntity<?> delete(Long id, Member member) {

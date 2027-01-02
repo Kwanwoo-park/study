@@ -69,6 +69,7 @@ class NotificationReadPersistenceTest {
         Notification week = create(owner, "week", asOf.minusDays(2));
         Notification month = create(owner, "month", asOf.minusWeeks(2));
         Notification oldest = create(owner, "oldest", asOf.minusMonths(2));
+        notifications.updateAll(owner.getId(), Status.READ, asOf);
         create(other, "other-owner", asOf.minusHours(1));
         create(owner, Group.ADMIN, "other-group", asOf.minusHours(1));
 
@@ -94,6 +95,57 @@ class NotificationReadPersistenceTest {
     }
 
     @Test
+    void unreadHistoryPrecedesRecentReadsEvenWhenItSpansPages() {
+        Member owner = member("unread-history@example.test");
+        LocalDateTime asOf = LocalDateTime.now().withNano(0);
+        Notification today = create(owner, "today", asOf.minusHours(1));
+        Notification week = create(owner, "week", asOf.minusDays(3));
+        notifications.updateAll(owner.getId(), Status.READ, asOf);
+        Notification oldest = create(owner, "oldest", asOf.minusMonths(2));
+        for (int index = 0; index < 30; index++) create(owner, "old-" + index, asOf.minusWeeks(2));
+        create(owner, "future", asOf.plusMinutes(1));
+
+        NotificationHistoryResponse first = service.findHistory(owner, Group.CHAT, NotificationPeriod.DAY, asOf, null, null);
+        assertThat(first.list()).hasSize(30).extracting(NotificationRealtimeEvent::readStatus).containsOnly("UNREAD");
+        assertThat(first.hasMore()).isTrue();
+        assertThat(first.nextBeforeStatus()).isEqualTo(Status.UNREAD);
+        service.delete(first.nextBeforeId(), owner);
+        NotificationHistoryResponse next = service.findHistory(owner, Group.CHAT, NotificationPeriod.DAY, asOf, first.nextBeforeTime(), first.nextBeforeId(), first.nextBeforeStatus());
+        assertThat(next.list()).extracting(NotificationRealtimeEvent::id).containsExactly(oldest.getId(), today.getId());
+        assertThat(service.findHistory(owner, Group.CHAT, NotificationPeriod.DAY, asOf, first.nextBeforeTime(), first.nextBeforeId()).list())
+                .as("A client without beforeStatus must not skip the unread tail when the cursor row is deleted")
+                .isEqualTo(next.list());
+        assertThat(next.hasMore()).isFalse();
+        assertThat(next.nextBeforeStatus()).isEqualTo(Status.READ);
+        NotificationHistoryResponse weekly = service.findHistory(owner, Group.CHAT, NotificationPeriod.WEEK, asOf, next.nextBeforeTime(), next.nextBeforeId(), next.nextBeforeStatus());
+        assertThat(weekly.list()).extracting(NotificationRealtimeEvent::id).containsExactly(week.getId());
+    }
+
+    @Test
+    void markingAllReadDoesNotReplayTheFirstPageOrSkipAnOlderUnreadItem() {
+        Member owner = member("history-snapshot@example.test");
+        LocalDateTime asOf = LocalDateTime.now().withNano(0).minusMinutes(1);
+        Notification earlierRead = create(owner, "read", asOf.minusMinutes(5));
+        notifications.updateAll(owner.getId(), Status.READ, asOf);
+        Notification last = create(owner, "old", asOf.minusDays(2));
+        for (int index = 0; index < 30; index++) create(owner, "today-" + index, asOf.minusHours(1));
+
+        var first = service.findHistory(owner, null, NotificationPeriod.DAY, asOf, null, null);
+        assertThat(first.list()).hasSize(30);
+        assertThat(first.unreadCounts()).singleElement().satisfies(count -> {
+            assertThat(count.count()).isEqualTo(31);
+            assertThat(count.latestTime()).isEqualTo(asOf.minusHours(1));
+        });
+        assertThat(service.updateAllRead(owner, asOf.plusSeconds(10))).isEqualTo(31);
+        var next = service.findHistory(owner, null, NotificationPeriod.DAY, asOf, first.nextBeforeTime(), first.nextBeforeId(), first.nextBeforeStatus());
+        assertThat(next.list()).extracting(NotificationRealtimeEvent::id).containsExactly(last.getId(), earlierRead.getId());
+        assertThat(next.list()).extracting(NotificationRealtimeEvent::readStatus).containsOnly("READ");
+        assertThat(next.hasMore()).isFalse();
+        assertThat(service.findHistory(owner, null, NotificationPeriod.DAY, asOf, first.nextBeforeTime(), first.nextBeforeId()).list()).isEqualTo(next.list());
+        assertThat(service.findHistory(owner, null, NotificationPeriod.DAY, asOf.plusSeconds(20), null, null).list().get(0).id()).isEqualTo(earlierRead.getId());
+    }
+
+    @Test
     void readsKeepTheRecordAndItsEventTimeUntilTheOwnerExplicitlyDeletesIt() {
         Member owner = member("retained@example.test");
         Member other = member("foreign@example.test");
@@ -103,12 +155,17 @@ class NotificationReadPersistenceTest {
         NotificationApiFacade api = inbox();
         assertThat(api.updateAsRead(notification.getId(), other).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(service.countUnread(owner)).isOne();
+        assertThat(service.findHistory(owner, null, NotificationPeriod.DAY, LocalDateTime.now(), null, null).list())
+                .extracting(NotificationRealtimeEvent::id).containsExactly(notification.getId());
         assertThat(api.updateAsRead(notification.getId(), owner).getStatusCode()).isEqualTo(HttpStatus.OK);
         entityManager.flush();
         entityManager.clear();
         Notification read = notifications.findById(notification.getId()).orElseThrow();
         assertThat(read.getReadStatus()).isEqualTo(Status.READ);
         assertThat(read.getUpdateTime()).isEqualTo(eventTime);
+        assertThat(read.getReadAt()).isNotNull();
+        service.markReadIfOwner(notification.getId(), owner);
+        assertThat(notifications.findById(notification.getId()).orElseThrow().getReadAt()).isEqualTo(read.getReadAt());
         assertThat(service.findHistory(owner, null, NotificationPeriod.DAY, LocalDateTime.now(), null, null).list()).isEmpty();
         assertThat(service.findHistory(owner, null, NotificationPeriod.ALL, LocalDateTime.now(), null, null).list())
                 .extracting(NotificationRealtimeEvent::readStatus).containsExactly("READ");
@@ -131,12 +188,13 @@ class NotificationReadPersistenceTest {
     void bulkReadsRespectTargetAndDoNotReadMessagesNewerThanTheWatermark() {
         Member member = members.saveAndFlush(Member.builder().email("read@example.test").pwd("unused")
                 .name("member").role(Role.USER).phone("01011112222").birth("20000101").profile("profile.png").build());
-        LocalDateTime cutoff = LocalDateTime.now().withNano(0);
+        LocalDateTime cutoff = LocalDateTime.now().withNano(0).minusMinutes(1);
         Notification old = create(member, "room-a", cutoff.minusMinutes(1));
         Notification anotherRoom = create(member, "room-b", cutoff.minusMinutes(1));
         Notification atCutoff = create(member, "room-a", cutoff);
         Notification newer = create(member, "room-a", cutoff.plusMinutes(1));
-        assertThat(notifications.updateReadStatusByMemberAndGroupAndUrl(member, Group.CHAT, "room-a", Status.UNREAD, Status.READ, cutoff)).isEqualTo(2);
+        service.markGroupUrlRead(member, Group.CHAT, "room-a", cutoff);
+        assertThat(notifications.findById(old.getId()).orElseThrow().getReadAt()).isAfter(cutoff);
         assertThat(notifications.findById(old.getId()).orElseThrow().getReadStatus()).isEqualTo(Status.READ);
         assertThat(notifications.findById(atCutoff.getId()).orElseThrow().getReadStatus()).isEqualTo(Status.READ);
         assertThat(notifications.findById(anotherRoom.getId()).orElseThrow().getReadStatus()).isEqualTo(Status.UNREAD);

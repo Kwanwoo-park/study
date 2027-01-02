@@ -10,6 +10,7 @@ import spring.study.common.service.JwtManager;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.NotificationPeriod;
+import spring.study.notification.entity.Status;
 import spring.study.notification.facade.NotificationApiFacade;
 
 import java.time.LocalDateTime;
@@ -47,9 +48,10 @@ public class NotificationApiController {
                                      @RequestParam(required = false) Group group,
                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime asOf,
                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime beforeTime,
-                                     @RequestParam(required = false) Long beforeId) {
+                                     @RequestParam(required = false) Long beforeId,
+                                     @RequestParam(required = false) Status beforeStatus) {
         Member member = jwtManager.requireMember();
-        return notificationApiFacade.history(member, group, period, asOf, beforeTime, beforeId);
+        return notificationApiFacade.history(member, group, period, asOf, beforeTime, beforeId, beforeStatus);
     }
 
     @DeleteMapping("/{id}")

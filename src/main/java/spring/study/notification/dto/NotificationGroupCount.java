@@ -2,5 +2,7 @@ package spring.study.notification.dto;
 
 import spring.study.notification.entity.Group;
 
-public record NotificationGroupCount(Group group, long count) {
+import java.time.LocalDateTime;
+
+public record NotificationGroupCount(Group group, long count, LocalDateTime latestTime) {
 }

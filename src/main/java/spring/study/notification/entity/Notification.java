@@ -11,6 +11,7 @@ import spring.study.member.entity.Member;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.LocalDateTime;
 
 @NoArgsConstructor
 @Entity
@@ -32,6 +33,10 @@ public class Notification extends BasetimeEntity implements Serializable {
 
     @NotNull
     private Status readStatus;
+
+    // A migrated READ row without a timestamp was read before history snapshots were introduced.
+    @Column(name = "read_at")
+    private LocalDateTime readAt;
 
     @NotNull
     private Group notiGroup;
@@ -69,8 +74,10 @@ public class Notification extends BasetimeEntity implements Serializable {
         member.getNotifications().add(this);
     }
 
-    public void changeToRead() {
+    public void changeToRead(LocalDateTime readAt) {
+        if (readStatus == Status.READ) return;
         this.readStatus = Status.READ;
+        this.readAt = readAt;
     }
 
     public void updateUnread(String message, String url) {
@@ -78,5 +85,6 @@ public class Notification extends BasetimeEntity implements Serializable {
         this.targetId = null;
         this.url = url;
         this.readStatus = Status.UNREAD;
+        this.readAt = null;
     }
 }

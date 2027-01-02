@@ -38,7 +38,7 @@
 
 관리자 이벤트 로그, Kafka 실패 이력, 채팅방 사진은 `Slice`에 실제 응답 크기를 지정한다. 다음 행이 있으면 `PageView.nextBeforeId`가 응답 마지막 항목의 ID를 반환한다. 다음 요청은 이 ID보다 작은 행부터 읽는다.
 
-알림은 조회 기간을 늘려 이어 볼 수 있도록 마지막 페이지에서도 시각과 ID를 유지한다. 옥상 대화는 조회 결과를 시간순으로 뒤집어 표시하므로 다음 페이지가 있으면 화면 첫 항목의 ID를 사용한다.
+알림은 미확인 항목을 기간과 관계없이 먼저 조회하고 읽은 항목에만 기간을 적용한다. 기간을 늘려 이어 볼 때도 마지막 항목의 조회 당시 읽음 상태, 시각, ID를 유지한다. 옥상 대화는 조회 결과를 시간순으로 뒤집어 표시하므로 다음 페이지가 있으면 화면 첫 항목의 ID를 사용한다.
 
 ## 채팅방 목록 일괄 조회
 
@@ -89,7 +89,7 @@ Spring Data 파생 쿼리에서는 `AND`가 `OR`보다 먼저 묶이므로 다�
 | KafkaDeadLetterRepository.findRecent | 1 | 선택적 상태·커서 조건과 DTO 생성자 프로젝션으로 필요한 컬럼과 payload 존재 여부만 조회. payload/key 원문은 조회 결과에서 제외 |
 | KafkaDeadLetterRepository.deleteReplayedBefore | 1 | 완료된 실패 이벤트를 단일 벌크 DELETE로 처리. 파생 delete로 바꿔 엔티티를 모두 로딩하지 않음 |
 | MemberRepository.updateLastLoginTime | 1 | 회원 전체를 로딩하지 않는 접속 시각 단일 UPDATE |
-| NotificationRepository.updateAll / updateReadStatusByMemberAndGroupAndUrl | 2 | `updateTime <= readBefore` 조건으로 확인 시각 이후 알림을 제외하고, 여러 알림을 단일 벌크 UPDATE로 읽음 처리 |
+| NotificationRepository.updateAll / markGroupRead | 2 | `updateTime <= readBefore` 조건으로 대상 알림을 제한하고, 미확인 알림의 읽음 상태와 최초 읽은 시각을 한 번에 갱신 |
 
 단순 UPDATE/DELETE도 파생 조회 후 `save`/`delete` 반복으로 바꾸면 쿼리 수·메모리 사용량,
 엔티티 콜백과 영속성 컨텍스트 동작이 달라지므로 기존 벌크 처리를 유지한다.

@@ -2,8 +2,10 @@
 
 ## Notification history
 
-- Notification records no longer expire automatically. Reading changes only `readStatus`, preserving the event timestamp and displaying the card dimmed. Account withdrawal still removes the member's records.
-- `/api/notification/history` defaults to `period=DAY`; More expands through `WEEK`, `MONTH`, and `ALL`. Optional `group` filters the history. Each response contains at most 30 entries, plus `hasMore`, `asOf`, and the next `beforeTime` / `beforeId` cursor. Reuse `asOf` and both cursor values when paging or expanding the period.
+- Reading sets `readStatus` and records the first `read_at` without moving the event timestamp. A row already read before migration has no read timestamp and stays in the read section. Account withdrawal still removes the member's records.
+- The first request fixes the ordering at `asOf`. Alerts read after that point retain their original place for that browsing session, but show their current read state. A fresh request starts a new snapshot. The history query takes at most 31 rows across both sections, including one lookahead.
+- `/api/notification/history` lists unread notifications of any age first, followed by read notifications in the selected period. Both sections use newest-first event order and respect the optional `group` filter and the `asOf` cutoff. The default is `period=DAY`; More expands through `WEEK`, `MONTH`, and `ALL`.
+- Each response contains at most 30 entries. When paging or expanding the period, reuse `asOf` and pass `nextBeforeStatus`, `nextBeforeTime`, and `nextBeforeId` as `beforeStatus`, `beforeTime`, and `beforeId`. Use the returned status even if the last notification has since been read or deleted. A page with `hasMore=false` can still supply a cursor for a wider period.
 - History and unread-count requests share the member's API read limit. The browser retries a history GET once when HTTP 429 includes `Retry-After: 1`. For a longer wait or a second 429, it displays the delay and keeps the same filters and cursor for a manual retry.
 - `DELETE /api/notification/{id}` deletes only the authenticated member's notification and propagates a read watermark to suppress cached popups. Pending Kafka delivery skips records that have already been deleted.
 - The existing load/sort APIs remain available for older clients. Notifications deleted by the previous retention job cannot be recovered by this change.

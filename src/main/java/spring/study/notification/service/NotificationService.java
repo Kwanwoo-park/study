@@ -3,13 +3,11 @@ package spring.study.notification.service;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import spring.study.chat.entity.ChatRoomMember;
@@ -19,6 +17,7 @@ import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
 import spring.study.notification.entity.Status;
 import spring.study.notification.entity.NotificationPeriod;
+import spring.study.notification.repository.NotificationHistoryQuery;
 import spring.study.notification.repository.NotificationRepository;
 import spring.study.notification.dto.NotificationReadState;
 import spring.study.notification.dto.NotificationDispatch;
@@ -26,7 +25,6 @@ import spring.study.notification.dto.NotificationGroupCount;
 import spring.study.notification.dto.NotificationItem;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import spring.study.notification.dto.NotificationRealtimeEvent;
 import spring.study.notification.dto.NotificationHistoryResponse;
 import spring.study.common.exception.ResourceNotFoundException;
 
@@ -38,7 +36,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class NotificationService {
     private static final String UNREAD_KEY = "unread:";
-    private static final String GROUPS_KEY = "groups:";
+    private static final String GROUPS_KEY = "groups:v2:";
     private static final int COUNT_TTL_SECONDS = 20;
 
     private final NotificationRepository notificationRepository;
@@ -119,9 +117,10 @@ public class NotificationService {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "내 항목을 찾을 수 없습니다.");
     }
 
-    @Transactional
+    // The caller already locked and authorized this alert with lockUnread in the same transaction.
+    @Transactional(propagation = Propagation.MANDATORY)
     public void updateRead(Notification notification) {
-        updateRead(notification.getId());
+        markAsRead(notification);
     }
 
     @Transactional
@@ -144,7 +143,8 @@ public class NotificationService {
             return;
         }
 
-        notificationRepository.updateReadStatusByMemberAndGroupAndUrl(member, group, url, Status.UNREAD, Status.READ, readBefore);
+        // A chat client may acknowledge only up to an older message, not up to the current clock.
+        notificationRepository.markGroupRead(member, group, url, readBefore, LocalDateTime.now());
         events.publishEvent(new NotificationReadState(member.getId(), null, group.name(), url, readBefore));
     }
 
@@ -154,15 +154,6 @@ public class NotificationService {
             markAsRead(notification);
             requestDispatch(notification);
         });
-    }
-
-    @Transactional
-    public void updateRead(Long id) {
-        Notification notification = notificationRepository.findForReadById(id).orElseThrow(() -> new BadCredentialsException(
-                "존재하지 않는 알림입니다"
-        ));
-
-        markAsRead(notification);
     }
 
     @Transactional
@@ -179,12 +170,12 @@ public class NotificationService {
     }
 
     private void markAsRead(Notification notification) {
-        coordinateRead(notification);
-        notificationRepository.updateReadStatus(notification.getId(), Status.READ);
-        notification.changeToRead();
+        LocalDateTime readAt = coordinateRead(notification);
+        notificationRepository.updateReadStatus(notification.getId(), Status.READ, readAt);
+        notification.changeToRead(readAt);
     }
 
-    private void coordinateRead(Notification notification) {
+    private LocalDateTime coordinateRead(Notification notification) {
         // Capture scalars inside the transaction; never retain a lazy entity in the callback.
         LocalDateTime readBefore = LocalDateTime.now();
         LocalDateTime revision = notification.getUpdateTime() == null ? notification.getRegisterTime() : notification.getUpdateTime();
@@ -193,30 +184,20 @@ public class NotificationService {
             readBefore = revision;
 
         events.publishEvent(new NotificationReadState(notification.getMember().getId(), notification.getId(), null, null, readBefore));
+        return readBefore;
     }
 
     @Transactional(readOnly = true)
-    public NotificationHistoryResponse findHistory(Member member, Group group, NotificationPeriod period,
-                                                   LocalDateTime asOf, LocalDateTime beforeTime, Long beforeId) {
-        if ((beforeTime == null) != (beforeId == null))
-            throw new IllegalArgumentException("알림 조회 커서를 확인해주세요");
+    public NotificationHistoryResponse findHistory(Member member, Group group, NotificationPeriod period, LocalDateTime asOf, LocalDateTime beforeTime, Long beforeId) {
+        return findHistory(member, group, period, asOf, beforeTime, beforeId, null);
+    }
 
-        if (asOf == null)
-            asOf = LocalDateTime.now();
-
-        Slice<NotificationItem> page = notificationRepository.findHistory(member, group, period.since(asOf), asOf,
-                beforeTime, beforeId, PageRequest.of(0, 30));
-        List<NotificationRealtimeEvent> list = page.stream().map(item -> item.toEvent(member.getId())).toList();
-
-        // Clients can extend the period from the last row even when this period is exhausted.
-        if (!list.isEmpty()) {
-            NotificationRealtimeEvent last = list.get(list.size() - 1);
-            beforeTime = last.updateTime();
-            beforeId = last.id();
-        }
-
-        return new NotificationHistoryResponse(10L, list, page.hasNext(), asOf, beforeTime, beforeId,
-                unreadGroups(member));
+    @Transactional(readOnly = true)
+    public NotificationHistoryResponse findHistory(Member member, Group group, NotificationPeriod period, LocalDateTime asOf, LocalDateTime beforeTime, Long beforeId, Status beforeStatus) {
+        var query = new NotificationHistoryQuery(notificationRepository, member, group, asOf == null ? LocalDateTime.now() : asOf);
+        var page = query.fetch(period, beforeTime, beforeId, beforeStatus);
+        var items = page.items().stream().map(item -> item.toEvent(member.getId())).toList();
+        return new NotificationHistoryResponse(10L, items, page.hasMore(), query.asOf(), page.beforeTime(), page.beforeId(), page.beforeStatus(), unreadGroups(member));
     }
 
     private List<NotificationGroupCount> unreadGroups(Member member) {
