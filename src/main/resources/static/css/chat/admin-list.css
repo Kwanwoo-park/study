@@ -1,8 +1,8 @@
-.admin-chat-list {
-    align-items: stretch;
-    min-width: 0;
-    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-}
+.admin-chat-list .tools-main { padding: clamp(12px, 2vw, 22px); container-type: inline-size; }
+.admin-chat-list .tools-main form { gap: 8px; }
+.admin-chat-list .tools-main input { min-width: 0; }
+.admin-chat-list .tools-main nav { gap: 16px; margin-top: 12px; }
+.admin-chat-list .tools-main nav a { padding: 10px; }
 
 .admin-chat-table-scroll {
     flex: 0 0 auto;
@@ -20,7 +20,6 @@
 
 .admin-chat-table-scroll .table {
     width: 100%;
-    min-width: 520px;
     table-layout: fixed;
     margin-bottom: 0;
 }
@@ -31,15 +30,12 @@
     vertical-align: middle;
 }
 
-.admin-chat-scroll-hint {
-    display: none;
-    margin: 0 0 12px;
-    color: var(--text-secondary);
-    font-size: 13px;
-}
-
-@media (max-width: 576px) {
-    .admin-chat-scroll-hint {
-        display: block;
+@container (max-width: 520px) {
+    .admin-chat-table-scroll th:first-child { width: 23%; }
+    .admin-chat-table-scroll :is(th, td) {
+        padding: 12px 5px;
+        font-size: .87rem;
+        word-break: keep-all;
     }
+    .admin-chat-list .tools-main .btn { padding-inline: 10px; }
 }

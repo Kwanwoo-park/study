@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/admin :: page('버그 신고 내역', 'tools', ~{::head}, ~{::main}, ~{fragments/common :: commonScript})}">
 <head th:remove="tag">
-    <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
+    <th:block th:replace="~{fragments/admin-navigation :: tabStyles}"></th:block>
     <th:block th:replace="~{fragments/report :: bugStyles}"></th:block>
 </head>
 <body>

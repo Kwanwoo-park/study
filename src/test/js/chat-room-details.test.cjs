@@ -94,6 +94,8 @@ test('private and common names save separately and update the header without dis
     room.canRename = false;
     await click('refresh');
     assert.equal(element('title-form').hidden, true);
+    getElementById('video-call-start').click();
+    assert.equal(element('overlay').inert, true);
     await submit('title');
     assert.equal(requests.length, 3);
 });

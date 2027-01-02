@@ -285,58 +285,52 @@ body.record-page:has(> .navi) > main.container {
     flex: 1;
     min-height: 0;
     height: auto;
-    margin-top: 0;
     padding-inline: clamp(16px, 3vw, 32px);
 }
 .record-page > main > * { flex-shrink: 0; }
-#record-tabs {
-    width: min(100%, 100vw - 32px, 34rem);
-    margin: clamp(12px, 2vw, 24px) auto 16px;
-}
-.record-links {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    width: min(100%, 34rem);
-    flex: none;
-    margin: 12px 0 16px;
-    padding: 5px;
-    background: var(--surface-muted);
-    border-radius: 14px;
-}
-.record-links a, .records-menu button {
-    display: grid;
-    place-items: center;
-    min-height: 40px;
-    font-size: clamp(.8rem, 3.6vw, .94rem);
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-decoration: none;
-    border-radius: 10px;
-    background: transparent;
+.record-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.record-open, .records-menu button {
+    min-height: 44px;
+    padding-inline: 10px;
     border: 0;
+    border-radius: 13px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: .84rem;
+    font-weight: 650;
+    white-space: nowrap;
     cursor: pointer;
 }
-.record-links a:hover, .records-menu button:hover { color: var(--accent); background: var(--surface-bg); }
-.record-links a[aria-current] { color: var(--accent); background: var(--surface-bg); box-shadow: var(--panel-shadow); }
 .records-menu {
-    width: min(25rem, calc(100% - 28px));
-    padding: 18px;
-    margin: auto;
-    color: var(--text-primary);
-    border: 1px solid var(--border-color);
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(390px, 96vw);
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: calc(8px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 24px 14px;
+    border: 0;
     background: var(--surface-bg);
-    border-radius: 20px;
-    box-shadow: var(--nav-shadow);
+    color: var(--text-primary);
+    overscroll-behavior: contain;
 }
-.records-menu::backdrop { background: rgb(10 22 40 / .44); }
-.records-menu form { display: flex; justify-content: space-between; align-items: center; }
-.records-menu h2 { margin: 0; font-weight: 700; font-size: 1.2rem; }
-.records-menu button { width: 40px; font-size: 1.4rem; }
-.records-menu .record-links { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; gap: 8px; padding: 0; background: none; }
-.records-menu .record-links a { min-height: 64px; background: var(--surface-muted); font-size: 1rem; }
-.records-menu .record-links a:hover, .records-menu .record-links a[aria-current] { background: var(--accent-soft); }
-.memo-shell > #record-tabs { margin-bottom: 0; }
-@media (max-height: 570px) {
-    .memo-shell:has(.is-editing) > .record-links { display: none; }
+.records-menu::backdrop { background: rgb(10 24 22 / 42%); }
+.records-menu form { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px 6px; }
+.records-menu h2 { margin: 0; font-weight: 750; font-size: 1.12rem; }
+.records-menu button { width: 44px; font-size: 1.4rem; background: transparent; color: var(--text-secondary); }
+.record-links a {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    color: var(--text-primary);
+    font-size: .95rem;
+    font-weight: 650;
+    text-decoration: none;
 }
+.record-links a:hover, .records-menu button:hover { background: var(--surface-muted); }
+.record-links a[aria-current] { color: var(--accent); background: var(--accent-soft); }
+body:has(.records-menu[open]) { overflow: hidden; }

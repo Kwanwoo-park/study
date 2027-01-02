@@ -6,9 +6,11 @@
 .kafka-toolbar p { margin: 0; font-size: 13px; color: var(--text-secondary); }
 .kafka-refresh-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .kafka-refresh-tools label { white-space: nowrap; }
-.kafka-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0; margin: 12px 0; position: sticky; top: 0; z-index: 1; background: var(--surface-bg); border-bottom: 1px solid var(--border-color); }
-.kafka-tabs button { padding: 10px 16px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-secondary); white-space: nowrap; font-size: 14px; cursor: pointer; }
-.kafka-tabs button[aria-selected="true"] { background: #2563eb; color: #fff; font-weight: 600; }
+.kafka-page > .tools-compact { position: sticky; top: 0; z-index: 2; background: var(--surface-bg); }
+.kafka-tabs { display: grid; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border-color); }
+.kafka-tabs button { min-height: 44px; padding: 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; color: var(--text-primary); font-size: .95rem; font-weight: 650; cursor: pointer; }
+.kafka-tabs button:hover { background: var(--surface-muted); }
+.kafka-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 .kafka-tabs button:focus-visible, .kafka-topic-link:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
 .kafka-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
 .kafka-metric { border: 1px solid var(--border-color); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -34,8 +36,6 @@ body.dark-mode .kafka-topic-link { color: #93c5fd; }
 .kafka-page .event-log-tools h2 { margin: 0; }
 .kafka-page .event-log-tools select, .kafka-page input[type="search"] { background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 8px; max-width: 100%; }
 @media (max-width: 640px) {
-    .kafka-tabs { gap: 4px; }
-    .kafka-tabs button { padding: 9px 10px; font-size: 13px; }
     .kafka-refresh-tools { width: 100%; justify-content: space-between; }
     .kafka-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .kafka-page .event-log-tools label { max-width: 100%; }

@@ -37,10 +37,7 @@ export function mountOperations(target) {
                 signal('직전 실행 실패', data.failedJobs, '#jobs/failed', '개'),
                 signal('중지한 기능', Object.values(data.flags).filter(value => !value).length, null, '개')),
             stale && el('p', {class:'ops-empty'}, '점검 결과가 1분 넘게 갱신되지 않았습니다. 예약 작업에서 OpsMonitor.check를 확인하세요.'),
-            notice,
-            el('nav', {class:'ops-shortcuts', 'aria-label':'운영 바로가기'},
-                el('a', {href:'#review'}, '대기·오류'), el('a', {href:'#audits'}, '관리 이력'),
-                el('a', {href:'/admin/redis'}, 'Redis 운영'), el('a', {href:'/admin/kafka'}, 'Kafka 운영')));
+            notice);
     }
 
     function features(flags, update) {

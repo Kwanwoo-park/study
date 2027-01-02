@@ -118,7 +118,7 @@ test('the records shortcut and studio never highlight the same monthly screen to
 test('the records menu stays on the current page and marks the active section', () => {
     const {context, replaced, events} = environment();
     loadCommon(context);
-    const records = control();
+    const records = control(), shortcut = control();
     let active;
     const items = ['/memos', '/diary/list', '/todo/week', '/studio?review=1#month'].map(href => ({
         getAttribute: () => href, setAttribute: () => active = href, removeAttribute() {}
@@ -128,7 +128,7 @@ test('the records menu stays on the current page and marks the active section', 
     records.querySelectorAll = () => items;
     const controls = {navSettingsToggle: control(), navSettingsMenu: control(), 'records-menu': records};
     context.document.getElementById = id => controls[id];
-    context.document.querySelector = () => control();
+    context.document.querySelector = selector => selector === '.record-open' ? shortcut : control();
     context.fnInitSettingsMenu();
     for (const [path, expected] of [
         ['/board/main', undefined],
@@ -139,9 +139,14 @@ test('the records menu stays on the current page and marks the active section', 
         active = undefined;
         const {pathname, search, hash} = new URL(path, context.location.origin);
         Object.assign(context.location, {pathname, search, hash});
-        context.followNavLink({
-            target: {closest: () => ({dataset: {recordsOpen: ''}, href: '/memos'})}, button: 0, preventDefault() {}
-        });
+        if (pathname === '/diary/write') {
+            shortcut.listeners.click({preventDefault() {}});
+            records.listeners.click({defaultPrevented: true, target: {closest: () => ({href: '/memos'})}});
+        } else {
+            context.followNavLink({
+                target: {closest: () => ({dataset: {recordsOpen: ''}, href: '/memos'})}, button: 0, preventDefault() {}
+            });
+        }
         assert.equal(records.open, true);
         assert.equal(active, expected);
         if (hash) records.listeners.click({target: {closest: () => ({href: expected})}});

@@ -1,4 +1,3 @@
-.header-actions, .roof-header { flex-wrap: wrap; }
 #growth-open, .growth-nav [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 #growth-status:empty { display: none; }
 .growth-meter { display: grid; gap: .5rem; background: var(--soft); border-radius: 1rem; padding: 1rem; }
@@ -12,7 +11,5 @@
 .growth-nav button, .preset-actions > * { padding: .6rem .15rem; font-size: .85rem; }
 #accessory-options .accessory-choices { grid-template-columns: 1fr 1fr; }
 @media (max-width: 540px) {
-    .roof-header .header-actions { width: 100%; justify-content: flex-end; gap: .4rem; }
-    .roof-header .presence { margin-right: auto; }
     #growth-list button { padding: .55rem; font-size: .8rem; }
 }

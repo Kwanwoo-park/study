@@ -50,7 +50,7 @@
       <h2 id="records-title">내 기록</h2>
       <button type="submit" aria-label="닫기">×</button>
     </form>
-    <nav th:replace="~{fragments/member-navigation :: recordLinks('menu')}"></nav>
+    <nav th:replace="~{fragments/member-navigation :: recordLinks(${recordSection})}"></nav>
   </dialog>
 </th:block>
 
@@ -107,15 +107,16 @@
   <span class="switch-track" aria-hidden="true"></span>
 </button>
 
-<nav th:fragment="support(active)" class="support-links" aria-label="고객센터">
-  <strong>고객센터</strong>
+<nav th:fragment="support(active)" class="support-links tools-links" aria-label="고객센터">
   <a href="/report/my" th:attr="aria-current=${active == 'reports' ? 'page' : null}">신고 내역</a>
   <a href="/bug-report" th:attr="aria-current=${active == 'bugs' ? 'page' : null}">버그 신고</a>
   <a href="/appeal" th:attr="aria-current=${active == 'appeal' ? 'page' : null}">상소 내역</a>
 </nav>
 
+<button th:fragment="recordOpener" type="button" class="record-open" aria-haspopup="dialog" aria-controls="records-menu">내 기록</button>
+
 <nav class="record-links" aria-label="내 기록" th:fragment="recordLinks(active)"
-     th:id="${active == 'menu' ? null : 'record-tabs'}">
+     th:id="${active != null ? 'record-tabs' : null}">
   <a href="/memos" data-memo-navigation th:attr="aria-current=${active == 'memo' ? 'page' : null}">메모</a>
   <a href="/diary/list" data-memo-navigation th:attr="aria-current=${active == 'diary' ? 'page' : null}">일기</a>
   <a href="/todo/week" data-memo-navigation th:attr="aria-current=${active == 'week' ? 'page' : null}">주간 회고</a>

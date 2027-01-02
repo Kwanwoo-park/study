@@ -2,8 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:replace="~{fragments/common :: pageHead('채팅방 · Kwanwoo Study')}"></th:block>
-    <link rel="stylesheet" href="/css/chat/chat.css?v=20261230-titles">
-    <link rel="stylesheet" href="/css/chat/room-details.css?v=room-polls">
+    <link rel="stylesheet" href="/css/chat/chat.css?v=20270102-menu">
+    <link rel="stylesheet" href="/css/chat/room-details.css?v=20270102-review">
     <link rel="stylesheet" href="/css/chat/search.css?v=20261216-pages">
     <link rel="stylesheet" href="/css/chat/client-tools.css">
 </head>
@@ -18,8 +18,7 @@
         <div class="chat-room-label chat-room-participants">
             <strong class="chatname" id="chat-room-title" th:text="${roomTitle}">채팅방</strong>
             <span class="chat-room-size" id="chat-room-size" th:hidden="${!showParticipantCount}" th:text="|${participantCount}명|"></span>
-            <a id="chat-organize" class="btn btn-sm btn-outline-secondary flex-shrink-0" th:href="@{/studio(room=${room})} + '#chat'">방 관리</a>
-            <script defer src="/js/chat/organize.js?v=20261230-modules"></script>
+            <button type="button" id="chat-room-notice" class="btn btn-sm btn-link text-truncate" hidden></button>
         </div>
         <div class="chat-room-header-actions">
             <button type="button" id="chat-search-open" class="chat-details-icon-button chat-search-trigger"
@@ -27,21 +26,11 @@
                 <span class="chat-search-icon" aria-hidden="true"></span>
                 <span class="chat-search-trigger-label">대화 검색</span>
             </button>
-            <button th:hidden="${!audioCallAvailable}" th:disabled="${flag}" type="button" id="audio-call-start"
-                    class="btn btn-success btn-sm">음성 통화</button>
-            <button th:hidden="${!audioCallAvailable}" th:disabled="${flag}" type="button" id="video-call-start"
-                    class="btn btn-primary btn-sm">영상 통화</button>
             <button type="button" id="chat-details-open" class="chat-details-icon-button"
                     aria-label="채팅방 상세 열기" aria-controls="chat-details-panel" aria-expanded="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
         </div>
-        <nav class="room-studio-row d-flex gap-1" aria-label="채팅방 모임과 업무">
-            <a class="btn btn-sm btn-outline-primary flex-shrink-0" th:href="@{/studio(room=${room})} + '#rooms'">모임 · 회의록</a>
-            <a class="btn btn-sm btn-outline-primary flex-shrink-0" th:href="@{/account/payments(room=${room})}">더치페이</a>
-            <a id="room-studio" th:href="@{/studio(room=${room},section='tasks')} + '#rooms'"
-               class="btn btn-sm btn-outline-primary flex-grow-1 text-truncate" style="min-width:0">그룹 할 일 · 고정</a>
-        </nav>
     </header>
     <dialog th:replace="~{fragments/chat-dialogs :: search}"></dialog>
     <div id="chat-history" class="container chat-room-container">
@@ -91,12 +80,13 @@
     <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <script src="/js/studio/kit.js?v=20261230-components"></script>
-    <script src="/js/chat/message-view.js?v=20261230-refactor"></script>
+    <script src="/js/chat/message-view.js?v=20270102-menu"></script>
     <script src="/js/chat/resources.js?v=20261221-links"></script>
     <script src="/js/studio/social.js?v=20261229-parity"></script>
     <script src="/js/chat/sender.js?v=20261230-modules"></script>
-    <script type="module" src="/js/chat/room-tools.mjs?v=20261230-refresh"></script>
-    <script defer src="/js/chat/chat.js?v=20261230-titles"></script>
+    <script type="module" src="/js/chat/room-tools.mjs?v=20270102-menu"></script>
+    <script defer src="/js/chat/chat.js?v=20270102-menu"></script>
+    <script defer src="/js/chat/organize.js?v=20270102-shortcuts"></script>
     <script src="/js/common/push-preference.js?v=20261230-components"></script>
     <script defer src="/js/chat/search.js?v=20261230-modules"></script>
     <script src="/js/common/ringtone.js?v=20261216"></script>

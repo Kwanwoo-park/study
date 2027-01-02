@@ -18,7 +18,7 @@
 .kanban-card :is(select,.studio-btn) { padding:.3rem .6rem; font-size:.82rem; }
 .studio-panel progress { flex:1; height:.6rem; accent-color:var(--accent); }
 .studio-panel .block-view { margin:1rem 0; }
-@media(max-width:760px) {
+@container planner (max-width:760px) {
     .project-grid, .kanban { grid-template-columns:1fr; }
     .kanban-card .studio-row { justify-content:space-between; }
 }

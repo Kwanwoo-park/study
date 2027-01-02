@@ -4,9 +4,8 @@
     <th:block th:replace="~{fragments/common :: pageHead('주간 회고')}"></th:block>
     <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
 </head>
-<body class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body th:with="recordSection='week'" class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<nav th:replace="~{fragments/member-navigation :: recordLinks('week')}"></nav>
 <main class="container todo-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="todo-page-header">
@@ -14,7 +13,10 @@
             <h1 class="simple-page-title">주간 회고</h1>
             <p th:text="|${weekStart} ~ ${weekEnd}|"></p>
         </div>
-        <a class="btn btn-outline-secondary btn-sm" href="/todo">내 할 일</a>
+        <div class="record-actions">
+            <a class="btn btn-outline-secondary btn-sm" href="/todo">내 할 일</a>
+            <button th:replace="~{fragments/member-navigation :: recordOpener}"></button>
+        </div>
     </header>
     <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="회고 기간">
         <a th:if="${weeksAgo < 52}" class="btn btn-outline-primary btn-sm" th:href="@{/todo/week(weeksAgo=${weeksAgo + 1})}">지난주</a>

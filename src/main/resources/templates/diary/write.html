@@ -4,14 +4,16 @@
     <th:block th:replace="~{fragments/common :: pageHead(${diary == null ? '일기 쓰기' : '일기 수정'})}"></th:block>
     <link rel="stylesheet" href="/css/diary/write.css?v=20261229-review">
 </head>
-<body class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body th:with="recordSection='diary'" class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<nav th:replace="~{fragments/member-navigation :: recordLinks('diary')}"></nav>
 <main class="container">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="d-flex align-items-center justify-content-between mb-4">
         <h1 class="simple-page-title mb-0" th:text="${diary == null ? '일기 쓰기' : '일기 수정'}">일기 쓰기</h1>
-        <a class="btn btn-outline-secondary btn-sm" id="diaryListLink" href="/diary/list">목록</a>
+        <div class="record-actions">
+            <a class="btn btn-outline-secondary btn-sm" id="diaryListLink" href="/diary/list">목록</a>
+            <button th:replace="~{fragments/member-navigation :: recordOpener}"></button>
+        </div>
     </header>
 
     <form id="diaryForm"

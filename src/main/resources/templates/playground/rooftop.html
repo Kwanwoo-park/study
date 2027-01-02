@@ -1,20 +1,20 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <script src="/js/common/web-write.js?v=20261225-approval"></script>
     <th:block th:replace="~{fragments/common :: clientScripts}"></th:block>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f6f3e9" data-dark="#12141d">
     <title>옥상 놀이터 · Kwanwoo Study</title>
-    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20261222-photo">
-    <link rel="stylesheet" href="/css/playground/growth.css?v=20261216-growth">
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    <link rel="stylesheet" href="/css/playground/rooftop.css?v=20270102-menu">
+    <link rel="stylesheet" href="/css/playground/growth.css?v=20270102-menu">
     <link rel="stylesheet" href="/css/playground/battle.css?v=20261217-theme">
     <link rel="stylesheet" href="/css/studio/base.css?v=20261222-photo">
 </head>
 <body>
 <script th:replace="~{fragments/common :: themeScript}"></script>
-<main class="rooftop">
+<main class="rooftop tools-compact">
     <header class="roof-header">
         <div class="roof-heading">
             <a class="back" href="/board/main" aria-label="게시글 홈으로 돌아가기">←</a>
@@ -22,27 +22,10 @@
         </div>
         <div class="header-actions">
             <span class="presence" id="presence" role="status"><i></i><span>연결 중</span></span>
-            <button id="roof-more" type="button" aria-expanded="false" aria-controls="roof-extra">옥상 클럽</button>
-            <button type="button" id="growth-open" disabled>성장 기록</button>
-            <button type="button" id="wardrobe-open" disabled>내 옷장</button>
+            <button th:replace="~{fragments/page-tools :: opener('모아보기')}"></button>
         </div>
     </header>
 
-    <section class="roof-voice" aria-labelledby="voice-title">
-        <div class="voice-info">
-            <h2 id="voice-title">음성 채팅</h2>
-            <span id="voice-status" role="status"></span>
-        </div>
-        <div class="voice-actions">
-            <button id="voice-play" type="button" hidden>소리 재생</button>
-            <button id="voice-mute" type="button" aria-pressed="false" hidden>마이크 음소거</button>
-            <button id="voice-listen" type="button" disabled>듣기만</button>
-            <button id="voice-join" type="button" disabled>음성 참여</button>
-        </div>
-        <div id="voice-audio" hidden></div>
-    </section>
-
-    <section id="roof-extra" aria-label="옥상 클럽" class="studio" hidden></section>
     <div class="roof-layout">
         <section class="garden-panel" aria-label="3D 옥상 정원">
             <div class="garden-view" id="garden">
@@ -76,6 +59,20 @@
             </div>
         </section>
 
+        <section class="roof-voice" aria-labelledby="voice-title">
+            <div class="voice-info">
+                <h2 id="voice-title">음성 채팅</h2>
+                <span id="voice-status" role="status"></span>
+            </div>
+            <div class="voice-actions">
+                <button id="voice-play" type="button" hidden>소리 재생</button>
+                <button id="voice-mute" type="button" aria-pressed="false" hidden>마이크 음소거</button>
+                <button id="voice-listen" type="button" disabled>듣기만</button>
+                <button id="voice-join" type="button" disabled>음성 참여</button>
+            </div>
+            <div id="voice-audio" hidden></div>
+        </section>
+
         <section class="chat-panel" aria-labelledby="chat-title">
             <header class="chat-head">
                 <h2 id="chat-title">옥상 대화</h2>
@@ -93,6 +90,16 @@
         </section>
     </div>
     <p id="feedback" class="feedback" role="status"></p>
+    <aside class="tools-side" aria-label="옥상 메뉴" hidden>
+        <div class="tools-panel" id="roof-tools">
+            <div class="roof-personal">
+                <button type="button" id="growth-open" aria-haspopup="dialog" aria-controls="growth" disabled>성장 기록</button>
+                <button type="button" id="wardrobe-open" aria-haspopup="dialog" aria-controls="wardrobe" disabled>내 옷장</button>
+            </div>
+            <section id="roof-extra" aria-label="옥상 클럽" class="studio"></section>
+        </div>
+    </aside>
+    <dialog th:replace="~{fragments/page-tools :: drawer('옥상 메뉴')}"></dialog>
     <noscript>옥상 놀이터에 입장하려면 JavaScript를 켜 주세요.</noscript>
 </main>
 
@@ -200,7 +207,7 @@
 <th:block th:replace="~{playground/battle :: battle}"></th:block>
 <script src="/js/studio/kit.js?v=20261230-components"></script>
 <script src="/js/studio/cinema.js?v=20261229-review"></script>
-<script src="/js/studio/roof.js?v=20261230-components"></script>
+<script src="/js/studio/roof.js?v=20270102-menu"></script>
 <script src="/js/common/rtc.js?v=20261230-rtc"></script>
 <script type="module" src="/js/playground/rooftop.mjs?v=20261230-rtc"></script>
 <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>

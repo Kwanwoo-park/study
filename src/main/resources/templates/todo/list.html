@@ -3,105 +3,106 @@
 <head>
     <th:block th:replace="~{fragments/common :: pageHead('할 일 · 내 작업실')}"></th:block>
     <th:block th:replace="~{fragments/workspace :: styles}"></th:block>
-    <link rel="stylesheet" href="/css/todo/list.css?v=20261225-period">
+    <link rel="stylesheet" href="/css/todo/list.css?v=20270102-menu">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<main id="todoPage" class="studio-main">
-    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <th:block th:replace="~{fragments/workspace :: planner('tasks')}"></th:block>
-    <nav class="studio cal-tabs" id="task-tabs" aria-label="할 일 보기">
-        <a href="#personal" aria-current="page">개인 할 일</a>
-        <a href="#group">그룹 할 일</a>
-        <a href="#focus">집중 타이머</a>
-    </nav>
-    <section id="task-tools" class="studio" hidden></section>
-    <div id="personal-tasks" class="studio-panel todo-page">
-        <header class="todo-page-header">
-            <div>
-                <h2 class="simple-page-title">내 할 일</h2>
-            </div>
-            <div class="d-flex flex-wrap todo-links">
-                <a class="btn btn-outline-primary btn-sm" href="/todo/week">주간 회고</a>
-            </div>
-        </header>
+<th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+<main id="todoPage" class="studio-main" th:insert="~{fragments/workspace :: planner('tasks', ~{::workspaceBody})}">
+    <div th:fragment="workspaceBody" class="tools-main">
+        <nav class="studio cal-tabs" id="task-tabs" aria-label="할 일 보기">
+            <a href="#personal" aria-current="page">개인 할 일</a>
+            <a href="#group">그룹 할 일</a>
+            <a href="#focus">집중 타이머</a>
+        </nav>
+        <section id="task-tools" class="studio" hidden></section>
+        <div id="personal-tasks" class="studio-panel todo-page">
+            <header class="todo-page-header">
+                <div>
+                    <h2 class="simple-page-title">내 할 일</h2>
+                </div>
+                <div class="d-flex flex-wrap todo-links">
+                    <a class="btn btn-outline-primary btn-sm" href="/todo/week">주간 회고</a>
+                </div>
+            </header>
 
-        <p id="todoSourceHint" th:if="${sourceBoardId != null || sourceMessageId != null}">추가할 할 일을 입력하면 원문 링크가 저장됩니다.</p>
-        <form id="todoCreateForm" class="todo-create-form"
-              th:attr="data-board-id=${sourceBoardId},data-room-id=${sourceRoomId},data-message-id=${sourceMessageId}">
-            <label for="todoContent" class="sr-only">새로운 할 일</label>
-            <div class="todo-create-fields">
-                <input id="todoContent" class="form-control" type="text" maxlength="255"
-                       placeholder="할 일을 입력하세요" required autocomplete="off" aria-describedby="todoHelp">
-                <button class="btn btn-primary" type="submit">추가</button>
-            </div>
-            <details id="todoSchedule">
-                <summary id="todoScheduleLabel">날짜 · 기간 · 반복 설정</summary>
-                <div class="todo-schedule-fields">
-                    <label>일정 유형
-                        <select id="todoFrequency" class="form-control" aria-describedby="todoDueDateHelp">
-                            <option value="">하루</option>
-                            <option value="RANGE">여러 날</option>
-                            <option value="DAILY">매일 반복</option>
-                            <option value="WEEKLY">매주 반복</option>
+            <p id="todoSourceHint" th:if="${sourceBoardId != null || sourceMessageId != null}">추가할 할 일을 입력하면 원문 링크가 저장됩니다.</p>
+            <form id="todoCreateForm" class="todo-create-form"
+                  th:attr="data-board-id=${sourceBoardId},data-room-id=${sourceRoomId},data-message-id=${sourceMessageId}">
+                <label for="todoContent" class="sr-only">새로운 할 일</label>
+                <div class="todo-create-fields">
+                    <input id="todoContent" class="form-control" type="text" maxlength="255"
+                           placeholder="할 일을 입력하세요" required autocomplete="off" aria-describedby="todoHelp">
+                    <button class="btn btn-primary" type="submit">추가</button>
+                </div>
+                <details id="todoSchedule">
+                    <summary id="todoScheduleLabel">날짜 · 기간 · 반복 설정</summary>
+                    <div class="todo-schedule-fields">
+                        <label>일정 유형
+                            <select id="todoFrequency" class="form-control" aria-describedby="todoDueDateHelp">
+                                <option value="">하루</option>
+                                <option value="RANGE">여러 날</option>
+                                <option value="DAILY">매일 반복</option>
+                                <option value="WEEKLY">매주 반복</option>
+                            </select>
+                        </label>
+                        <label>
+                            <span id="todoDateLabel">마감일 (선택)</span>
+                            <input id="todoDueDate" class="form-control" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="todoDueDateHelp">
+                        </label>
+                        <label id="todoEndField" hidden>종료일
+                            <input id="todoEndDate" class="form-control" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="todoDueDateHelp">
+                        </label>
+                    </div>
+                    <small><span id="todoHelp">최대 255자</span> · <span id="todoDueDateHelp">마감일에 미완료 상태면 사이트 알림을 받습니다.</span></small>
+                </details>
+            </form>
+
+            <div id="todoMessage" class="todo-message" role="status" aria-live="polite"></div>
+            <dialog id="selectedTask" class="todo-dialog" aria-labelledby="selectedTitle">
+                <header class="todo-section-header">
+                    <h2 id="selectedTitle">선택한 할 일</h2>
+                    <form method="dialog"><button class="btn btn-outline-secondary btn-sm">목록으로</button></form>
+                </header>
+                <ul class="todo-list" id="selectedTaskRow"></ul>
+            </dialog>
+            <section class="todo-section" aria-labelledby="todoPendingTitle">
+                <header class="todo-section-header">
+                    <div class="todo-filter">
+                        <h2 id="todoPendingTitle">미완료</h2>
+                        <label for="todoDueFilter" class="sr-only">마감일로 보기</label>
+                        <select class="form-control form-control-sm" id="todoDueFilter">
+                            <option value="">전체 미완료</option>
+                            <option value="TODAY">오늘 할 일</option>
+                            <option value="OVERDUE">기한 지남</option>
+                            <option value="UPCOMING">예정</option>
                         </select>
-                    </label>
-                    <label>
-                        <span id="todoDateLabel">마감일 (선택)</span>
-                        <input id="todoDueDate" class="form-control" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="todoDueDateHelp">
-                    </label>
-                    <label id="todoEndField" hidden>종료일
-                        <input id="todoEndDate" class="form-control" type="date" min="1000-01-01" max="9999-12-31" aria-describedby="todoDueDateHelp">
-                    </label>
-                </div>
-                <small><span id="todoHelp">최대 255자</span> · <span id="todoDueDateHelp">마감일에 미완료 상태면 사이트 알림을 받습니다.</span></small>
+                    </div>
+                    <span id="todoPendingCount" class="todo-count"></span>
+                </header>
+                <button id="todoPendingRetry" class="btn btn-outline-secondary is-hidden" type="button">미완료 목록 다시 불러오기</button>
+                <ul id="todoPendingList" class="todo-list" aria-label="미완료 할 일"></ul>
+                <p id="todoPendingEmpty" class="todo-empty is-hidden">미완료 할 일이 없습니다.</p>
+                <nav class="todo-pagination" id="todoPendingPagination" hidden aria-label="미완료 목록 페이지">
+                    <button id="todoPendingPrevious" class="btn btn-outline-secondary btn-sm" type="button" disabled>이전</button>
+                    <span id="todoPendingPageNumber">0 / 0</span>
+                    <button id="todoPendingNext" class="btn btn-outline-secondary btn-sm" type="button" disabled>다음</button>
+                </nav>
+            </section>
+            <details class="todo-section todo-completed-section" id="todoCompleted">
+                <summary>완료 <span id="todoCompletedCount" class="todo-count"></span></summary>
+                <button id="todoCompletedRetry" class="btn btn-outline-secondary is-hidden" type="button">완료 목록 다시 불러오기</button>
+                <ul id="todoCompletedList" class="todo-list" aria-label="완료한 할 일"></ul>
+                <p id="todoCompletedEmpty" class="todo-empty is-hidden">완료한 할 일이 없습니다.</p>
+                <nav class="todo-pagination" id="todoCompletedPagination" hidden aria-label="완료 목록 페이지">
+                    <button id="todoCompletedPrevious" class="btn btn-outline-secondary btn-sm" type="button" disabled>이전</button>
+                    <span id="todoCompletedPageNumber">0 / 0</span>
+                    <button id="todoCompletedNext" class="btn btn-outline-secondary btn-sm" type="button" disabled>다음</button>
+                </nav>
             </details>
-        </form>
-
-        <div id="todoMessage" class="todo-message" role="status" aria-live="polite"></div>
-        <dialog id="selectedTask" class="todo-dialog" aria-labelledby="selectedTitle">
-            <header class="todo-section-header">
-                <h2 id="selectedTitle">선택한 할 일</h2>
-                <form method="dialog"><button class="btn btn-outline-secondary btn-sm">목록으로</button></form>
-            </header>
-            <ul class="todo-list" id="selectedTaskRow"></ul>
-        </dialog>
-        <section class="todo-section" aria-labelledby="todoPendingTitle">
-            <header class="todo-section-header">
-                <div class="todo-filter">
-                    <h2 id="todoPendingTitle">미완료</h2>
-                    <label for="todoDueFilter" class="sr-only">마감일로 보기</label>
-                    <select class="form-control form-control-sm" id="todoDueFilter">
-                        <option value="">전체 미완료</option>
-                        <option value="TODAY">오늘 할 일</option>
-                        <option value="OVERDUE">기한 지남</option>
-                        <option value="UPCOMING">예정</option>
-                    </select>
-                </div>
-                <span id="todoPendingCount" class="todo-count"></span>
-            </header>
-            <button id="todoPendingRetry" class="btn btn-outline-secondary is-hidden" type="button">미완료 목록 다시 불러오기</button>
-            <ul id="todoPendingList" class="todo-list" aria-label="미완료 할 일"></ul>
-            <p id="todoPendingEmpty" class="todo-empty is-hidden">미완료 할 일이 없습니다.</p>
-            <nav class="todo-pagination" id="todoPendingPagination" hidden aria-label="미완료 목록 페이지">
-                <button id="todoPendingPrevious" class="btn btn-outline-secondary btn-sm" type="button" disabled>이전</button>
-                <span id="todoPendingPageNumber">0 / 0</span>
-                <button id="todoPendingNext" class="btn btn-outline-secondary btn-sm" type="button" disabled>다음</button>
-            </nav>
-        </section>
-        <details class="todo-section todo-completed-section" id="todoCompleted">
-            <summary>완료 <span id="todoCompletedCount" class="todo-count"></span></summary>
-            <button id="todoCompletedRetry" class="btn btn-outline-secondary is-hidden" type="button">완료 목록 다시 불러오기</button>
-            <ul id="todoCompletedList" class="todo-list" aria-label="완료한 할 일"></ul>
-            <p id="todoCompletedEmpty" class="todo-empty is-hidden">완료한 할 일이 없습니다.</p>
-            <nav class="todo-pagination" id="todoCompletedPagination" hidden aria-label="완료 목록 페이지">
-                <button id="todoCompletedPrevious" class="btn btn-outline-secondary btn-sm" type="button" disabled>이전</button>
-                <span id="todoCompletedPageNumber">0 / 0</span>
-                <button id="todoCompletedNext" class="btn btn-outline-secondary btn-sm" type="button" disabled>다음</button>
-            </nav>
-        </details>
+        </div>
+        <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
     </div>
-    <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
 </main>
 <script src="/js/studio/kit.js?v=20261230-components"></script>
 <script src="/js/todo/list.js?v=20261230-refactor"></script>

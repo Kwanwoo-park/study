@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('서버 장애 로그 · 관리자', 'incidents', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{})}">
+      th:replace="~{layout/admin :: page('서버 장애 로그 · 관리자', 'incidents', ~{fragments/admin-navigation :: tabStyles}, ~{::body}, ~{})}">
 <body th:remove="tag">
 <main class="container" th:with="filterLabel=${incidentStatus == 'pending' ? '미확인' : incidentStatus}">
   <th:block th:replace="~{fragments/admin-navigation :: tabHeading('incident-history-title', '서버 장애 로그',

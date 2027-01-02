@@ -3,15 +3,25 @@
       th:replace="~{layout/admin :: page('Kafka 운영 · 관리자', 'tools', ~{::head}, ~{::body}, ~{})}">
 <head th:remove="tag">
   <th:block th:replace="~{fragments/admin-controls :: eventStyles}"></th:block>
-  <link rel="stylesheet" href="/css/admin/kafka-operations.css?v=20261027">
+  <link rel="stylesheet" href="/css/admin/kafka-operations.css?v=20270102-review">
 </head>
 <body th:remove="tag">
 <main class="container event-log-page kafka-page">
   <th:block th:replace="~{fragments/admin-controls :: eventHeading(
               section='KAFKA', title='Kafka 운영',
               description='클러스터부터 소비 실패까지, 서비스에서 사용하는 Kafka 흐름을 확인합니다.',
-              links=${ {'/admin/event-logs':'이벤트 로그'} })}"></th:block>
+              sections=~{::kafkaSections}, links=${ {'/admin/event-logs':'이벤트 로그'} })}">
+    <nav th:fragment="kafkaSections" class="kafka-tabs" role="tablist" aria-orientation="vertical" data-tools-dismiss aria-label="Kafka 운영 항목">
+      <button id="kafka-tab-overview" type="button" role="tab" aria-selected="true" aria-controls="kafka-panel-overview">개요</button>
+      <button id="kafka-tab-brokers" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-brokers" tabindex="-1">브로커</button>
+      <button id="kafka-tab-topics" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-topics" tabindex="-1">토픽</button>
+      <button id="kafka-tab-consumers" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-consumers" tabindex="-1">소비자 그룹</button>
+      <button id="kafka-tab-activity" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-activity" tabindex="-1">활동 분석</button>
+      <button id="kafka-tab-failures" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-failures" tabindex="-1">실패 · 재처리</button>
+    </nav>
+  </th:block>
   <div class="event-log-tools kafka-toolbar">
+    <strong id="kafka-current">개요</strong>
     <p id="kafka-status" role="status" aria-live="polite">불러오는 중…</p>
     <div class="kafka-refresh-tools">
       <th:block th:replace="~{fragments/admin-controls :: refresh(autoId='kafka-auto-refresh', buttonId='kafka-refresh',
@@ -21,14 +31,6 @@
   <details id="kafka-warning-box" class="kafka-alerts" open hidden>
     <summary>운영 경고</summary><ul id="kafka-warnings" class="kafka-warnings"></ul>
   </details>
-  <nav class="kafka-tabs" role="tablist" aria-label="Kafka 운영 항목">
-    <button id="kafka-tab-overview" type="button" role="tab" aria-selected="true" aria-controls="kafka-panel-overview">개요</button>
-    <button id="kafka-tab-brokers" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-brokers" tabindex="-1">브로커</button>
-    <button id="kafka-tab-topics" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-topics" tabindex="-1">토픽</button>
-    <button id="kafka-tab-consumers" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-consumers" tabindex="-1">소비자 그룹</button>
-    <button id="kafka-tab-activity" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-activity" tabindex="-1">활동 분석</button>
-    <button id="kafka-tab-failures" type="button" role="tab" aria-selected="false" aria-controls="kafka-panel-failures" tabindex="-1">실패 · 재처리</button>
-  </nav>
   <section id="kafka-panel-overview" class="event-log-panel" role="tabpanel" aria-labelledby="kafka-tab-overview">
     <h2>서비스 처리 현황</h2>
     <p id="kafka-cluster" class="event-log-note"></p>
@@ -112,6 +114,6 @@
   </section>
 </main>
 <script src="/js/common/keyboard-search.js?v=20261206"></script>
-<script type="module" src="/js/admin/kafka-operations.mjs?v=20261230-monitors"></script>
+<script type="module" src="/js/admin/kafka-operations.mjs?v=20270102-review"></script>
 </body>
 </html>

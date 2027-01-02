@@ -4,37 +4,20 @@
           ${adminTab == 'operations' ? '운영 도구' : (adminTab == 'review' ? '서비스 점검' : '대시보드')} + ' · 관리자',
           ${adminTab}, ~{::head}, ~{::consoleContent}, ~{})}">
 <head th:remove="tag">
-  <th:block th:replace="~{fragments/admin-navigation :: pageStyles}"></th:block>
-  <link th:if="${adminTab == 'dashboard'}" rel="stylesheet" href="/css/admin/performance.css?v=20261230-process-cpu">
+  <th:block th:replace="~{fragments/admin-navigation :: tabStyles}"></th:block>
+  <link th:if="${adminTab == 'dashboard'}" rel="stylesheet" href="/css/admin/performance.css?v=20270102">
   <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-  <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/admin/operations.css?v=20261230-usage-trends">
+  <link th:if="${adminTab == 'operations'}" rel="stylesheet" href="/css/admin/operations.css?v=20270102-menu">
 </head>
 <body>
 <th:block th:fragment="consoleContent">
   <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
   <main class="container admin-console">
-    <th:block th:replace="~{fragments/common :: pageBack('/board/main')}"></th:block>
-    <h1 class="simple-page-title">관리자</h1>
-    <nav class="admin-tabs" aria-label="관리자 화면">
-      <a href="/admin/administrator" th:attr="aria-current=${adminTab == 'dashboard' ? 'page' : null}">대시보드</a>
-      <a href="/admin/operations" th:attr="aria-current=${adminTab == 'operations' ? 'page' : null}">운영 도구</a>
-      <a href="/admin/service-review" th:attr="aria-current=${adminTab == 'review' ? 'page' : null}">서비스 점검</a>
-    </nav>
-    <th:block th:replace="~{admin/menu :: directory}"></th:block>
+    <th:block th:replace="~{admin/menu :: toolbar('/board/main', ${pageTitle}, ~{admin/menu :: directory})}"></th:block>
     <th:block th:if="${adminTab == 'review'}">
       <th:block th:replace="~{admin/service-review :: review}"></th:block>
     </th:block>
     <section th:if="${adminTab == 'operations'}" class="studio admin-operations" aria-label="운영 도구">
-      <nav class="admin-ops-links" aria-label="운영 도구 선택">
-        <a href="#overview">운영 현황</a>
-        <a href="#review">대기·오류</a>
-        <a href="#jobs">예약 작업</a>
-        <a href="#traces">요청 추적</a>
-        <a href="#performance">성능·배포</a>
-        <a href="#resources">자원 추이</a>
-        <a href="#usage">이용 통계</a>
-        <a href="#audits">관리 이력</a>
-      </nav>
       <div id="admin-operations">운영 정보를 불러오는 중…</div>
     </section>
     <th:block th:if="${adminTab == 'dashboard'}">
@@ -72,7 +55,7 @@
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:if="${adminTab == 'operations'}">
   <script src="/js/studio/kit.js?v=20261230-components"></script>
-  <script type="module" src="/js/admin/operations.mjs?v=20261230-usage-trends"></script>
+  <script type="module" src="/js/admin/operations.mjs?v=20270102"></script>
 </th:block>
 <th:block th:if="${adminTab == 'dashboard'}">
   <script src="/js/common/format.js?v=20261216"></script>

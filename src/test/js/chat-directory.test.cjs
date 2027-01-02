@@ -137,8 +137,9 @@ test('the archive toggle scopes the existing room and participant search', async
         setAttribute(k, v) { this[k] = v; }, getAttribute(k) { return this[k]; },
         classList: {toggle() {}}
     });
+    const back = new EventTarget();
     const document = {
-        getElementById: id => id === 'room-archive' ? toggle : null,
+        getElementById: id => ({'room-archive': toggle, 'room-archive-back': back})[id],
         querySelectorAll: () => rows
     };
     const fetch = async () => Response.json([{roomId: 'archive', placement: 'ARCHIVED'}]);
@@ -148,8 +149,32 @@ test('the archive toggle scopes the existing room and participant search', async
     assert.deepEqual(rows.map(row => row.hidden), [false, true]);
     toggle.dispatchEvent(new Event('click'));
     assert.deepEqual(rows.map(row => row.hidden), [true, false]);
-    toggle.dispatchEvent(new Event('click'));
+    assert.equal(back.hidden, false);
+    back.dispatchEvent(new Event('click'));
+    assert.equal(back.hidden, true);
+    assert.equal(toggle.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(rows.map(row => row.hidden), [false, true]);
+});
+
+test('only the current room notice appears in the header and opens its message', async () => {
+    const script = readFileSync('src/main/resources/static/js/chat/organize.js', 'utf8');
+    const rooms = [{roomId: 'one', notice: '다음 모임', noticeId: 42}, {roomId: 'two'}];
+    for (const {roomId} of rooms) {
+        const notice = {hidden: true};
+        const elements = {room: {value: roomId}, 'chat-room-notice': notice};
+        let opened;
+        await vm.runInNewContext(script, {
+            document: {querySelectorAll: () => [], getElementById: id => elements[id]},
+            StudyClient: {getJson: async () => rooms},
+            jumpToChatReference: id => { opened = id; }
+        });
+        assert.equal(notice.hidden, roomId !== 'one');
+        if (roomId === 'one') {
+            assert.equal(notice.textContent, '공지 · 다음 모임');
+            notice.onclick();
+            assert.equal(opened, 42);
+        }
+    }
 });
 
 test('presence heartbeats outside chat require opt-in and a visible page', async () => {

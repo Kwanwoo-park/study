@@ -4,7 +4,7 @@
     const results = document.getElementById('search-results');
     const more = document.getElementById('member-search-more');
     const scope = form.elements.scope.value;
-    const links = form.querySelectorAll('[data-scope]');
+    const links = document.querySelectorAll('.search-scopes [data-scope]');
     const request = StudyClient.latestRead();
     const pending = StudyUI.debounce(query => {
         history.replaceState(null, '', scopeUrl(scope, query));

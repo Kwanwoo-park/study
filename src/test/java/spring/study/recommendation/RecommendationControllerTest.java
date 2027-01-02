@@ -41,6 +41,8 @@ import spring.study.recommendation.facade.RecommendationApiFacade;
 import spring.study.recommendation.facade.RecommendationViewFacade;
 import spring.study.recommendation.service.RecommendationService;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -187,6 +189,14 @@ class RecommendationControllerTest {
         assertThat(app).containsOnlyOnce("<video").contains("movie.mp4", "autoplay", "muted", "controls",
                         "id=2&amp;page=0&amp;embedded=true", "page=1&amp;embedded=true")
                 .doesNotContain("<iframe", "nav-video", "video-form");
+        for (String page : List.of(gallery, app)) {
+            assertThat(page).containsOnlyOnce("id=\"tools-drawer\"")
+                    .containsSubsequence("id=\"video-results\"", "class=\"video-catalog\"", "<aside class=\"tools-side\"",
+                            "aria-label=\"추천 목록\"", "aria-current=\"page\">전체", "나중에 보기", "id=\"video-discover\"", "</aside>");
+        }
+        Path output = Files.createDirectories(Path.of("build", "standalone-pages"));
+        Files.writeString(output.resolve("recommendation.html"), gallery);
+        Files.writeString(output.resolve("recommendation-embedded.html"), app);
         assertThat(html(get(WATCH).param("id", "99").with(viewer), model().attributeExists("error")))
                 .contains("data-save-video=\"1\"").doesNotContain("<iframe", "<video");
         verify(videos, never()).recordView(anyInt(), anyLong());

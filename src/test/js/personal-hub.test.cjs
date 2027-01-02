@@ -106,12 +106,12 @@ test('member search keeps typed text when switching scopes and ignores late resu
     const link = {dataset: {scope: 'BOARD'}};
     const form = new Element();
     form.elements = {scope: {value: 'MEMBER'}};
-    form.querySelectorAll = () => [link];
     const requests = [];
     let submit, address;
     const page = readFileSync(join(__dirname, '../../main/resources/static/js/search/page.js'), 'utf8');
     vm.runInNewContext(client + page, {
         document: {
+            querySelectorAll: () => [link],
             getElementById: id => ({'search-form': form, 'search-query': input, 'search-results': results,
                 'member-search-more': more})[id],
             createElement: () => new Element()

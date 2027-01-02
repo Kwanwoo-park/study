@@ -1,3 +1,8 @@
+.report-page #history { border-top: 1px solid var(--border-color); margin-top: 10px; padding-top: 8px; }
+.report-page #history summary { padding: 10px; font-weight: 650; font-size: .94rem; }
+#bugHistory article { padding: .75rem 0; border-top: 1px solid var(--border-color); overflow-wrap: anywhere; }
+#bugHistory small { display: block; color: var(--text-secondary); }
+
 #bugReportForm .report-actions {
     grid-template-columns: 1fr;
 }

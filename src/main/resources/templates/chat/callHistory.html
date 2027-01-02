@@ -1,6 +1,9 @@
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="history(inRoom)">
     <details id="call-history" class="chat-tool" name="room-tool">
-        <summary>통화 기록 · 진단</summary>
+        <summary>
+            <svg th:unless="${inRoom}" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4l2 5-2.5 1.5a13 13 0 0 0 6 6L15 14l5 2v4C11 22 2 13 4 4Z"/></svg>
+            통화 기록 · 진단
+        </summary>
         <div class="tool-actions">
             <select id="call-scope" class="form-select w-auto" aria-label="통화 기록 범위" th:hidden="${!inRoom}">
                 <option value="room" th:if="${inRoom}">이 채팅방</option>

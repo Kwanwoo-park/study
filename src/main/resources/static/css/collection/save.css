@@ -196,7 +196,7 @@ body.dark-mode .collection-delete-error {
     gap: 8px;
 }
 
-@media (max-width: 575px) {
+@container planner (max-width: 575px) {
     .imgGrid,
     body.mobile-view .imgGrid {
         grid-template-columns: repeat(2, minmax(0, 1fr));

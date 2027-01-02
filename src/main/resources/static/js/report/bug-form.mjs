@@ -38,7 +38,10 @@ export function mountBugReport(window) {
     }
     if (historyPanel) {
         historyPanel.addEventListener('toggle', refreshHistory);
-        if (location.hash === '#history') historyPanel.open = true;
+        if (location.hash === '#history') {
+            historyPanel.open = true;
+            if (historyPanel.closest?.('.tools-side')?.hidden) document.querySelector('.tools-open').click();
+        }
     }
 
     let traceId;

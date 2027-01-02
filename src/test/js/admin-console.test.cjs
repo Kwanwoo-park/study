@@ -87,6 +87,7 @@ test('the overview distinguishes a pending or delayed check from a healthy sampl
     await tick();
     assert.match(page.root.textContent, /첫 점검 대기/);
     assert.match(page.root.textContent, /미확인 장애4건/);
+    assert.equal(page.find(n => ['#review', '#audits', '/admin/redis', '/admin/kafka'].includes(n.attributes.href)), undefined);
     assert.equal(page.field('상영회 중지').disabled, true);
     data.sample = {checkedAt:'2026-12-28T12:58:59', alerts:['Kafka 연결 실패']};
     await page.select('#overview');

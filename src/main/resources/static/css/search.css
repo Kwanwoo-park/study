@@ -1,14 +1,14 @@
-.search-page { align-items: center; gap: 18px; padding-block: 24px; }
-.search-header, .search-results, .board-search-results { width: min(100%, 48rem); }
-.search-heading, .search-field, .search-scopes, .search-group h2 {
+.active-scope { margin-right: auto; background: var(--accent-soft); color: var(--accent); padding: 5px 12px; border-radius: 12px; font-size: .9rem; font-weight: 650; }
+.search-page .tools-panel h2 { font-size: 1rem; font-weight: 750; margin: 4px 0 14px; }
+.search-page .tools-links { border-top: 1px solid var(--border-color); margin-top: 16px; padding-top: 6px; }
+.search-field, .search-scopes, .search-group h2 {
     display: flex;
     align-items: center;
     gap: 8px;
 }
-.search-heading, .search-group h2 { justify-content: space-between; }
-.search-heading h1 { margin: 0; }
-.search-heading a, .search-group h2 a { font-size: .87rem; font-weight: 500; }
-.search-field { margin-block: 20px 14px; }
+.search-group h2 { justify-content: space-between; }
+.search-group h2 a { font-size: .87rem; font-weight: 500; }
+.search-field { margin-bottom: 18px; }
 .search-field input { min-width: 0; font-size: 1rem; min-height: 46px; }
 .search-field button { flex: none; min-height: 46px; padding-inline: 20px; }
 .search-scopes { flex-wrap: wrap; gap: 6px; }
@@ -28,7 +28,7 @@
     border: 1px solid var(--border-color);
     text-decoration: none;
     font-size: .9rem;
-    min-height: 36px;
+    min-height: 42px;
 }
 .search-scopes a:hover { border-color: var(--accent); color: var(--accent); }
 .search-scopes a[aria-current] { color: var(--text-primary); background: var(--accent-soft); border-color: var(--accent); font-weight: 700; }
@@ -39,7 +39,7 @@
 .search-group a.list-group-item:hover { background: var(--surface-muted); }
 .search-group small { margin-top: 3px; color: var(--text-secondary); }
 @media (max-width: 520px) {
-    .search-scopes a { padding-inline: 11px; }
+    .search-scopes a { padding-inline: 11px; min-height: 44px; }
 }
 .board-match-card {
     padding: clamp(14px, 3vw, 20px);

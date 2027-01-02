@@ -2,75 +2,86 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:replace="~{fragments/common :: pageHead('통합 검색 · Kwanwoo Study')}"></th:block>
-    <link rel="stylesheet" href="/css/search.css?v=20261228-history">
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    <link rel="stylesheet" href="/css/search.css?v=20270102">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
     <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-    <main class="container search-page">
+    <main class="container search-page tools-page">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-        <header class="search-header">
-            <div class="search-heading">
-                <h1 class="simple-page-title">통합 검색</h1>
-                <a href="/board/main">게시글 홈</a>
-            </div>
-            <form id="search-form" action="/search" method="get" role="search">
-                <input type="hidden" name="scope" th:value="${scope}">
-                <div class="search-field">
-                    <input class="form-control" id="search-query" type="search" name="query" aria-label="검색어" list="public-terms"
-                           autocomplete="off" enterkeyhint="search" th:maxlength="${maxLength}" th:value="${query}"
-                           th:placeholder="${posts ? '본문, 작성자, 댓글, 답글' : (scope == 'MEMBER' ? '닉네임 검색' : '검색어를 입력하세요')}">
-                    <button class="btn btn-primary" type="submit">검색</button>
-                    <datalist id="public-terms"></datalist>
-                </div>
-                <nav class="search-scopes" aria-label="검색 범위">
-                    <a th:each="item : ${scopes}" th:href="@{/search(scope=${item.name()},query=${query})}"
-                       th:attr="aria-current=${scope == item.name() ? 'page' : null},data-scope=${item.name()}"
-                       th:text="${item.label}"></a>
-                </nav>
-            </form>
-            <div id="search-memory" hidden>
-                <div hidden><strong>오늘 인기 검색어</strong><div class="search-scopes" id="popular-terms"></div></div>
-                <details>
-                    <summary>최근 검색 · 본 게시글</summary>
-                    <div class="search-scopes">
-                        <label><input type="checkbox" id="memory-enabled"> 공개 게시글 검색·조회 기록 저장</label>
-                        <button id="memory-clear" type="button" class="btn btn-sm btn-outline-secondary" hidden>전체 삭제</button>
-                    </div>
-                    <small>저장을 끄면 기존 기록도 삭제됩니다.</small>
-                    <p role="status" id="memory-status"></p>
-                    <div hidden><strong>최근 검색어</strong><div class="search-scopes" id="recent-terms"></div></div>
-                    <div hidden><strong>최근 본 게시글</strong><div id="recent-posts"></div></div>
-                </details>
-            </div>
+        <header class="tools-heading">
+            <h1 class="simple-page-title">통합 검색</h1>
+            <span class="active-scope" th:each="item : ${scopes}" th:if="${scope == item.name()}" th:text="${item.label}"></span>
+            <button th:replace="~{fragments/page-tools :: opener('검색 도구')}"></button>
         </header>
-        <section th:if="${posts}" class="board-search-results" id="board-search-results" aria-label="게시글 검색 결과">
-            <a th:if="${group != null}" th:href="@{/search(query=${query},scope=${scope})}">전체 검색 결과</a>
-            <p th:if="${searchMessage}" class="board-search-status" th:text="${searchMessage}"></p>
-            <article class="board-match-card" th:each="card : ${cards}">
-                <h2 th:text="${query.isEmpty() ? '저장한 글' : card.group.label}"></h2>
-                <ul>
-                    <li th:each="hit : ${card.hits.content}">
-                        <a th:href="@{/board/view(id=${hit.boardId})}">
-                            <strong th:text="${hit.author ?: '작성자 미상'}"></strong>
-                            <span th:text="${hit.text}"></span>
-                        </a>
-                    </li>
-                </ul>
-                <a th:if="${card.hits.hasNext()}" rel="next"
-                   th:href="@{/search(query=${query},scope=${scope},group=${card.group.name()},page=${page + 1})}"
-                   th:text="|${query.isEmpty() ? '저장한 글' : card.group.label} 더 보기|"></a>
-            </article>
-            <a th:if="${group != null and page > 0}" rel="prev"
-               th:href="@{/search(query=${query},scope=${scope},group=${group.name()},page=${page - 1})}">이전 결과</a>
-        </section>
-        <section th:unless="${posts}" class="search-results" id="search-results" aria-live="polite" aria-label="검색 결과">
-            <p class="board-search-status" th:text="${searchMessage ?: (query.isBlank() ? '검색어를 입력해 주세요.' : '검색 중…')}"></p>
-        </section>
-        <button th:if="${scope == 'MEMBER'}" type="button" id="member-search-more"
-                class="btn btn-outline-primary" aria-controls="search-results" hidden>회원 더 보기</button>
+        <div class="tools-layout">
+            <div class="tools-main">
+                <form id="search-form" action="/search" method="get" role="search">
+                    <input type="hidden" name="scope" th:value="${scope}">
+                    <div class="search-field">
+                        <input class="form-control" id="search-query" type="search" name="query" aria-label="검색어" list="public-terms"
+                               autocomplete="off" enterkeyhint="search" th:maxlength="${maxLength}" th:value="${query}"
+                               th:placeholder="${posts ? '본문, 작성자, 댓글, 답글' : (scope == 'MEMBER' ? '닉네임 검색' : '검색어를 입력하세요')}">
+                        <button class="btn btn-primary" type="submit">검색</button>
+                        <datalist id="public-terms"></datalist>
+                    </div>
+                </form>
+                <section th:if="${posts}" class="board-search-results" id="board-search-results" aria-label="게시글 검색 결과">
+                    <a th:if="${group != null}" th:href="@{/search(query=${query},scope=${scope})}">전체 검색 결과</a>
+                    <p th:if="${searchMessage}" class="board-search-status" th:text="${searchMessage}"></p>
+                    <article class="board-match-card" th:each="card : ${cards}">
+                        <h2 th:text="${query.isEmpty() ? '저장한 글' : card.group.label}"></h2>
+                        <ul>
+                            <li th:each="hit : ${card.hits.content}">
+                                <a th:href="@{/board/view(id=${hit.boardId})}">
+                                    <strong th:text="${hit.author ?: '작성자 미상'}"></strong>
+                                    <span th:text="${hit.text}"></span>
+                                </a>
+                            </li>
+                        </ul>
+                        <a th:if="${card.hits.hasNext()}" rel="next"
+                           th:href="@{/search(query=${query},scope=${scope},group=${card.group.name()},page=${page + 1})}"
+                           th:text="|${query.isEmpty() ? '저장한 글' : card.group.label} 더 보기|"></a>
+                    </article>
+                    <a th:if="${group != null and page > 0}" rel="prev"
+                       th:href="@{/search(query=${query},scope=${scope},group=${group.name()},page=${page - 1})}">이전 결과</a>
+                </section>
+                <section th:unless="${posts}" class="search-results" id="search-results" aria-live="polite" aria-label="검색 결과">
+                    <p class="board-search-status" th:text="${searchMessage ?: (query.isBlank() ? '검색어를 입력해 주세요.' : '검색 중…')}"></p>
+                </section>
+                <button th:if="${scope == 'MEMBER'}" type="button" id="member-search-more"
+                        class="btn btn-outline-primary" aria-controls="search-results" hidden>회원 더 보기</button>
+            </div>
+            <aside class="tools-side" aria-label="검색 도구">
+                <div class="tools-panel">
+                    <h2>검색 범위</h2>
+                    <nav class="search-scopes" aria-label="검색 범위">
+                        <a th:each="item : ${scopes}" th:href="@{/search(scope=${item.name()},query=${query})}"
+                           th:attr="aria-current=${scope == item.name() ? 'page' : null},data-scope=${item.name()}"
+                           th:text="${item.label}"></a>
+                    </nav>
+                    <div id="search-memory" th:if="${scope == 'ALL' or scope == 'BOARD'}" hidden>
+                        <div hidden><strong>오늘 인기 검색어</strong><div class="search-scopes" id="popular-terms"></div></div>
+                        <details>
+                            <summary>최근 검색 · 본 게시글</summary>
+                            <div class="search-scopes">
+                                <label><input type="checkbox" id="memory-enabled"> 공개 게시글 검색·조회 기록 저장</label>
+                                <button id="memory-clear" type="button" class="btn btn-sm btn-outline-secondary" hidden>전체 삭제</button>
+                            </div>
+                            <small>저장을 끄면 기존 기록도 삭제됩니다.</small>
+                            <p role="status" id="memory-status"></p>
+                            <div hidden><strong>최근 검색어</strong><div class="search-scopes" id="recent-terms"></div></div>
+                            <div hidden><strong>최근 본 게시글</strong><div id="recent-posts"></div></div>
+                        </details>
+                    </div>
+                    <nav class="tools-links" aria-label="바로가기"><a href="/board/main">게시글 홈</a></nav>
+                </div>
+            </aside>
+        </div>
+        <dialog th:replace="~{fragments/page-tools :: drawer('검색 도구')}"></dialog>
     </main>
     <script src="/js/search/sections.js?v=20261230-components"></script>
-    <script src="/js/search/page.js?v=20261230-components"></script>
+    <script src="/js/search/page.js?v=20270102"></script>
     <script src="/js/search/suggestions.js?v=20261230-components"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
     <script src="/js/search/history.js?v=20261230-components" defer></script>

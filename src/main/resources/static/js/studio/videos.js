@@ -172,7 +172,7 @@
         }
     }
     function library() {
-        const area = el('div');
+        const area = document.getElementById('video-results');
         const box = field('제목 검색',{type:'search'});
         const category = select('카테고리',[['','전체 카테고리']]);
         const order = select('정렬',[['latest','최신순'],['resume','이어서 보기'],['history','시청 기록']]);
@@ -194,10 +194,15 @@
                 data.length?grid:caption('해당 영상이 없어요.'),
                 row(page>0&&button('이전',()=>{page--;return load();}),data.length===24&&button('다음',()=>{page++;return load();})));
         }
-        const search = button('조회',()=>{page=0;return load();},'primary');
+        const search = button('조회', async () => {
+            page = 0;
+            await load();
+            catalog.closest('dialog[open]')?.close();
+            area.scrollIntoView({block:'nearest'});
+        }, 'primary');
         box.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing) search.click();};
         category.onchange=order.onchange=()=>search.click();
-        catalog.append(row(box,category,order,search),area);
+        catalog.append(box, category, order, search);
         api('/videos/categories').then(items=>items.forEach(c=>category.append(el('option',{value:c},c)))).catch(()=>{});
     }
     if (catalog) {

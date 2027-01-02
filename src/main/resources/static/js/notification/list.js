@@ -68,6 +68,8 @@ async function loadNotification() {
     fnSetHistoryLoading(true);
 
     const period = notificationPeriods[inboxPeriodIndex];
+    const groupLabel = inboxGroupButtons[notificationGroup]?.label;
+    notificationRange.textContent = groupLabel ? `${period.label} · ${groupLabel} 알림` : `${period.label} 알림`;
     try {
         const response = await fetchRead(`/api/notification/history?${inboxQuery(period)}`);
         if (response.status === 429) {
@@ -85,7 +87,6 @@ async function loadNotification() {
         data.unreadCounts.forEach(item => unreadByGroup[item.group] = item.count);
         fnRenderUnreadCounts();
         data.list.forEach(appendInboxItem);
-        notificationRange.textContent = `${period.label} 알림`;
     } catch {
         notificationError.textContent = '알림을 불러오지 못했습니다. 다시 시도해주세요.';
     } finally {

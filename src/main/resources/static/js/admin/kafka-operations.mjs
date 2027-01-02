@@ -262,6 +262,7 @@ export function mountKafka(env) {
             el('tab-' + tab).tabIndex = active ? 0 : -1;
             el('panel-' + tab).hidden = !active;
         });
+        el('current').textContent = el('tab-' + selected).textContent;
         if (focus) el('tab-' + selected).focus();
         if (selected === 'failures') loadOutbox(outboxCursor);
         if (selected === 'activity') activity();
@@ -270,8 +271,8 @@ export function mountKafka(env) {
         el('tab-' + tab).addEventListener('click', () => selectTab(tab));
         el('tab-' + tab).addEventListener('keydown', event => {
             let next;
-            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-            if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % tabs.length;
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index + tabs.length - 1) % tabs.length;
             if (event.key === 'Home') next = 0;
             if (event.key === 'End') next = tabs.length - 1;
             if (next != null) { event.preventDefault(); selectTab(tabs[next], true); }

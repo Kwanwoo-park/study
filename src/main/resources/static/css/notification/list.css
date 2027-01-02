@@ -1,31 +1,18 @@
-.container.notification-page {
-    border: 1px solid var(--border-color);
-    border-radius: var(--panel-radius);
-    box-shadow: var(--panel-shadow);
-    margin: 32px auto 88px;
-    padding: 28px;
-}
-
-.page-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 22px;
-}
-.page-title { margin: 0; font-size: clamp(1.5rem, 2.3vw, 2rem); font-weight: 750; }
-.page-description { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); font-size: .88rem; }
-
+.notification-page .tools-side h2 { margin: 4px 0 14px; font-size: 1rem; font-weight: 750; }
+.notification-page #tools-drawer .tools-panel h2 { display: none; }
+.page-description { margin: 0; color: var(--text-secondary); font-size: .88rem; }
 .noti-group {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
-    margin-bottom: 20px;
+    margin-bottom: 16px;
 }
+.noti-group button:first-child { grid-column: 1 / -1; }
 
 .noti-group button {
-    min-height: 38px;
-    padding: 6px 14px;
+    min-height: 44px;
+    padding: 6px;
+    word-break: keep-all;
     font-size: .9rem;
     border: 1px solid var(--border-color);
     border-radius: 12px;
@@ -140,16 +127,6 @@
 .mark-as-read-button:disabled { background: var(--surface-muted); color: var(--text-secondary); border-color: var(--border-color); }
 
 @media (max-width: 768px) {
-    .container.notification-page {
-        min-height: calc(100vh - 130px);
-        max-height: none;
-        margin: 16px 12px 86px;
-        padding: 20px;
-    }
-
-    .noti-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-    .noti-group button { font-size: .83rem; padding-inline: 2px; word-break: keep-all; }
-
     .notification-card {
         align-items: stretch;
         flex-direction: column;

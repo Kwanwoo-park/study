@@ -1,6 +1,7 @@
 (() => {
     const {api,button,el,row,panel,caption,field,notify,select}=Study;
-    const open=document.getElementById('roof-more');
+    const drawer=document.getElementById('tools-drawer');
+    const tools=document.getElementById('roof-tools');
     const container=document.getElementById('roof-extra');
     const path='/roof';
     const heading=text=>el('h3',{},text);
@@ -11,6 +12,7 @@
         item.owned && index >= firstFurniture ? [[index, item.icon]] : [])];
     const session = StudyClient.latestRead();
     let tab='quests';
+    let visible=false;
     let furnishing=0;
     let data;
     async function change(action,index=0,slot=0,value='') {
@@ -104,16 +106,28 @@
             }))),caption('방문하면 주인에게 내 이름이 남아요. 하루 한 번 기록되며 방명록은 마지막 글로 갱신됩니다.'),visit,
             heading('최근 방문과 방명록'),entries);
     }
+    function perform(event) {
+        drawer.close();
+        window.dispatchEvent(event);
+    }
     async function render(next=tab) {
+        if (!drawer.open) return;
         const signal = session.start();
         tab=next;
         const target=el('div');
         const name=heading('옥상 클럽');
         const tabs={quests:'내 활동',together:'공동 정원 · 집중',watch:'관전',space:'내 정원',cinema:'상영회'};
-        container.replaceChildren(row(name,...Object.entries(tabs).map(([key,text])=>
-            button(text,()=>{if(key!==tab) return render(key);},tab===key?'primary':''))),
-            row(...[['wave','인사'],['clap','박수'],['sit','앉기'],['dance','춤']].map(([detail,name])=>button(name,()=>
-                window.dispatchEvent(new CustomEvent('roof-gesture',{detail})))),button('단체 사진',()=>window.dispatchEvent(new Event('roof-photo')))),target);
+        const sections=el('div',{class:'roof-sections',role:'group','aria-label':'클럽 메뉴'},
+            Object.entries(tabs).map(([key,text])=>{
+                const choice=button(text,()=>{if(key!==tab) return render(key);},tab===key?'primary':'');
+                choice.setAttribute('aria-pressed',String(tab===key));
+                return choice;
+            }));
+        const gestures=el('div',{class:'roof-gestures',role:'group','aria-label':'동작과 사진'},
+            [['wave','인사'],['clap','박수'],['sit','앉기'],['dance','춤']].map(([detail,label])=>
+                button(label,()=>perform(new CustomEvent('roof-gesture',{detail})))),
+            button('단체 사진',()=>perform(new Event('roof-photo'))));
+        container.replaceChildren(name,sections,gestures,target);
         if (tab === 'watch') {
             const view = await import('../playground/watch.mjs?v=20261222');
             if (!signal.aborted) return view.watch(target, signal);
@@ -127,20 +141,31 @@
         if(tab==='together') return gathering(target,signal);
         target.append(tab === 'space' ? space() : quests());
     }
-    open.onclick=()=>{
-        container.hidden=!container.hidden;
-        open.setAttribute('aria-expanded',String(!container.hidden));
-        if(container.hidden) {session.cancel();container.replaceChildren();}
-        else render().catch(notify);
-    };
-    window.addEventListener('pagehide',()=>session.cancel());
+    function hideClub() {
+        visible=false;
+        session.cancel();
+        container.replaceChildren();
+    }
+    tools.addEventListener('toolsvisibilitychange',event=>{
+        if (event.detail===visible) return;
+        if (!event.detail) return hideClub();
+        visible=true;
+        render().catch(notify);
+    });
+    // Close before the growth or wardrobe handler opens its own modal.
+    tools.addEventListener('click',event=>{
+        if (event.target.closest('button[aria-haspopup="dialog"]')) drawer.close();
+    },true);
+    window.addEventListener('pagehide',()=>{
+        if (drawer.open) drawer.close();
+        hideClub();
+    });
     window.addEventListener('roof-ready',()=>api(path).catch(()=>{}));
     if (new URLSearchParams(location.search).get('club') === 'watch') {
         window.addEventListener('roof-ready', () => {
             tab = 'watch';
-            if (container.hidden) open.click();
-            else render(tab).catch(notify);
-            container.scrollIntoView({block: 'nearest'});
+            if (drawer.open) render(tab).catch(notify);
+            else document.querySelector('.tools-open').click();
         }, {once: true});
     }
 })();

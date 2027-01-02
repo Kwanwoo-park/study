@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('신고 접수', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{fragments/common :: commonScript})}">
+      th:replace="~{layout/admin :: page('신고 접수', 'tools', ~{fragments/admin-navigation :: tabStyles}, ~{::body}, ~{fragments/common :: commonScript})}">
 <body th:remove="tag">
 <main class="container admin-report-page">
   <th:block th:replace="~{fragments/report-admin :: header('pending', '신고 접수', '접수 대기 중인 신고를 최신순으로 표시합니다.')}"></th:block>

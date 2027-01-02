@@ -226,8 +226,7 @@
     .memo-workspace { display: flex; border-radius: 14px; }
     .memo-sidebar { width: 100%; border-right: 0; }
     .memo-editor-panel { display: none; width: 100%; }
-    /* The list header and record links return when leaving the single-pane editor. */
-    .memo-shell.is-editing > :is(.record-links, .memo-intro) { display: none; }
+    .memo-shell.is-editing > .memo-intro { display: none; }
     .memo-workspace.is-editing { flex-basis: 20rem; margin-top: 10px; }
     .memo-workspace.is-editing .memo-sidebar { display: none; }
     .memo-workspace.is-editing .memo-editor-panel { display: flex; }

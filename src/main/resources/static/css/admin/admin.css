@@ -510,13 +510,6 @@
     .dashboard-action, .dashboard-ok, .dashboard-lists header, .dashboard-lists li a { padding: 12px; }
 }
 
-.admin-report-header-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
-}
-
 body.dark-mode .admin-incident-dashboard {
     background: var(--surface-muted);
     color: var(--text-primary);
@@ -973,11 +966,6 @@ body.dark-mode .admin-report-state-rejected {
 
     .admin-report-header {
         flex-direction: column;
-    }
-
-    .admin-report-header-actions {
-        justify-content: flex-start;
-        width: 100%;
     }
 
     .admin-report-meta {

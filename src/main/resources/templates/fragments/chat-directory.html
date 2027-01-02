@@ -1,33 +1,68 @@
-<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="tools">
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="unavailable">
     <p th:if="${param.unavailable != null}" role="status">참여 중인 채팅방을 찾을 수 없습니다. 다시 참여하려면 초대 링크나 방 코드를 사용해 주세요.</p>
-    <details class="chat-tool">
-        <summary>단체 채팅방 만들기 · 초대로 입장</summary>
-        <form id="create-chat-room" class="input-group mb-2">
-            <input class="form-control" name="roomName" aria-label="새 단체 채팅방 이름 (선택)" placeholder="채팅방 이름 (선택)" maxlength="80">
-            <button class="btn btn-primary" type="submit">만들기</button>
-        </form>
-        <p>이름을 비워 두면 참여자 이름으로 표시해요.</p>
-        <form id="join-chat-room" class="input-group">
-            <input class="form-control" name="invite" aria-label="초대 링크 또는 방 코드" placeholder="초대 링크 또는 방 코드" maxlength="2048" required>
-            <button class="btn btn-outline-primary" type="submit">입장</button>
-        </form>
-        <p id="chat-room-action-status" role="status"></p>
-    </details>
-    <details id="chat-devices" class="chat-tool">
-        <summary>내 기기 · 알림 및 온라인 설정</summary>
-        <form id="chat-device-settings" hidden>
-            <label>기기 이름 <input class="form-control" type="text" name="label" maxlength="40" required></label>
-            <label><input type="checkbox" name="messages">이 브라우저에서 메시지 알림 표시</label>
-            <label><input type="checkbox" name="calls">이 브라우저에서 수신 전화 알림 표시</label>
-            <label><input type="checkbox" name="online">사이트를 이용할 때 같은 방 참여자에게 온라인 상태 공개</label>
-            <div class="tool-actions">
-                <button type="submit" class="btn btn-primary btn-sm">설정 저장</button>
-                <a href="/member/devices" class="btn btn-outline-secondary btn-sm">다른 기기 로그아웃</a>
-            </div>
-        </form>
-        <p role="status" id="chat-device-status"></p>
-        <div class="tool-list" id="chat-device-list"></div>
-    </details>
-    <th:block th:replace="~{chat/callHistory :: history(false)}"></th:block>
-    <script defer src="/js/chat/list.js?v=20261230-refresh"></script>
 </th:block>
+<aside th:fragment="tools(admin)" class="tools-side" aria-label="채팅 도구">
+    <div class="tools-panel directory-tools">
+        <h2>채팅 도구</h2>
+        <details class="chat-tool">
+            <summary>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a9 8.5 0 0 1-12.5 7.8L3 21l1.6-5A9 8.5 0 1 1 21 11.5ZM12 8v7m-3.5-3.5h7"/></svg>
+                단체방 만들기 · 초대 입장
+            </summary>
+            <form id="create-chat-room" class="input-group mb-2">
+                <input class="form-control" name="roomName" aria-label="새 단체 채팅방 이름 (선택)" placeholder="채팅방 이름 (선택)" maxlength="80">
+                <button class="btn btn-primary" type="submit">만들기</button>
+            </form>
+            <p>이름을 비워 두면 참여자 이름으로 표시해요.</p>
+            <form id="join-chat-room" class="input-group">
+                <input class="form-control" name="invite" aria-label="초대 링크 또는 방 코드" placeholder="초대 링크 또는 방 코드" maxlength="2048" required>
+                <button class="btn btn-outline-primary" type="submit">입장</button>
+            </form>
+            <p id="chat-room-action-status" role="status"></p>
+        </details>
+        <details id="chat-devices" class="chat-tool">
+            <summary>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/></svg>
+                내 기기 · 알림 · 온라인 설정
+            </summary>
+            <form id="chat-device-settings" hidden>
+                <label>기기 이름 <input class="form-control" type="text" name="label" maxlength="40" required></label>
+                <label><input type="checkbox" name="messages">이 브라우저에서 메시지 알림 표시</label>
+                <label><input type="checkbox" name="calls">이 브라우저에서 수신 전화 알림 표시</label>
+                <label><input type="checkbox" name="online">사이트를 이용할 때 같은 방 참여자에게 온라인 상태 공개</label>
+                <div class="tool-actions">
+                    <button type="submit" class="btn btn-primary btn-sm">설정 저장</button>
+                    <a href="/member/devices" class="btn btn-outline-secondary btn-sm">다른 기기 로그아웃</a>
+                </div>
+            </form>
+            <p role="status" id="chat-device-status"></p>
+            <div class="tool-list" id="chat-device-list"></div>
+        </details>
+        <th:block th:replace="~{chat/callHistory :: history(false)}"></th:block>
+        <details th:if="${admin}" class="chat-tool">
+            <summary class="text-danger">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a15 15 0 0 1 18 0v4h-5l-1-3a9 9 0 0 0-6 0l-1 3Z"/></svg>
+                통화 강제 종료
+            </summary>
+            <form id="admin-call-end" class="input-group mt-2">
+                <input class="form-control" aria-label="종료할 통화 번호" name="callId" placeholder="통화 번호" pattern="[a-zA-Z0-9_\-]{1,128}" maxlength="128" required>
+                <button class="btn btn-outline-danger" type="submit">강제 종료</button>
+            </form>
+            <p role="status" id="admin-call-result"></p>
+        </details>
+        <nav class="tools-links" aria-label="채팅방 관리">
+            <button th:unless="${admin}" type="button" class="btn btn-outline-secondary btn-sm"
+                    id="room-archive" data-tools-dismiss aria-pressed="false" hidden>보관한 채팅</button>
+            <a href="/studio#chat">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6m4 0h6M4 18h10m4 0h2M4 12h2m4 0h10"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>
+                고정 · 보관 · 예약 관리
+            </a>
+        </nav>
+    </div>
+    <script defer src="/js/chat/list.js?v=20261230-refresh"></script>
+</aside>
+</body>
+</html>

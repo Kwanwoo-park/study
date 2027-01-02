@@ -3,6 +3,7 @@
       th:fragment="page(section, pageTitle, description, actions, content, scripts)">
 <head>
     <th:block th:replace="~{fragments/common :: pageHead(|고객센터 · ${pageTitle}|)}"></th:block>
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
     <link th:replace="~{fragments/report :: styles}">
     <th:block th:if="${section == 'bugs'}">
         <link th:replace="~{fragments/report :: bugStyle}">
@@ -10,17 +11,26 @@
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<main class="container report-page">
+<main class="container tools-page report-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/member-navigation :: support(${section})}"></nav>
-    <header class="report-header">
-        <div th:replace="~{fragments/report :: heading(${pageTitle}, ${description})}"></div>
-        <div class="report-actions">
-            <a class="btn btn-outline-secondary btn-sm text-nowrap" data-page-back href="/board/main">돌아가기</a>
-            <th:block th:replace="${actions}"></th:block>
-        </div>
+    <header class="tools-heading">
+        <h1 class="simple-page-title" th:text="${pageTitle}"></h1>
+        <a class="btn btn-outline-secondary btn-sm ml-auto" data-page-back href="/board/main">돌아가기</a>
+        <button th:replace="~{fragments/page-tools :: opener('고객센터')}"></button>
     </header>
-    <th:block th:replace="${content}"></th:block>
+    <div class="tools-layout">
+        <div class="tools-main">
+            <p class="report-description" th:text="${description}"></p>
+            <th:block th:replace="${content}"></th:block>
+        </div>
+        <aside class="tools-side" aria-label="고객센터">
+            <div class="tools-panel">
+                <nav th:replace="~{fragments/member-navigation :: support(${section})}"></nav>
+                <th:block th:replace="${actions}"></th:block>
+            </div>
+        </aside>
+    </div>
+    <dialog th:replace="~{fragments/page-tools :: drawer('고객센터')}"></dialog>
 </main>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>

@@ -1,8 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:with="canManage=${!board.locked and (isAdmin == true or #strings.equals(board.member.email, member))}">
 <head>
     <th:block th:replace="~{fragments/common :: pageHead('게시글 · Kwanwoo Study')}"></th:block>
-	<link rel="stylesheet" href="/css/board/view.css?v=20261229-photos">
+    <th:block th:if="${canManage}">
+        <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    </th:block>
+    <link rel="stylesheet" href="/css/board/view.css?v=20270102-review">
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body class="standalone-page board-view-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
@@ -15,28 +19,32 @@
             <a th:unless="${previous == 0}" id="left" class="btn btn-outline-secondary btn-sm" aria-label="이전 게시글" th:href="@{/board/view(id=${previous})}">←</a>
             <a th:unless="${next == 0}" id="right" class="btn btn-outline-secondary btn-sm" aria-label="다음 게시글" th:href="@{/board/view(id=${next})}">→</a>
         </div>
-		<header class="board-post-header">
+		<header class="board-post-header tools-compact">
 			<a class="profile" th:href="@{/member/search/detail(email=${board.member.email})}">
 				<img th:src="${board.member.profile}" class="profile-img" alt="">
 				<span th:text="${board.member.name}" class="name"></span>
 			</a>
-			<div class="board-owner-actions" th:if="${!board.locked and (isAdmin == true or #strings.equals(board.member.email, member))}">
-                <button type="button" id="addPhotos" class="board-owner-action">사진·동영상 추가</button>
-				<button type="button" id="edit" class="board-owner-action">수정</button>
-				<button type="button" id="complete" class="board-owner-action is-hidden">저장</button>
-				<button type="button" id="delete" class="board-owner-action" th:attr="data-permanent=${board.member.email != member}">삭제</button>
-				<div class="visibility-editor">
-					<label th:replace="~{fragments/common :: visibilitySwitch('editVisibility', ${board.visibility.name() == 'PUBLIC'}, false)}"></label>
-					<div class="visibility-actions">
-						<button type="button"
-								id="visibilitySaveButton"
-								class="btn btn-primary btn-sm">저장</button>
-						<button type="button"
-								id="visibilityCancelButton"
-								class="btn btn-outline-secondary btn-sm">취소</button>
-					</div>
-				</div>
-			</div>
+            <th:block th:if="${canManage}">
+                <div class="board-post-actions">
+                    <button type="button" id="complete" class="btn btn-primary btn-sm is-hidden">저장</button>
+                    <button th:replace="~{fragments/page-tools :: opener('글 관리')}"></button>
+                </div>
+                <aside class="tools-side" aria-label="게시글 관리" hidden>
+                    <div class="tools-panel board-owner-actions">
+                        <button type="button" id="edit" class="btn btn-outline-primary" data-tools-dismiss>본문 수정</button>
+                        <button type="button" id="addPhotos" class="btn btn-outline-secondary">사진·동영상 추가</button>
+                        <div class="visibility-editor">
+                            <label th:replace="~{fragments/common :: visibilitySwitch('editVisibility', ${board.visibility.name() == 'PUBLIC'}, false)}"></label>
+                            <div class="visibility-actions">
+                                <button type="button" id="visibilitySaveButton" class="btn btn-primary btn-sm">저장</button>
+                                <button type="button" id="visibilityCancelButton" class="btn btn-outline-secondary btn-sm">취소</button>
+                            </div>
+                        </div>
+                        <button type="button" id="delete" class="btn btn-outline-danger" th:attr="data-permanent=${board.member.email != member}">삭제</button>
+                    </div>
+                </aside>
+                <dialog th:replace="~{fragments/page-tools :: drawer('게시글 관리')}"></dialog>
+            </th:block>
 		</header>
         <section th:if="${board.locked}" class="board-checkout" id="boardCheckout" aria-labelledby="checkoutTitle"
                  th:attr="data-board-id=${board.id},data-price=${board.price}">

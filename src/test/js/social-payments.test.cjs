@@ -44,6 +44,7 @@ async function open(search, responder, accounts = [checking], stored = new Map()
     root.dataset = {owner: '17'};
     const notice = new Element('p');
     const tab = new Element('a');
+    const menu = new Element('span');
     const requests = [];
     const location = {search, reload() { this.reloaded = true; }};
     const window = {confirm: () => true};
@@ -57,7 +58,12 @@ async function open(search, responder, accounts = [checking], stored = new Map()
         document: {
             getElementById: id => id === 'paymentContent' ? root : notice,
             querySelector(selector) {
+                if (selector === '.tools-open span') return menu;
                 tab.selector = selector;
+                tab.textContent = {
+                    '[data-tab="received"]': '받은 후원', '[data-tab="sent"]': '보낸 후원',
+                    '[data-tab="settings"]': '후원 설정', '[data-tab="splits"]': '더치페이'
+                }[selector];
                 return tab;
             },
             createElement: tag => new Element(tag)
@@ -79,26 +85,28 @@ async function open(search, responder, accounts = [checking], stored = new Map()
     for (const script of scripts) vm.runInContext(script, context);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(notice.textContent, '');
-    return {root, requests, window, location, tab};
+    return {root, requests, window, location, tab, menu};
 }
 
 test('an unknown payment tab highlights the same received history it loads', async () => {
-    const {root, tab} = await open('?tab=unknown', endpoint => {
+    const {root, tab, menu} = await open('?tab=unknown', endpoint => {
         assert.equal(endpoint, 'support?received=true&page=0');
         return {items: []};
     });
     assert.equal(tab.selector, '[data-tab="received"]');
     assert.equal(tab.getAttribute('aria-current'), 'page');
+    assert.equal(menu.textContent, '받은 후원 · 메뉴');
     assert.match(root.textContent, /받은 후원/);
 });
 
 test('support presets, balance, explicit approval and lost-response retries use the same request key', async () => {
     let first = true;
-    const {root, requests, window} = await open('?support=4&board=12', (endpoint) => {
+    const {root, requests, window, menu} = await open('?support=4&board=12', (endpoint) => {
         if (endpoint === 'author?id=4&board=12') return {id: 4, name: '작성자'};
         if (first) { first = false; throw new Error('lost response'); }
         return {transactionId: 6, repeated: true};
     });
+    assert.equal(menu.textContent, '후원하기 · 메뉴');
     assert.doesNotMatch(root.textContent, /91900001122/);
     const [amount, message] = root.querySelectorAll('input');
     amount.value = '6000';
@@ -187,7 +195,8 @@ test('only an unpaid participant can submit, and the server receives the approve
         const done = await open('?bill=5', () => ({...bill, ...state}));
         assert.equal(done.root.querySelectorAll('button').length, 0);
     }
-    const {root, requests} = await open('?bill=5', () => bill);
+    const {root, requests, menu} = await open('?bill=5', () => bill);
+    assert.equal(menu.textContent, '더치페이 · 메뉴');
     const pay = root.button(/300원 납부하기/);
     await Promise.all([pay.click(), pay.click()]);
     assert.deepEqual(requests, [{endpoint: 'pay', body: {bill: 5, account: checking.account, expectedAmount: 300}}]);

@@ -34,20 +34,30 @@ body:has(.admin-bottom-nav) .container {
 }
 
 .admin-console { align-items: stretch; }
-.admin-console > * { width: 100%; min-width: 0; }
-.admin-tabs, .admin-ops-links, .admin-service-links {
+.admin-console > :not(dialog) { width: 100%; min-width: 0; }
+.admin-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.admin-toolbar .simple-page-title {
+    align-self: center;
+    margin: 0;
+    font-size: clamp(1.18rem, 3vw, 1.625rem);
+    word-break: keep-all;
+    text-align: center;
+    text-wrap: balance;
+}
+.admin-service-links {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
 }
-.admin-tabs {
-    padding: 5px;
-    background: var(--surface-muted);
-    border-radius: 14px;
-    margin: 10px 0 14px;
-}
-.admin-tabs a, .admin-ops-links a, .admin-service-links a {
+.admin-service-links a {
     padding: 10px 12px;
     border-radius: 10px;
     color: var(--text-secondary);
@@ -55,10 +65,7 @@ body:has(.admin-bottom-nav) .container {
     font-size: .9rem;
     font-weight: 600;
 }
-.admin-tabs a { flex: 1; text-align: center; padding-inline: 3px; }
-.admin-tabs a:hover, .admin-ops-links a:hover, .admin-service-links a:hover { color: var(--accent); }
-.admin-tabs a[aria-current] { background: var(--surface-bg); color: var(--accent); box-shadow: var(--panel-shadow); }
-.admin-ops-links a[aria-current] { background: var(--accent-soft); color: var(--accent); }
+.admin-service-links a:hover { color: var(--accent); }
 .admin-directory, .admin-service-review article {
     background: var(--surface-bg);
     border: 1px solid var(--border-color);
@@ -66,13 +73,8 @@ body:has(.admin-bottom-nav) .container {
     padding: 16px;
     margin-block: 0 16px;
 }
-details.admin-directory {
-    flex: none;
-    padding-block: 11px;
-    margin-bottom: 12px;
-}
-.admin-directory summary { cursor: pointer; font-weight: 700; }
 .admin-list-page > * { flex-shrink: 0; min-width: 0; }
+.admin-list-page .admin-toolbar .simple-page-title { margin-inline-end: auto; }
 .admin-list-page .table-responsive { margin-bottom: 16px; }
 .admin-list-page table { margin: 0; }
 .admin-list-page td, .admin-list-page dd { overflow-wrap: anywhere; }
@@ -83,23 +85,24 @@ details.admin-directory {
     gap: 8px;
     margin-bottom: 16px;
 }
-.admin-groups {
+.admin-groups, .admin-ops-links.tools-links {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-    gap: 18px 12px;
-    padding-block: 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 6px;
+    padding-bottom: 16px;
 }
-.admin-menu-group h2 { margin: 0 0 6px 8px; font-size: .91rem; color: var(--text-secondary); }
+#admin-tools > .tools-links { row-gap: 0; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); }
+#admin-tools h2 { grid-column: 1 / -1; margin: 0 0 6px 8px; font-size: .91rem; color: var(--text-secondary); }
 .admin-menu-group a {
     display: block;
     padding: 10px 8px;
     border-radius: 8px;
     color: var(--text-primary);
-    font-size: .95rem;
+    font-size: .9rem;
+    word-break: keep-all;
     text-decoration: none;
     font-weight: 600;
 }
-.admin-service-links { padding-top: 8px; border-top: 1px solid var(--border-color); }
 .admin-service-review h2 { margin: 22px 0 10px; font-size: 1.18rem; }
 .admin-service-review small { color: var(--text-secondary); }
 .admin-service-review > small { display: block; margin-bottom: 12px; }
@@ -107,8 +110,7 @@ details.admin-directory {
 .admin-service-review p { margin-block: 6px; }
 .admin-service-review .line { display: flex; flex-wrap: wrap; gap: 5px 14px; }
 @media (max-width: 540px) {
-    .admin-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 4px; }
     .admin-directory { padding: 12px; }
     .admin-menu-group a { font-size: .88rem; }
-    .admin-ops-links a { padding: 8px; }
+    .admin-toolbar .page-back-link { font-size: .8125rem; padding-inline: .55rem; }
 }

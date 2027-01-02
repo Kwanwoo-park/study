@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('신고 처리', 'tools', ~{fragments/admin-navigation :: pageStyles}, ~{::body}, ~{fragments/common :: commonScript})}">
+      th:replace="~{layout/admin :: page('신고 처리', 'tools', ~{fragments/admin-navigation :: tabStyles}, ~{::body}, ~{fragments/common :: commonScript})}">
 <body th:remove="tag">
 <main class="container admin-report-page">
   <th:block th:replace="~{fragments/report-admin :: header('review', '신고 처리', '접수되어 검토 중인 신고를 처리합니다.')}"></th:block>

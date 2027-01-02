@@ -346,9 +346,14 @@ function fnInitSettingsMenu() {
         menu.classList.remove('show-preferences');
     }
 
+    document.querySelector('.record-open')?.addEventListener('click', openRecordsMenu);
     // A record link can change only the hash, leaving the current dialog mounted.
     recordsMenu?.addEventListener('click', event => {
-        if (event.target.closest('a[href]')) recordsMenu.close();
+        if (event.defaultPrevented) return;
+        if (event.target.closest('a[href]') ||
+            (event.target === recordsMenu && event.clientX < recordsMenu.getBoundingClientRect().left)) {
+            recordsMenu.close();
+        }
     });
     window.addEventListener('pagehide', () => {
         if (recordsMenu?.open) recordsMenu.close();
@@ -518,22 +523,23 @@ function currentRecord() {
     return ['/memos', '/diary/list', '/todo/week'].includes(location.pathname) ? location.pathname : null;
 }
 
+function openRecordsMenu(event) {
+    const menu = document.getElementById('records-menu');
+    if (!menu?.showModal) return false;
+    event.preventDefault();
+    const active = currentRecord();
+    for (const item of menu.querySelectorAll('a')) {
+        markCurrentLink(item, item.getAttribute('href') === active);
+    }
+    menu.showModal();
+    return true;
+}
+
 function followNavLink(event) {
     const link = event.target.closest('.navi a[data-nav-replace]');
     if (!link || event.defaultPrevented || event.button !== 0 ||
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if (link.dataset?.recordsOpen != null) {
-        const menu = document.getElementById('records-menu');
-        if (menu?.showModal) {
-            event.preventDefault();
-            const active = currentRecord();
-            for (const item of menu.querySelectorAll('a')) {
-                markCurrentLink(item, item.getAttribute('href') === active);
-            }
-            menu.showModal();
-            return;
-        }
-    }
+    if (link.dataset?.recordsOpen != null && openRecordsMenu(event)) return;
     event.preventDefault();
     location.replace(link.href);
 }

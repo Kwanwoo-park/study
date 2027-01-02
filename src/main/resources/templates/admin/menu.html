@@ -1,8 +1,37 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<details class="admin-directory" id="admin-tools" th:fragment="directory" th:open="${toolsOpen}">
-  <summary>관리 메뉴</summary>
+<th:block th:fragment="toolbar(fallback, heading, panel)">
+  <div class="tools-layout tools-compact">
+    <header class="tools-main admin-toolbar">
+      <th:block th:replace="~{fragments/common :: pageBack(${fallback})}"></th:block>
+      <h1 th:if="${heading != null}" class="simple-page-title" th:text="${heading}"></h1>
+      <button th:replace="~{fragments/page-tools :: opener('관리 메뉴')}"></button>
+    </header>
+    <aside class="tools-side" aria-label="관리 메뉴">
+      <th:block th:replace="${panel}"></th:block>
+    </aside>
+  </div>
+  <dialog th:replace="~{fragments/page-tools :: drawer('관리 메뉴')}"></dialog>
+</th:block>
+<div class="tools-panel" id="admin-tools" th:fragment="directory"
+     th:attr="data-auto-open=${toolsOpen == true ? 'true' : null}">
+  <nav class="tools-links" aria-label="관리자 화면">
+    <a href="/admin/administrator" th:attr="aria-current=${adminTab == 'dashboard' ? 'page' : null}">대시보드</a>
+    <a href="/admin/operations" th:attr="aria-current=${adminTab == 'operations' ? 'page' : null}">운영 도구</a>
+    <a href="/admin/service-review" th:attr="aria-current=${adminTab == 'review' ? 'page' : null}">서비스 점검</a>
+  </nav>
+  <nav th:if="${adminTab == 'operations'}" class="admin-ops-links tools-links" aria-label="운영 도구 선택">
+    <h2>운영 도구</h2>
+    <a href="#overview">운영 현황</a>
+    <a href="#review">대기·오류</a>
+    <a href="#jobs">예약 작업</a>
+    <a href="#traces">요청 추적</a>
+    <a href="#performance">성능·배포</a>
+    <a href="#resources">자원 추이</a>
+    <a href="#usage">이용 통계</a>
+    <a href="#audits">관리 이력</a>
+  </nav>
   <div class="admin-groups">
     <section class="admin-menu-group">
       <h2>회원·콘텐츠</h2>
@@ -28,9 +57,11 @@
       <a href="/admin/account/transactions">계좌 거래</a>
       <a href="/admin/report/bugs">버그 신고</a>
       <a href="/admin/files">파일 보관함</a>
-      <a href="/admin/operations#review">대기·오류</a>
-      <a href="/admin/operations#traces">요청 추적</a>
-      <a href="/admin/operations#audits">관리 이력</a>
+      <th:block th:unless="${adminTab == 'operations'}">
+        <a href="/admin/operations#review">대기·오류</a>
+        <a href="/admin/operations#traces">요청 추적</a>
+        <a href="/admin/operations#audits">관리 이력</a>
+      </th:block>
     </section>
     <section class="admin-menu-group">
       <h2>인프라</h2>
@@ -44,6 +75,6 @@
     <a href="/board/main">게시글 홈</a>
     <a href="/memos">메모</a>
   </div>
-</details>
+</div>
 </body>
 </html>

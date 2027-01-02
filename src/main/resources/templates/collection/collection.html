@@ -3,54 +3,55 @@
 <head>
     <th:block th:replace="~{fragments/common :: pageHead('소장본 · 내 작업실')}"></th:block>
     <th:block th:replace="~{fragments/workspace :: styles}"></th:block>
-    <link rel="stylesheet" href="/css/collection/save.css?v=20261230-workspace">
+    <link rel="stylesheet" href="/css/collection/save.css?v=20270102-menu">
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-<main class="studio-main">
-    <th:block th:replace="~{fragments/workspace :: planner('folders')}"></th:block>
-    <nav class="studio cal-tabs" aria-label="보관함">
-        <a href="/studio#folders">저장한 글</a><a href="/collection" aria-current="page">소장본</a>
-        <a href="/studio#saved">메시지</a><a href="/studio#posts">내 게시글</a><a href="/studio#notes">메모 관리</a>
-    </nav>
-    <section class="studio-panel collection-panel">
-        <header class="collection-header">
-            <h2 class="simple-page-title">소장본</h2>
-            <span aria-live="polite">총 <strong id="collection-count" th:text="${count}"></strong>개</span>
-        </header>
-        <form method="dialog" class="collection-editor" enctype="multipart/form-data">
-            <label for="description">설명 (선택)
-                <input class="form-control" id="description" name="description" type="text" placeholder="기억해 둘 내용을 적어 주세요" maxlength="255">
-            </label>
-            <label for="url">링크 (선택)
-                <input class="form-control" id="url" name="url" type="url" placeholder="https://example.com" maxlength="255">
-            </label>
-            <div class="imgDiv" id="imgDiv">
-                <input type="file" id="upload" name="file" accept="image/*" onchange="fnLoad(this)" class="is-hidden">
-                <button type="button" class="btn btn-outline-primary" id="btn">이미지 선택</button>
-                <button type="button" class="btn btn-outline-primary is-hidden" id="reselectBtn">이미지 다시 선택</button>
+<main class="studio-main" th:insert="~{fragments/workspace :: planner('folders', ~{::workspaceBody})}">
+    <div th:fragment="workspaceBody" class="tools-main">
+        <nav class="studio cal-tabs" aria-label="보관함">
+            <a href="/studio#folders">저장한 글</a><a href="/collection" aria-current="page">소장본</a>
+            <a href="/studio#saved">메시지</a><a href="/studio#posts">내 게시글</a><a href="/studio#notes">메모 관리</a>
+        </nav>
+        <section class="studio-panel collection-panel">
+            <header class="collection-header">
+                <h2 class="simple-page-title">소장본</h2>
+                <span aria-live="polite">총 <strong id="collection-count" th:text="${count}"></strong>개</span>
+            </header>
+            <form method="dialog" class="collection-editor" enctype="multipart/form-data">
+                <label for="description">설명 (선택)
+                    <input class="form-control" id="description" name="description" type="text" placeholder="기억해 둘 내용을 적어 주세요" maxlength="255">
+                </label>
+                <label for="url">링크 (선택)
+                    <input class="form-control" id="url" name="url" type="url" placeholder="https://example.com" maxlength="255">
+                </label>
+                <div class="imgDiv" id="imgDiv">
+                    <input type="file" id="upload" name="file" accept="image/*" onchange="fnLoad(this)" class="is-hidden">
+                    <button type="button" class="btn btn-outline-primary" id="btn">이미지 선택</button>
+                    <button type="button" class="btn btn-outline-primary is-hidden" id="reselectBtn">이미지 다시 선택</button>
+                </div>
+                <div class="saveBtnWrap">
+                    <button type="button" class="btn btn-primary is-hidden" onclick="fnSave()" id="submit">소장본 저장</button>
+                    <button type="button" class="btn btn-outline-secondary is-hidden" onclick="fnImgSave()" id="imgBtn">이미지 저장</button>
+                </div>
+            </form>
+            <form id="collection-search" class="collection-search" role="search">
+                <label for="collection-search-query" class="sr-only">소장본 설명 검색</label>
+                <input type="search" id="collection-search-query" name="query" class="form-control"
+                       maxlength="255" placeholder="소장본 설명 검색" autocomplete="off" aria-controls="collection-list">
+                <button type="submit" class="btn btn-outline-primary">검색</button>
+                <button type="button" class="btn btn-outline-secondary" id="collection-search-clear" hidden>초기화</button>
+            </form>
+            <div class="collection-selection">
+                <button id="collection-select" type="button" class="btn btn-outline-secondary" aria-pressed="false">여러 개 선택</button>
+                <button id="collection-remove-selected" type="button" class="btn btn-danger" hidden disabled>선택 삭제</button>
             </div>
-            <div class="saveBtnWrap">
-                <button type="button" class="btn btn-primary is-hidden" onclick="fnSave()" id="submit">소장본 저장</button>
-                <button type="button" class="btn btn-outline-secondary is-hidden" onclick="fnImgSave()" id="imgBtn">이미지 저장</button>
+            <p id="collection-list-status" class="collection-list-status" role="status"></p>
+            <div id="collection-list" class="imgGrid" role="region" aria-label="소장본 목록" tabindex="-1">
             </div>
-        </form>
-        <form id="collection-search" class="collection-search" role="search">
-            <label for="collection-search-query" class="sr-only">소장본 설명 검색</label>
-            <input type="search" id="collection-search-query" name="query" class="form-control"
-                   maxlength="255" placeholder="소장본 설명 검색" autocomplete="off" aria-controls="collection-list">
-            <button type="submit" class="btn btn-outline-primary">검색</button>
-            <button type="button" class="btn btn-outline-secondary" id="collection-search-clear" hidden>초기화</button>
-        </form>
-        <div class="collection-selection">
-            <button id="collection-select" type="button" class="btn btn-outline-secondary" aria-pressed="false">여러 개 선택</button>
-            <button id="collection-remove-selected" type="button" class="btn btn-danger" hidden disabled>선택 삭제</button>
-        </div>
-        <p id="collection-list-status" class="collection-list-status" role="status"></p>
-        <div id="collection-list" class="imgGrid" role="region" aria-label="소장본 목록" tabindex="-1">
-        </div>
-    </section>
+        </section>
+    </div>
 </main>
 <dialog id="collection-delete-dialog" class="collection-delete-dialog"
         aria-labelledby="collection-delete-title" aria-describedby="collection-delete-name">

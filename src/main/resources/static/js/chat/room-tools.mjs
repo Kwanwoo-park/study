@@ -1,6 +1,6 @@
 import {createRoomApi} from './room-api.mjs?v=20261230-titles';
 import {createClientTools} from './client-tools.mjs';
-import {bindRoomDetails} from './room-details.mjs?v=20261230-refresh';
+import {bindRoomDetails} from './room-details.mjs?v=20270102-review';
 import {createChatPreviews} from './previews.mjs';
 import {bindPolls} from './polls.mjs';
 

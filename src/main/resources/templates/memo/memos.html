@@ -6,13 +6,13 @@
     <meta name="referrer" content="same-origin">
     <title>내 메모 · Kwanwoo</title>
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/memo/memos.css?v=20261229-drafts">
+    <link rel="stylesheet" href="/css/memo/memos.css?v=20270102-review">
     <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
     <link rel="stylesheet" href="/css/memo/block-editor.css?v=20261230-inline2">
     <link rel="stylesheet" href="/css/memo/block-table.css?v=20261230-inline2">
 </head>
-<body class="memo-page">
+<body th:with="recordSection='memo'" class="memo-page">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
 <svg class="memo-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="memo-icon-note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></symbol>
@@ -29,13 +29,13 @@
 </svg>
 <main class="memo-shell" id="memo-app" th:attr="data-owner=${draftOwnerId}">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <nav th:replace="~{fragments/member-navigation :: recordLinks('memo')}"></nav>
     <header class="memo-topbar">
         <div class="memo-brand">
             <span class="memo-brand-mark"><svg aria-hidden="true"><use href="#memo-icon-note"/></svg></span>
             <div><strong>메모장<span class="memo-private-badge">PRIVATE</span></strong><small>나만의 작은 작업실</small></div>
         </div>
         <div class="memo-top-actions">
+            <button th:replace="~{fragments/member-navigation :: recordOpener}"></button>
             <button type="button" class="memo-icon-button" id="memo-theme" data-theme-toggle aria-label="다크 모드 전환" aria-pressed="false"><svg aria-hidden="true"><use href="#memo-icon-moon"/></svg></button>
             <button type="button" class="memo-button memo-button-primary" id="memo-new"><svg aria-hidden="true"><use href="#memo-icon-plus"/></svg>새 메모</button>
         </div>

@@ -1,16 +1,12 @@
 (() => {
     const tools = document.getElementById('feed-tools');
-    const side = tools.parentElement;
-    const drawer = document.getElementById('feed-drawer');
-    const opener = document.querySelector('.feed-tools-open');
-    const compact = window.matchMedia('(max-width: 840px)');
+    let visible = !tools.parentElement.hidden;
     const tabs = [...tools.querySelectorAll('[role="tab"]')];
     const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
     let selected = 0;
 
     function activate(index) {
         selected = index;
-        const visible = !compact.matches || drawer.open;
         tabs.forEach((tab, i) => {
             const active = i === selected;
             tab.setAttribute('aria-selected', String(active));
@@ -33,28 +29,8 @@
         });
     });
 
-    opener.addEventListener('click', () => {
-        if (!compact.matches || drawer.open) return;
-        drawer.append(tools);
-        drawer.showModal();
-        opener.setAttribute('aria-expanded', 'true');
+    tools.addEventListener('toolsvisibilitychange', event => {
+        visible = event.detail;
         activate(selected);
-        tabs[selected].focus();
-    });
-    drawer.querySelector('button').addEventListener('click', () => drawer.close());
-    drawer.addEventListener('click', event => {
-        if (event.target === drawer && event.clientX < drawer.getBoundingClientRect().left) drawer.close();
-    });
-    drawer.addEventListener('close', () => {
-        if (drawer.open) return;
-        side.append(tools);
-        opener.setAttribute('aria-expanded', 'false');
-        activate(selected);
-        if (compact.matches) opener.focus({preventScroll:true});
-        else tabs[selected].focus({preventScroll:true});
-    });
-    compact.addEventListener('change', () => {
-        if (drawer.open && !compact.matches) drawer.close();
-        else activate(selected);
     });
 })();

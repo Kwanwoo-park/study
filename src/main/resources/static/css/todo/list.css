@@ -272,7 +272,9 @@
     .todo-create-form { padding: 12px; }
     .todo-page-header { gap: 8px; }
     .todo-completed-section { padding: 10px 14px; }
+}
 
+@container planner (max-width: 576px) {
     .todo-edit-form {
         flex-wrap: wrap;
     }

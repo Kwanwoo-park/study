@@ -76,9 +76,7 @@ export function startWorkspace(env) {
         }
         const tab = Object.hasOwn(pages, key) && pages[key] ? key : 'today';
         if (tab === 'month' && openReview && !params.has('embedded')) {
-            const header = el('header', {class: 'studio-row'},
-                el('h1', {class: 'studio-grow'}, '월간 회고'), link('내 일정', '/studio#month'));
-            return {tab, navigation: [header], main: null};
+            return {tab, navigation: [], main: null};
         }
         const active = tab === 'trash' ? 'notes' : tab === 'chat' ? 'rooms' : tab;
         const group = groups.find(g => Object.hasOwn(g.links, active));
@@ -86,12 +84,16 @@ export function startWorkspace(env) {
         return {tab, navigation, main: group?.main || active};
     }
 
-    function pending({tab, navigation, main}) {
+    function pending({tab, navigation, main}, event) {
+        if (event?.type === 'hashchange') env.scrollTo(0, 0);
         const records = document.querySelector('#month-records');
         if (records) records.hidden = tab !== 'month' || !openReview;
+        const currentSection = document.querySelector('#planner-current');
         document.querySelectorAll('#studio-nav a, .planner-more a').forEach(a => {
-            if (a.hash === '#' + main) a.setAttribute('aria-current', 'page');
-            else a.removeAttribute('aria-current');
+            if (a.hash === '#' + main) {
+                a.setAttribute('aria-current', 'page');
+                if (currentSection) currentSection.textContent = a.textContent;
+            } else a.removeAttribute('aria-current');
         });
         return [...navigation, caption('불러오는 중…')];
     }

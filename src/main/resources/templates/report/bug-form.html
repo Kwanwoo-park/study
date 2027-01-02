@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/report :: page('bugs', '버그 신고', '접수된 내용은 관리자만 확인할 수 있습니다.',
-          ~{}, ~{::content}, ~{::script})}">
+          ~{::history}, ~{::content}, ~{::script})}">
 <body>
-<th:block th:fragment="content">
-    <details class="report-panel" id="history">
+    <details th:fragment="history" id="history">
         <summary>내 버그 신고 내역</summary>
         <div id="bugHistory" role="status" aria-live="polite"></div>
     </details>
+<th:block th:fragment="content">
     <form id="bugReportForm" class="report-panel" action="/api/bug-reports" method="post" autocomplete="off">
         <fieldset>
             <div class="form-group">
@@ -43,6 +43,6 @@
         <button type="button" class="btn btn-outline-primary" id="newReport">다른 버그 신고</button>
     </section>
 </th:block>
-<script type="module" src="/js/report/bug-form.mjs?v=20261230-components"></script>
+<script type="module" src="/js/report/bug-form.mjs?v=20270102-tools"></script>
 </body>
 </html>

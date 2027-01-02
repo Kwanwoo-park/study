@@ -132,7 +132,22 @@ function fixtures() {
         try {
             await new Promise(done=>setTimeout(done,30));
             if(location.hash==='#chat-links') {
-                chatLinks(check);
+                await chatLinks(check);
+                const opener = document.querySelector('.tools-open');
+                const drawer = document.getElementById('tools-drawer');
+                const input = document.querySelector('.tools-panel input');
+                check(!opener.hidden && !input.getClientRects().length, 'mobile tools collapsed');
+                opener.focus();
+                opener.click();
+                check(drawer.matches(':modal') && drawer.contains(input), 'tools open in dialog');
+                input.value = '새 모임';
+                const closed = new Promise(done => drawer.addEventListener('close', done, {once: true}));
+                drawer.querySelector('button').click();
+                await closed;
+                check(document.activeElement === opener && opener.getAttribute('aria-expanded') === 'false', 'tools focus restored');
+                opener.click();
+                check(drawer.querySelector('input') === input && input.value === '새 모임', 'tool draft preserved');
+                drawer.close();
             } else if(location.hash==='#chat') {
                 const options = document.querySelector('.room-options');
                 check(options && !options.open,'reservation hidden by default');
@@ -215,6 +230,8 @@ function fixtureServer() {
         .replaceAll('@studyVersion@','99');
     const studio = page('<main id="workspace"></main>' + scripts(core) + scripts(read('templates/studio/index.html')));
     const chat = page(scripts(core) + '<style>' + read('static/css/chat/chat.css') + '</style>'
+        + '<button class="tools-open" hidden></button><aside class="tools-side"><div class="tools-panel"><input></div></aside>'
+        + '<dialog id="tools-drawer"><button data-tools-dismiss></button></dialog><script src="/js/common/page-tools.js"></script>'
         + '<ul class="list-group-flush"></ul><button id="chat-reply-cancel"></button><script>' + chatLinks.toString() + '</script>'
         + '<script src="/js/chat/quotes.js"></script><script src="/js/chat/message-view.js"></script>');
     return createServer((request, response) => {

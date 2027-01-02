@@ -59,12 +59,14 @@ import spring.study.board.entity.Board;
 import spring.study.board.entity.BoardImg;
 import spring.study.board.facade.BoardBookmarkApiFacade;
 import spring.study.board.facade.BoardViewFacade;
+import spring.study.notification.controller.NotificationViewController;
 import spring.study.notification.push.PushDelivery;
 import spring.study.playground.component.RooftopJournal;
 import spring.study.playground.component.RooftopRoom;
 import spring.study.board.service.BoardBookmarkService;
 import spring.study.board.service.BoardService;
 import spring.study.chat.controller.ChatViewController;
+import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.dto.ChatRoomRow;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
@@ -89,6 +91,7 @@ import spring.study.forbidden.entity.Forbidden;
 import spring.study.forbidden.entity.Risk;
 import spring.study.forbidden.entity.Status;
 import spring.study.forbidden.service.ForbiddenService;
+import spring.study.playground.controller.PlaygroundController;
 import spring.study.report.controller.ReportViewController;
 import spring.study.follow.controller.FollowViewController;
 import spring.study.follow.service.FollowService;
@@ -158,8 +161,17 @@ class StandalonePageViewTest {
     }
 
     private String render(MockHttpServletRequestBuilder request, ResultMatcher... checks) throws Exception {
-        return mvc.perform(request).andExpect(status().isOk()).andExpectAll(checks)
+        String html = mvc.perform(request).andExpect(status().isOk()).andExpectAll(checks)
                 .andReturn().getResponse().getContentAsString();
+        assertThat(html).containsOnlyOnce("/js/core/version.js")
+                .containsSubsequence("/js/core/version.js", "/js/common/web-write.js", "/js/core/client.js");
+        if (html.contains("class=\"tools-side\"")) {
+            assertThat(html).containsOnlyOnce("/js/common/page-tools.js")
+                    .containsOnlyOnce("/css/common/page-tools.css")
+                    .containsOnlyOnce("aria-controls=\"tools-drawer\"")
+                    .containsOnlyOnce("id=\"tools-drawer\"");
+        }
+        return html;
     }
 
     private String render(String path) throws Exception {
@@ -230,8 +242,9 @@ class StandalonePageViewTest {
         String ordinary = render(get("/report").param("targetType", "BOARD").param("targetId", "42"));
         assertThat(ordinary).contains("id=\"targetIdDisplay\"", "data-value=\"42\"").doesNotContain("id=\"word\"");
         for (String page : List.of(form, ordinary)) {
-            assertThat(page).containsOnlyOnce("class=\"support-links\"")
-                    .containsSubsequence("href=\"/report/my\" aria-current=\"page\"", "class=\"report-header\"", "id=\"reportForm\"");
+            assertThat(page).containsOnlyOnce("class=\"support-links tools-links\"")
+                    .containsSubsequence("class=\"tools-heading\"", "id=\"reportForm\"", "<aside class=\"tools-side\"",
+                            "href=\"/report/my\" aria-current=\"page\"", "</aside>");
         }
         writePage("support-word", form);
         writePage("support-form", ordinary);
@@ -263,7 +276,8 @@ class StandalonePageViewTest {
                 .containsPattern("href=\"/todo/week\"[^>]*data-memo-navigation")
                 .containsPattern("href=\"/studio\\?review=1#month\"[^>]*data-memo-navigation");
         assertThat(memo).containsOnlyOnce("id=\"record-tabs\"")
-                .containsSubsequence("id=\"record-tabs\"", "class=\"memo-topbar\"");
+                .containsOnlyOnce("class=\"record-links\"")
+                .containsSubsequence("id=\"records-menu\"", "id=\"record-tabs\"", "</dialog>", "class=\"memo-topbar\"", "class=\"record-open\"");
         writePage("memo", memo);
         when(jwtManager.getLoginMember()).thenReturn(viewer);
         when(diaries.findPage(viewer, null, 0, DiaryService.LIST_PAGE_SIZE)).thenReturn(Page.empty());
@@ -301,13 +315,23 @@ class StandalonePageViewTest {
     }
 
     @Test
+    void rooftopKeepsVoiceControlsAccessibleOutsideTheClubMenu() throws Exception {
+        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(7L).role(Role.USER).build());
+        String html = render("/playground");
+        assertThat(html).containsSubsequence("class=\"roof-voice\"", "class=\"chat-panel\"", "<aside class=\"tools-side\"",
+                "id=\"growth-open\"", "id=\"wardrobe-open\"", "id=\"roof-extra\"", "</aside>");
+        writePage("rooftop", html);
+    }
+
+    @Test
     void workspaceHasOneCalendarAndOneNotificationFeedInBothLayouts() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").role(Role.USER).build();
         String html = render(get("/studio").flashAttr("member", viewer));
         String review = render(get("/studio").param("review", "1").header("User-Agent", "Android").flashAttr("member", viewer));
         assertThat(html).contains("id=\"month-records\" hidden").containsOnlyOnce("id=\"notification-banner\"");
         assertThat(review).contains("<body class=\"mobile-view\">").containsOnlyOnce("id=\"record-tabs\"")
-                .containsSubsequence("id=\"month-records\"", "aria-current=\"page\">월간 회고", "id=\"studio-nav\"")
+                .containsSubsequence("id=\"records-menu\"", "aria-current=\"page\">월간 회고", "</dialog>",
+                        "id=\"month-records\"", "href=\"/studio#month\"", "class=\"record-open\"", "id=\"studio-nav\"")
                 .doesNotContain("id=\"month-records\" hidden");
         writePage("studio", html);
         writePage("month", review);
@@ -315,6 +339,7 @@ class StandalonePageViewTest {
                 .containsOnlyOnce("/js/common/calendar.js").containsOnlyOnce("/js/common/common.js")
                 .doesNotContain("data-title-only", "href=\"#ops\"", "mobile-view");
         String embedded = render(get("/studio").flashAttr("member", viewer).param("embedded", "1").header("User-Agent", "Android"));
+        writePage("studio-embedded", embedded);
         for (String page : List.of(html, embedded)) {
             assertThat(page).containsOnlyOnce("/js/core/client.js").containsOnlyOnce("/js/common/theme.js")
                     .contains("href=\"#quiet\"", "href=\"#muted\"", "id=\"studio-nav\"")
@@ -429,7 +454,10 @@ class StandalonePageViewTest {
         String html = render(get("/board/view").param("id", "43"));
         assertThat(html).contains("data-saved=\"true\"", "id=\"like_cnt43\">3<", "id=\"comment_cnt43\">7<",
                 "data-likes=\"43\"", "data-comments=\"43\"");
+        assertThat(html).containsSubsequence("id=\"complete\"", "<aside class=\"tools-side\"", "id=\"edit\"",
+                "id=\"addPhotos\"", "id=\"editVisibility\"", "id=\"delete\"", "</aside>");
         if (imageCount == 0) {
+            writePage("board-owner", html);
             assertThat(html).doesNotContain("id=\"board-images\"", "id=\"main_img43\"", "src=\"/img/IMG_0111.jpeg\"");
         } else {
             assertThat(html).contains("id=\"main_img43\"", "src=\"/img/first-photo.webp\"")
@@ -460,7 +488,7 @@ class StandalonePageViewTest {
         when(visibility.isLocked(post, viewer)).thenReturn(true, false);
         String locked = render("/board/view?id=91");
         assertThat(locked).contains("오늘의 여행 기록", "1,250원", "id=\"boardCheckout\"")
-                .doesNotContain(post.getContent(), "private/paid-board/", "91999999", "91988888", "main_img91", "id=\"editContent\"", "/account/payments?support=");
+                .doesNotContain(post.getContent(), "private/paid-board/", "91999999", "91988888", "main_img91", "id=\"editContent\"", "id=\"tools-drawer\"", "/account/payments?support=");
         String unlocked = render("/board/view?id=91");
         assertThat(unlocked).contains("구매 완료").doesNotContain("판매 중");
         assertThat(unlocked).contains(post.getContent(), "/api/boardImg/paid/91/33", "/account/payments?support=12")
@@ -470,7 +498,8 @@ class StandalonePageViewTest {
         }
         writePage("checkout", locked);
         String payments = render("/account/payments");
-        assertThat(payments).contains("tab=received", "tab=sent", "tab=splits", "tab=settings");
+        assertThat(payments).containsSubsequence("id=\"paymentContent\"", "<aside class=\"tools-side\"",
+                "tab=received", "tab=sent", "tab=splits", "tab=settings", "href=\"/account\"", "</aside>");
         writePage("payments", payments);
         writePage("paid-write", render("/board/write"));
         when(context.getBean(BoardPurchases.class).list(viewer, 0)).thenReturn(new PageImpl<>(List.of(new PurchasedBoard(91L, "작성자", "오늘의 여행 기록",
@@ -483,16 +512,18 @@ class StandalonePageViewTest {
     void standaloneSearchAcceptsLegacyFeedLinks() throws Exception {
         Member viewer = Member.builder().id(7L).email("viewer@example.test").profile("/img/viewer.png").build();
         when(jwtManager.getLoginMember()).thenReturn(viewer);
-        assertThat(render("/board/main")).containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
+        String home = render("/board/main");
+        writePage("home", home);
+        assertThat(home).containsPattern("<dialog\\b(?![^>]*\\sopen\\b)[^>]*id=\"records-menu\"")
                 .containsOnlyOnce("id=\"feed-posts\"")
                 .containsOnlyOnce("id=\"board-gallery-template\"")
                 .contains("data-previous", "data-next", "data-sale", "data-purchase", "class=\"post-tools\"")
                 .containsSubsequence("/js/core/client.js", "id=\"feed-post-template\"", "/js/board/main.mjs")
-                .containsSubsequence("id=\"feed-posts\"", "<aside class=\"feed-side\"", "role=\"tablist\"",
+                .containsSubsequence("id=\"feed-posts\"", "<aside class=\"tools-side\"", "role=\"tablist\"",
                         "id=\"personal-hub\"", "id=\"feed-activity\"", "id=\"feed-discover\"", "</aside>")
                 .contains("aria-controls=\"feed-panel-activity\"", "aria-labelledby=\"feed-tab-activity\"",
                         "data-range=\"MONTH\" aria-pressed=\"true\"", "data-range=\"HOUR\" aria-pressed=\"true\"")
-                .contains("id=\"feed-drawer\"", "aria-controls=\"feed-drawer\"", "/js/board/feed-tools.js")
+                .contains("/js/board/feed-tools.js")
                 .contains("action=\"/search\"", "name=\"query\"", "href=\"/search\"", "href=\"/studio#folders\"")
                 .containsPattern("<details\\b(?![^>]*\\sopen\\b)[^>]*id=\"personal-hub\"");
 
@@ -517,6 +548,9 @@ class StandalonePageViewTest {
             String page = render(get("/search").param("scope", scope).param("query", "C++ & Java"),
                     NO_STORE, model().attribute("scope", scope));
             assertThat(page).as(scope).containsOnlyOnce("id=\"search-form\"").contains("value=\"C++ &amp; Java\"");
+            assertThat(page).containsSubsequence("id=\"search-query\"", "<aside class=\"tools-side\"", "data-scope=\"MEMBER\"");
+            assertThat(page.contains("id=\"search-memory\"")).isEqualTo(scope.equals("ALL") || scope.equals("BOARD"));
+            if (scope.equals("ALL")) writePage("search", page);
             if (scope.equals("MEMBER")) {
                 assertThat(page).containsOnlyOnce("id=\"member-search-more\"").contains("maxlength=\"255\"");
                 writePage("member-search", page);
@@ -581,9 +615,9 @@ class StandalonePageViewTest {
                 .doesNotContain("id=\"appealForm\"", "id=\"appealVerificationSend\"", "guest@example.test", "/js/appeal/form.mjs");
         for (String path : List.of("/report/my", "/appeal")) {
             String page = path.equals("/appeal") ? html : render(path);
-            assertThat(page).containsOnlyOnce("class=\"navi\"").containsOnlyOnce("class=\"support-links\"")
+            assertThat(page).containsOnlyOnce("class=\"navi\"").containsOnlyOnce("class=\"support-links tools-links\"")
                     .containsOnlyOnce("/js/common/theme.js").containsOnlyOnce("/js/common/common.js")
-                    .contains(viewer.getProfile(), "class=\"container report-page\"", "class=\"report-header\"",
+                    .contains(viewer.getProfile(), "class=\"container tools-page report-page\"", "class=\"tools-heading\"",
                             "id=\"notification-banner\"", "class=\"study-footer\"", "/css/report/form.css",
                             "href=\"" + path + "\" aria-current=\"page\"");
             writePage(path.equals("/appeal") ? "support-appeals" : "support-reports", page);
@@ -591,11 +625,12 @@ class StandalonePageViewTest {
     }
 
     @Test
-    void adminModerationPagesShareTabsAndMobileLayout() throws Exception {
+    void adminModerationPagesShareSideNavigationAndMobileLayout() throws Exception {
         signInAdmin();
         for (String path : List.of("/admin/report", "/admin/report/process", "/admin/report/history", "/admin/appeal")) {
             String page = render(get(path).header("User-Agent", "Android"));
             assertThat(page).containsOnlyOnce("aria-label=\"신고·상소 관리\"")
+                    .containsSubsequence("<aside class=\"tools-side\"", "aria-label=\"신고·상소 관리\"", "</aside>")
                     .containsOnlyOnce("id=\"notification-banner\"").containsOnlyOnce("/js/common/common.js")
                     .contains("mobile-view", "class=\"container admin-report-page\"", "href=\"/admin/report/bugs\"",
                             "href=\"" + path + "\" aria-current=\"page\"", "class=\"admin-bottom-nav\"");
@@ -608,7 +643,9 @@ class StandalonePageViewTest {
             assertThat(html).containsSubsequence("class=\"page-back-nav\"", "id=\"admin-tools\"", "class=\"admin-tab-heading\"", "<h1");
         }
         assertThat(html).containsOnlyOnce("id=\"admin-tools\"")
-                .containsSubsequence("<summary>관리 메뉴</summary>", "href=\"/admin/redis\"", "class=\"admin-bottom-nav\"")
+                .containsSubsequence("id=\"admin-tools\"", "aria-label=\"관리자 화면\"", "href=\"/admin/operations\"",
+                        "href=\"/admin/service-review\"", "href=\"/admin/redis\"", "id=\"tools-drawer\"", "class=\"admin-bottom-nav\"")
+                .doesNotContain("data-auto-open")
                 .doesNotContain("data-admin-directory", "/js/admin/console.js");
         String nav = html.substring(html.indexOf("class=\"admin-bottom-nav\""));
         assertThat(nav.substring(0, nav.indexOf("</nav>")))
@@ -657,9 +694,13 @@ class StandalonePageViewTest {
                 .containsOnlyOnce("id=\"event-refresh\"");
         String kafka = render(get("/admin/kafka"), NO_STORE);
         assertThat(kafka).containsOnlyOnce("class=\"event-log-heading\"")
+                .containsSubsequence("<aside class=\"tools-side\"", "id=\"kafka-tab-overview\"", "id=\"kafka-tab-failures\"", "</aside>", "id=\"kafka-current\"")
                 .contains("id=\"kafka-topic-search\"", "id=\"kafka-consumer-search\"", "id=\"kafka-filter\"", "value=\"REPLAY_FAILED\"")
                 .containsPattern("<input[^>]+id=\"kafka-auto-refresh\"[^>]+checked")
                 .containsOnlyOnce("id=\"kafka-refresh\"");
+        for (String page : List.of(logs, kafka)) {
+            assertThat(page).containsSubsequence("<aside class=\"tools-side\"", "aria-label=\"이벤트 운영 바로가기\"", "</aside>");
+        }
         writePage("admin-logs", logs);
         writePage("admin-kafka", kafka);
     }
@@ -668,17 +709,21 @@ class StandalonePageViewTest {
     void adminConsoleOnlyStartsTheSelectedView() throws Exception {
         signInAdmin();
         String menu = render(get("/admin/menu"), model().attribute("toolsOpen", true));
-        assertThat(menu).containsPattern("<details[^>]*id=\"admin-tools\"[^>]* open")
+        writePage("admin-menu", menu);
+        assertThat(menu).containsPattern("<div[^>]*id=\"admin-tools\"[^>]*data-auto-open=\"true\"")
                 .contains("/admin/operations", "/admin/service-review", "/admin/report/bugs", "/admin/ip-blocks",
                         "/admin/recommendation", "/admin/kafka", "/admin/redis")
                 .doesNotContain("/js/admin/operations.mjs", "/admin/github");
-        assertThat(render(get("/admin/operations").param("trace", "sample"), NO_STORE))
+        String operations = render(get("/admin/operations").param("trace", "sample"), NO_STORE);
+        writePage("admin-operations", operations);
+        assertThat(operations)
                 .containsSubsequence("/js/core/client.js", "/js/core/ui.js", "/js/studio/kit.js", "/js/admin/operations.mjs")
                 .contains("id=\"admin-operations\"", "href=\"#traces\"",
                         "href=\"#audits\"", "href=\"#review\"", "href=\"#usage\"", "/css/admin/operations.css")
                 .doesNotContain("/js/admin/system-status.js", "id=\"system-status\"");
-        assertThat(render(get("/admin/service-review"), NO_STORE, model().attributeExists("pushRows", "days", "audit")))
-                .doesNotContain("/js/admin/operations.mjs", "/js/admin/system-status.js");
+        String review = render(get("/admin/service-review"), NO_STORE, model().attributeExists("pushRows", "days", "audit"));
+        writePage("admin-review", review);
+        assertThat(review).doesNotContain("/js/admin/operations.mjs", "/js/admin/system-status.js");
     }
 
     @Test
@@ -814,8 +859,11 @@ class StandalonePageViewTest {
         when(memberships.exist(viewer, room)).thenReturn(true);
         when(memberships.find(room)).thenReturn(List.of(theirs, mine));
         String html = render(get("/chat/chatRoom").param("roomId", "names"));
+        writePage("chat-room", html);
         assertThat(html).contains("id=\"chat-room-title\">&lt;내 모임&gt;", "id=\"chat-room-size\">2명",
                 "id=\"chat-details-alias-form\"", "id=\"chat-details-title-form\"")
+                .containsSubsequence("id=\"chat-room-notice\"", "id=\"chat-details-panel\"", "id=\"audio-call-start\"",
+                        "id=\"video-call-start\"", "id=\"chat-organize\"", "id=\"room-studio\"")
                 .doesNotContain("친구의 별명", "<내 모임>");
     }
 
@@ -833,16 +881,42 @@ class StandalonePageViewTest {
         rows.get(1).room().setLastMessage("공개된 미리보기");
         when(context.getBean(ChatMessageService.class).hiddenPreviews(viewer)).thenReturn(java.util.Set.of(1L));
         when(context.getBean(ChatRoomMemberService.class).directory(viewer)).thenReturn(rows);
-        assertThat(render("/chat/chatList")).contains("친구1 친구2 친구3 친구4", "id=\"room-filter\"", ">99+</span>",
+        String html = render("/chat/chatList");
+        writePage("chat-list", html);
+        assertThat(html).contains("친구1 친구2 친구3 친구4", "id=\"room-filter\"", ">99+</span>",
                         "href=\"/chat/chatRoom?roomId=sample-1\"", "href=\"/chat/chatRoom?roomId=sample-5\"")
+                .containsSubsequence("id=\"room-filter\"", "data-room-code=", "<aside class=\"tools-side\"",
+                        "id=\"create-chat-room\"", "id=\"chat-devices\"", "id=\"call-history\"", "id=\"room-archive\"", "</aside>")
+                .doesNotContain("id=\"admin-call-end\"")
                 .contains("sample-0", "혼자 만든 방", "공개된 미리보기", "친구5")
                 .doesNotContain("숨긴 마지막 메시지", "peer-5.png", ">0</span>");
     }
 
+    @Test
+    void adminChatKeepsServerSearchAndPagingSeparateFromCallTools() throws Exception {
+        signInAdmin();
+        when(context.getBean(ChatRoomService.class).adminRooms("모임", 0)).thenReturn(
+                new SliceImpl<>(List.of(new AdminChatRoom("meeting", "주말 모임", 3L)), PageRequest.of(0, 30), true));
+        String html = render(get("/chat/chatList").param("query", "모임"));
+        writePage("admin-chat-list", html);
+        assertThat(html).containsSubsequence("name=\"query\"", "주말 모임", "다음</a>", "<aside class=\"tools-side\"",
+                        "id=\"join-chat-room\"", "id=\"admin-call-end\"", "</aside>")
+                .doesNotContain("id=\"room-filter\"", "id=\"room-archive\"");
+    }
+
+    @Test
+    void notificationFiltersShareOnePanelOutsideTheInbox() throws Exception {
+        when(jwtManager.getLoginMember()).thenReturn(Member.builder().id(1L).role(Role.USER).email("me@example.test").build());
+        String html = render("/notification/list");
+        writePage("notifications", html);
+        assertThat(html).containsOnlyOnce("class=\"noti-group\"")
+                .containsSubsequence("class=\"noti-ul\"", "<aside class=\"tools-side\"", "data-group=\"CHAT\"", "</aside>");
+    }
+
     @Configuration
     @EnableWebMvc
-    @Import({SearchViewController.class, BoardPaymentController.class, BoardPaymentViewFacade.class, ChatViewController.class, ChatViewFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkApiFacade.class, CommentViewController.class,
-            FavoriteViewController.class, FollowViewController.class, MobileViewModelAdvice.class,
+    @Import({PlaygroundController.class, SearchViewController.class, BoardPaymentController.class, BoardPaymentViewFacade.class, ChatViewController.class, ChatViewFacade.class, BoardViewController.class, BoardViewFacade.class, BoardDetailReader.class, BoardBookmarkApiFacade.class, CommentViewController.class,
+            FavoriteViewController.class, FollowViewController.class, NotificationViewController.class, MobileViewModelAdvice.class,
             MemberViewController.class, MemberViewFacade.class, AccountViewController.class, AccountViewFacade.class,
             TodoViewController.class, TodoViewFacade.class, WeekReview.class, DiaryViewController.class, DiaryViewFacade.class, MemoViewController.class, AppealViewController.class,
             ReportViewController.class, ForbiddenViewController.class, CollectionViewController.class, CollectionViewFacade.class,

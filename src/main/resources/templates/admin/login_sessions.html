@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/admin :: page('활성 로그인 · 관리자', 'sessions', ~{fragments/admin-navigation :: pageStyles}, ~{::main}, ~{::script})}">
+      th:replace="~{layout/admin :: page('활성 로그인 · 관리자', 'sessions', ~{fragments/admin-navigation :: tabStyles}, ~{::main}, ~{::script})}">
 <body>
 <main class="container">
   <th:block th:replace="~{fragments/admin-navigation :: tabHeading('sessions-title', '활성 로그인',

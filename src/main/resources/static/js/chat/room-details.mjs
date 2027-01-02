@@ -7,6 +7,7 @@ export function bindRoomDetails(window, api, tools) {
     const overlay = get('overlay');
     const panel = get('panel');
     const opener = get('open');
+    const calls = ['audio-call-start', 'video-call-start'].map(id => document.getElementById(id));
     const members = get('members');
     const gallery = get('images');
     const membersStatus = get('members-status');
@@ -88,9 +89,7 @@ export function bindRoomDetails(window, api, tools) {
         document.getElementById('chat-room-title').textContent = name;
         size.hidden = !data.showParticipantCount;
         size.textContent = data.showParticipantCount ? `${data.participantCount}명` : '';
-        for (const id of ['audio-call-start', 'video-call-start']) {
-            document.getElementById(id).hidden = data.participants.length < 2;
-        }
+        for (const call of calls) call.hidden = data.participants.length < 2;
         if (!opened) return;
         titles.render(data, saved);
         get('room-name').textContent = name;
@@ -251,6 +250,7 @@ export function bindRoomDetails(window, api, tools) {
     }
 
     opener.addEventListener('click', open);
+    for (const call of calls) call.addEventListener('click', close, {capture: true});
     get('close').addEventListener('click', close);
     get('backdrop').addEventListener('click', close);
     get('refresh').addEventListener('click', refresh);

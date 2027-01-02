@@ -56,6 +56,7 @@ function loadPage(scripts, respond, {elements = {}, tabs = [], hash = '', search
     });
     const context = vm.createContext({
         document, location, URLSearchParams, AbortController, Event, FormData, performance,
+        scrollTo(x, y) { context.scrollY = y; },
         crypto: require('node:crypto'), clearInterval, clearTimeout, setTimeout, setInterval() {},
         async fetch(url, options) {
             requests.push(url);
@@ -71,19 +72,21 @@ function loadPage(scripts, respond, {elements = {}, tabs = [], hash = '', search
         context, requests, location, body: document.body, blocks: context.StudyBlocks,
         setConfirm(handler) { context.confirm = handler; },
         current: () => tabs.find(tab => tab['aria-current'])?.hash,
-        go(next) { location.hash = next; return context.hashchange(); }
+        go(next) { location.hash = next; return context.hashchange(new Event('hashchange')); }
     };
 }
 
 function workspace(hash, search, respond, admin = false) {
     const root = new Element('main'), records = new Element('div');
     root.querySelector = selector => root.all().find(node => '.' + node.className === selector);
-    const tabs = ['today', 'month', 'tasks', 'projects', 'rooms', 'folders', 'quiet'].map(key =>
-        Object.assign(new Element('a'), {hash: '#' + key}));
-    const elements = {'#workspace': root, '#month-records': records, '[data-admin-console]': admin};
+    const section = new Element('span');
+    const labels = {today:'오늘', month:'일정', tasks:'할 일', projects:'프로젝트', rooms:'모임', folders:'보관함', quiet:'방해 금지'};
+    const tabs = Object.entries(labels).map(([key, textContent]) =>
+        Object.assign(new Element('a'), {hash: '#' + key, textContent}));
+    const elements = {'#workspace': root, '#planner-current': section, '#month-records': records, '[data-admin-console]': admin};
     const page = loadPage(workspaceScripts, respond, {hash, search, elements, tabs});
     startWorkspace(page.context);
-    return {root, records, ...page, selected: () => root.all().find(a => a['aria-current'] === 'page')?.href};
+    return {root, records, section, ...page, selected: () => root.all().find(a => a['aria-current'] === 'page')?.href};
 }
 
 test('shared notes keep the editor open while pending and check completion without resubmitting', async () => {
@@ -305,6 +308,7 @@ test('room settings keep the selected room and embedded mode, and show only its 
     })[url]);
     await settle();
     assert.equal(page.current(), '#rooms');
+    assert.equal(page.section.textContent, '모임');
     assert.match(page.root.textContent, /팀 회의/);
     assert.doesNotMatch(page.root.textContent, /다른 예약/);
     assert.equal(page.root.all().find(n => n.textContent === '약속').href, '/studio?room=team&embedded=1&section=meetings#rooms');
@@ -315,11 +319,15 @@ test('a slow archive response cannot replace the newly selected view', async () 
     const slow = Promise.withResolvers();
     const page = workspace('#folders', '', url => url.endsWith('/bookmarks') ? slow.promise : {quiet: {}});
     assert.equal(page.root['aria-busy'], 'true');
+    assert.equal(page.section.textContent, '보관함');
+    page.context.scrollY = 780;
     await page.go('#quiet');
+    assert.equal(page.context.scrollY, 0);
     assert.equal(page.root['aria-busy'], undefined);
     slow.resolve([{id: 3, text: '느린 결과'}]);
     await settle();
     assert.equal(page.current(), '#quiet');
+    assert.equal(page.section.textContent, '방해 금지');
     assert.match(page.root.textContent, /방해 금지/);
     assert.doesNotMatch(page.root.textContent, /느린 결과/);
 });
@@ -362,7 +370,6 @@ test('monthly review opens before the calendar and keeps its record links in the
     await settle();
     assert.equal(page.records.hidden, false);
     assert.equal(page.current(), undefined);
-    assert.ok(page.root.all().some(node => node.href === '/studio#month'));
     assert.equal(page.root.all().some(node => node.tag === 'nav'), false);
     assert.ok(page.root.all().some(node => node.tag === 'details' && node.open));
     await page.go('#week');
@@ -433,10 +440,12 @@ function studioPanel(name, elements, respond) {
 test('recommendations keep playback, scene notes and sharing with a compact library', async () => {
     const screen = new Element('section');
     screen.dataset.videoId = '9';
-    const catalog = new Element('div');
+    const catalog = new Element('div'), results = new Element('div'), drawer = new Element('dialog');
+    catalog.closest = () => drawer;
+    results.scrollIntoView = () => {};
     const actions = new Element('section');
     const {requests, context} = studioPanel('videos', {
-        '.video-screen[data-video-id]':screen, '#video-discover':catalog, 'video-social':actions
+        '.video-screen[data-video-id]':screen, '#video-discover':catalog, 'video-social':actions, 'video-results':results
     }, url => url.endsWith('/categories') ? ['과학'] : [{id:9, elapsed:37, finished:false}]);
     let position = 0;
     context.studyVideo.attach({time: () => position, seek(seconds) { position = seconds; }});
@@ -446,6 +455,13 @@ test('recommendations keep playback, scene notes and sharing with a compact libr
     assert.deepEqual(order.children.map(n => n.value), ['latest', 'resume', 'history']);
     assert.match(actions.textContent, /이 장면 기록.*채팅 공유/);
     assert.deepEqual(requests, ['/api/studio/videos/categories', '/api/studio/videos?ids=9']);
+    drawer.showModal();
+    order.value = 'history';
+    order.selectedOptions = [order.children[2]];
+    await click(catalog, '조회');
+    assert.equal(drawer.open, false);
+    assert.match(results.textContent, /시청 기록.*전체 기록 삭제/);
+    assert.equal(order.value, 'history');
 });
 
 test('a late resume point waits for confirmation once playback is underway', async () => {
@@ -492,23 +508,61 @@ test('explicit starts bypass progress reads and an independent scene time can be
 });
 
 test('the roof only offers owned decorations for placement', async () => {
-    const open = new Element('button');
+    const drawer = new Element('dialog');
+    const tools = new Element('div');
     const panel = new Element('div');
-    panel.hidden = true;
     const profile = {
         level:2, badge:'', titles:[], visits:[], tiles:'0000',
         quests:['연습', '친구', '협동 보스', '출석'].map(name => ({name, ready:true})),
         shop:['장식', '가', '나', '다', '분수'].map((icon, i) => ({icon, owned:i === 0 || i === 4}))
     };
-    const {requests} = studioPanel('roof', {'roof-more':open, 'roof-extra':panel},
+    const {requests} = studioPanel('roof', {'tools-drawer':drawer, 'roof-tools':tools, 'roof-extra':panel},
         url => url.endsWith('/guests') ? [] : profile);
-    open.onclick();
+    drawer.showModal();
+    tools.dispatchEvent(new CustomEvent('toolsvisibilitychange', {detail:true}));
     await settle();
     await click(panel, '내 정원');
     await settle();
     const props = panel.all().find(n => n['aria-label'] === '배치할 소품');
     assert.deepEqual(props.children.map(n => n.value), ['0', '4']);
     assert.ok(requests.includes('/api/studio/roof/guests'));
+});
+
+test('a rooftop spectator link opens the menu when the game is ready', () => {
+    const drawer = new Element('dialog');
+    const {context} = loadPage([readScript('studio/roof')], () => ({}), {
+        search:'?club=watch',
+        elements:{
+            'tools-drawer':drawer, 'roof-tools':new Element('div'), 'roof-extra':new Element('div'),
+            '.tools-open':{click:() => drawer.showModal()}
+        }
+    });
+    assert.ok(!drawer.open);
+    context['roof-ready']();
+    assert.ok(drawer.open);
+});
+
+test('resizing the rooftop drawer keeps the screening session until dismissal', async () => {
+    const drawer = new Element('dialog');
+    const tools = new Element('div');
+    const panel = new Element('div');
+    const {context, requests} = studioPanel('roof', {'tools-drawer':drawer, 'roof-tools':tools, 'roof-extra':panel},
+        () => ({shop:[], quests:[], titles:[]}));
+    const sessions = [];
+    context.openCinema = (_, signal) => sessions.push(signal);
+    const sync = () => tools.dispatchEvent(new CustomEvent('toolsvisibilitychange', {detail:drawer.open}));
+    assert.equal(requests.length, 0);
+    drawer.showModal();
+    sync();
+    await settle();
+    await click(panel, '상영회');
+    sync();
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].aborted, false);
+    drawer.close();
+    sync();
+    assert.equal(sessions[0].aborted, true);
+    assert.equal(panel.children.length, 0);
 });
 
 test('project detail groups existing tasks and only submits the intended transition', async () => {

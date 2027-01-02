@@ -3,25 +3,27 @@
 <head>
   <th:block th:fragment="eventStyles">
     <th:block th:replace="~{fragments/admin-navigation :: baseStyles}"></th:block>
-    <link rel="stylesheet" href="/css/admin/event-logs.css?v=20261117-heading">
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    <link rel="stylesheet" href="/css/admin/event-logs.css?v=20270102">
   </th:block>
 </head>
 <body>
-<th:block th:fragment="eventHeading(section, title, description, links)">
-  <th:block th:replace="~{fragments/common :: pageBack('/admin/administrator')}"></th:block>
+<th:block th:fragment="eventHeading(section, title, description, links, sections)">
+  <th:block th:replace="~{admin/menu :: toolbar('/admin/administrator', null, ~{fragments/admin-controls :: eventLinks(${links}, ${sections})})}"></th:block>
   <header class="event-log-heading">
-    <div>
-      <small th:text="|ADMIN · ${section}|"></small>
-      <h1 th:text="${title}"></h1>
-      <p th:text="${description}"></p>
-    </div>
-    <div class="event-log-heading-actions">
-      <a class="btn btn-outline-primary" href="/admin/administrator">관리자 홈</a>
-      <a th:each="link : ${links}" class="btn btn-outline-primary"
-         th:href="${link.key}" th:text="${link.value}"></a>
-    </div>
+    <small th:text="|ADMIN · ${section}|"></small>
+    <h1 th:text="${title}"></h1>
+    <p th:text="${description}"></p>
   </header>
 </th:block>
+
+<div th:fragment="eventLinks(destinations, sections)" class="tools-panel">
+  <th:block th:replace="${sections}"></th:block>
+  <nav class="tools-links" aria-label="이벤트 운영 바로가기">
+    <a th:each="link : ${destinations}" th:href="${link.key}" th:text="${link.value}"></a>
+    <a href="/admin/administrator">관리자 홈</a>
+  </nav>
+</div>
 
 <nav th:fragment="pager(label, prevId, pageId, nextId)" class="event-log-pagination" th:attr="aria-label=${label}">
   <button th:id="${prevId}" type="button" class="btn btn-outline-primary" disabled>이전</button>

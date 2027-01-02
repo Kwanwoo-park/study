@@ -5,14 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <th:block th:replace="~{fragments/common :: bootstrapStyles}"></th:block>
-    <link rel="stylesheet" href="/css/board/main.css?v=20261229-tabs">
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    <link rel="stylesheet" href="/css/board/main.css?v=20270102-tools">
     <th:block th:replace="~{fragments/board-feed :: styles}"></th:block>
 </head>
 <body th:classappend="${isMobile} ? 'mobile-view' : ''">
     <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-    <main class="container board-home">
+    <main class="container board-home tools-page">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-        <header class="feed-header">
+        <header class="tools-heading">
             <h1 class="simple-page-title">게시글</h1>
             <form class="feed-search" action="/search" method="get" role="search">
                 <button type="submit" aria-label="검색">
@@ -20,15 +21,15 @@
                 </button>
                 <input type="search" name="query" maxlength="120" aria-label="통합 검색" placeholder="게시글·회원·기록 검색">
             </form>
-            <button th:replace="~{fragments/board-tools :: opener}"></button>
+            <button th:replace="~{fragments/page-tools :: opener('모아보기')}"></button>
         </header>
-        <div class="feed-layout">
-            <div class="feed-column">
+        <div class="tools-layout">
+            <div class="tools-main">
                 <section id="feed-posts" aria-label="최신 게시글"></section>
             </div>
             <aside th:replace="~{fragments/board-tools :: sidebar(${rooftopCount})}"></aside>
         </div>
-        <dialog th:replace="~{fragments/board-tools :: drawer}"></dialog>
+        <dialog th:replace="~{fragments/page-tools :: drawer('모아보기')}"></dialog>
         <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
         <th:block th:replace="~{fragments/board-tools :: scripts}"></th:block>
     </main>

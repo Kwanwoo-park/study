@@ -4,25 +4,29 @@
     <th:block th:replace="~{fragments/common :: pageHead('내 작업실')}"></th:block>
     <th:block th:replace="~{fragments/workspace :: styles}"></th:block>
     <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
-    <link rel="stylesheet" href="/css/studio/projects.css?v=20261224-editions">
-    <link rel="stylesheet" href="/css/studio/activity.css?v=20261224-studio">
+    <link rel="stylesheet" href="/css/studio/projects.css?v=20270102-menu">
+    <link rel="stylesheet" href="/css/studio/activity.css?v=20270102-review">
     <link rel="stylesheet" href="/css/memo/block-editor.css?v=20261230-inline2">
     <link rel="stylesheet" href="/css/memo/block-table.css?v=20261230-inline2">
 </head>
-<body th:classappend="${isMobile == true and param.embedded == null} ? 'mobile-view' : ''">
+<body th:with="recordSection=${param.review != null and param.review[0] == '1' ? 'month' : null}"
+      th:classappend="${isMobile == true and param.embedded == null} ? 'mobile-view' : ''">
 <th:block th:if="${param.embedded != null}">
     <script th:replace="~{fragments/common :: themeScript}"></script>
 </th:block>
 <th:block th:if="${param.embedded == null}">
     <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-    <div id="month-records" th:hidden="${param.review == null or param.review[0] != '1'}">
-        <nav th:replace="~{fragments/member-navigation :: recordLinks('month')}"></nav>
-    </div>
+    <header id="month-records" th:hidden="${recordSection == null}">
+        <h1>월간 회고</h1>
+        <div class="record-actions">
+            <a class="btn btn-outline-secondary btn-sm" href="/studio#month">내 일정</a>
+            <button th:replace="~{fragments/member-navigation :: recordOpener}"></button>
+        </div>
+    </header>
 </th:block>
-<main class="studio studio-main">
-    <th:block th:replace="~{fragments/workspace :: planner(null)}"></th:block>
-    <div id="workspace" aria-live="polite" th:attr="data-owner=${draftOwnerId}"></div>
+<main class="studio-main" th:insert="~{fragments/workspace :: planner(null, ~{::workspaceBody})}">
+    <div th:fragment="workspaceBody" class="tools-main studio" id="workspace" aria-live="polite" th:attr="data-owner=${draftOwnerId}"></div>
 </main>
 <th:block th:if="${param.embedded == null}">
     <th:block th:replace="~{fragments/common :: commonScript}"></th:block>
@@ -39,6 +43,6 @@
 <script src="/js/common/calendar.js?v=20261225-period"></script>
 <script src="/js/board/payment.js?v=20261230-components"></script>
 <script src="/js/studio/activity.js?v=20261230-refactor"></script>
-<script type="module" src="/js/studio/work.mjs?v=20261230-records"></script>
+<script type="module" src="/js/studio/work.mjs?v=20270102-review"></script>
 </body>
 </html>

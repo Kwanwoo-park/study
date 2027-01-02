@@ -4,9 +4,8 @@
     <th:block th:replace="~{fragments/common :: pageHead('내 일기')}"></th:block>
     <link rel="stylesheet" href="/css/diary/list.css?v=20261230-records">
 </head>
-<body class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
+<body th:with="recordSection='diary'" class="record-page" th:classappend="${isMobile} ? 'mobile-view' : ''">
 <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<nav th:replace="~{fragments/member-navigation :: recordLinks('diary')}"></nav>
 <main class="container">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="d-flex align-items-center justify-content-between mb-4">
@@ -19,6 +18,7 @@
         </div>
         <div class="diary-list-actions">
             <a class="btn btn-primary" href="/diary/write">일기 쓰기</a>
+            <button th:replace="~{fragments/member-navigation :: recordOpener}"></button>
         </div>
     </header>
 

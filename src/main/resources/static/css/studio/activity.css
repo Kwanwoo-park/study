@@ -27,7 +27,6 @@ a.studio-pick:hover, a.studio-pick:focus-visible { border-color:var(--accent); c
 .activity-history [data-level="4"] { background:var(--accent); }
 @media(max-width:540px) {
     .activity-metrics > div { flex-basis:38%; }
-    .studio-main .cal-tabs[aria-label="오늘과 활동"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 
 .studio-main #workspace details { border-block-start:1px solid var(--border-color); padding-block:.55rem; }

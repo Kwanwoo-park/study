@@ -141,33 +141,12 @@
     pointer-events: none;
 }
 
-.board-owner-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    flex: 0 0 auto;
-    gap: 6px;
-    max-width: 52%;
-}
-
-.board-owner-action {
-    padding: 7px 12px;
-    border-radius: 10px;
-    border: 0;
-    background: var(--surface-muted);
-    color: var(--text-primary);
-    font-size: .9rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.board-owner-actions .visibility-editor { flex-basis: 100%; text-align: right; }
-.board-owner-actions #delete { color: var(--danger-text); }
-.board-owner-actions #complete { color: white; background: var(--action-bg); }
-.board-owner-action:hover,
-.board-owner-action:focus-visible {
-    text-decoration: underline;
-}
+.board-post-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.board-owner-actions { display: grid; gap: 12px; }
+.board-owner-actions > .btn { min-height: 44px; }
+.board-owner-actions .visibility-editor { margin: 0; padding: 12px 0; border-block: 1px solid var(--border-color); }
+.board-owner-actions .visibility-switch { width: 100%; }
+.board-owner-actions .visibility-switch input { margin-left: auto; }
 
 .info {
     display: flex;
@@ -204,9 +183,6 @@
 .icon-box button:hover { color: var(--accent); }
 @media (max-width: 560px) {
     .board-post-header { flex-wrap: wrap; }
-    .board-post-header .board-owner-actions { flex-basis: 100%; max-width: 100%; justify-content: flex-start; }
-    .board-post-header .board-owner-action { min-height: 40px; }
-    .board-post-header .visibility-editor { text-align: left; }
     .icon-box { gap: 4px; }
     .icon-box .discussion-link { font-size: 0; gap: 0; }
     .icon-box .discussion-link#favorite-list { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -3,30 +3,41 @@
 <body>
 <th:block th:fragment="styles">
     <link rel="stylesheet" href="/css/studio/base.css?v=20261230-board-media">
-    <link rel="stylesheet" href="/css/common/calendar.css?v=20261230-records">
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    <link rel="stylesheet" href="/css/common/calendar.css?v=20270102-review">
 </th:block>
-<th:block th:fragment="planner(active)" th:with="base=${active == null ? '' : '/studio'}">
-    <header class="studio studio-row">
+<th:block th:fragment="planner(active, content)" th:with="base=${active == null ? '' : '/studio'}">
+    <header class="studio studio-row planner-header">
         <h1>내 작업실</h1>
-        <details class="planner-more">
-            <summary>더보기</summary>
-            <div>
-                <a th:href="|${base}#quiet|">방해 금지</a>
-                <a href="/report/my">고객센터</a>
-                <a th:href="|${base}#muted|">숨긴 작성자</a>
-                <a th:if="${admin}" href="/admin/administrator" data-admin-console>관리자</a>
-            </div>
-        </details>
-        <a th:if="${active != null or param.embedded == null}" class="studio-btn" href="/board/main">홈</a>
+        <span id="planner-current" th:text="${active == 'tasks' ? '할 일' : (active == 'folders' ? '보관함' : '')}"></span>
+        <button th:replace="~{fragments/page-tools :: opener('모아보기')}"></button>
     </header>
-    <nav aria-label="내 작업실" class="studio planner-nav" id="studio-nav">
-        <a th:href="|${base}#today|">오늘</a>
-        <a th:href="|${base}#month|">일정</a>
-        <a href="/todo" th:attr="aria-current=${active == 'tasks' ? 'page' : null}">할 일</a>
-        <a th:href="|${base}#projects|">프로젝트</a>
-        <a th:href="|${base}#rooms|">모임</a>
-        <a th:href="|${base}#folders|" th:attr="aria-current=${active == 'folders' ? 'page' : null}">보관함</a>
-    </nav>
+    <div class="tools-layout">
+        <div th:replace="${content}"></div>
+        <aside class="tools-side" aria-label="작업실 메뉴">
+            <div class="tools-panel">
+                <nav class="tools-links" id="studio-nav" aria-label="내 작업실">
+                    <a th:href="|${base}#today|">오늘</a>
+                    <a th:href="|${base}#month|">일정</a>
+                    <a href="/todo" th:attr="aria-current=${active == 'tasks' ? 'page' : null}">할 일</a>
+                    <a th:href="|${base}#projects|">프로젝트</a>
+                    <a th:href="|${base}#rooms|">모임</a>
+                    <a th:href="|${base}#folders|" th:attr="aria-current=${active == 'folders' ? 'page' : null}">보관함</a>
+                </nav>
+                <details class="planner-more">
+                    <summary>더보기</summary>
+                    <nav class="tools-links" aria-label="작업실 더보기">
+                        <a th:href="|${base}#quiet|">방해 금지</a>
+                        <a href="/report/my">고객센터</a>
+                        <a th:href="|${base}#muted|">숨긴 작성자</a>
+                        <a th:if="${admin}" href="/admin/administrator" data-admin-console>관리자</a>
+                    </nav>
+                </details>
+                <a th:if="${active != null or param.embedded == null}" class="studio-btn planner-home" href="/board/main">홈</a>
+            </div>
+        </aside>
+    </div>
+    <dialog th:replace="~{fragments/page-tools :: drawer('작업실 메뉴')}"></dialog>
 </th:block>
 </body>
 </html>

@@ -1,19 +1,14 @@
-.payment-page.container {
-    width: min(100%, 680px);
-    padding: 28px 18px 90px;
+.payment-page .tools-main {
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
 }
-.payment-page header h1 { font-size: clamp(1.55rem, 5vw, 1.95rem); font-weight: 780; margin: 14px 0 6px; }
+.payment-page .tools-side h2 { margin: 4px 10px 12px; font-size: 1rem; font-weight: 750; }
+.payment-page #tools-drawer .tools-panel h2 { display: none; }
+.payment-account { border-top: 1px solid var(--border-color); margin-top: 10px; padding-top: 10px; }
 .payment-page p { margin: 0; color: var(--text-secondary); font-size: .9rem; line-height: 1.6; }
-.payment-page a { color: var(--accent); font-weight: 650; text-decoration: none; }
-.payment-page a:hover { text-decoration: underline; }
-.payment-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border-color); margin: 20px 0; }
-.payment-tabs a {
-    padding: 12px 0; text-align: center; color: var(--text-secondary);
-    border-bottom: 3px solid transparent; font-size: clamp(.77rem, 3.35vw, .94rem);
-}
-.payment-tabs a[aria-current] { border-color: var(--accent); color: var(--accent); }
+.payment-page .payment-guide { margin-bottom: 16px; word-break: keep-all; }
+.payment-page .tools-main a { color: var(--accent); font-weight: 650; text-decoration: none; }
+.payment-page .tools-main a:hover { text-decoration: underline; }
 #paymentContent { display: grid; gap: 16px; }
 #paymentContent > * { min-width: 0; }
 .payment-box {
@@ -56,6 +51,5 @@
 #paymentNotice:not(:empty) { margin-top: 16px; }
 .payment-page .pay-error { color: var(--danger-text); }
 @media (max-width: 380px) {
-    .payment-page.container { padding-inline: 10px; }
     .payment-box { padding: 14px; }
 }

@@ -1,20 +1,17 @@
 (async () => {
     const list = document.querySelectorAll('[data-room-code]');
-    const link = document.getElementById('chat-organize');
-    if (!list.length && !link) return;
+    const notice = document.getElementById('chat-room-notice');
+    if (!list.length && !notice) return;
     try {
         const items = await StudyClient.getJson('/api/organizer/rooms', {cache: 'no-store'});
         const rooms = new Map(items.map(room => [room.roomId, room]));
-        if (link) {
+        if (notice) {
             const room = rooms.get(document.getElementById('room').value);
             if (room?.notice) {
-                const notice = document.createElement('button');
-                notice.type = 'button';
-                notice.className = 'btn btn-sm btn-link text-truncate';
-                notice.style.maxWidth = '42vw';
                 notice.textContent = '공지 · ' + room.notice;
+                notice.title = room.notice;
                 notice.onclick = () => jumpToChatReference(room.noticeId);
-                link.after(notice);
+                notice.hidden = false;
             }
         }
         const archived = new Set();
@@ -30,13 +27,16 @@
         if (pinned.length) list[0].before(...pinned);
         const toggle = document.getElementById('room-archive');
         if (toggle && archived.size) {
+            const back = document.getElementById('room-archive-back');
             function showArchived(enabled) {
                 for (const el of list) el.hidden = archived.has(el) !== enabled;
+                if (back) back.hidden = !enabled;
                 toggle.setAttribute('aria-pressed', String(enabled));
                 toggle.classList.toggle('active', enabled);
             }
             showArchived(false);
             toggle.hidden = false;
+            back?.addEventListener('click', () => showArchived(false));
             toggle.addEventListener('click', () => showArchived(toggle.getAttribute('aria-pressed') !== 'true'));
         }
     } catch { /* Keep the ordinary chat directory available offline. */ }

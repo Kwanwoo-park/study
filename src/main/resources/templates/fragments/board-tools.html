@@ -1,12 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<button th:fragment="opener" type="button" class="feed-tools-open" aria-label="모아보기 열기" aria-haspopup="dialog"
-        aria-controls="feed-drawer" aria-expanded="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16M17.5 9h.01m-.01 3h.01m-.01 3h.01"/></svg>
-    <span>모아보기</span>
-</button>
-
 <button th:fragment="tab(key, label, icon)" type="button" role="tab"
         th:with="selected=${key == 'links'}" th:id="|feed-tab-${key}|"
         th:attr="aria-controls=|feed-panel-${key}|,aria-selected=${selected},tabindex=${selected ? 0 : -1}">
@@ -27,8 +21,8 @@
     </details>
 </div>
 
-<aside th:fragment="sidebar(rooftopCount)" class="feed-side" aria-label="게시글 도구">
-    <div id="feed-tools" class="feed-tools">
+<aside th:fragment="sidebar(rooftopCount)" class="tools-side" aria-label="게시글 도구">
+    <div id="feed-tools" class="tools-panel feed-tools">
         <div class="feed-tabs" role="tablist" aria-label="게시글 도구 선택">
             <button th:replace="~{fragments/board-tools :: tab('links', '바로가기',
                          'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z')}"></button>
@@ -40,7 +34,7 @@
                          'm3 17 6-6 4 4 8-9m-7 0h7v7')}"></button>
         </div>
         <div class="feed-panel" role="tabpanel" id="feed-panel-links" aria-labelledby="feed-tab-links" tabindex="0">
-            <nav class="board-page-actions" aria-label="게시글 메뉴">
+            <nav class="board-page-actions tools-links" aria-label="게시글 메뉴">
                 <a href="/studio#folders">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5z"/></svg>저장한 글
                 </a>
@@ -68,20 +62,11 @@
     </div>
 </aside>
 
-<dialog th:fragment="drawer" id="feed-drawer" aria-labelledby="feed-drawer-title">
-    <header>
-        <h2 id="feed-drawer-title">모아보기</h2>
-        <button type="button" aria-label="모아보기 닫기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
-    </header>
-</dialog>
-
 <th:block th:fragment="scripts">
     <script src="/js/search/sections.js?v=20261230-components" defer></script>
     <script src="/js/board/personal-hub.js?v=20261230-shared" defer></script>
     <script src="/js/board/discover.js?v=20261230-shared" defer></script>
-    <script src="/js/board/feed-tools.js?v=20261229-tabs" defer></script>
+    <script src="/js/board/feed-tools.js?v=20270102-tools" defer></script>
 </th:block>
 </body>
 </html>

@@ -31,3 +31,56 @@
 #chat-devices label { display: flex; align-items: center; gap: 10px; padding: 8px 0; min-height: 44px; }
 #chat-devices input[type=checkbox] { width: 20px; height: 20px; }
 #chat-devices input[type=text] { width: min(72%, 300px); min-width: 0; }
+
+.directory-tools { padding: 10px 14px; }
+.directory-tools h2 { margin: 0 0 6px; padding: 10px 6px 14px; border-bottom: 1px solid var(--border-color); font-size: 1.05rem; font-weight: 750; }
+#tools-drawer .directory-tools h2 { display: none; }
+.directory-tools .chat-tool { margin: 0; padding-inline: 0; border: 0; }
+.directory-tools .chat-tool > summary, .directory-tools .tools-links > a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 6px;
+    border-radius: 12px;
+    font-size: .92rem;
+    letter-spacing: -.025em;
+    list-style: none;
+    word-break: keep-all;
+}
+.directory-tools .chat-tool > summary::-webkit-details-marker { display: none; }
+.directory-tools .chat-tool > summary:hover { background: var(--surface-muted); }
+.directory-tools .chat-tool > summary::after {
+    content: "";
+    flex: none;
+    margin: 0 2px 4px auto;
+    width: 8px;
+    height: 8px;
+    border: solid var(--text-secondary);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+.directory-tools .chat-tool[open] > summary { color: var(--accent); margin-bottom: 6px; }
+.directory-tools .chat-tool[open] > summary::after { transform: rotate(225deg); margin-top: 6px; }
+.directory-tools svg {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+    border-radius: 11px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#chat-devices summary svg { background: #dfedff; color: #38689d; }
+.directory-tools #call-history svg { background: #e9e6fb; color: #634eae; }
+.directory-tools .text-danger svg { background: #fde8e7; color: #ad353b; }
+.directory-tools .tools-links { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-color); }
+.directory-tools .tools-links svg { background: var(--surface-muted); color: var(--text-secondary); }
+#room-archive { width: 100%; margin-block: 6px; min-height: 42px; }
+.directory-tools .input-group { flex-wrap: nowrap; }
+.directory-tools .form-control { padding-inline: 9px; font-size: .94rem; }
+.directory-tools #chat-devices input[type=checkbox] { flex: none; }

@@ -340,8 +340,10 @@
 
     async function init() {
         try {
-            document.querySelector('[data-tab="' + (tab === 'send' ? 'sent' : tab) + '"]')
-                ?.setAttribute('aria-current', 'page');
+            const current = document.querySelector('[data-tab="' + (tab === 'send' ? 'sent' : tab) + '"]');
+            current?.setAttribute('aria-current', 'page');
+            const menu = document.querySelector('.tools-open span');
+            if (menu && current) menu.textContent = (tab === 'send' ? '후원하기' : current.textContent) + ' · 메뉴';
             options = await api('options');
             if (tab === 'send') await support();
             else if (tab === 'settings') settings();

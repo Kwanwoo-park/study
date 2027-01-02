@@ -1,4 +1,13 @@
 .chat-room-header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+#chat-room-notice { flex: none; max-width: 45%; }
+@media (max-width: 576px) {
+    .chat-room-header .chat-room-participants:has(#chat-room-notice:not([hidden])) {
+        display: grid;
+        grid-template-columns: minmax(0, max-content) auto;
+        gap: 0 5px;
+    }
+    #chat-room-notice { grid-column: 1 / -1; max-width: 100%; text-align: left; padding: 0; line-height: 1.3; }
+}
 .chat-details-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 10px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--surface-bg); color: var(--text-primary); cursor: pointer; flex-shrink: 0; }
 .chat-details-icon-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .chat-details-overlay { position: fixed; inset: 0; z-index: 900; }
@@ -13,6 +22,45 @@
 .chat-details-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
 .chat-details-summary h3 { overflow-wrap: anywhere; margin: 0; }
 .chat-details-summary .btn { flex-shrink: 0; }
+.chat-room-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 20px;
+}
+.chat-room-shortcuts .btn { min-height: 44px; border-radius: 12px; }
+.chat-room-shortcuts a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--surface-muted);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    word-break: keep-all;
+}
+.chat-room-shortcuts a:is(:hover, :focus-visible) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+.chat-room-shortcuts svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+@media (max-width: 400px) {
+    .chat-room-shortcuts a { flex-direction: column; padding-inline: 6px; gap: 4px; text-align: center; }
+}
 .chat-details-body h3 { font-size: 16px; font-weight: 700; line-height: 1.5; }
 .chat-details-body section + section { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-color); }
 .chat-details-muted { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }

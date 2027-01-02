@@ -94,8 +94,9 @@ class BugReportControllerTest {
         String form = mvc.perform(get("/bug-report").header("User-Agent", "Android"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(form).contains("href=\"/bug-report\"", "action=\"/api/bug-reports\"", "mobile-view")
-                .containsOnlyOnce("class=\"support-links\"")
-                .contains("class=\"container report-page\"", "class=\"study-footer\"", "class=\"report-header\"",
+                .containsOnlyOnce("class=\"support-links tools-links\"")
+                .containsSubsequence("id=\"bugReportForm\"", "<aside class=\"tools-side\"", "id=\"history\"", "</aside>")
+                .contains("class=\"container tools-page report-page\"", "class=\"study-footer\"", "class=\"tools-heading\"",
                         "href=\"/bug-report\" aria-current=\"page\"", "id=\"notification-banner\"")
                 .doesNotContain("/admin/report/bugs");
         Files.writeString(Files.createDirectories(Path.of("build", "standalone-pages")).resolve("support-bugs.html"), form);

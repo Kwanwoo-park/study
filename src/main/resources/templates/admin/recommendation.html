@@ -7,7 +7,7 @@
     <th:block th:replace="~{fragments/recommended-player :: assets}"></th:block>
 </head>
 <body th:remove="tag">
-<main class="container video-page">
+<main class="container video-page" th:attr="data-refresh-url=${error != null or preview != null ? '/admin/recommendation' : null}">
     <div class="video-column video-editor">
         <th:block th:replace="~{fragments/common :: pageBack('/admin/menu')}"></th:block>
         <h1 class="simple-page-title">관리자의 추천 영상 설정</h1>

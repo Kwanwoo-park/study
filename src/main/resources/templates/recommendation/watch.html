@@ -2,7 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:replace="~{fragments/common :: pageHead(${selected == null ? '관리자의 추천' : selected.displayTitle() + ' · 관리자의 추천'})}"></th:block>
-    <link rel="stylesheet" href="/css/recommendation.css?v=20261222-navy">
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    <link rel="stylesheet" href="/css/recommendation.css?v=20270102-review">
     <meta name="video-csrf" th:content="${_csrf.token}">
     <script type="module" src="/js/recommendation/watch.mjs?v=20261230-components"></script>
     <th:block th:replace="~{fragments/recommended-player :: assets}"></th:block>
@@ -19,60 +20,73 @@
         <th:block th:unless="${embedded}">
             <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         </th:block>
-        <header class="video-heading" th:if="${!embedded or (selected != null and videos.totalElements > 1)}">
+        <header class="video-heading">
             <h1 class="simple-page-title" th:unless="${embedded}">관리자의 추천</h1>
             <a class="video-back" th:if="${selected != null and videos.totalElements > 1}"
                th:href="@{/recommendation(page=${videos.number},embedded=${embedded},saved=${savedOnly})}">← 전체 목록</a>
+            <button th:replace="~{fragments/page-tools :: opener('목록 · 검색')}"></button>
         </header>
-        <nav class="d-flex gap-2 mb-3" aria-label="추천 목록">
-            <a class="btn btn-sm" th:classappend="${savedOnly ? 'btn-outline-secondary' : 'btn-primary'}" th:href="@{/recommendation(embedded=${embedded})}">전체</a>
-            <a class="btn btn-sm" th:classappend="${savedOnly ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/recommendation(embedded=${embedded},saved=true)}">나중에 보기</a>
-        </nav>
-        <div class="studio mb-3" id="video-discover"></div>
-        <p class="alert alert-info" role="status" th:if="${error}" th:text="${error}"></p>
-        <div th:classappend="${selected != null and videos.totalElements > 1} ? 'video-watch'">
-            <section class="video-current" th:if="${selected != null}" aria-labelledby="playing-title">
-                <button class="btn btn-sm btn-outline-primary mt-2" type="button"
-                          th:attr="data-save-video=${selected.id},aria-pressed=${savedIds.contains(selected.id)}"
-                          th:text="${savedIds.contains(selected.id) ? '저장 취소' : '나중에 보기'}"></button>
-                <figure th:replace="~{fragments/recommended-player :: player(${selected}, true)}"></figure>
-                <section id="video-social" class="studio studio-panel" aria-label="영상 기록과 공유"></section>
-            </section>
-            <section class="video-catalog" th:if="${videos.totalElements > 1 or (selected == null and !videos.empty)}"
-                     aria-labelledby="video-list-title">
-                <div class="video-list-heading">
-                    <h2 id="video-list-title">추천 영상 <span th:text="|${videos.totalElements}편|"></span></h2>
-                    <small>최신 등록순</small>
+        <div class="tools-layout" th:classappend="${selected != null} ? 'tools-compact' : ''">
+            <div class="tools-main">
+                <div class="studio" id="video-results" aria-live="polite"></div>
+                <p class="alert alert-info" role="status" th:if="${error}" th:text="${error}"></p>
+                <div th:classappend="${selected != null and videos.totalElements > 1} ? 'video-watch'">
+                    <section class="video-current" th:if="${selected != null}" aria-labelledby="playing-title">
+                        <button class="btn btn-sm btn-outline-primary mt-2" type="button"
+                                  th:attr="data-save-video=${selected.id},aria-pressed=${savedIds.contains(selected.id)}"
+                                  th:text="${savedIds.contains(selected.id) ? '저장 취소' : '나중에 보기'}"></button>
+                        <figure th:replace="~{fragments/recommended-player :: player(${selected}, true)}"></figure>
+                        <section id="video-social" class="studio studio-panel" aria-label="영상 기록과 공유"></section>
+                    </section>
+                    <section class="video-catalog" th:if="${videos.totalElements > 1 or (selected == null and !videos.empty)}"
+                             aria-labelledby="video-list-title">
+                        <div class="video-list-heading">
+                            <h2 id="video-list-title">추천 영상 <span th:text="|${videos.totalElements}편|"></span></h2>
+                            <small>최신 등록순</small>
+                        </div>
+                        <div class="video-grid">
+                            <div class="studio" th:each="item : ${videos.content}" th:if="${item.link != null}">
+                            <a class="video-card" th:data-id="${item.id}"
+                               th:href="@{/recommendation(id=${item.id},page=${videos.number},embedded=${embedded},saved=${savedOnly})}"
+                               th:attr="aria-current=${selected != null and selected.id == item.id ? 'page' : null}">
+                                <span th:replace="~{fragments/recommended-player :: cover(${item})}"></span>
+                                <span class="video-info">
+                                    <strong th:text="${item.displayTitle()}"></strong>
+                                    <small th:text="${item.link.provider}"></small>
+                                    <small th:replace="~{fragments/recommended-player :: views(${item})}"></small>
+                                    <small class="video-selected" th:if="${selected != null and selected.id == item.id}">선택됨</small>
+                                </span>
+                            </a>
+                            <button class="btn btn-sm btn-outline-primary mt-2" type="button"
+                                  th:attr="data-save-video=${item.id},aria-pressed=${savedIds.contains(item.id)}"
+                                  th:text="${savedIds.contains(item.id) ? '저장 취소' : '나중에 보기'}"></button>
+                            </div>
+                        </div>
+                        <nav th:replace="~{fragments/recommended-player :: pager(${videos}, false, ${embedded})}"></nav>
+                    </section>
                 </div>
-                <div class="video-grid">
-                    <div class="studio" th:each="item : ${videos.content}" th:if="${item.link != null}">
-                    <a class="video-card" th:data-id="${item.id}"
-                       th:href="@{/recommendation(id=${item.id},page=${videos.number},embedded=${embedded},saved=${savedOnly})}"
-                       th:attr="aria-current=${selected != null and selected.id == item.id ? 'page' : null}">
-                        <span th:replace="~{fragments/recommended-player :: cover(${item})}"></span>
-                        <span class="video-info">
-                            <strong th:text="${item.displayTitle()}"></strong>
-                            <small th:text="${item.link.provider}"></small>
-                            <small th:replace="~{fragments/recommended-player :: views(${item})}"></small>
-                            <small class="video-selected" th:if="${selected != null and selected.id == item.id}">선택됨</small>
-                        </span>
-                    </a>
-                    <button class="btn btn-sm btn-outline-primary mt-2" type="button"
-                          th:attr="data-save-video=${item.id},aria-pressed=${savedIds.contains(item.id)}"
-                          th:text="${savedIds.contains(item.id) ? '저장 취소' : '나중에 보기'}"></button>
-                    </div>
+                <section class="video-empty" th:if="${videos.empty}">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                        <rect x="2" y="4" width="20" height="16" rx="4"></rect>
+                        <path d="M10 9l5 3-5 3Z" stroke-linejoin="round"></path>
+                    </svg>
+                    <h2 th:text="${savedOnly ? '저장한 영상이 없어요' : '아직 추천 영상이 없어요'}"></h2>
+                    <p th:unless="${savedOnly}">관리자가 영상을 등록하면 여기에서 볼 수 있어요.</p>
+                </section>
+            </div>
+            <aside class="tools-side" aria-label="추천 영상 메뉴">
+                <div class="tools-panel">
+                    <nav class="tools-links" aria-label="추천 목록">
+                        <a th:href="@{/recommendation(embedded=${embedded})}"
+                           th:attr="aria-current=${savedOnly ? null : 'page'}">전체</a>
+                        <a th:href="@{/recommendation(embedded=${embedded},saved=true)}"
+                           th:attr="aria-current=${savedOnly ? 'page' : null}">나중에 보기</a>
+                    </nav>
+                    <div class="studio" id="video-discover" role="search" aria-label="추천 영상 검색"></div>
                 </div>
-                <nav th:replace="~{fragments/recommended-player :: pager(${videos}, false, ${embedded})}"></nav>
-            </section>
+            </aside>
         </div>
-        <section class="video-empty" th:if="${videos.empty}">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                <rect x="2" y="4" width="20" height="16" rx="4"></rect>
-                <path d="M10 9l5 3-5 3Z" stroke-linejoin="round"></path>
-            </svg>
-            <h2 th:text="${savedOnly ? '저장한 영상이 없어요' : '아직 추천 영상이 없어요'}"></h2>
-            <p th:unless="${savedOnly}">관리자가 영상을 등록하면 여기에서 볼 수 있어요.</p>
-        </section>
+        <dialog th:replace="~{fragments/page-tools :: drawer('목록 · 검색')}"></dialog>
     </div>
 </main>
 <th:block th:unless="${embedded}">
