@@ -30,7 +30,7 @@ class ReleaseVersionFilterTest {
         String version = response.getHeader("X-Study-Version");
         assertThat(version).matches("[1-9][0-9]{0,14}");
         for (String file : new String[]{"templates/fragments/common.html", "static/video-player.html",
-                "games/alley.html", "http/blocked.html"}) {
+                "games/alley.html", "games/sauna.html", "http/blocked.html"}) {
             String html = new ClassPathResource(file).getContentAsString(StandardCharsets.UTF_8);
             assertThat(html).as(file).containsOnlyOnce("data-version=\"" + version + "\"");
         }

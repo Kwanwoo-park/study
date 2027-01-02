@@ -233,6 +233,8 @@ MySQL 스키마를 수동 관리한다면 배포 전에 [추천 영상 목록 SQ
 
 `/alley`에서 로그인 없이 별도 3D 게임을 실행할 수 있습니다. Gradle의 `bundleAlley`가 [게임 소스](src/main/games/alley)의 화면·스크립트·소리를 단일 HTML로 묶고 `processResources`가 이를 포함합니다.
 
+`/sauna`에서는 로그인 없이 때부자를 실행할 수 있습니다. [단일 HTML](src/main/games/sauna.html)에 Ruffle과 게임이 포함되어 있으며 서버용 사본에만 공통 버전 확인 스크립트를 추가합니다.
+
 ## 시스템 아키텍처
 
 ![Outbox 기반 채팅과 WebRTC 음성 통화 아키텍처](docs/chat-architecture.svg)
@@ -770,7 +772,7 @@ Java 결과는 `build/reports/tests/test/index.html`에서, JavaScript 결과는
 
 | 화면 | 경로 |
 | --- | --- |
-| 소개·읽기 전용 체험, 비로그인 3D 게임 | `/`, `/alley` |
+| 소개·읽기 전용 체험, 비로그인 게임 | `/`, `/alley`, `/sauna` |
 | 로그인·회원가입·관리자 추가 인증 | `/member/login`, `/member/register`, `/member/login/verify` |
 | 내 정보·로그인 기기 | `/member/detail`, `/member/devices` |
 | 통합 검색 | `/search` · 기존 `/board/search`, `/member/search`도 해당 범위로 열립니다. |

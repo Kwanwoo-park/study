@@ -18,17 +18,29 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class PlaygroundController {
     private static final Resource ALLEY = new ClassPathResource("games/alley.html");
+    private static final Resource SAUNA = new ClassPathResource("games/sauna.html");
     private final JwtManager jwt;
 
     @GetMapping({"/alley", "/alley/"})
     public ResponseEntity<Resource> alley() throws IOException {
+        return game(ALLEY, "script-src 'unsafe-inline'");
+    }
+
+    @GetMapping({"/sauna", "/sauna/"})
+    public ResponseEntity<Resource> sauna() throws IOException {
+        return game(SAUNA, "script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; font-src data:; media-src data: blob:");
+    }
+
+    private ResponseEntity<Resource> game(Resource page, String runtimePolicy) throws IOException {
         // The hosted bundle checks for updates on this origin. Game assets remain inline.
         return ResponseEntity.ok()
                 .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                 .cacheControl(CacheControl.noCache().cachePrivate())
-                .lastModified(ALLEY.lastModified())
-                .header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-                .body(ALLEY);
+                .lastModified(page.lastModified())
+                .header("Content-Security-Policy", "default-src 'none'; " + runtimePolicy
+                        + "; connect-src 'self'; style-src 'unsafe-inline'; img-src data: blob:;"
+                        + " base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                .body(page);
     }
 
     @GetMapping("/playground")

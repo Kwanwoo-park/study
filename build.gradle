@@ -192,6 +192,15 @@ tasks.named('processResources') {
     }
     filesMatching('http/blocked.html') { filter(inlineVersion) }
     from(bundleAlley) { into 'games'; filter(inlineVersion) }
+    from('src/main/games/sauna.html') {
+        into 'games'
+        // The offline page's own CSP must also allow the same-origin version probe.
+        filter { line ->
+            line.startsWith('<meta http-equiv="Content-Security-Policy"')
+                    ? line.replace("connect-src 'none'", "connect-src 'self'") : line
+        }
+        filter(inlineVersion)
+    }
 }
 
 def deploymentMetadata = tasks.register('deploymentMetadata') {
