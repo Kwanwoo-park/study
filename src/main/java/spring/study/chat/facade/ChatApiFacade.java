@@ -28,7 +28,9 @@ import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.service.*;
 import spring.study.common.component.ImageFiles;
+import spring.study.common.component.PageQueries;
 import spring.study.common.component.TransactionRunner;
+import spring.study.common.dto.PageView;
 import spring.study.common.web.ApiResponses;
 import spring.study.member.dto.MemberRequestDto;
 import spring.study.member.entity.Member;
@@ -62,7 +64,7 @@ public class ChatApiFacade {
     public ResponseEntity<?> search(String roomId, Member member, String query, LocalDate from, LocalDate to, int page) {
         ChatRoom room = requireAccessibleRoom(roomId, member);
         String keyword = query.strip();
-        if (page < 0 || page > Integer.MAX_VALUE / 50 || keyword.isEmpty() || keyword.length() > 80 || (from != null && to != null && from.isAfter(to))) {
+        if (!PageQueries.validOffset(page, 50) || keyword.isEmpty() || keyword.length() > 80 || (from != null && to != null && from.isAfter(to))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어 또는 조회 기간을 확인해 주세요");
         }
         Slice<ChatSearchResult> hits = messageService.search(room, member, keyword, from == null ? null : from.atStartOfDay(),
@@ -87,7 +89,7 @@ public class ChatApiFacade {
     }
 
     private ResponseEntity<?> loadHistory(String roomId, Member member, int cursor, int limit, HistoryPage page, String before) {
-        limit = Math.max(1, Math.min(limit, 100));
+        limit = PageQueries.boundedSize(limit, 100);
         ChatRoom room = roomService.find(roomId);
         if (room == null) {
             return ApiResponses.badRequest(Map.of("message", "채팅방이 존재하지 않습니다"));
@@ -104,7 +106,7 @@ public class ChatApiFacade {
         result.put("result", room.getId());
         result.put("member", ChatMemberSummary.from(member));
         result.put("message", messages);
-        result.put("nextCursor", messages.isEmpty() ? 0 : cursor + 2);
+        result.put("nextCursor", PageView.nextCursor(cursor, !messages.isEmpty()));
         if (!messages.isEmpty()) {
             ChatMessageResponseDto oldest = messages.get(messages.size() - 1);
             result.put("before", oldest.getRegisterTime() + "|" + oldest.getId());

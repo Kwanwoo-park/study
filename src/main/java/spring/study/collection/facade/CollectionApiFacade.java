@@ -14,6 +14,7 @@ import spring.study.collection.dto.CollectionResponseDto;
 import spring.study.collection.entity.Collection;
 import spring.study.collection.service.CollectionService;
 import spring.study.common.component.ImageFiles;
+import spring.study.common.dto.PageView;
 import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 
@@ -37,7 +38,7 @@ public class CollectionApiFacade {
 
         return ApiResponses.ok(Map.of(
                 "collection", collections.getContent(),
-                "nextCursor", collections.hasNext() ? cursor + 2 : 0,
+                "nextCursor", PageView.nextCursor(cursor, collections.hasNext()),
                 "result", 10L
         ));
     }

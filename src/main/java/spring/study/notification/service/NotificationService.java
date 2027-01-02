@@ -258,9 +258,10 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public Page<NotificationItem> findInbox(Member member, Group group, int page, int size) {
         int limit = PageQueries.boundedSize(size, 100);
-        if (page > Integer.MAX_VALUE / limit)
+        int index = Math.max(page, 0);
+        if (!PageQueries.validOffset(index, limit))
             throw new IllegalArgumentException("알림 조회 커서를 확인해주세요");
-        return notificationRepository.findInbox(member, group, PageRequest.of(Math.max(page, 0), limit));
+        return notificationRepository.findInbox(member, group, PageRequest.of(index, limit));
     }
 
     @Transactional(readOnly = true)

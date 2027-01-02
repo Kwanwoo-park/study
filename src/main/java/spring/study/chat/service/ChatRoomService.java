@@ -16,6 +16,7 @@ import spring.study.chat.dto.AdminChatRoom;
 import spring.study.chat.dto.ChatRoomResponseDto;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.repository.ChatRoomRepository;
+import spring.study.common.component.PageQueries;
 import spring.study.common.dto.PageView;
 import spring.study.member.entity.Member;
 
@@ -28,6 +29,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @RequiredArgsConstructor
 public class ChatRoomService {
+    private static final int ADMIN_ROOM_PAGE_SIZE = 30;
     private final ChatRoomRepository chatRoomRepository;
 
     @Transactional
@@ -61,10 +63,10 @@ public class ChatRoomService {
 
     @Transactional(readOnly = true)
     public Slice<AdminChatRoom> adminRooms(String query, int page) {
-        if (query.length() > 100 || page < 0 || page > Integer.MAX_VALUE / 30) {
+        if (query.length() > 100 || !PageQueries.validOffset(page, ADMIN_ROOM_PAGE_SIZE)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어 또는 페이지를 확인해 주세요");
         }
-        return chatRoomRepository.adminRooms(query.strip(), PageRequest.of(page, 30));
+        return chatRoomRepository.adminRooms(query.strip(), PageRequest.of(page, ADMIN_ROOM_PAGE_SIZE));
     }
 
     @Transactional(readOnly = true)
