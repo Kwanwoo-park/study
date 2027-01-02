@@ -45,10 +45,17 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     @Query("select distinct h.message.room.id from ChatMessageHidden h where h.member=:me and h.message.registerTime=h.message.room.lastChatTime")
     java.util.Set<Long> hiddenPreviews(@Param("me") Member me);
 
-    @Query("select new spring.study.chat.dto.ChatSearchResult(m.id, m.message, m.registerTime) " + VISIBLE_IN_ROOM + """
+    String VISIBLE_TEXT = "select new spring.study.chat.dto.ChatSearchResult(m.id, m.message, m.registerTime) " + VISIBLE_IN_ROOM + """
               and m.type = spring.study.chat.entity.MessageType.TALK
               and (m.status is null or m.status = spring.study.chat.entity.ChatMessageStatus.ACTIVE)
               and m.message <> :censored
+            """;
+
+    @Query(VISIBLE_TEXT + "and m.sharedBoardId is null and m.id in :ids")
+    List<ChatSearchResult> findLinkSources(@Param("room") ChatRoom room, @Param("member") Member member,
+                                           @Param("ids") List<String> ids, @Param("censored") String censored);
+
+    @Query(VISIBLE_TEXT + """
               and (:start is null or m.registerTime >= :start)
               and (:end is null or m.registerTime <= :end)
               and (lower(m.message) like :#{#pattern.original()} escape '!'

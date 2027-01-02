@@ -41,6 +41,7 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
         const area = document.createElement('span');
         const date = getMessageDate(data);
         applyMessageDirection(row, area, data, date);
+        if (data.edited && data.updateTime) row.dataset.editTime = data.updateTime;
         if (data.status === 'DELETED_FOR_ALL') {
             renderDeletedMessage(row, area, data);
         } else {
@@ -137,8 +138,8 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
             appendChatImageCount(body, imageSources);
         } else {
             const text = document.createElement('pre');
-            renderMessageText(text, data, data.type);
             body.append(text);
+            renderMessageText(text, data, data.type);
         }
 
         messageMain.append(body);
@@ -202,6 +203,8 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
 
         let offset = 0;
         for (const {index, label, url} of chatWebLinks(message)) {
+            // Keep the one preview outside the text used by replies and the edit prompt.
+            if (!offset && data.id && previews?.web) text.parentElement.append(previews.web(data.id, url));
             const link = document.createElement('a');
             link.href = url.href;
             link.target = '_self';
@@ -415,7 +418,15 @@ function createMessageView({roomId, email, isAdmin, previews, censoredMessage, o
 
         const messageText = row.querySelector('pre.chat-message-text');
         if (!messageText) return;
-        renderMessageText(messageText, event, row.dataset.messageType);
+        if (event.updateTime && row.dataset.editTime > event.updateTime) return;
+        if (event.updateTime) row.dataset.editTime = event.updateTime;
+
+        // The edit response and the room broadcast can deliver the same change.
+        const card = row.querySelector('.chat-web-card');
+        if (!card || messageText.textContent !== event.message || isCensoredMessage(event)) {
+            card?.remove();
+            renderMessageText(messageText, event, row.dataset.messageType);
+        }
         window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: event}));
         window.ChatQuotes?.refresh();
 

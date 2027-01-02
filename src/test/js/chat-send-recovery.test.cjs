@@ -141,6 +141,36 @@ test('history retries a short 429 once and ignores duplicate scroll requests dur
     ]);
 });
 
+test('late history pages cannot restore links edited or deleted while loading', async () => {
+    const response = Promise.withResolvers();
+    const app = setup(() => response.promise);
+    const rows = [];
+    app.context.document.querySelector('.list-group-flush').prepend = row => rows.push(row);
+    Object.assign(vm.runInContext('messageView', app.context), {
+        applyEvent() {}, refresh() {}, createRow: data => data,
+    });
+    const event = change => app.context.onMessageReceived({body: JSON.stringify(change)});
+    const item = id => ({id, type: 'TALK', message: 'https://example.test/old', updateTime: '2027-01-02T10:00:00'});
+    const initial = app.context.loadHistory();
+    event({id: 'current', action: 'UPDATED', message: '링크 삭제', updateTime: '2027-01-02T10:01:00'});
+    response.resolve(Response.json({result: 10, message: [item('current')], img: {}, nextCursor: 1}));
+    await initial;
+    assert.equal(rows[0].message, '링크 삭제');
+    assert.equal(rows[0].edited, true);
+
+    const earlier = Promise.withResolvers();
+    app.context.fetch = () => earlier.promise;
+    const previous = app.context.loadHistory({previous: true});
+    event({id: 'older', action: 'DELETED_FOR_ALL', deletedByAdmin: true});
+    event({id: 'older', action: 'UPDATED', message: 'https://example.test/another'});
+    event({id: 'latest', action: 'UPDATED', message: 'https://example.test/outdated', updateTime: '2027-01-02T09:59:00'});
+    earlier.resolve(Response.json({result: 10, message: [item('older'), item('latest')], img: {}}));
+    await previous;
+    assert.equal(rows[1].status, 'DELETED_FOR_ALL');
+    assert.equal(rows[1].deletedByAdmin, true);
+    assert.equal(rows[2].message, item('latest').message);
+});
+
 test('reconnect refreshes each page of messages without rendering duplicates', async () => {
     const requests = [];
     const first = {id: 'a', registerTime: '2026-11-20T10:00:01'};

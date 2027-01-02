@@ -8,7 +8,9 @@ const {promisify} = require('node:util');
 const execFile = promisify(require('node:child_process').execFile);
 const assert = require('node:assert/strict');
 
-function chatLinks(check) {
+async function chatLinks(check) {
+    const {createChatPreviews} = await import('/js/chat/previews.mjs');
+    const previews = createChatPreviews({StudyClient, StudyUI}, 'r');
     const list = document.querySelector('.list-group-flush');
     const url = 'https://example.test/doc?chapter=3&mode=read#part';
     let destination, reference;
@@ -17,7 +19,7 @@ function chatLinks(check) {
         if (link) { e.preventDefault(); destination = link.href; }
     });
     window.chatImagePreview = {normalizeSources: () => []};
-    const view = createMessageView({roomId:'r', email:'mine', getReadAt:()=>null, openReference:id=>{reference=id;}});
+    const view = createMessageView({roomId:'r', email:'mine', previews, getReadAt:()=>null, openReference:id=>{reference=id;}});
     function draw(id, message, fields={}) {
         const row = view.createRow({id, type:'TALK', message, member:{email:'mine', name:'회원'},
             registerTime:new Date().toISOString(), ...fields});
@@ -31,6 +33,10 @@ function chatLinks(check) {
     check(edge.matches('a[target="_self"][rel~="noreferrer"]'), 'same-tab link across bubble padding');
     edge.click();
     check(destination === url && bubble.textContent === url, 'open full link');
+    await new Promise(done => setTimeout(done, 10));
+    const card = row.querySelector('.chat-web-card');
+    check(card.querySelector('strong').textContent === '공유 문서' && card.href === url, 'preview with original fragment');
+    check(card.querySelector('small').textContent === 'example.test' && card.getBoundingClientRect().right <= innerWidth, 'preview domain and width');
     destination = null;
     row.querySelector('.chat-message-actions-toggle').click();
     check(row.querySelector('.chat-message-actions.open') && !destination, 'menu');
@@ -43,7 +49,7 @@ function chatLinks(check) {
         && [...inline].every(a => a.target === '_self'), 'inline links');
     const update = message => view.applyEvent({id:'one', action:'UPDATED', message});
     update('일반 글 <img src=x> javascript:alert(1)');
-    check(!bubble.querySelector('a, img') && !bubble.classList.contains('chat-link-only'), 'edit to plain text');
+    check(!card.isConnected && !bubble.querySelector('a, img') && !bubble.classList.contains('chat-link-only'), 'edit to plain text');
     update('https://example.test/new');
     check(bubble.querySelector('a').href === 'https://example.test/new', 'edit to link');
     check(!draw('hidden', url, {censored:true}).querySelector('pre a'), 'censored');
@@ -86,6 +92,8 @@ function fixtures() {
             return reply({month:url.slice(-7),entries:[],completed:0,posts:0,diaries:0,minutes:0});
         switch(url) {
             case '/js/core/version.js':return new Response(null,{headers:{'X-Study-Version':'99'}});
+            case '/api/chat/rooms/r/link-previews?ids=one':
+                return reply({result:10, list:[{id:'one', url:'https://example.test/doc?chapter=3&mode=read', title:'공유 문서'}]});
             case '/api/member/csrf':return reply({token:'write'});
             case '/api/memos/csrf':return reply({headerName:'X-XSRF-TOKEN',token:'memo'});
             case '/api/memos':

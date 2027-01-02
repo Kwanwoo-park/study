@@ -6,6 +6,8 @@ const flag = document.querySelector("#flag").value;
 const newMessageNotice = document.getElementById('new-message-notice');
 const callChatToggle = document.getElementById('audio-call-chat');
 const CHAT_LIMIT = 10;
+const MAX_PAGE_CHANGES = 100;
+const pendingMessagePages = new Set();
 const CENSORED_MESSAGE = '<부적절한 내용이 포함되어 검열되었습니다>';
 const PRESENCE_INTERVAL_MS = 60 * 1000;
 const container = document.querySelector(".container");
@@ -123,7 +125,7 @@ function applyAccountChange(event, replay) {
     } else if (event.action === 'REACTION') {
         window.refreshChatReactions?.(id);
     } else if (replay && event.action === 'DELETED_FOR_ALL') {
-        messageView.applyEvent(event);
+        applyRoomChange(event);
     } else if (replay && event.action === 'UPDATED' && document.getElementById('chat-message-' + id)) {
         return refreshEditedMessage(id);
     }
@@ -139,7 +141,7 @@ async function refreshEditedMessage(id) {
     if (response.status === 404) return;
     if (!response.ok) throw new Error('수정된 메시지를 불러오지 못했습니다.');
     const {message} = await response.json();
-    if (!hiddenMessages.has(id)) messageView.applyEvent({...message, action: 'UPDATED'});
+    if (!hiddenMessages.has(id)) applyRoomChange({...message, action: 'UPDATED'});
 }
 
 function prepareRoom() {
@@ -261,12 +263,60 @@ function onMessageReceived(e) {
         return;
     }
     if (json.action) {
-        messageView.applyEvent(json);
+        applyRoomChange(json);
         return;
     }
 
     fnDraw(json)
     window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: {roomId, type: json.type}}));
+}
+
+function applyRoomChange(event) {
+    const deleted = event.action === 'DELETED_FOR_ALL';
+    if (event.id && (deleted || event.action === 'UPDATED')) {
+        for (const changes of pendingMessagePages) {
+            if (changes.size > MAX_PAGE_CHANGES) continue;
+            const previous = changes.get(event.id);
+            if (!deleted && (previous?.action === 'DELETED_FOR_ALL' || previous?.updateTime > event.updateTime)) continue;
+            changes.set(event.id, event);
+        }
+    }
+    messageView.applyEvent(event);
+}
+
+// Room events can arrive before the corresponding rows exist. Keep only changes
+// received during this read, including when earlier history and recovery overlap.
+async function readMessagePage(url) {
+    const changes = new Map();
+    pendingMessagePages.add(changes);
+    try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            changes.clear();
+            const response = await fetchRead(url);
+            if (!response.ok) return null;
+            const data = await response.json();
+            // On overflow, fetch a fresh snapshot once instead of dropping a deletion.
+            if (changes.size > MAX_PAGE_CHANGES) continue;
+            for (const item of data.message ?? []) {
+                const change = changes.get(item.id);
+                if (!change || item.status === 'DELETED_FOR_ALL') continue;
+                if (change.action === 'DELETED_FOR_ALL') {
+                    item.status = 'DELETED_FOR_ALL';
+                    item.message = change.message ?? '';
+                    item.deletedByAdmin = change.deletedByAdmin;
+                } else if (!item.updateTime || !change.updateTime || change.updateTime >= item.updateTime) {
+                    item.message = change.message;
+                    item.edited = true;
+                    item.editedByAdmin = change.editedByAdmin;
+                    item.updateTime = change.updateTime;
+                }
+            }
+            return data;
+        }
+        return null;
+    } finally {
+        pendingMessagePages.delete(changes);
+    }
 }
 
 async function loadHistory({previous = false, reset = false} = {}) {
@@ -279,10 +329,9 @@ async function loadHistory({previous = false, reset = false} = {}) {
         const path = previous ? 'previous/load' : 'load';
         const cursor = previous ? nextCursor - 1 : 0;
         const older = previous && before ? '&before=' + encodeURIComponent(before) : '';
-        const response = await fetchRead(`/api/chat/${path}?roomId=${encodeURIComponent(roomId)}&cursor=${cursor}&limit=${CHAT_LIMIT}${older}`);
-        const data = await response.json();
+        const data = await readMessagePage(`/api/chat/${path}?roomId=${encodeURIComponent(roomId)}&cursor=${cursor}&limit=${CHAT_LIMIT}${older}`);
         if (pageLeaving) return;
-        if (!response.ok || !(data.result > 0)) {
+        if (!(data?.result > 0)) {
             if (reset) throw new Error('최신 대화 내역을 확인할 수 없습니다.');
             alert('다시 시도하여주십시오');
             return;
@@ -324,9 +373,8 @@ async function recoverMessages(after) {
         const stickToBottom = isScrolledToBottom();
         do {
             const url = `/api/chat/missed?roomId=${encodeURIComponent(roomId)}&after=${encodeURIComponent(after)}`;
-            const response = await fetchRead(url);
-            if (!response.ok) throw new Error('누락된 메시지를 불러오지 못했습니다.');
-            const data = await response.json();
+            const data = await readMessagePage(url);
+            if (!data) throw new Error('누락된 메시지를 불러오지 못했습니다.');
             for (const item of data.message) {
                 if (trackRenderedMessage(item)) insertChatMessage(messages, item, data.img[item.id]);
             }

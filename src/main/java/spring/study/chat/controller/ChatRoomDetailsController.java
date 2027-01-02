@@ -10,6 +10,8 @@ import spring.study.chat.facade.ChatRoomApiFacade;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.ApiResponses;
 
+import java.util.List;
+
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/chat/rooms/{roomId}")
@@ -20,6 +22,11 @@ public class ChatRoomDetailsController {
     @GetMapping("/details")
     public ResponseEntity<ApiResponses.Payload<ChatRoomDetailsResponse>> details(@PathVariable String roomId) {
         return chatRoomApiFacade.details(roomId, jwtManager.getLoginMember());
+    }
+
+    @GetMapping("/link-previews")
+    public ResponseEntity<?> linkPreviews(@PathVariable String roomId, @RequestParam List<String> ids) {
+        return chatRoomApiFacade.linkPreviews(roomId, jwtManager.getLoginMember(), ids);
     }
 
     @PutMapping("/alias")

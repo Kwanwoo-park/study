@@ -14,6 +14,7 @@ import spring.study.chat.dto.MobileChatRoomResponse;
 import spring.study.chat.entity.ChatMessage;
 import spring.study.chat.entity.ChatRoom;
 import spring.study.chat.entity.ChatRoomMember;
+import spring.study.chat.preview.ChatLinkPreviews;
 import spring.study.chat.service.*;
 import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
@@ -36,6 +37,7 @@ public class ChatRoomApiFacade {
     private final ChatMessageService messages;
     private final NotificationService notificationService;
     private final ChatChanges changes;
+    private final ChatLinkPreviews previews;
 
     public ResponseEntity<?> rooms(Member member) {
         Set<Long> hidden = messages.hiddenPreviews(member);
@@ -49,6 +51,16 @@ public class ChatRoomApiFacade {
         ChatRoom room = requireParticipant(roomId, member);
 
         return ApiResponses.object(chatRoomMemberService.details(room, member));
+    }
+
+    public ResponseEntity<?> linkPreviews(String roomId, Member member, List<String> ids) {
+        ChatRoom room = requireParticipant(roomId, member);
+        if (ids.isEmpty() || ids.size() > 8 || ids.stream().anyMatch(id -> id.isBlank() || id.length() > 255)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "메시지를 1~8개 선택해 주세요.");
+        }
+        // Finish the visibility query before any outbound I/O. Never accept a URL from the caller.
+        var sources = messages.linkSources(room, member, ids);
+        return ApiResponses.ok(Map.of("list", previews.lookup(sources)));
     }
 
     @Transactional

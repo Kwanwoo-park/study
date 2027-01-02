@@ -133,6 +133,11 @@ public class ChatMessageService {
     }
 
     @Transactional(readOnly = true)
+    public List<ChatSearchResult> linkSources(ChatRoom room, Member member, List<String> ids) {
+        return chatMessageRepository.findLinkSources(room, member, ids, ChatMessage.CENSORED_MESSAGE);
+    }
+
+    @Transactional(readOnly = true)
     public Set<String> visibleReferenceIds(ChatRoom room, Member member, List<String> ids) {
         return ids.isEmpty() ? Set.of() : chatMessageRepository.visibleReferenceIds(room, member, ids);
     }

@@ -76,6 +76,19 @@
     "/api/chat/createRoom": {"post": {"summary": "단체방 생성. 제목이 비어 있으면 참여자 이름으로 표시", "parameters": [{"name": "name", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 80}}], "responses": {"200": {"description": "생성된 방 ID", "content": {"application/json": {"schema": {"type": "object", "properties": {"roomId": {"type": "string"}, "result": {"type": "integer", "format": "int64"}}}}}}}}},
     "/api/chat/rooms": {"get": {"summary": "내 채팅방 목록", "responses": {"200": {"description": "본인에게 표시할 이름과 참여자", "content": {"application/json": {"schema": {"type": "object", "properties": {"list": {"type": "array", "items": {"$ref": "#/components/schemas/ChatRoomLabel"}}}}}}}}}},
     "/api/chat/rooms/{roomId}/details": {"get": {"summary": "채팅방 상세와 내 별명", "parameters": [{"in": "path", "name": "roomId", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "본인에게 표시할 방 정보", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRoomDetails"}}}}, "default": {"description": "권한 또는 요청 오류"}}}},
+    "/api/chat/rooms/{roomId}/link-previews": {
+      "get": {
+        "summary": "현재 참여자에게 보이는 채팅 메시지의 첫 웹 링크 미리보기",
+        "parameters": [
+          {"in": "path", "name": "roomId", "required": true, "schema": {"type": "string"}},
+          {"in": "query", "name": "ids", "required": true, "style": "form", "explode": false, "schema": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 255}}}
+        ],
+        "responses": {
+          "200": {"description": "조회 가능한 미리보기만 포함. 원문 링크는 그대로 사용", "content": {"application/json": {"schema": {"type": "object", "required": ["result", "list"], "properties": {"result": {"type": "integer", "format": "int64"}, "list": {"type": "array", "items": {"$ref": "#/components/schemas/ChatLinkPreview"}}}}}}},
+          "default": {"description": "권한 또는 요청 오류"}
+        }
+      }
+    },
     "/api/chat/rooms/{roomId}/alias": {"put": {"summary": "내 별명 설정 또는 초기화", "parameters": [{"in": "path", "name": "roomId", "required": true, "schema": {"type": "string"}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "maxLength": 80, "description": "빈 문자열로 초기화"}}}}}}, "responses": {"200": {"description": "본인에게 표시할 방 정보", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRoomDetails"}}}}, "default": {"description": "권한 또는 요청 오류"}}}},
     "/api/chat/rooms/{roomId}/title": {"put": {"summary": "방장 또는 부방장의 단체방 공통 제목 설정 또는 초기화", "parameters": [{"in": "path", "name": "roomId", "required": true, "schema": {"type": "string"}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "maxLength": 80, "description": "빈 문자열로 초기화"}}}}}}, "responses": {"200": {"description": "본인에게 표시할 방 정보", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRoomDetails"}}}}, "default": {"description": "권한 또는 요청 오류"}}}},
     "/api/chat/client/devices": {"put": {"summary": "기기 등록과 개별 수신 설정", "x-mobile-features": ["chatClients"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"os": {"type": "string"}, "version": {"type": "string"}, "label": {"type": "string"}, "messages": {"type": "boolean"}, "calls": {"type": "boolean"}, "online": {"type": "boolean"}}}}}}, "responses": {"200": {"description": "성공", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"os": {"type": "string"}, "version": {"type": "string"}, "label": {"type": "string"}, "messages": {"type": "boolean"}, "calls": {"type": "boolean"}, "online": {"type": "boolean"}, "id": {"type": "string"}, "platform": {"type": "string"}, "current": {"type": "boolean"}, "seenAt": {"type": "integer", "format": "int64"}}}}}}}, "default": {"description": "권한 또는 요청 오류"}}}},
@@ -410,6 +423,16 @@
     },
     "schemas": {
       "ChatRoomLabel": {"type": "object", "required": ["roomId", "name", "showParticipantCount", "participantCount", "participants"], "properties": {"roomId": {"type": "string"}, "name": {"type": "string", "description": "개인 별명, 공통 제목, 자동 제목 순으로 결정한 표시 이름"}, "groupName": {"type": "string", "nullable": true, "description": "1대1 방은 null, 자동 제목 단체방은 빈 문자열"}, "participantCount": {"type": "integer", "description": "본인 포함 인원"}, "showParticipantCount": {"type": "boolean"}, "participants": {"type": "array", "description": "목록은 본인 제외, 상세는 본인 포함", "items": {"type": "object", "properties": {"name": {"type": "string"}, "me": {"type": "boolean"}}}}}},
+      "ChatLinkPreview": {
+        "type": "object", "required": ["id", "url", "title", "description"],
+        "properties": {
+          "id": {"type": "string", "description": "메시지 ID"},
+          "url": {"type": "string", "format": "uri", "description": "프래그먼트를 제외한 원문 주소"},
+          "title": {"type": "string", "maxLength": 120},
+          "description": {"type": "string", "maxLength": 300},
+          "image": {"type": "string", "nullable": true, "description": "미리보기 이미지의 data URL. 없으면 생략 가능"}
+        }
+      },
       "ChatRoomDetails": {"allOf": [{"$ref": "#/components/schemas/ChatRoomLabel"}, {"type": "object", "required": ["direct", "canRename"], "properties": {"direct": {"type": "boolean"}, "alias": {"type": "string", "nullable": true}, "canRename": {"type": "boolean", "description": "공통 제목 변경 가능 여부"}}}]},
       "PaymentReceipt": {"type": "object", "properties": {"result": {"type": "integer", "format": "int64"}, "transactionId": {"type": "integer", "format": "int64"}, "repeated": {"type": "boolean"}}, "required": ["result"]},
       "SplitBill": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "room": {"type": "string"}, "title": {"type": "string"}, "owner": {"type": "string"}, "mine": {"type": "boolean"}, "total": {"type": "integer", "format": "int64"}, "headcount": {"type": "integer"}, "amount": {"type": "integer", "format": "int64"}, "ownShare": {"type": "integer", "format": "int64"}, "paid": {"type": "boolean"}, "closed": {"type": "boolean"}, "createdAt": {"type": "string"}, "participants": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "paid": {"type": "boolean"}, "active": {"type": "boolean"}}}}, "canRemind": {"type": "boolean"}}},

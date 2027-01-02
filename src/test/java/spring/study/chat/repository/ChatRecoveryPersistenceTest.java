@@ -34,6 +34,8 @@ import spring.study.chat.entity.ChatRoomMember;
 import spring.study.chat.entity.MessageType;
 import spring.study.chat.facade.ChatPollApiFacade;
 import spring.study.chat.facade.ChatRoomApiFacade;
+import spring.study.chat.preview.ChatLinkPreviews;
+import spring.study.chat.preview.PublicLinkClient;
 import spring.study.chat.service.ChatMessageImgService;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.chat.service.ChatPollService;
@@ -47,9 +49,12 @@ import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
 import spring.study.notification.service.NotificationService;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -178,10 +183,19 @@ class ChatRecoveryPersistenceTest {
         ChatRoom room = roomService.createRoom("", 4L);
         roomMembers.save(viewer, room);
         assertThat(roomMembers.details(room, viewer).name()).isEqualTo("나만 남은 채팅방");
-        roomMembers.save(first, room);
-        roomMembers.save(second, room);
-        roomMembers.save(last, room);
+        var peers = List.of(first, second, last);
+        peers.forEach(member -> roomMembers.save(member, room));
         em.flush();
+        // Consecutive inserts can share a clock tick, which would test the member ID tie-breaker.
+        var joined = LocalDateTime.of(2026, 12, 1, 12, 0);
+        for (int i = 0; i < peers.size(); i++) {
+            em.getEntityManager().createNativeQuery(
+                    "update chat_room_member set joined_at = :at where room_id = :room and member_id = :member")
+                    .setParameter("at", joined.plusSeconds(i))
+                    .setParameter("room", room.getId())
+                    .setParameter("member", peers.get(i).getId())
+                    .executeUpdate();
+        }
         em.clear();
 
         ChatRoomRow row = roomMembers.directory(viewer).get(0);
@@ -511,8 +525,62 @@ class ChatRecoveryPersistenceTest {
     }
 
     private ChatRoomApiFacade roomFacade() {
+        return roomFacade(mock(ChatLinkPreviews.class));
+    }
+
+    private ChatRoomApiFacade roomFacade(ChatLinkPreviews previews) {
         return new ChatRoomApiFacade(roomService, roomMembers, null, mock(ChatPresenceService.class),
-                history, mock(NotificationService.class), changes);
+                history, mock(NotificationService.class), changes, previews);
+    }
+
+    @Test
+    void linkPreviewsOnlyFetchVisibleTextInTheReadersRoomEvenWhenCached() throws Exception {
+        Member viewer = chatMember("reader", "01090100001");
+        Member sender = chatMember("sender", "01090100002");
+        ChatRoom room = roomService.createRoom("links", 2L);
+        ChatRoom other = roomService.createRoom("other", 1L);
+        roomMembers.save(viewer, room);
+        roomMembers.save(sender, room);
+        roomMembers.save(sender, other);
+        LocalDateTime now = LocalDateTime.now().minusMinutes(1);
+        ChatMessage visible = save("visible", room, sender, now);
+        visible.setMessage("참고하세요 (https://example.org/wiki/Test_(1)#intro).");
+        for (String id : List.of("hidden", "deleted", "photo", "board", "other")) {
+            ChatMessage message = save(id, id.equals("other") ? other : room, sender, now);
+            message.setMessage("https://example.org/" + id);
+            switch (id) {
+                case "hidden" -> em.persist(ChatMessageHidden.builder().message(message).member(viewer).hiddenAt(now).build());
+                case "deleted" -> message.setStatus(ChatMessageStatus.DELETED_FOR_ALL);
+                case "photo" -> message.setType(MessageType.IMAGE);
+                case "board" -> message.setSharedBoardId(1L);
+            }
+        }
+        save("censored", room, sender, now).setMessage(ChatMessage.CENSORED_MESSAGE);
+        em.flush();
+
+        JwtManager jwt = mock(JwtManager.class);
+        when(jwt.getLoginMember()).thenReturn(viewer);
+        var http = mock(PublicLinkClient.class);
+        URI uri = URI.create("https://example.org/wiki/Test_(1)");
+        when(http.fetch(uri, false)).thenReturn(Optional.of(new PublicLinkClient.Resource(uri, "text/html",
+                "<title>테스트 링크</title>".getBytes(StandardCharsets.UTF_8))));
+        try (var previews = new ChatLinkPreviews(http)) {
+            MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatRoomDetailsController(jwt, roomFacade(previews))).build();
+            String path = "/api/chat/rooms/" + room.getRoomId() + "/link-previews";
+            mvc.perform(get(path).param("ids", "visible,hidden,deleted,photo,board,other,censored"))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.list.length()").value(1))
+                    .andExpect(jsonPath("$.list[0].id").value("visible"))
+                    .andExpect(jsonPath("$.list[0].title").value("테스트 링크"));
+            visible.setMessage("수정된 메시지");
+            em.flush();
+            mvc.perform(get(path).param("ids", "visible")).andExpect(jsonPath("$.list").isEmpty());
+            mvc.perform(get(path).param("ids", "1,2,3,4,5,6,7,8,9")).andExpect(status().isBadRequest());
+            mvc.perform(get("/api/chat/rooms/" + other.getRoomId() + "/link-previews").param("ids", "other"))
+                    .andExpect(status().isForbidden());
+            verify(http).fetch(uri, false);
+            verifyNoMoreInteractions(http);
+        }
     }
 
     @Test
