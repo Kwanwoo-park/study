@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
+<script th:fragment="resend" src="/js/member/resend.js?v=20261230-shared"></script>
 <div class="mb-3" th:fragment="accountEmail(email)">
   <label for="email" class="form-label">이메일</label>
   <input type="email" class="form-control" id="email" name="email" th:value="${email}" disabled>

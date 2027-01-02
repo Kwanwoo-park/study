@@ -26,12 +26,12 @@
         account: String(page.dataset.tranAccount || '').replace(/\D/g, ''),
         name: page.dataset.tranName || '회원',
     };
-    const isTransferPage = Boolean(transferTarget.account);
+    const {isTransferPage, isActiveChecking, allowsTransfer, canDelete, renderAccount} = window.createAccountCards(transferTarget);
     let isLoading = false;
     let loadedAccounts = [];
 
     accountCreateControls.classList.toggle('hidden', isTransferPage);
-    accountCreateBtn.addEventListener('click', createAccount);
+    accountCreateBtn.addEventListener('click', () => runExclusive(createAccount));
     accountTypeSelect.addEventListener('change', updateAccountOptions);
     depositSourceSelect.addEventListener('change', updateDepositBalance);
     timeDepositAmount.addEventListener('input', updateDepositBalance);
@@ -49,7 +49,7 @@
         const account = actionTarget.dataset.account;
 
         if (action === 'rename' || action === 'delete') {
-            await manageAccount(action, account);
+            await runExclusive(manageAccount, action, account);
             return;
         }
 
@@ -69,19 +69,19 @@
         }
 
         if (action === 'transfer-submit') {
-            await submitMove('tran', account, actionTarget.dataset.tranAccount, actionTarget.dataset.receiptOnly === 'true');
+            await runExclusive(submitMove, 'tran', account, actionTarget.dataset.tranAccount, actionTarget.dataset.receiptOnly === 'true');
             return;
         }
 
         if (action === 'deposit-submit') {
-            await submitMove('deposit', account);
+            await runExclusive(submitMove, 'deposit', account);
             return;
         }
 
         if (action === 'terminate-toggle') {
             const settlementAccount = actionTarget.dataset.settlementAccount;
             if (settlementAccount) {
-                await terminateAccount(account, settlementAccount);
+                await runExclusive(terminateAccount, account, settlementAccount);
             } else {
                 toggleForm(`terminationForm${account}`);
             }
@@ -90,11 +90,22 @@
 
         if (action === 'terminate-submit') {
             const settlementSelect = document.getElementById(`settlementAccount${account}`);
-            await terminateAccount(account, settlementSelect.value);
+            await runExclusive(terminateAccount, account, settlementSelect.value);
         }
     });
 
-    window.addEventListener('load', loadAccounts);
+    window.addEventListener('load', () => runExclusive(loadAccounts));
+
+    // A mutation and its follow-up refresh share one lock, including confirmation and error paths.
+    async function runExclusive(operation, ...args) {
+        if (isLoading) return;
+        isLoading = true;
+        try {
+            await operation(...args);
+        } finally {
+            isLoading = false;
+        }
+    }
 
     // Account endpoints use different result codes. Each action decides when to refresh.
     async function accountRequest(path, options = {}) {
@@ -103,11 +114,6 @@
     }
 
     async function loadAccounts() {
-        if (isLoading) {
-            return;
-        }
-
-        isLoading = true;
         body.innerHTML = '<div class="account-page-message">계좌를 불러오는 중입니다</div>';
 
         try {
@@ -122,26 +128,11 @@
         } catch (error) {
             console.error(error);
             alert('다시 시도해주세요');
-        } finally {
-            isLoading = false;
         }
     }
 
-    function isActiveChecking(account) {
-        return account.accountType === 'DEPOSIT_WITHDRAWAL' && account.accountStatus === 'ACTIVE';
-    }
-
-    function allowsTransfer(account) {
-        return account.accountStatus === 'ACTIVE' && account.outgoingTransferAllowed === true;
-    }
-
-    function canDelete(account) {
-        return account.amount === 0 &&
-            (account.accountType === 'DEPOSIT_WITHDRAWAL' || account.accountStatus === 'TERMINATED');
-    }
-
     async function manageAccount(action, account) {
-        if (isTransferPage || isLoading) return;
+        if (isTransferPage) return;
         const current = loadedAccounts.find(item => String(item.account) === account);
         if (!current) return;
 
@@ -159,29 +150,21 @@
             options = {method: 'DELETE'};
         }
 
-        isLoading = true;
         try {
             const {ok, data} = await accountRequest(path, {...options, redirect: 'error'});
             if (!ok || !(data.result > 0)) return alert(data.message || '계좌를 변경하지 못했습니다.');
         } catch {
             return alert('계좌 변경 결과를 확인하지 못했습니다. 목록을 새로고침해 주세요.');
-        } finally {
-            isLoading = false;
         }
         await loadAccounts();
     }
 
     async function createAccount() {
-        if (isLoading) {
-            return;
-        }
-
         const accountType = accountTypeSelect.value;
         if (accountType === 'DEPOSIT_WITHDRAWAL' && !confirmNewChecking()) {
             return;
         }
 
-        isLoading = true;
         accountCreateBtn.disabled = true;
 
         try {
@@ -195,13 +178,11 @@
                 return;
             }
 
-            isLoading = false;
             await loadAccounts();
         } catch (error) {
             console.error(error);
             alert('계좌 생성에 실패했습니다');
         } finally {
-            isLoading = false;
             accountCreateBtn.disabled = false;
         }
     }
@@ -308,123 +289,7 @@
             list.append(item);
         });
 
-        body.innerHTML = '';
-        body.append(list);
-    }
-
-    function renderAccount(account, checkingAccounts) {
-        const accountId = escapeHtml(account.account);
-        const receiptOnly = account.amount < 10000;
-        const accountStatus = account.accountStatus;
-        const isActive = accountStatus === 'ACTIVE';
-        const canDeposit = isTransferPage || (isActive && account.depositAllowed === true);
-        const canTransfer = allowsTransfer(account);
-        const transferLabel = isTransferPage ? '선택' : '계좌이체';
-        const isInterestAccount = account.accountType === 'INSTALLMENT_SAVINGS'
-            || account.accountType === 'TIME_DEPOSIT';
-        const canTerminate = !isTransferPage && isInterestAccount && accountStatus !== 'TERMINATED';
-
-        return `
-            <div class="account-page-row">
-                <div>
-                    <div class="account-page-name">${escapeHtml(account.name || '계좌')}</div>
-                    <div class="account-type-badge">${escapeHtml(getAccountTypeName(account))}</div>
-                    ${isTransferPage ? '' : `<div class="account-status-badge ${accountStatus.toLowerCase()}">${escapeHtml(getAccountStatusName(accountStatus))}</div>`}
-                    <div class="account-page-number">${escapeHtml(formatAccountNumber(account.account))}</div>
-                    ${isTransferPage ? '' : renderInterestDetails(account)}
-                </div>
-                <div class="account-page-amount">${formatAmount(account.amount)}원</div>
-                <div class="account-action-group">
-                    ${isTransferPage ? '' : `<button type="button" class="btn btn-outline-secondary" data-action="transactions" data-account="${accountId}">거래 내역</button>`}
-                    ${canDeposit ? `<button type="button" class="btn btn-outline-primary" data-action="deposit-toggle" data-account="${accountId}">입금</button>` : ''}
-                    ${canTransfer ? `<button type="button" class="btn btn-success" data-action="transfer-toggle" data-account="${accountId}">${receiptOnly ? '이체 결과 확인' : transferLabel}</button>` : ''}
-                    ${canTerminate ? renderTerminationButton(accountId, checkingAccounts, accountStatus) : ''}
-                </div>
-            </div>
-            ${isTransferPage ? '' : renderManagement(account, accountId)}
-            ${canDeposit ? renderDepositForm(accountId) : ''}
-            ${canTransfer ? renderTransferForm(accountId, receiptOnly) : ''}
-            ${canTerminate && checkingAccounts.length > 1 ? renderTerminationForm(accountId, checkingAccounts, accountStatus) : ''}`;
-    }
-
-    function renderManagement(account, accountId) {
-        return `
-            <details class="mt-2">
-                <summary>계좌 관리</summary>
-                <div class="account-action-group mt-2">
-                    <button type="button" class="btn btn-outline-secondary" data-action="rename" data-account="${accountId}">이름 변경</button>
-                    ${canDelete(account) ? `<button type="button" class="btn btn-outline-danger" data-action="delete" data-account="${accountId}">계좌 삭제</button>` : ''}
-                </div>
-            </details>`;
-    }
-
-    function renderDepositForm(accountId) {
-        return `
-            <div class="account-transfer-form hidden" id="depositForm${accountId}">
-                <input type="number" class="form-control account-transfer-input" id="depositAmount${accountId}" min="10000" step="10000" placeholder="입금 금액">
-                <button type="button" class="btn btn-primary" data-action="deposit-submit" data-account="${accountId}">입금</button>
-            </div>`;
-    }
-
-    function renderTransferForm(accountId, receiptOnly) {
-        const target = isTransferPage ? ` data-tran-account="${escapeHtml(transferTarget.account)}"` : '';
-        return `
-            <div class="account-transfer-form hidden" id="transferForm${accountId}">
-                ${isTransferPage ? '' : `<input type="text" class="form-control account-transfer-input" id="transferAccount${accountId}" placeholder="받는 계좌번호">`}
-                <input type="number" class="form-control account-transfer-input" id="transferAmount${accountId}" min="10000" step="10000" placeholder="이체 금액">
-                <button type="button" class="btn btn-primary" data-action="transfer-submit" data-account="${accountId}" data-receipt-only="${receiptOnly}"${target}>${receiptOnly ? '결과 확인' : '이체'}</button>
-            </div>`;
-    }
-
-    function renderTerminationButton(accountId, checkingAccounts, accountStatus) {
-        if (checkingAccounts.length === 0) {
-            return '<button type="button" class="btn btn-outline-danger" disabled title="정산받을 입출금 계좌가 필요합니다">입출금 계좌 필요</button>';
-        }
-
-        const settlementAccount = checkingAccounts.length === 1
-            ? ` data-settlement-account="${escapeHtml(checkingAccounts[0].account)}"`
-            : '';
-        const label = accountStatus === 'MATURED' ? '만기 해지' : '중도 해지';
-
-        return `<button type="button" class="btn btn-outline-danger" data-action="terminate-toggle" data-account="${accountId}"${settlementAccount}>${label}</button>`;
-    }
-
-    function renderTerminationForm(accountId, checkingAccounts, accountStatus) {
-        const options = checkingAccounts.map((checkingAccount) => `
-            <option value="${escapeHtml(checkingAccount.account)}">
-                ${escapeHtml(checkingAccount.name)} (${escapeHtml(formatAccountNumber(checkingAccount.account))})
-            </option>`).join('');
-        const label = accountStatus === 'MATURED' ? '만기 해지' : '중도 해지';
-
-        return `<div class="account-transfer-form hidden" id="terminationForm${accountId}">
-            <select class="form-control" id="settlementAccount${accountId}" aria-label="정산받을 입출금 계좌">${options}</select>
-            <button type="button" class="btn btn-danger" data-action="terminate-submit" data-account="${accountId}">${label}</button>
-        </div>`;
-    }
-
-    function renderInterestDetails(account) {
-        if (account.accountType === 'DEPOSIT_WITHDRAWAL') return '';
-
-        const rate = account.annualInterestRatePercent;
-        const maturity = account.maturityAt ? formatDate(account.maturityAt) : '-';
-        const interestLabel = account.accountStatus === 'TERMINATED' ? '지급 이자' : '예상 이자';
-
-        const savingsDetails = account.accountType === 'INSTALLMENT_SAVINGS'
-            ? `<span>자동이체 ${formatAmount(account.monthlySavingsAmount)}원 / 매월 ${escapeHtml(account.monthlySavingsDay || '-')}일</span>
-               <span>출금 계좌 ${escapeHtml(formatAccountNumber(account.savingsSourceAccount))}</span>
-               <span>다음 납입일 ${escapeHtml(account.nextSavingsPaymentDate ? formatDate(account.nextSavingsPaymentDate) : '-')}</span>`
-            : '';
-        const timeDepositDetails = account.accountType === 'TIME_DEPOSIT'
-            ? `<span>약정 기간 ${escapeHtml(account.maturityMonths || '-')}개월</span>`
-            : '';
-
-        return `<div class="account-interest-info">
-            <span>연 ${escapeHtml(rate)}%</span>
-            <span>만기 ${escapeHtml(maturity)}</span>
-            <span>${interestLabel} ${formatAmount(account.estimatedInterest)}원</span>
-            ${savingsDetails}
-            ${timeDepositDetails}
-        </div>`;
+        body.replaceChildren(list);
     }
 
     function updateAccountOptions() {
@@ -509,7 +374,6 @@
     }
 
     async function submitMove(path, account, targetAccount, receiptOnly = false) {
-        if (isLoading) return;
 
         const transfer = path === 'tran';
         const label = transfer ? '이체' : '입금';
@@ -541,26 +405,21 @@
         review.push(receiptOnly ? '이전에 요청한 이체 결과만 확인합니다. 새 이체는 실행하지 않습니다.'
             : `위 내용으로 ${label}할까요?`);
         if (!window.confirm(review.join('\n'))) return;
-        isLoading = true;
         try {
             const json = await window.AccountMoves.send(page.dataset.owner, path, details);
             alert(json.message || (transfer ? '거래 결과 메시지가 없습니다' : '입금 결과 메시지가 없습니다'));
             if (json.result > 0) {
-                isLoading = false;
                 await loadAccounts();
             }
         } catch (error) {
             console.error(error);
             alert(`${label} 결과를 확인하지 못했어요. 거래 내역을 확인하고, 같은 기기에서 같은 내용으로 다시 시도해 주세요.`);
-        } finally {
-            isLoading = false;
         }
     }
 
     async function terminateAccount(account, settlementAccount) {
-        if (isLoading || !settlementAccount) return;
+        if (!settlementAccount) return;
 
-        isLoading = true;
         try {
             const accountPath = encodeURIComponent(account);
             const params = new URLSearchParams({settlementAccount});
@@ -592,45 +451,11 @@
 
             const settlement = json.settlement;
             alert(`${json.message}\n원금 ${formatAmount(settlement.principal)}원 + 이자 ${formatAmount(settlement.interest)}원`);
-            isLoading = false;
             await loadAccounts();
         } catch (error) {
             console.error(error);
             alert('계좌 해지 중 오류가 발생했습니다');
-        } finally {
-            isLoading = false;
         }
-    }
-
-    function getAccountTypeName(account) {
-        const names = {
-            DEPOSIT_WITHDRAWAL: '입출금',
-            INSTALLMENT_SAVINGS: '적금',
-            TIME_DEPOSIT: '예금',
-        };
-
-        return names[account.accountType] || '입출금';
-    }
-
-    function getAccountStatusName(status) {
-        const names = {
-            ACTIVE: '정상',
-            MATURED: '만기',
-            TERMINATED: '해지',
-        };
-
-        return names[status] || status;
-    }
-
-    function formatDate(value) {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) return '-';
-
-        return new Intl.DateTimeFormat('ko-KR', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-        }).format(date);
     }
 
 })();

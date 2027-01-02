@@ -40,16 +40,22 @@
   <script src="/js/lib/bootstrap.min.js"></script>
 </th:block>
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261217-theme"></script>
+<script th:fragment="formatScript" src="/js/common/format.js?v=20261216"></script>
+<script th:fragment="imageSwipe" src="/js/common/image-swipe.js?v=20261230-swipe"></script>
+<th:block th:fragment="draftScripts">
+  <script th:fragment="imageUpload" src="/js/common/image-upload.js?v=20270102-upload"></script>
+  <script src="/js/common/text-draft.js?v=20261230-board-media"></script>
+</th:block>
 <th:block th:fragment="notificationTitle">
   <script src="/js/common/read.js?v=20261230-components"></script>
-  <script src="/js/common/common.js?v=20270102-review" data-title-only></script>
+  <script src="/js/common/common.js?v=20270102-refactor" data-title-only></script>
   <script defer src="/js/chat/devices.js?v=20261230-modules"></script>
 </th:block>
 <th:block th:fragment="commonScript">
   <script src="/js/common/read.js?v=20261230-components"></script>
   <script src="/js/common/ringtone.js?v=20261216"></script>
   <script src="/js/common/call-alerts.js?v=20261230-components"></script>
-  <script src="/js/common/common.js?v=20270102-review"></script>
+  <script src="/js/common/common.js?v=20270102-refactor"></script>
   <script defer src="/js/chat/devices.js?v=20261230-modules"></script>
 </th:block>
 

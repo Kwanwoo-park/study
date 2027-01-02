@@ -1,55 +1,33 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/chat-directory :: page(false, '채팅', ~{::link}, ~{::body})}">
 <head>
-    <th:block th:replace="~{fragments/common :: pageHead('채팅 · Kwanwoo Study')}"></th:block>
-    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
     <link rel="stylesheet" href="/css/chat/chat.css?v=20270102-sidebar">
-    <link rel="stylesheet" href="/css/chat/client-tools.css?v=20270102">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-    <main class="container chat-directory tools-page">
-        <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-        <header class="tools-heading">
-            <h1 class="simple-page-title">채팅</h1>
-            <input type="search" class="form-control" id="room-filter" aria-label="별명, 채팅방 이름 또는 참여자 이름 검색" placeholder="채팅방 · 참여자 검색">
-            <button th:replace="~{fragments/page-tools :: opener('모아보기')}"></button>
-        </header>
-        <div class="tools-layout">
-            <div class="tools-main tools-card directory-list">
-                <th:block th:replace="~{fragments/chat-directory :: unavailable}"></th:block>
-                <button type="button" id="room-archive-back" class="btn btn-link" hidden>← 보관한 채팅에서 돌아가기</button>
-                <div class="room" th:each="row : ${roomList}"
-                     th:attr="data-room-code=${row.room.roomId},data-participants=${row.searchNames()}" th:with="room=${row.room}, unread=${row.unreadCount}">
-                    <a class="chat-room-list-item"
-                         th:classappend="${unread > 0} ? ' has-unread' : ''"
-                         th:href="@{/chat/chatRoom(roomId=${room.roomId})}">
-                        <div th:remove="${row.participants.size() == 1} ? tag : none" class="profile-div">
-                            <img th:each="person, index : ${row.preview()}" th:src="${person.profile}"
-                                 th:class="${row.profileClass(index.index)}" alt="">
-                        </div>
-                        <div class="text">
-                            <div class="chat-room-label">
-                                <strong class="chatname"><span th:text="${row.title()}"></span></strong>
-                                <span class="chat-room-size" th:hidden="${!row.showParticipantCount()}" th:text="|${row.participantCount()}명|"></span>
-                            </div>
-                            <span class="chat-last-message" th:text="${hiddenPreviews.contains(room.id) ? '' : room.lastMessage}"></span>
-                        </div>
-                        <span class="chat-unread-badge" th:hidden="${unread <= 0}" th:text="${unread <= 0 ? '' : (unread > 99 ? '99+' : unread)}"></span>
-                    </a>
-                </div>
-                <div class="directory-empty" role="status">
-                    <p>표시할 채팅방이 없어요.</p>
-                    <a class="btn btn-outline-primary" href="/search?scope=MEMBER">회원 검색</a>
-                </div>
+<body th:remove="tag">
+    <button type="button" id="room-archive-back" class="btn btn-link" hidden>← 보관한 채팅에서 돌아가기</button>
+    <div class="room" th:each="row : ${roomList}"
+         th:attr="data-room-code=${row.room.roomId},data-participants=${row.searchNames()}" th:with="room=${row.room}, unread=${row.unreadCount}">
+        <a class="chat-room-list-item"
+             th:classappend="${unread > 0} ? ' has-unread' : ''"
+             th:href="@{/chat/chatRoom(roomId=${room.roomId})}">
+            <div th:remove="${row.participants.size() == 1} ? tag : none" class="profile-div">
+                <img th:each="person, index : ${row.preview()}" th:src="${person.profile}"
+                     th:class="${row.profileClass(index.index)}" alt="">
             </div>
-            <aside th:replace="~{fragments/chat-directory :: tools(false)}"></aside>
-        </div>
-        <dialog th:replace="~{fragments/page-tools :: drawer('채팅 도구')}"></dialog>
-        <script defer src="/js/chat/organize.js?v=20270102-sidebar"></script>
-    </main>
-    <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-    <script th:replace="~{fragments/common :: commonScript}"></script>
-    <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+            <div class="text">
+                <div class="chat-room-label">
+                    <strong class="chatname"><span th:text="${row.title()}"></span></strong>
+                    <span class="chat-room-size" th:hidden="${!row.showParticipantCount()}" th:text="|${row.participantCount()}명|"></span>
+                </div>
+                <span class="chat-last-message" th:text="${hiddenPreviews.contains(room.id) ? '' : room.lastMessage}"></span>
+            </div>
+            <span class="chat-unread-badge" th:hidden="${unread <= 0}" th:text="${unread <= 0 ? '' : (unread > 99 ? '99+' : unread)}"></span>
+        </a>
+    </div>
+    <div class="directory-empty" role="status">
+        <p>표시할 채팅방이 없어요.</p>
+        <a class="btn btn-outline-primary" href="/search?scope=MEMBER">회원 검색</a>
+    </div>
 </body>
 </html>

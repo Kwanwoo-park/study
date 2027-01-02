@@ -124,9 +124,7 @@ export function createBoardEditor({prefix = '', afterUpdate, afterDelete}, env =
             update(true);
             status.textContent = '파일을 추가하고 있습니다.';
             try {
-                const response = await StudyClient.request('/api/boardImg/save?id=' + encodeURIComponent(id), {
-                    method: 'POST', credentials: 'include', body: ImageUpload.buildFormData(selected.keys()),
-                });
+                const response = await ImageUpload.send('/api/boardImg/save?id=' + encodeURIComponent(id), selected.keys());
                 if (response.status === 413) {
                     status.textContent = '서버의 업로드 용량 제한을 초과했어요. 파일 크기를 줄여 주세요.';
                     return;

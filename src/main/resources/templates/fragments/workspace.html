@@ -1,6 +1,20 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
+<link th:fragment="baseStyle" rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
+<link th:fragment="blockStyle" rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
+<th:block th:fragment="editorStyles">
+    <link rel="stylesheet" href="/css/memo/block-editor.css?v=20261230-inline2">
+    <link rel="stylesheet" href="/css/memo/block-table.css?v=20261230-inline2">
+</th:block>
+<th:block th:fragment="editorScripts">
+    <script th:fragment="kit" src="/js/studio/kit.js?v=20261230-components"></script>
+    <script src="/js/memo/block-text.js?v=20261230-inline2"></script>
+    <script src="/js/memo/block-table.js?v=20261230-refactor"></script>
+    <script src="/js/memo/block-link.js?v=20261230-inline2"></script>
+    <script src="/js/memo/block-editor.js?v=20261230-inline2"></script>
+    <script th:fragment="blocks" src="/js/common/blocks.js?v=20261230-refactor"></script>
+</th:block>
 <th:block th:fragment="styles">
     <link rel="stylesheet" href="/css/studio/base.css?v=20261230-board-media">
     <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>

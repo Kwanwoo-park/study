@@ -14,8 +14,7 @@
 
   <section id="transactionPageBody" class="account-page-body"></section>
 </main>
-<script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/account/format.js?v=20261216-format"></script>
+<script th:replace="~{fragments/account :: formats}"></script>
 <script type="module" src="/js/account/transactions.mjs?v=20261230-forms"></script>
 </body>
 </html>

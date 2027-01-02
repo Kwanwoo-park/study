@@ -1,11 +1,10 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <th:block th:replace="~{fragments/common :: pageHead('구매한 글')}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/member :: page('구매한 글', ~{::head}, ~{::body})}">
+<head th:remove="tag">
     <link th:replace="~{fragments/board-feed :: contentStyle}">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<body th:remove="tag">
 <main class="container">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="d-flex align-items-center justify-content-between gap-2">
@@ -25,6 +24,5 @@
     </nav>
 </main>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

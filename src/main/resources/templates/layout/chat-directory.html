@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="page(adminList, pageTitle, styles, rooms)">
+<head>
+    <th:block th:replace="~{fragments/common :: pageHead(|${pageTitle} · Kwanwoo Study|)}"></th:block>
+    <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
+    <link th:replace="${styles}">
+    <link rel="stylesheet" href="/css/chat/client-tools.css?v=20270102">
+</head>
+<body th:classappend="${isMobile} ? 'mobile-view' : ''">
+<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<main th:class="${adminList ? 'container admin-chat-list tools-page' : 'container chat-directory tools-page'}">
+    <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
+    <header class="tools-heading">
+        <h1 th:id="${adminList ? 'admin-chat-list-title' : null}" class="simple-page-title" th:text="${pageTitle}"></h1>
+        <input th:unless="${adminList}" type="search" class="form-control" id="room-filter"
+               aria-label="별명, 채팅방 이름 또는 참여자 이름 검색" placeholder="채팅방 · 참여자 검색">
+        <button th:replace="~{fragments/page-tools :: opener('모아보기')}"></button>
+    </header>
+    <div class="tools-layout">
+        <div class="tools-main tools-card" th:classappend="${!adminList} ? 'directory-list'">
+            <th:block th:replace="~{fragments/chat-directory :: unavailable}"></th:block>
+            <th:block th:replace="${rooms}"></th:block>
+        </div>
+        <aside th:replace="~{fragments/chat-directory :: tools(${adminList})}"></aside>
+    </div>
+    <dialog th:replace="~{fragments/page-tools :: drawer('채팅 도구')}"></dialog>
+    <script th:unless="${adminList}" defer src="/js/chat/organize.js?v=20270102-sidebar"></script>
+</main>
+<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
+<script th:replace="~{fragments/common :: commonScript}"></script>
+<script th:if="${adminList}" src="/js/chat/admin-call.js?v=20261230-components"></script>
+<th:block th:unless="${adminList}">
+    <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+</th:block>
+</body>
+</html>

@@ -5,7 +5,8 @@ const {readFileSync} = require('node:fs');
 const {runInNewContext} = require('node:vm');
 const client = readFileSync('src/main/resources/static/js/core/client.js', 'utf8') + '\n';
 const moves = client + readFileSync('src/main/resources/static/js/account/moves.js', 'utf8');
-const page = client + readFileSync('src/main/resources/static/js/account/page.js', 'utf8');
+const page = client + ['cards', 'page'].map(name =>
+    readFileSync('src/main/resources/static/js/account/' + name + '.js', 'utf8')).join('\n');
 
 function open(storage, submit) {
     const window = {};
@@ -157,7 +158,8 @@ test('own account management trims names and deletes only empty checking or term
     const element = () => ({
         value: '', classList: {toggle() {}}, children: [],
         addEventListener(event, listener) { this[event] = listener; },
-        append(child) { this.children.push(child); }
+        append(child) { this.children.push(child); },
+        replaceChildren(...children) { this.children = children; }
     });
     const window = {
         AccountFormat: {formatAccountNumber: String, formatAmount: String, escapeHtml: String},

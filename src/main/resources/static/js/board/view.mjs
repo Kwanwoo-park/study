@@ -1,7 +1,7 @@
 import {bindBoardGallery, boardReactionControl} from './common-actions.mjs';
 import {bindDiscussion} from './discussion.mjs';
 import {initBoardContent} from './content.mjs';
-import {createBoardEditor} from './editor.mjs';
+import {createBoardEditor} from './editor.mjs?v=20270102';
 
 export function bindPost(env) {
     const {document, location} = env;

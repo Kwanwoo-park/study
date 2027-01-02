@@ -80,8 +80,7 @@
         <img alt="일기 사진">
     </dialog>
 </main>
-<script src="/js/common/image-upload.js?v=20261230-board-media"></script>
-    <script src="/js/common/text-draft.js?v=20261230-board-media"></script>
+<th:block th:replace="~{fragments/common :: draftScripts}"></th:block>
 <script src="/js/diary/write.js?v=20261230-records"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>

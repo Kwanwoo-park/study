@@ -73,26 +73,26 @@
     <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-    <script src="/js/common/image-swipe.js?v=20261230-swipe"></script>
+    <script th:replace="~{fragments/common :: imageSwipe}"></script>
     <script src="/js/chat/image-preview.js"></script>
-    <script src="/js/common/image-upload.js?v=20261230-board-media"></script>
+    <script th:replace="~{fragments/common :: imageUpload}"></script>
     <script src="/js/chat/quotes.js"></script>
     <th:block th:replace="~{fragments/common :: notificationTitle}"></th:block>
-    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-    <script src="/js/studio/kit.js?v=20261230-components"></script>
+    <link th:replace="~{fragments/workspace :: baseStyle}">
+    <script th:replace="~{fragments/workspace :: kit}"></script>
     <script src="/js/chat/message-view.js?v=20270102-links2"></script>
     <script src="/js/chat/resources.js?v=20261221-links"></script>
     <script src="/js/studio/social.js?v=20261229-parity"></script>
-    <script src="/js/chat/sender.js?v=20261230-modules"></script>
+    <script src="/js/chat/sender.js?v=20270102-upload"></script>
     <script type="module" src="/js/chat/room-tools.mjs?v=20270102-links"></script>
-    <script defer src="/js/chat/chat.js?v=20270102-history"></script>
+    <script defer src="/js/chat/chat.js?v=20270102-refactor"></script>
     <script defer src="/js/chat/organize.js?v=20270102-shortcuts"></script>
     <script src="/js/common/push-preference.js?v=20261230-components"></script>
     <script defer src="/js/chat/search.js?v=20261230-modules"></script>
     <script src="/js/common/ringtone.js?v=20261216"></script>
-    <script src="/js/chat/call-media.js?v=20261230-refactor"></script>
+    <script src="/js/chat/call-media.js?v=20270102-refactor"></script>
     <script src="/js/chat/screen-share.js"></script>
     <script src="/js/common/rtc.js?v=20261230-rtc"></script>
-    <script defer src="/js/chat/audio-call.js?v=20261230-refactor"></script>
+    <script defer src="/js/chat/audio-call.js?v=20270102-refactor"></script>
 </body>
 </html>

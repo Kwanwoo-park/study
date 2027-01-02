@@ -52,9 +52,9 @@
 
   <section id="accountPageBody" class="account-page-body"></section>
 </main>
-<script src="/js/common/format.js?v=20261216"></script>
-<script src="/js/account/format.js?v=20261216-format"></script>
-<script src="/js/account/moves.js?v=20261230-modules"></script>
-<script src="/js/account/page.js?v=20261230-refactor"></script>
+<script th:replace="~{fragments/account :: formats}"></script>
+<script th:replace="~{fragments/account :: moves}"></script>
+<script src="/js/account/cards.js?v=20270102"></script>
+<script src="/js/account/page.js?v=20270102"></script>
 </body>
 </html>

@@ -54,12 +54,12 @@
     </th:block>
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <template th:replace="~{fragments/member-list :: row}"></template>
-    <script src="/js/common/image-swipe.js?v=20261230-swipe"></script>
-    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-    <script src="/js/studio/kit.js?v=20261230-components"></script>
+    <script th:replace="~{fragments/common :: imageSwipe}"></script>
+    <link th:replace="~{fragments/workspace :: baseStyle}">
+    <script th:replace="~{fragments/workspace :: kit}"></script>
     <script src="/js/studio/social.js?v=20261222-reactions"></script>
-    <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
-    <script src="/js/common/blocks.js?v=20261230-refactor"></script>
+    <link th:replace="~{fragments/workspace :: blockStyle}">
+    <script th:replace="~{fragments/workspace :: blocks}"></script>
 </th:block>
 <th:block th:fragment="editor">
     <link rel="stylesheet" href="/css/board/photos.css?v=20261230-board-media">
@@ -77,6 +77,6 @@
             </div>
         </dialog>
     </template>
-    <script src="/js/common/image-upload.js?v=20261230-board-media"></script>
+    <script th:replace="~{fragments/common :: imageUpload}"></script>
 </th:block>
 </html>

@@ -137,11 +137,7 @@ function createChatSender({roomId, censoredMessage, connected, sendFrame, onRece
         try {
             const files = await ImageUpload.snapshotFiles(selectedFiles.slice(0, MAX_IMAGES));
             input.value = '';
-            const response = await StudyClient.request(`/api/chat/sendImage?roomId=${encodeURIComponent(roomId)}`, {
-                method: 'POST',
-                body: ImageUpload.buildFormData(files),
-                credentials: "include",
-            });
+            const response = await ImageUpload.send(`/api/chat/sendImage?roomId=${encodeURIComponent(roomId)}`, files);
             const json = await response.json();
             if (response.ok && json['result'] > 0) {
                 pending = {id: json.messageId, type: 'IMAGE', roomId};

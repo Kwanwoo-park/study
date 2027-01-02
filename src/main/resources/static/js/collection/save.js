@@ -246,12 +246,7 @@ async function fnImgSave() {
 async function uploadCollectionImage(file) {
     if (uploadedCollectionImages.has(file)) return uploadedCollectionImages.get(file);
     try {
-        const response = await StudyClient.request(`/api/collection/save/img`, {
-            method: 'POST',
-            body: ImageUpload.buildFormData([file]),
-            credentials: "include",
-        });
-
+        const response = await ImageUpload.send('/api/collection/save/img', [file]);
         const json = await response.json();
 
         if (!response.ok || !(json.result > 0) || !json.imgSrc) {

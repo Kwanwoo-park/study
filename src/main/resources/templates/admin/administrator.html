@@ -54,11 +54,11 @@
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
 <script th:replace="~{fragments/common :: commonScript}"></script>
 <th:block th:if="${adminTab == 'operations'}">
-  <script src="/js/studio/kit.js?v=20261230-components"></script>
+  <script th:replace="~{fragments/workspace :: kit}"></script>
   <script type="module" src="/js/admin/operations.mjs?v=20270102"></script>
 </th:block>
 <th:block th:if="${adminTab == 'dashboard'}">
-  <script src="/js/common/format.js?v=20261216"></script>
+  <script th:replace="~{fragments/common :: formatScript}"></script>
   <script src="/js/admin/system-details.js?v=20261230-process-cpu"></script>
   <script src="/js/admin/system-status.js?v=20261230-process-cpu"></script>
   <script src="/js/report/format.js?v=20261224-studio"></script>

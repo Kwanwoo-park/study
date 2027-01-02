@@ -11,7 +11,7 @@
 <th:block th:fragment="listScripts">
     <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
     <th:block th:fragment="formats">
-        <script src="/js/common/format.js?v=20261216"></script>
+        <script th:replace="~{fragments/common :: formatScript}"></script>
         <script th:fragment="formatScript" src="/js/report/format.js?v=20261224-studio"></script>
     </th:block>
 </th:block>

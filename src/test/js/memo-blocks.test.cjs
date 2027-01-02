@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
+const {withEditorScripts} = require('./template-fixture.cjs');
 
 class Element extends EventTarget {
     children = [];
@@ -39,7 +40,7 @@ function open(value, studio = false) {
         ResizeObserver: class { observe() {} }});
     page.window = page;
     const view = studio ? 'studio/index.html' : 'memo/memos.html';
-    const template = readFileSync(join(__dirname, '../../main/resources/templates', view), 'utf8');
+    const template = withEditorScripts(readFileSync(join(__dirname, '../../main/resources/templates', view), 'utf8'));
     const scripts = template.matchAll(/src="\/js\/(studio\/kit|memo\/block-[\w-]+|common\/blocks)\.js/g);
     for (const file of ['core/ui', ...Array.from(scripts, match => match[1])]) {
         vm.runInContext(readFileSync(join(__dirname, '../../main/resources/static/js', file + '.js'), 'utf8'), page);

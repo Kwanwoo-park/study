@@ -31,9 +31,7 @@ const callAlerts = notificationTitleOnly ? null : createCallAlerts({
 });
 let loadingVisibility = false;
 let unreadTitlePrefix = '';
-let unreadRequest = 0;
-let unreadTimer = null;
-let unreadDirty = false;
+const unreadUpdates = createUnreadUpdates();
 const readWatermarks = new Map();
 const latestNotifications = new Map();
 
@@ -102,23 +100,26 @@ function fnHandleReadEvent(read) {
     fnQueueUnreadDot();
 }
 
-function initNotificationUi() {
+function bindMemberNavigation() {
     const nav = document.querySelector('.navi');
-    if (nav) {
-        nav.addEventListener('click', followNavLink);
-        const links = nav.querySelectorAll('a[data-nav-replace]');
-        function markPage() {
-            const record = currentRecord();
-            const currentPath = location.pathname === '/collection' ? '/studio' : location.pathname;
-            for (const link of links) {
-                const active = record ? link.hasAttribute('data-records-open')
-                    : link.pathname === currentPath && (!link.search || link.search === location.search);
-                markCurrentLink(link, active);
-            }
+    if (!nav) return;
+    const links = nav.querySelectorAll('a[data-nav-replace]');
+    function markPage() {
+        const record = currentRecord();
+        const currentPath = location.pathname === '/collection' ? '/studio' : location.pathname;
+        for (const link of links) {
+            const active = record ? link.hasAttribute('data-records-open')
+                : link.pathname === currentPath && (!link.search || link.search === location.search);
+            markCurrentLink(link, active);
         }
-        markPage();
-        if (location.pathname === '/studio') window.addEventListener('hashchange', markPage);
     }
+    nav.addEventListener('click', followNavLink);
+    markPage();
+    if (location.pathname === '/studio') window.addEventListener('hashchange', markPage);
+}
+
+function initNotificationUi() {
+    bindMemberNavigation();
     fnInitSettingsMenu();
 
     const notificationBanner = fnEnsureBanner();
@@ -233,10 +234,7 @@ function startNotificationFeed() {
     return () => {
         closed = true;
         if (retryTimer) clearTimeout(retryTimer);
-        if (unreadTimer !== null) clearTimeout(unreadTimer);
-        unreadTimer = null;
-        unreadDirty = false;
-        unreadRequest++;
+        unreadUpdates.cancel();
         if (state) state.hidden = true;
         stream?.close();
     };
@@ -327,6 +325,20 @@ function bindMobileLinks(settings, shortcuts, mobile, close) {
     else mobile.addListener(layout);
 }
 
+function bindRecordsMenu() {
+    const menu = document.getElementById('records-menu');
+    document.querySelector('.record-open')?.addEventListener('click', openRecordsMenu);
+    // A record link can change only the hash, leaving the current dialog mounted.
+    menu?.addEventListener('click', event => {
+        if (event.defaultPrevented) return;
+        if (event.target.closest('a[href]') ||
+            (event.target === menu && event.clientX < menu.getBoundingClientRect().left)) {
+            menu.close();
+        }
+    });
+    return menu;
+}
+
 function fnInitSettingsMenu() {
     const settings = document.querySelector('.nav-settings');
     const toggle = document.getElementById('navSettingsToggle');
@@ -334,7 +346,7 @@ function fnInitSettingsMenu() {
     if (!settings || !toggle || !menu) return;
 
     const shortcuts = document.getElementById('navMoreLinks');
-    const recordsMenu = document.getElementById('records-menu');
+    const recordsMenu = bindRecordsMenu();
     const preferences = document.getElementById('navPreferencesOpen');
     const back = document.getElementById('navPreferencesBack');
     const mobile = window.matchMedia?.('(max-width: 840px)');
@@ -346,15 +358,6 @@ function fnInitSettingsMenu() {
         menu.classList.remove('show-preferences');
     }
 
-    document.querySelector('.record-open')?.addEventListener('click', openRecordsMenu);
-    // A record link can change only the hash, leaving the current dialog mounted.
-    recordsMenu?.addEventListener('click', event => {
-        if (event.defaultPrevented) return;
-        if (event.target.closest('a[href]') ||
-            (event.target === recordsMenu && event.clientX < recordsMenu.getBoundingClientRect().left)) {
-            recordsMenu.close();
-        }
-    });
     window.addEventListener('pagehide', () => {
         if (recordsMenu?.open) recordsMenu.close();
         if (settings.classList.contains('open')) close();
@@ -429,28 +432,51 @@ function fnSetUnreadDot(unreadCount) {
 
 // SSE can replay up to 100 cached notifications on connect. Group their count reads,
 // and queue just one follow-up if another change arrives while a read is in flight.
-function fnQueueUnreadDot() {
-    unreadRequest++;
-    unreadDirty = true;
-    if (unreadTimer !== null) return;
-    const timer = setTimeout(async () => {
-        unreadDirty = false;
-        await fnUpdateUnreadDot();
-        if (unreadTimer !== timer) return;
-        unreadTimer = null;
-        if (unreadDirty) fnQueueUnreadDot();
-    }, 500);
-    unreadTimer = timer;
+function createUnreadUpdates() {
+    let revision = 0;
+    let timer = null;
+    let dirty = false;
+
+    async function refresh() {
+        const request = ++revision;
+        try {
+            const data = await readJson('/api/notification/count/unread');
+            if (request === revision && data.result > 0) fnSetUnreadDot(data.count);
+        } catch (error) {
+            console.error('읽지 않은 알림 수 조회 오류:', error);
+        }
+    }
+
+    function queue() {
+        revision++;
+        dirty = true;
+        if (timer !== null) return;
+        const current = setTimeout(async () => {
+            dirty = false;
+            await refresh();
+            if (timer !== current) return;
+            timer = null;
+            if (dirty) queue();
+        }, 500);
+        timer = current;
+    }
+
+    function cancel() {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        dirty = false;
+        revision++;
+    }
+
+    return {queue, refresh, cancel};
 }
 
-async function fnUpdateUnreadDot() {
-    const request = ++unreadRequest;
-    try {
-        const data = await readJson('/api/notification/count/unread');
-        if (request === unreadRequest && data.result > 0) fnSetUnreadDot(data.count);
-    } catch (error) {
-        console.error('읽지 않은 알림 수 조회 오류:', error);
-    }
+function fnQueueUnreadDot() {
+    unreadUpdates.queue();
+}
+
+function fnUpdateUnreadDot() {
+    return unreadUpdates.refresh();
 }
 
 async function fnChangeNotification(path, method, headers) {

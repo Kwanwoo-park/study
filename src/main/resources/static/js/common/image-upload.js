@@ -75,6 +75,11 @@
         return formData;
     }
 
+    // Preserve the raw response so each screen can handle its own error codes and receipts.
+    function send(url, files, method = 'POST') {
+        return StudyClient.request(url, {method, credentials: 'include', body: buildFormData(files)});
+    }
+
     function createPreview() {
         let url;
 
@@ -137,5 +142,5 @@
         return {load, save};
     }
 
-    global.ImageUpload = Object.freeze({ snapshotFiles, boardFiles, buildFormData, createPreview, singleImage });
+    global.ImageUpload = Object.freeze({ snapshotFiles, boardFiles, buildFormData, send, createPreview, singleImage });
 })(window);

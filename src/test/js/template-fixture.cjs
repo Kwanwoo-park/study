@@ -111,4 +111,11 @@ function installTemplates(document) {
     document.getElementById = id => templates.get(id) ?? original?.(id) ?? null;
 }
 
-module.exports = {installTemplates, TemplateElement};
+// Keep both editor fixtures in the same script order as the shared Thymeleaf block.
+function withEditorScripts(html) {
+    const source = readFileSync(join(__dirname, '../../main/resources/templates/fragments/workspace.html'), 'utf8');
+    const editor = source.match(/th:fragment="editorScripts">([\s\S]*?)<\/th:block>/)[1];
+    return html.replace('<th:block th:replace="~{fragments/workspace :: editorScripts}"></th:block>', editor);
+}
+
+module.exports = {installTemplates, TemplateElement, withEditorScripts};

@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <th:block th:replace="~{fragments/common :: pageHead('후원 · 더치페이')}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/member :: page('후원 · 더치페이', ~{::head}, ~{::body})}">
+<head th:remove="tag">
     <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
     <link rel="stylesheet" href="/css/account/payments.css?v=20270102-menu">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<body th:remove="tag">
 <main class="container tools-page payment-page">
     <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
     <header class="tools-heading">
@@ -36,8 +35,7 @@
     <dialog th:replace="~{fragments/page-tools :: drawer('결제 메뉴')}"></dialog>
 </main>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-<script src="/js/account/moves.js?v=20261230-modules"></script>
+<script th:replace="~{fragments/account :: moves}"></script>
 <script src="/js/account/payments.js?v=20270102-menu"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

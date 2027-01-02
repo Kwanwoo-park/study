@@ -1,65 +1,45 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/chat-directory :: page(true, '채팅방 목록', ~{::link}, ~{::body})}">
 <head>
-  <th:block th:replace="~{fragments/common :: pageHead('채팅방 목록 · Kwanwoo Study')}"></th:block>
-  <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
-  <link rel="stylesheet" href="/css/chat/admin-list.css?v=20270102">
-  <link rel="stylesheet" href="/css/chat/client-tools.css?v=20270102">
+    <link rel="stylesheet" href="/css/chat/admin-list.css?v=20270102">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
-<main class="container admin-chat-list tools-page">
-  <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
-  <header class="tools-heading">
-    <h1 id="admin-chat-list-title" class="simple-page-title">채팅방 목록</h1>
-    <button th:replace="~{fragments/page-tools :: opener('모아보기')}"></button>
-  </header>
-  <div class="tools-layout">
-    <div class="tools-main tools-card">
-      <th:block th:replace="~{fragments/chat-directory :: unavailable}"></th:block>
-      <form method="get" action="/chat/chatList" class="d-flex mb-3">
-        <input class="form-control" type="search" name="query" maxlength="100" aria-label="방 이름 또는 방 ID" placeholder="방 이름 또는 방 ID" th:value="${query}">
-        <button class="btn btn-primary text-nowrap" type="submit">검색</button>
-        <a th:if="${!#strings.isEmpty(query)}" class="btn btn-outline-secondary text-nowrap" href="/chat/chatList">초기화</a>
-      </form>
-      <div class="admin-chat-table-scroll" role="region" aria-labelledby="admin-chat-list-title" tabindex="0">
-        <table class="table table-striped table-horizontal table-bordered">
-          <thead class="thead-strong">
-          <tr>
-            <th scope="col" width="20%">방 번호</th>
-            <th scope="col" width="50%">방 이름</th>
-            <th scope="col" width="30%">참여 인원</th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr th:each="room,index : ${roomList}">
-            <td>
-              <span th:text="${offset + index.index + 1}"></span>
-            </td>
-            <td>
-              <a th:href="@{chatRoom(roomId=${room.roomId})}"
-                 th:text="${room.name}"></a>
-            </td>
-            <td>
-              <span th:text="${room.participantCount}"></span>
-            </td>
-          </tr>
-          </tbody>
-        </table>
-      </div>
-      <p th:if="${#lists.isEmpty(roomList)}" class="text-center">표시할 채팅방이 없습니다.</p>
-      <nav class="d-flex justify-content-center align-items-center" aria-label="채팅방 목록 페이지" th:if="${page > 0 or hasNext}">
-        <a th:if="${page > 0}" th:href="@{/chat/chatList(query=${query},page=${page - 1})}">이전</a>
-        <span th:text="|${page + 1}페이지|"></span>
-        <a th:if="${hasNext}" th:href="@{/chat/chatList(query=${query},page=${page + 1})}">다음</a>
-      </nav>
+<body th:remove="tag">
+    <form method="get" action="/chat/chatList" class="d-flex mb-3">
+      <input class="form-control" type="search" name="query" maxlength="100" aria-label="방 이름 또는 방 ID" placeholder="방 이름 또는 방 ID" th:value="${query}">
+      <button class="btn btn-primary text-nowrap" type="submit">검색</button>
+      <a th:if="${!#strings.isEmpty(query)}" class="btn btn-outline-secondary text-nowrap" href="/chat/chatList">초기화</a>
+    </form>
+    <div class="admin-chat-table-scroll" role="region" aria-labelledby="admin-chat-list-title" tabindex="0">
+      <table class="table table-striped table-horizontal table-bordered">
+        <thead class="thead-strong">
+        <tr>
+          <th scope="col" width="20%">방 번호</th>
+          <th scope="col" width="50%">방 이름</th>
+          <th scope="col" width="30%">참여 인원</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="room,index : ${roomList}">
+          <td>
+            <span th:text="${offset + index.index + 1}"></span>
+          </td>
+          <td>
+            <a th:href="@{chatRoom(roomId=${room.roomId})}"
+               th:text="${room.name}"></a>
+          </td>
+          <td>
+            <span th:text="${room.participantCount}"></span>
+          </td>
+        </tr>
+        </tbody>
+      </table>
     </div>
-    <aside th:replace="~{fragments/chat-directory :: tools(true)}"></aside>
-  </div>
-  <dialog th:replace="~{fragments/page-tools :: drawer('채팅 도구')}"></dialog>
-</main>
-<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script th:replace="~{fragments/common :: commonScript}"></script>
-<script src="/js/chat/admin-call.js?v=20261230-components"></script>
+    <p th:if="${#lists.isEmpty(roomList)}" class="text-center">표시할 채팅방이 없습니다.</p>
+    <nav class="d-flex justify-content-center align-items-center" aria-label="채팅방 목록 페이지" th:if="${page > 0 or hasNext}">
+      <a th:if="${page > 0}" th:href="@{/chat/chatList(query=${query},page=${page - 1})}">이전</a>
+      <span th:text="|${page + 1}페이지|"></span>
+      <a th:if="${hasNext}" th:href="@{/chat/chatList(query=${query},page=${page + 1})}">다음</a>
+    </nav>
 </body>
 </html>

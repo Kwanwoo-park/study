@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <th:block th:replace="~{fragments/common :: pageHead('통합 검색 · Kwanwoo Study')}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/member :: page('통합 검색 · Kwanwoo Study', ~{::head}, ~{::body})}">
+<head th:remove="tag">
     <th:block th:replace="~{fragments/page-tools :: assets}"></th:block>
     <link rel="stylesheet" href="/css/search.css?v=20270102">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-    <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<body th:remove="tag">
     <main class="container search-page tools-page">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <header class="tools-heading">
@@ -85,6 +84,5 @@
     <script src="/js/search/suggestions.js?v=20261230-components"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
     <script src="/js/search/history.js?v=20261230-components" defer></script>
-    <th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

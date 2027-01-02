@@ -1,13 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <th:block th:replace="~{fragments/common :: pageHead('게시글 작성')}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/member :: page('게시글 작성', ~{::head}, ~{::body})}">
+<head th:remove="tag">
     <link rel="stylesheet" href="/css/board/write.css?v=20261230-board-media">
-    <link rel="stylesheet" href="/css/studio/base.css?v=20261221-grove">
-    <link rel="stylesheet" href="/css/common/blocks.css?v=20261224-studio">
+    <link th:replace="~{fragments/workspace :: baseStyle}">
+    <link th:replace="~{fragments/workspace :: blockStyle}">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-    <th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<body th:remove="tag">
     <main class="container board-composer">
         <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
         <h1 class="simple-page-title">게시글 작성</h1>
@@ -69,14 +68,12 @@
     </main>
     <!--부트스트랩 js, jquery 추가-->
 	<th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-    <script src="/js/common/image-swipe.js?v=20261230-swipe"></script>
-    <script src="/js/common/image-upload.js?v=20261230-board-media"></script>
-    <script src="/js/common/text-draft.js?v=20261230-board-media"></script>
+    <script th:replace="~{fragments/common :: imageSwipe}"></script>
+    <th:block th:replace="~{fragments/common :: draftScripts}"></th:block>
     <script src="/js/board/payment.js?v=20261230-components"></script>
 	<script src="/js/board/write.js?v=20261230-refactor"></script>
 	<script th:replace="~{fragments/common :: commonScript}"></script>
-<script src="/js/studio/kit.js?v=20261230-components"></script>
-<script src="/js/common/blocks.js?v=20261230-refactor"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
+<script th:replace="~{fragments/workspace :: kit}"></script>
+<script th:replace="~{fragments/workspace :: blocks}"></script>
 </body>
 </html>

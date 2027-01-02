@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <th:block th:replace="~{fragments/common :: pageHead('할 일 · 내 작업실')}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/member :: page('할 일 · 내 작업실', ~{::head}, ~{::body})}">
+<head th:remove="tag">
     <th:block th:replace="~{fragments/workspace :: styles}"></th:block>
     <link rel="stylesheet" href="/css/todo/list.css?v=20270102-menu">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<body th:remove="tag">
 <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
 <main id="todoPage" class="studio-main" th:insert="~{fragments/workspace :: planner('tasks', ~{::workspaceBody})}">
     <div th:fragment="workspaceBody" class="tools-main">
@@ -104,10 +103,9 @@
         <noscript>할 일 목록을 사용하려면 JavaScript를 활성화해 주세요.</noscript>
     </div>
 </main>
-<script src="/js/studio/kit.js?v=20261230-components"></script>
+<script th:replace="~{fragments/workspace :: kit}"></script>
 <script src="/js/todo/list.js?v=20261230-refactor"></script>
 <script src="/js/todo/workspace.js?v=20261222"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

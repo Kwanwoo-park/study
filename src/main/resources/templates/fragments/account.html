@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="formats">
+  <script th:replace="~{fragments/common :: formatScript}"></script>
+  <script src="/js/account/format.js?v=20261216-format"></script>
+</th:block>
+<script th:fragment="moves" src="/js/account/moves.js?v=20261230-modules"></script>
+</body>
+</html>

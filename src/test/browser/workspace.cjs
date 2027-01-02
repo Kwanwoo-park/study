@@ -236,7 +236,8 @@ function fixtureServer() {
     const scripts = html => html.match(/<script\b[^>]*\bsrc="\/js\/[^"]+"[^>]*><\/script>/g).join('\n');
     const core = read('templates/fragments/common.html').match(/th:fragment="clientScripts">([\s\S]*?)<\/th:block>/)[1]
         .replaceAll('@studyVersion@','99');
-    const studio = page('<main id="workspace"></main>' + scripts(core) + scripts(read('templates/studio/index.html')));
+    const {withEditorScripts} = require('../js/template-fixture.cjs');
+    const studio = page('<main id="workspace"></main>' + scripts(core) + scripts(withEditorScripts(read('templates/studio/index.html'))));
     const chat = page(scripts(core) + '<style>' + read('static/css/chat/chat.css') + '</style>'
         + '<button class="tools-open" hidden></button><aside class="tools-side"><div class="tools-panel"><input></div></aside>'
         + '<dialog id="tools-drawer"><button data-tools-dismiss></button></dialog><script src="/js/common/page-tools.js"></script>'

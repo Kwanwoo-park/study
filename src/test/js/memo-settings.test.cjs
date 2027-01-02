@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const {randomUUID} = require('node:crypto');
-const script = ['core/client.js', 'memo/memos.js'].map(file =>
+const script = ['core/client.js', 'memo/api.js', 'memo/memos.js'].map(file =>
     readFileSync(join(__dirname, '../../main/resources/static/js', file), 'utf8')).join('\n');
 const draftScript = readFileSync(join(__dirname, '../../main/resources/static/js/memo/drafts.js'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));

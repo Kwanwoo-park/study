@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <th:block th:replace="~{fragments/common :: pageHead('소장본 · 내 작업실')}"></th:block>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/member :: page('소장본 · 내 작업실', ~{::head}, ~{::body})}">
+<head th:remove="tag">
     <th:block th:replace="~{fragments/workspace :: styles}"></th:block>
     <link rel="stylesheet" href="/css/collection/save.css?v=20270102-menu">
 </head>
-<body th:classappend="${isMobile} ? 'mobile-view' : ''">
-<th:block th:replace="~{fragments/member-navigation :: menu(${email}, ${profile})}"></th:block>
+<body th:remove="tag">
 <th:block th:replace="~{fragments/common :: notificationBanner}"></th:block>
 <main class="studio-main" th:insert="~{fragments/workspace :: planner('folders', ~{::workspaceBody})}">
     <div th:fragment="workspaceBody" class="tools-main">
@@ -65,9 +64,8 @@
     </div>
 </dialog>
 <th:block th:replace="~{fragments/common :: bootstrapScripts}"></th:block>
-<script src="/js/common/image-upload.js?v=20261230-board-media"></script>
-<script src="/js/collection/save.js?v=20261230-workspace"></script>
+<script th:replace="~{fragments/common :: imageUpload}"></script>
+<script src="/js/collection/save.js?v=20270102-upload"></script>
 <script th:replace="~{fragments/common :: commonScript}"></script>
-<th:block th:replace="~{fragments/common :: pageFooter}"></th:block>
 </body>
 </html>

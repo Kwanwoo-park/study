@@ -103,7 +103,7 @@
     <th:block th:replace="~{fragments/board-feed :: interactions(withFollow=false)}"></th:block>
     <script th:replace="~{fragments/board-feed :: editor}"></script>
     <script th:if="${board.locked}" src="/js/board/payment.js?v=20261230-components"></script>
-    <script type="module" src="/js/board/view.mjs?v=20261230-board-media"></script>
+    <script type="module" src="/js/board/view.mjs?v=20270102-upload"></script>
     <script th:replace="~{fragments/common :: commonScript}"></script>
     <script id="board-images" type="application/json" th:if="${!board.locked and !boardImages.isEmpty()}"
             th:inline="javascript">[[${boardImages}]]</script>
