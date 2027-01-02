@@ -4,12 +4,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
-import org.springframework.messaging.simp.SimpMessageType;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.web.util.UriComponentsBuilder;
 import spring.study.chat.client.CallLedger;
+import spring.study.chat.component.AudioCallDelivery;
 import spring.study.chat.domain.AudioCall;
 import spring.study.chat.domain.AudioCallMutation;
 import spring.study.chat.domain.AudioCallParticipant;
@@ -29,8 +26,6 @@ import spring.study.common.exception.BusinessStateException;
 import spring.study.common.web.ApiResponses;
 import spring.study.member.entity.Member;
 import spring.study.member.service.MemberService;
-import spring.study.notification.entity.Group;
-import spring.study.notification.service.NotificationService;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,11 +36,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
+@RequiredArgsConstructor
 public class AudioCallApiFacade {
-    private static final String AUDIO_QUEUE = "/queue/audio-call";
-
     private static final Set<AudioCallSignalType> SERVER_EVENTS = Set.of(
             AudioCallSignalType.DISCONNECTED, AudioCallSignalType.ADMIN_TERMINATED,
             AudioCallSignalType.RESUMED, AudioCallSignalType.ACCEPTED,
@@ -58,8 +51,7 @@ public class AudioCallApiFacade {
     private final ChatRoomService roomService;
     private final ChatRoomMemberService roomMemberService;
     private final IceServerService iceServerService;
-    private final SimpMessagingTemplate messagingTemplate;
-    private final NotificationService notificationService;
+    private final AudioCallDelivery delivery;
 
     public void signal(String email, String sessionId, AudioCallSignalRequest signal) {
         try {
@@ -71,7 +63,7 @@ public class AudioCallApiFacade {
                 handleSignal(signaling.requireCall(signal, email), email, sessionId, signal);
             }
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            forward(email, sessionId, AudioCallSignalResponse.error(signal, exception.getMessage()));
+            delivery.forward(email, sessionId, AudioCallSignalResponse.error(signal, exception.getMessage()));
         }
     }
 
@@ -85,7 +77,7 @@ public class AudioCallApiFacade {
             case HANGUP -> hangup(call, email, sessionId);
             case RESUME -> {
                 AudioCall resumed = signaling.resume(call, email, sessionId, signal.resumeKey());
-                forward(email, sessionId, AudioCallSignalResponse.resumed(resumed));
+                delivery.forward(email, sessionId, AudioCallSignalResponse.resumed(resumed));
                 if (ledger != null) ledger.refresh(call, memberService.findMember(email), true);
             }
             case KEEP_ALIVE -> {
@@ -100,7 +92,7 @@ public class AudioCallApiFacade {
         if (!call.ownsSession(email, sessionId) || state == null || !state.matches("[01]{3}")) {
             throw new IllegalArgumentException("미디어 상태 오류");
         }
-        sendToJoined(call, email, AudioCallSignalResponse.media(call, email, state));
+        delivery.sendToJoined(call, email, AudioCallSignalResponse.media(call, email, state));
     }
 
     public void handleDisconnect(String memberEmail, String sessionId) {
@@ -128,8 +120,7 @@ public class AudioCallApiFacade {
         AudioCall call = signaling.forceTerminate(callId);
         recordDeparture(call, null, true, "ENDED");
 
-        closeCallAlerts(call);
-        sendToAvailable(call, null, AudioCallSignalResponse.adminTerminated(call));
+        delivery.end(call, call, null, AudioCallSignalResponse.adminTerminated(call));
     }
 
     public ResponseEntity<?> forceEndAsAdmin(String callId) {
@@ -206,11 +197,7 @@ public class AudioCallApiFacade {
             throw new IllegalStateException("통화를 시작할 수 없습니다.");
         }
 
-        AudioCallSignalResponse incoming = AudioCallSignalResponse.incoming(call);
-        for (AudioCallParticipant participant : call.invitedParticipants()) {
-            forward(participant.email(), null, incoming);
-        }
-        notifyInvitees(call, receivers, call.initiatorName());
+        delivery.invite(call, receivers);
     }
 
     private List<Member> availableReceivers(Member sender, ChatRoom room) {
@@ -266,15 +253,15 @@ public class AudioCallApiFacade {
 
         AudioCall updated = signaling.enter(call, email, session, request.resumeKey(), transfer ? seat.sessionId() : null);
         if (ledger != null) ledger.answer(updated, member, transfer);
-        closeCallAlert(call, email);
+        delivery.closeCallAlert(call, email);
 
         if (transfer) {
-            forward(email, seat.sessionId(), AudioCallSignalResponse.participantEvent(
+            delivery.forward(email, seat.sessionId(), AudioCallSignalResponse.participantEvent(
                     call, AudioCallSignalType.TRANSFERRED, email, member.displayName()));
         }
-        forward(email, session, AudioCallSignalResponse.accepted(updated));
+        delivery.forward(email, session, AudioCallSignalResponse.accepted(updated));
         AudioCallSignalType event = transfer ? AudioCallSignalType.REPLACED : AudioCallSignalType.REJOIN;
-        sendToJoined(updated, email, AudioCallSignalResponse.participantEvent(updated, event, email, member.displayName()));
+        delivery.sendToJoined(updated, email, AudioCallSignalResponse.participantEvent(updated, event, email, member.displayName()));
     }
 
     private void accept(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
@@ -282,29 +269,29 @@ public class AudioCallApiFacade {
             throw new IllegalArgumentException("채팅방을 새로고침한 뒤 통화를 받아 주세요.");
 
         AudioCall updated = signaling.accept(call, senderEmail, sessionId, request.resumeKey());
-        closeCallAlert(call, senderEmail);
+        delivery.closeCallAlert(call, senderEmail);
 
         if (ledger != null) ledger.answer(updated, memberService.findMember(senderEmail), false);
         AudioCallSignalResponse accepted = AudioCallSignalResponse.from(request, updated, senderEmail);
-        sendToJoined(updated, senderEmail, accepted);
-        forward(senderEmail, sessionId, AudioCallSignalResponse.accepted(updated));
+        delivery.sendToJoined(updated, senderEmail, accepted);
+        delivery.forward(senderEmail, sessionId, AudioCallSignalResponse.accepted(updated));
     }
 
     private void reject(AudioCall call, String senderEmail) {
         AudioCallMutation result = signaling.reject(call, senderEmail);
         recordDeparture(call, senderEmail, result.callEnded(), "REJECTED");
-        closeCallAlert(call, senderEmail);
+        delivery.closeCallAlert(call, senderEmail);
 
         AudioCallSignalType type = result.callEnded()
                 ? AudioCallSignalType.REJECT
                 : AudioCallSignalType.PARTICIPANT_REJECTED;
         AudioCallSignalResponse response = AudioCallSignalResponse.participantEvent(call, type, senderEmail, call.nameOf(senderEmail));
-        sendToJoined(result.call(), senderEmail, response);
+        delivery.sendToJoined(result.call(), senderEmail, response);
     }
 
     private void forwardPeerSignal(AudioCall call, String senderEmail, String sessionId, AudioCallSignalRequest request) {
         AudioCallParticipant target = signaling.requireTargetPeer(call, senderEmail, sessionId, request.targetEmail());
-        forward(target.email(), target.sessionId(), AudioCallSignalResponse.from(request, call, senderEmail));
+        delivery.forward(target.email(), target.sessionId(), AudioCallSignalResponse.from(request, call, senderEmail));
     }
 
     private void hangup(AudioCall call, String senderEmail, String sessionId) {
@@ -329,10 +316,9 @@ public class AudioCallApiFacade {
     private void notifyDeparture(AudioCall call, AudioCallMutation result, String senderEmail,
                                  AudioCallSignalResponse response) {
         if (result.callEnded()) {
-            closeCallAlerts(call);
-            sendToAvailable(result.call(), senderEmail, response);
+            delivery.end(call, result.call(), senderEmail, response);
         } else {
-            sendToJoined(result.call(), senderEmail, response);
+            delivery.sendToJoined(result.call(), senderEmail, response);
         }
     }
 
@@ -347,45 +333,6 @@ public class AudioCallApiFacade {
         }
     }
 
-    private void notifyInvitees(AudioCall call, List<Member> receiverList, String callerName) {
-        Member errorReceiver = null;
-        try {
-            for (Member receiver : receiverList) {
-                errorReceiver = receiver;
-                notificationService.createNotification(
-                        receiver,
-                        callerName + (call.video() ? "님이 영상 통화를 요청했습니다." : "님이 그룹 음성 통화를 요청했습니다."),
-                        Group.CALL,
-                        callNotificationUrl(call)
-                );
-            }
-        } catch (RuntimeException exception) {
-            log.warn("통화 수신 알림 저장 실패: callId={}, receiver={}", call.callId(), errorReceiver.getEmail(), exception);
-        }
-    }
-
-    private void closeCallAlert(AudioCall call, String receiverEmail) {
-        try {
-            Member receiver = memberService.findMember(receiverEmail);
-            notificationService.closeRealtime(receiver, Group.CALL, callNotificationUrl(call));
-        } catch (RuntimeException exception) {
-            log.warn("통화 수신 알림 종료 실패: callId={}, receiver={}", call.callId(), receiverEmail, exception);
-        }
-    }
-
-    private void closeCallAlerts(AudioCall call) {
-        call.invitedParticipants().forEach(participant -> closeCallAlert(call, participant.email()));
-    }
-
-    private String callNotificationUrl(AudioCall call) {
-        return UriComponentsBuilder.fromPath("/chat/chatRoom")
-                .queryParam("roomId", call.roomId())
-                .queryParam("callId", call.callId())
-                .build()
-                .encode()
-                .toUriString();
-    }
-
     private void validateRequest(AudioCallSignalRequest request, String sessionId) {
         if (request == null || request.type() == null || SERVER_EVENTS.contains(request.type())
                 || request.roomId() == null || request.roomId().isBlank()
@@ -394,30 +341,5 @@ public class AudioCallApiFacade {
 
         if (request.type() != AudioCallSignalType.CALL && (request.callId() == null || request.callId().isBlank()))
             throw new IllegalArgumentException("통화 ID가 필요합니다.");
-    }
-
-    private void sendToJoined(AudioCall call, String excludedEmail, AudioCallSignalResponse response) {
-        call.joinedParticipants().stream()
-                .filter(participant -> excludedEmail == null || !excludedEmail.equals(participant.email()))
-                .forEach(participant -> forward(participant.email(), participant.sessionId(), response));
-    }
-
-    private void sendToAvailable(AudioCall call, String excludedEmail, AudioCallSignalResponse response) {
-        call.participants().stream()
-                .filter(AudioCallParticipant::isAvailable)
-                .filter(participant -> excludedEmail == null || !excludedEmail.equals(participant.email()))
-                .forEach(participant -> forward(participant.email(), participant.sessionId(), response));
-    }
-
-    private void forward(String email, String sessionId, AudioCallSignalResponse response) {
-        if (sessionId == null || sessionId.isBlank()) {
-            messagingTemplate.convertAndSendToUser(email, AUDIO_QUEUE, response);
-            return;
-        }
-
-        SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-        headers.setSessionId(sessionId);
-        headers.setLeaveMutable(true);
-        messagingTemplate.convertAndSendToUser(email, AUDIO_QUEUE, response, headers.getMessageHeaders());
     }
 }

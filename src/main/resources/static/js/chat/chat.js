@@ -267,18 +267,33 @@ function onMessageReceived(e) {
         return;
     }
 
-    fnDraw(json)
+    fnDraw(json);
     window.dispatchEvent(new CustomEvent('chat:room-details-change', {detail: {roomId, type: json.type}}));
 }
 
+// The same ordering applies between two live changes and between a change and
+// a history row. Deletion is final, and a late edit cannot roll back a newer one.
+function shouldApplyMessageChange(change, previous) {
+    if (!change || previous?.status === 'DELETED_FOR_ALL') return false;
+    return change.status === 'DELETED_FOR_ALL' || !previous?.updateTime || !change.updateTime
+        || change.updateTime >= previous.updateTime;
+}
+
+function pendingMessageChange(event) {
+    if (event.action === 'DELETED_FOR_ALL') {
+        return {status: 'DELETED_FOR_ALL', message: event.message ?? '', deletedByAdmin: event.deletedByAdmin};
+    }
+    if (event.action === 'UPDATED') {
+        return {message: event.message, edited: true, editedByAdmin: event.editedByAdmin, updateTime: event.updateTime};
+    }
+}
+
 function applyRoomChange(event) {
-    const deleted = event.action === 'DELETED_FOR_ALL';
-    if (event.id && (deleted || event.action === 'UPDATED')) {
+    if (event.id && pendingMessagePages.size) {
+        const change = pendingMessageChange(event);
         for (const changes of pendingMessagePages) {
             if (changes.size > MAX_PAGE_CHANGES) continue;
-            const previous = changes.get(event.id);
-            if (!deleted && (previous?.action === 'DELETED_FOR_ALL' || previous?.updateTime > event.updateTime)) continue;
-            changes.set(event.id, event);
+            if (shouldApplyMessageChange(change, changes.get(event.id))) changes.set(event.id, change);
         }
     }
     messageView.applyEvent(event);
@@ -297,19 +312,10 @@ async function readMessagePage(url) {
             const data = await response.json();
             // On overflow, fetch a fresh snapshot once instead of dropping a deletion.
             if (changes.size > MAX_PAGE_CHANGES) continue;
+            if (!changes.size) return data;
             for (const item of data.message ?? []) {
                 const change = changes.get(item.id);
-                if (!change || item.status === 'DELETED_FOR_ALL') continue;
-                if (change.action === 'DELETED_FOR_ALL') {
-                    item.status = 'DELETED_FOR_ALL';
-                    item.message = change.message ?? '';
-                    item.deletedByAdmin = change.deletedByAdmin;
-                } else if (!item.updateTime || !change.updateTime || change.updateTime >= item.updateTime) {
-                    item.message = change.message;
-                    item.edited = true;
-                    item.editedByAdmin = change.editedByAdmin;
-                    item.updateTime = change.updateTime;
-                }
+                if (shouldApplyMessageChange(change, item)) Object.assign(item, change);
             }
             return data;
         }

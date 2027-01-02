@@ -6,6 +6,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import spring.study.chat.component.AudioCallDelivery;
 import spring.study.chat.domain.AudioCall;
 import spring.study.chat.domain.AudioCallMutation;
 import spring.study.chat.domain.AudioCallParticipant;
@@ -62,7 +63,8 @@ class AudioCallFacadeTest {
     @BeforeEach
     void setUp() {
         facade = new AudioCallApiFacade(new AudioCallSignalingService(callStateStore), memberService,
-                roomService, roomMemberService, mock(IceServerService.class), messagingTemplate, notificationService);
+                roomService, roomMemberService, mock(IceServerService.class),
+                new AudioCallDelivery(memberService, messagingTemplate, notificationService));
         room = ChatRoom.builder().id(1L).roomId("room-1").name("group").count(3L).build();
         caller = member(1L, "caller@test.com", "발신자");
         receiver = member(2L, "receiver@test.com", "수신자");

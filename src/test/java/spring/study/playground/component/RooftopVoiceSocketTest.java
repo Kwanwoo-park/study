@@ -104,6 +104,19 @@ class RooftopVoiceSocketTest {
     }
 
     @Test
+    void voiceOnlyRoomRejectsAdditionalVideoBeforeRelayingToPeer() throws Exception {
+        Visitor caller = enter(1);
+        Visitor peer = enter(2);
+        send(caller, Map.of("type", "voiceJoin", "round", 1));
+        send(peer, Map.of("type", "voiceJoin", "round", 1));
+        send(caller, Map.of("type", "voiceSignal", "round", 1, "to", peer.avatar() + ".1",
+                "kind", "offer", "sdp", "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n"));
+        assertThat(peer.inbox()).isEmpty();
+        assertThat(caller.inbox()).singleElement().satisfies(message ->
+                assertThat(message.path("type").asText()).isEqualTo("voiceError"));
+    }
+
+    @Test
     void voiceSetupTargetsOnePeerAndRetriesAfterRateLimit() throws Exception {
         Visitor caller = enter(1);
         Visitor peer = enter(2);

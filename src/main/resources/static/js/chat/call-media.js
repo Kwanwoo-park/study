@@ -1,10 +1,14 @@
 function callMedia(peers) {
+    function audioConstraints(deviceId) {
+        return deviceId ? {deviceId: {exact: deviceId}} : true;
+    }
+
     async function capture(video, deviceId, listenOnly) {
         if (listenOnly || !navigator.mediaDevices?.getUserMedia) return new MediaStream();
         let stream;
         try {
             stream = await navigator.mediaDevices.getUserMedia({
-                audio: deviceId ? {deviceId: {exact: deviceId}} : true,
+                audio: audioConstraints(deviceId),
                 video: video ? {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}} : false
             });
         } catch {
@@ -15,6 +19,44 @@ function callMedia(peers) {
         if (stream.getAudioTracks().some(live) && (!video || stream.getVideoTracks().some(live))) return stream;
         stream.getTracks().forEach(track => track.stop());
         return new MediaStream();
+    }
+
+    function senders() {
+        return Array.from(peers.values()).flatMap(({connection}) => connection.getSenders());
+    }
+
+    // Permission can complete after hangup or after the original track has ended.
+    async function changeMicrophone(deviceId, currentStream, watchInput) {
+        const stream = currentStream();
+        const previous = stream?.getAudioTracks()[0];
+        if (!deviceId || !navigator.mediaDevices || !previous) return;
+        const input = await navigator.mediaDevices.getUserMedia({audio: audioConstraints(deviceId), video: false});
+        const next = input.getAudioTracks()[0];
+        if (stream !== currentStream() || previous.readyState === 'ended') {
+            next.stop();
+            return;
+        }
+        try {
+            next.enabled = previous.enabled;
+            const microphones = senders().filter(sender => sender.track === previous);
+            stream.removeTrack(previous);
+            stream.addTrack(next);
+            watchInput(stream, next);
+            await Promise.all(microphones.map(sender => sender.replaceTrack(next)));
+        } finally {
+            previous.stop();
+        }
+    }
+
+    // Stop a partial capture without tearing down remote playback or peer connections.
+    function stopCapture(stream) {
+        for (const input of stream.getTracks()) {
+            input.stop();
+            stream.removeTrack(input);
+        }
+        for (const sender of senders()) {
+            if (sender.track) sender.replaceTrack(null).catch(() => {});
+        }
     }
 
     function prepareOffer(connection, video) {
@@ -104,5 +146,8 @@ function callMedia(peers) {
         return true;
     }
 
-    return {capture, prepareOffer, addCandidate, setRemote, connectedCount, measureQuality, close, remove, recover, cancel};
+    return {
+        capture, changeMicrophone, stopCapture, prepareOffer, addCandidate, setRemote,
+        connectedCount, measureQuality, close, remove, recover, cancel,
+    };
 }

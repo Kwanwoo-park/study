@@ -5,6 +5,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 const code = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/chat/call-media.js'), 'utf8');
 
+test('switching microphones keeps mute and releases a late capture after hangup', async () => {
+    const track = () => ({enabled: true, stop() { this.stopped = true; }});
+    const first = track(), second = track(), late = track();
+    first.enabled = false;
+    let stream = {
+        mic: first, getAudioTracks() { return [this.mic]; },
+        removeTrack() { this.mic = null; }, addTrack(input) { this.mic = input; }
+    };
+    const sender = {track: first, async replaceTrack(input) { this.track = input; }};
+    const peers = new Map([['peer', {connection: {getSenders: () => [sender]}}]]);
+    const inputs = [second, late];
+    const navigator = {mediaDevices: {getUserMedia: async () => ({getAudioTracks: () => [inputs.shift()]})}};
+    const media = vm.runInNewContext(code + '\ncallMedia', {navigator})(peers);
+    await media.changeMicrophone('mic', () => stream, (_, input) => assert.equal(input, second));
+    assert.equal(first.stopped, true);
+    assert.equal(second.enabled, false);
+    assert.equal(sender.track, second);
+    const changing = media.changeMicrophone('next', () => stream, assert.fail);
+    stream = null;
+    await changing;
+    assert.equal(late.stopped, true);
+    assert.equal(sender.track, second);
+});
+
 test('recovery coalesces disconnects, ignores stale peers and clears media on hangup', () => {
     let timer, stops = 0, offers = 0, failures = 0, closed = 0;
     const window = {setTimeout(fn) {timer = fn; return 1;}, clearTimeout() {timer = null;}};
