@@ -123,13 +123,22 @@ test('word approval sends the selected risk through reports and rejection clears
         else assert.equal(path, '/api/admin/report/reviewing');
         return response({result: 1, list: []});
     });
+    const status = Object.assign(element('select'), {value: 'RESOLVED', querySelector: () => ({})});
+    const risk = {value: 'MIDDLE'};
+    const riskField = {hidden: true};
+    const removed = [];
     const form = {
         dataset: {reportId: '14', targetType: 'FORBIDDEN_WORD', targetId: '예시'},
-        elements: {status: {value: 'RESOLVED'}, risk: {value: 'MIDDLE'}, reportMemo: {value: ' 메모 '}},
-        querySelector: () => ({})
+        elements: {status, risk, reportMemo: {value: ' 메모 '}},
+        querySelector: key => key === '.word-risk-field' ? riskField : {remove: () => removed.push(key)}
     };
+    app.context.configureDecision(form);
+    assert.deepEqual(removed, ['.report-action-field', '.temporary-suspend-field']);
+    assert.equal(risk.required, true);
     await app.context.processReport(form);
-    form.elements.status.value = 'REJECTED';
+    status.value = 'REJECTED';
+    status.change();
+    assert.equal(risk.required, false);
     await app.context.processReport(form);
     assert.deepEqual(requests, [
         ['/api/admin/report/14', {status: 'RESOLVED', action: 'REGISTER_WORD', risk: 'MIDDLE', reportMemo: '메모'}],
@@ -148,26 +157,4 @@ test('temporary suspension keeps the chosen Korean hour and minute', () => {
     assert.equal(context.reportDecision(form).suspendedUntil, '2030-12-01T11:42:00');
     form.elements.action.value = 'NONE';
     assert.equal(context.reportDecision(form).suspendedUntil, null);
-});
-
-test('word review removes sanction controls and requires a risk only for approval', () => {
-    const {context} = setup('reportProcess', assert.fail);
-    const removed = [];
-    const option = {};
-    const status = {...element('select'), value: 'RESOLVED', querySelector: () => option};
-    const risk = {};
-    const riskField = {hidden: true};
-    context.configureDecision({
-        dataset: {targetType: 'FORBIDDEN_WORD'},
-        elements: {status, risk},
-        querySelector: key => key === '.word-risk-field' ? riskField : {remove: () => removed.push(key)}
-    });
-    assert.deepEqual(removed, ['.report-action-field', '.temporary-suspend-field']);
-    assert.equal(option.textContent, '승인 및 등록');
-    assert.equal(risk.required, true);
-    assert.equal(riskField.hidden, false);
-    status.value = 'REJECTED';
-    status.change();
-    assert.equal(risk.required, false);
-    assert.equal(riskField.hidden, true);
 });

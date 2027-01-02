@@ -183,23 +183,13 @@ class MobileDirectoryTest {
     }
 
     @Test
-    void groupRoomCanBeCreatedWithoutAnExplicitTitle() throws Exception {
+    void untitledGroupRoomReturnsBothThePublicIdAndNumericResult() throws Exception {
         ChatRoom room = ChatRoom.builder().id(42L).roomId("auto").name("").count(1L).build();
         when(auth.getLoginMember()).thenReturn(viewer);
         when(rooms.createRoom("", 1L)).thenReturn(room);
+
         mvc.perform(post("/api/chat/createRoom")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.roomId").value("auto"));
-        verify(membership).save(viewer, room);
-    }
-
-    @Test
-    void createGroupRoomReturnsPublicRoomIdAlongsideNumericResult() throws Exception {
-        ChatRoom room = ChatRoom.builder().id(17L).roomId("4acd2014-cd5c-4212-b691-c1cb083ae558").name("모임").count(1L).build();
-        when(auth.getLoginMember()).thenReturn(viewer);
-        when(rooms.createRoom("모임", 1L)).thenReturn(room);
-
-        mvc.perform(post("/api/chat/createRoom").param("name", "모임")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.result").value(17))
+                .andExpect(jsonPath("$.result").value(42))
                 .andExpect(jsonPath("$.roomId").value(room.getRoomId()));
         verify(membership).save(viewer, room);
     }

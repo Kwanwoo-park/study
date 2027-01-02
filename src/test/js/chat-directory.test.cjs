@@ -4,41 +4,6 @@ const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
 const {withCore} = require('./chat-room-fixture.cjs');
 
-test('filtering and clearing the chat directory leave archived rooms hidden', () => {
-    const filter = new EventTarget();
-    const window = new EventTarget();
-    const rows = ['하늘', '여름 Team', '여름'].map((textContent, index) => {
-        const row = {
-            dataset: {participants: index === 0 ? '하늘 봄 겨울 가을 다섯째' : ''},
-            hidden: index === 2,
-            querySelector: () => ({textContent}),
-            classList: {toggle(name, value) { row.filtered = value; }}
-        };
-        return row;
-    });
-    const document = Object.assign(new EventTarget(), {
-        getElementById: () => filter,
-        querySelectorAll: () => rows,
-        querySelector: () => ({})
-    });
-    vm.runInContext(readFileSync('src/main/resources/static/js/chat/list.js', 'utf8'), withCore({window, document}));
-
-    filter.value = ' team ';
-    window.dispatchEvent(new Event('pageshow'));
-    assert.deepEqual(rows.map(row => row.filtered), [true, false, true]);
-    filter.value = '여름';
-    filter.dispatchEvent(new Event('input'));
-    assert.deepEqual(rows.map(row => row.filtered), [true, false, false]);
-    assert.equal(rows[2].hidden, true);
-    filter.value = '다섯째';
-    filter.dispatchEvent(new Event('input'));
-    assert.deepEqual(rows.map(row => row.filtered), [false, true, true]);
-    filter.value = '';
-    filter.dispatchEvent(new Event('input'));
-    assert.deepEqual(rows.map(row => row.filtered), [false, false, false]);
-    assert.equal(rows[2].hidden, true);
-});
-
 test('returning to the directory refreshes labels and search once without resetting pins or archives', async () => {
     const filter = Object.assign(new EventTarget(), {value: '주말'});
     const title = {textContent: '원래 이름'};
@@ -84,9 +49,12 @@ test('returning to the directory refreshes labels and search once without resett
     assert.equal(elements['.chat-room-size'].textContent, '4명');
     assert.equal(elements['.chat-last-message'].textContent, '');
     assert.equal(elements['.chat-unread-badge'].hidden, true);
-    filter.value = '다현';
-    filter.dispatchEvent(new Event('input'));
-    assert.equal(row.filtered, false);
+    for (const [query, filtered] of [['다현', false], ['없는 이름', true], ['', false]]) {
+        filter.value = query;
+        filter.dispatchEvent(new Event('input'));
+        assert.equal(row.filtered, filtered, query);
+        assert.equal(row.hidden, true);
+    }
 });
 
 test('only a room code or a same-origin room invitation can navigate to the chat', () => {

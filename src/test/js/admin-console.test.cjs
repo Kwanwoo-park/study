@@ -65,26 +65,18 @@ test('switching admin tabs ignores a late response and does not launch unrelated
     assert.deepEqual(console.calls, ['/api/studio/admin/ops/overview', '/api/studio/admin/jobs']);
 });
 
-test('an unknown tab uses the overview and its retry clears the failed state', async () => {
+test('overview recovers from a failed read and flags a delayed check', async () => {
+    const data = {at:'2026-12-28T13:00:00', sample:{alerts:[]}, unacknowledged:4, failedJobs:1,
+        recentFailures:2, flags:{club:false, cinema:true}, maintenance:{}};
     let attempts = 0;
     const page = admin('', () => {
         if (++attempts === 1) throw new Error('연결 실패');
-        return {sample:{alerts:[]}, flags:{}, maintenance:{}};
+        return data;
     }, '#not-a-page');
     await tick();
     assert.deepEqual(page.active(), ['#overview']);
     assert.equal(page.find(node => node.attributes.role === 'alert').textContent, '연결 실패');
-    assert.equal(page.root.getAttribute('aria-busy'), undefined);
     await page.find(node => node.onclick && node.textContent === '다시 시도').onclick({preventDefault() {}});
-    assert.match(page.root.textContent, /첫 점검 대기/);
-    assert.equal(attempts, 2);
-});
-
-test('the overview distinguishes a pending or delayed check from a healthy sample', async () => {
-    const data = {at:'2026-12-28T13:00:00', sample:{alerts:[]}, unacknowledged:4, failedJobs:1,
-        recentFailures:2, flags:{club:false, cinema:true}, maintenance:{}};
-    const page = admin('', () => data);
-    await tick();
     assert.match(page.root.textContent, /첫 점검 대기/);
     assert.match(page.root.textContent, /미확인 장애4건/);
     assert.equal(page.find(n => ['#review', '#audits', '/admin/redis', '/admin/kafka'].includes(n.attributes.href)), undefined);
@@ -93,7 +85,7 @@ test('the overview distinguishes a pending or delayed check from a healthy sampl
     await page.select('#overview');
     assert.match(page.root.textContent, /점검 지연/);
     assert.ok(page.find(n => n.attributes.href === '/admin/kafka' && n.textContent.includes('Kafka 연결 실패')));
-    assert.deepEqual(page.calls, Array(2).fill('/api/studio/admin/ops/overview'));
+    assert.deepEqual(page.calls, Array(3).fill('/api/studio/admin/ops/overview'));
 });
 
 test('the failed job shortcut opens the matching list and preserves the pending schedule in this page', async () => {
@@ -230,20 +222,6 @@ test('API failure filters and latency sorting use the loaded routes only', async
     assert.deepEqual(page.calls, ['/api/studio/admin/ops/performance', '/api/studio/admin/ops/usage']);
 });
 
-test('active member counts separate periods, formatted values and the daily feature breakdown', async () => {
-    const page = admin('', () => ({
-        audience:{dau:0, wau:1234, mau:12345, returning:0, usage:{}},
-        chatClients:{calls:[], issues:[], clients:[], files:{files:0, retained_bytes:0}}
-    }), '#usage');
-    await tick();
-    const metrics = page.root.querySelector('dl');
-    assert.deepEqual(metrics.children.map(item => item.children.map(node => node.textContent)), [
-        ['오늘', '0\u00a0명'], ['최근 7일', '1,234\u00a0명'],
-        ['최근 30일', '12,345\u00a0명'], ['재방문율', '0\u00a0%']
-    ]);
-    assert.match(page.root.textContent, /어제 활동한 회원 중 오늘 다시 방문한 비율.*오늘의 기능별 이용률.*아직 집계된 이용 기록이 없습니다/);
-});
-
 test('usage compares Korean calendar days and distinguishes missing online samples from zero', async () => {
     const day = {signups: 12, posts: 34, comments: 56, activeRooms: 78, messages: 1234};
     const trends = {
@@ -254,10 +232,13 @@ test('usage compares Korean calendar days and distinguishes missing online sampl
             {hour:'2027-01-01T00:00', peakOnline:1234}]
     };
     const page = admin('', () => ({
-        audience:{dau:0, wau:0, mau:0, returning:0, usage:{}}, trends,
+        audience:{dau:0, wau:1234, mau:12345, returning:0, usage:{}}, trends,
         chatClients:{calls:[], issues:[], clients:[], files:{files:0, retained_bytes:0}}
     }), '#usage');
     await tick();
+    const metrics = page.root.querySelector('dl').children;
+    assert.deepEqual(metrics.slice(0, 3).map(item => item.children[1].textContent),
+        ['0\u00a0명', '1,234\u00a0명', '12,345\u00a0명']);
     const daily = page.field('일별 가입 및 활동 내역').children[0];
     const rows = daily.children.find(node => node.tag === 'tbody').children;
     assert.deepEqual(rows[0].children.map(cell => cell.textContent), ['01/01오늘', '12', '+10%', '34', '56', '78', '1,234']);

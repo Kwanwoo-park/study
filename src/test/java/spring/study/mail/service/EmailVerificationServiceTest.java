@@ -76,6 +76,12 @@ class EmailVerificationServiceTest {
         order.verify(sender).send(message);
         order.verify(values).set(codeKey(purpose), challenge, Duration.ofMinutes(5));
         when(values.get(codeKey(purpose))).thenReturn(challenge);
+        if (purpose == EmailVerificationPurpose.EMAIL || purpose == EmailVerificationPurpose.APPEAL) {
+            assertThatThrownBy(() -> service.verify(purpose, subject, EMAIL, code, "different-session"))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                            assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+            verify(redis, never()).execute(ArgumentMatchers.<RedisScript<Long>>any(), anyList(), any(Object[].class));
+        }
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
                 eq(failureKeys(purpose, codeKey(purpose), key(purpose, "attempt"))), eq(challenge), eq("5"))).thenReturn(0L);
         when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(codeKey(purpose))), eq(challenge)))
@@ -134,19 +140,6 @@ class EmailVerificationServiceTest {
         verify(guard, never()).block(anyString(), anyString());
         verify(values, never()).set(anyString(), anyString(), any(Duration.class));
         verify(values, never()).set(anyString(), anyString());
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = EmailVerificationPurpose.class, names = {"EMAIL", "APPEAL"})
-    void otherBrowsersCannotVerifyOrSpendAttempts(EmailVerificationPurpose purpose) {
-        String code = "123456";
-        when(values.get(codeKey(purpose))).thenReturn(challenge(code));
-
-        assertThatThrownBy(() -> service.verify(purpose, subject(purpose), EMAIL, code, "different-session"))
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                        assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        verify(redis, never()).execute(ArgumentMatchers.<RedisScript<Long>>any(), anyList(), any(Object[].class));
-        verify(guard, never()).block(anyString(), anyString());
     }
 
     @Test

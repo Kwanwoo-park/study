@@ -57,6 +57,8 @@ function page(...versions) {
 test('only a newer numeric version from this origin prompts an update', async () => {
     const {window, requests, notices} = page('8', '9', '1e2', '1000000000000000', '10');
     for (let i = 0; i < 4; i++) await window.fetch('/api/list');
+    await window.StudyVersion.check();
+    assert.equal(requests.length, 4, 'a recent local response avoids a separate probe');
     await window.fetch('https://external.test/api/list');
     assert.equal(notices().length, 0);
     assert.equal(requests[0].headers.get(clientHeader), '9');
@@ -121,11 +123,4 @@ test('concurrent version checks share a single uncached HEAD request', async () 
     assert.equal(new URL(request.url).pathname, '/js/core/version.js');
     assert.equal(request.cache, 'no-store');
     assert.equal(notices().length, 1);
-});
-
-test('reconnecting a live channel after a recent API response skips the extra probe', async () => {
-    const {window, requests} = page('9');
-    await window.fetch('/api/notification/count/unread');
-    await window.StudyVersion.check();
-    assert.equal(requests.length, 1);
 });

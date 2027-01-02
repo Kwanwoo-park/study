@@ -98,13 +98,6 @@ test('a duplicate word keeps the form open with the existing input', async () =>
     assert.match(nodes.reportMessage.textContent, /이미/);
 });
 
-test('ordinary reports keep the source identifier and return to the original page', async () => {
-    const {requests, location, submit} = reportForm('BOARD');
-    await submit();
-    assert.equal(requests[0].body.targetId, '42');
-    assert.equal(location.href, '/board/main');
-});
-
 test('only the active chat message prefills a snapshot and edits take priority', async () => {
     const source = {id: '42', status: 'ACTIVE', message: '대화 내용'};
     const report = reportForm('CHAT_MESSAGE', 200, source);
@@ -120,12 +113,14 @@ test('only the active chat message prefills a snapshot and edits take priority',
     assert.equal(report.requests[0].body.snapshot, '직접 입력');
 });
 
-test('concurrent submits send one report and restore the button after the response', async () => {
-    const {requests, submit, nodes} = reportForm('BOARD');
+test('concurrent submits send one report for the original post and return to the board', async () => {
+    const {requests, submit, nodes, location} = reportForm('BOARD');
     const first = submit();
     assert.equal(nodes.submitButton.disabled, true);
     await submit();
     await first;
     assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.targetId, '42');
+    assert.equal(location.href, '/board/main');
     assert.equal(nodes.submitButton.disabled, false);
 });

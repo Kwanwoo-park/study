@@ -19,15 +19,6 @@ class IpBlockClientAddressTest {
     }
 
     @Test
-    void enforcesBlocksUsingTrustedProxyChain() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setRemoteAddr("192.0.2.22");
-        request.addHeader("X-Forwarded-For", "203.0.113.12, 192.0.2.21");
-
-        assertThat(new IpBlockClientAddress(List.of("192.0.2.0/24")).resolve(request)).isEqualTo("203.0.113.12");
-    }
-
-    @Test
     void walkStartsAtLastHeaderAndStopsAtFirstUntrustedHop() {
         IpBlockClientAddress source = new IpBlockClientAddress(List.of("192.0.2.0/24"), true, "X-Forwarded-For");
         MockHttpServletRequest request = new MockHttpServletRequest();

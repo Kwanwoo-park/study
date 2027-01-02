@@ -1,8 +1,6 @@
 package spring.study.appeal.service;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -42,16 +40,15 @@ class AppealDecisionTest {
     @Autowired MemberRepository members;
     @MockitoBean NotificationService notifications;
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void rejectionPreservesAccountStateAndCanOnlyBeRecordedOnce(boolean blocked) {
-        Appeal appeal = openAppeal(blocked);
+    @Test
+    void rejectionPreservesTheBanAndCanOnlyBeRecordedOnce() {
+        Appeal appeal = openAppeal(true);
         Long id = appeal.getId();
 
         decisions.rejectAppeal(id);
 
         assertThat(appeals.findById(id).orElseThrow().getStatus()).isEqualTo(AppealStatus.REJECTED);
-        assertThat(members.findById(appeal.getMember().getId()).orElseThrow().isAccessBlocked()).isEqualTo(blocked);
+        assertThat(members.findById(appeal.getMember().getId()).orElseThrow().isAccessBlocked()).isTrue();
         assertConflict(() -> decisions.rejectAppeal(id));
         assertConflict(() -> decisions.acceptAppeal(id));
         verify(notifications).createNotification(any(Member.class), eq("제출한 상소문이 반려되었습니다"), eq(Group.ADMIN));
@@ -65,6 +62,7 @@ class AppealDecisionTest {
         assertThat(appeals.findById(appeal.getId()).orElseThrow().getStatus()).isEqualTo(AppealStatus.PENDING);
         decisions.rejectAppeal(appeal.getId());
         assertThat(appeals.findById(appeal.getId()).orElseThrow().getStatus()).isEqualTo(AppealStatus.REJECTED);
+        assertThat(members.findById(appeal.getMember().getId()).orElseThrow().isAccessBlocked()).isFalse();
     }
 
     @Test

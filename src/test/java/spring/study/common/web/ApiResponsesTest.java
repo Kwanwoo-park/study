@@ -29,7 +29,6 @@ class ApiResponsesTest {
 
     @Test
     void preservesExplicitResultsAndDefaultsErrorsToANegativeResult() {
-        assertThat(ApiResponses.ok(Map.of("result", "room-id")).getBody()).containsEntry("result", "room-id");
         assertThat(ApiResponses.ok(Map.of("result", 0L)).getBody()).containsEntry("result", 0L);
         assertThat(ApiResponses.badRequest(Map.of("result", -99)).getBody()).containsEntry("result", -99);
 

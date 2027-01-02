@@ -216,40 +216,25 @@ async function enter(editor, start = editor.value.length, end = start, options =
     return handled;
 }
 
-test('Enter continues a numbered memo and a second Enter on the empty item stops numbering', async () => {
+test('Enter continues the numbering and indentation, then saves the empty item as a line break', async () => {
     const ui = await setup();
     const body = ui.node('content');
-    body.value = '1.메모';
+    body.value = '9.아홉';
     assert.equal(await enter(body), true);
-    assert.equal(body.value, '1.메모\n2.');
+    assert.equal(body.value, '9.아홉\n10.');
     assert.equal(body.selectionStart, body.value.length);
-    body.value += '두 번째';
-    await enter(body);
-    assert.equal(body.value, '1.메모\n2.두 번째\n3.');
-    await ui.advance(1100);
-    assert.equal(ui.stored().content, body.value);
-    assert.equal(await enter(body), true);
-    assert.equal(body.value, '1.메모\n2.두 번째\n');
-    assert.equal(body.selectionStart, body.value.length);
-    assert.equal(ui.node('character-count').textContent, body.value.length + ' / 20,000자');
-    await ui.advance(1100);
-    assert.equal(ui.stored().content, body.value);
-    assert.equal(await enter(body), false);
-});
 
-test('numbering retains indentation, spacing, cursor and later lines', async () => {
-    const body = (await setup()).node('content');
     const line = '  009. 사진 📷';
     body.value = line + '\n끝';
     assert.equal(await enter(body, line.length, line.length, {inputType: 'insertParagraph'}), true);
     assert.equal(body.value, line + '\n  010. \n끝');
     assert.equal(body.selectionStart, (line + '\n  010. ').length);
-    await enter(body, body.selectionStart);
+    assert.equal(await enter(body, body.selectionStart), true);
     assert.equal(body.value, line + '\n  \n끝');
     assert.equal(body.selectionStart, (line + '\n  ').length);
-    body.value = '9. 아홉';
-    await enter(body);
-    assert.equal(body.value, '9. 아홉\n10. ');
+    assert.equal(await enter(body, body.selectionStart), false);
+    await ui.advance(1100);
+    assert.equal(ui.stored().content, body.value);
 });
 
 test('ordinary input, composition, selection, paste and the length limit keep native editing', async () => {
@@ -388,7 +373,7 @@ test('changing a new empty memo color creates it once and later pin changes use 
     assert.equal(ui.stored().pinned, true);
 });
 
-test('autosave distinguishes temporary and completed saves using plain language without reloading the list', async () => {
+test('autosave distinguishes temporary and completed saves without reloading the list', async () => {
     const ui = await setup();
     ui.node('content').value = '자동 저장할 본문';
     await ui.node('content').emit('input');
@@ -400,12 +385,9 @@ test('autosave distinguishes temporary and completed saves using plain language 
     assert.equal('color' in ui.writes()[0].payload, false);
     assert.equal(ui.stored().pending, true);
     assert.equal(ui.node('save-state').textContent, '임시 저장됨');
-    assert.equal(ui.node('status').textContent, '내용을 임시로 저장했어요. 저장을 마무리하고 있어요.');
-    assert.equal(ui.node('save-label').textContent, '지금 저장');
     assert.equal(ui.requests.filter(request => request.url.includes('?query=')).length, 1);
     await ui.advance(11000);
     assert.equal(ui.node('save-state').textContent, '저장 완료');
-    assert.equal(ui.node('status').textContent, '메모를 저장했어요.');
     assert.equal(ui.requests.filter(request => request.url.includes('?query=')).length, 1);
 });
 

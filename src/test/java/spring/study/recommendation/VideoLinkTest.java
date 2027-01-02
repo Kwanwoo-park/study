@@ -5,19 +5,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import spring.study.recommendation.dto.VideoLink;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class VideoLinkTest {
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "https://youtu.be/M7lc1UVf-VE?si=abc",
-            "https://www.youtube.com/watch?list=abc&v=M7lc1UVf-VE&autoplay=0",
-            "https://m.youtube.com/shorts/M7lc1UVf-VE",
-            "https://youtube.com/live/M7lc1UVf-VE?feature=share",
-            "https://www.youtube-nocookie.com/embed/M7lc1UVf-VE"
-    })
-    void onlyTheSelectedYoutubeVideoIsShared(String input) {
-        VideoLink video = VideoLink.parse(input).orElseThrow();
+    @Test
+    void youtubeLinkVariantsShareOnlyTheSelectedVideo() {
+        VideoLink video = VideoLink.parse("https://www.youtube.com/watch?list=abc&v=M7lc1UVf-VE&autoplay=0").orElseThrow();
+        assertThat(List.of("https://youtu.be/M7lc1UVf-VE?si=abc", "https://m.youtube.com/shorts/M7lc1UVf-VE",
+                "https://youtube.com/live/M7lc1UVf-VE?feature=share", "https://www.youtube-nocookie.com/embed/M7lc1UVf-VE"))
+                .allSatisfy(input -> assertThat(VideoLink.parse(input)).contains(video));
         assertThat(video.url()).isEqualTo("https://www.youtube.com/watch?v=M7lc1UVf-VE");
         assertThat(video.thumbnail()).isEqualTo("https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg");
         assertThat(video.playerUrl(false)).startsWith("https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?")

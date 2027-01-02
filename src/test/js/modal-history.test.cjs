@@ -145,11 +145,12 @@ test('a late follower response cannot reopen a closed modal or replace the next 
     assert.equal(location.pathname, '/member/detail');
 });
 
-test('the reaction count opens both members with their emoji and follow state', async () => {
-    const {window, visible, favorite} = createPage('/board/main');
+test('the reaction list opens with follow state, survives reload and closes with Back', async () => {
+    const page = createPage('/board/main?tab=all#recent');
+    const original = page.location.href;
     const viewer = {email: 'me@example.test', name: '나', profile: '/me'};
     const author = {email: 'author@example.test', name: '작성자', profile: '/author'};
-    window.fetch = async url => {
+    page.window.fetch = async url => {
         assert.equal(url, '/api/favorite/list?id=8&cursor=0&limit=10');
         return response({
             email: viewer.email, result: 10, totalCount: 2, nextCursor: 0,
@@ -157,24 +158,16 @@ test('the reaction count opens both members with their emoji and follow state', 
             following: {12: false, 7: true}
         });
     };
-    favorite.open(8);
-    await new Promise(setImmediate);
-    assert.equal(visible('favoriteModal'), true);
-    const rows = window.document.getElementById('favoriteModalBody').children[0].children;
+    await page.favorite.open(8);
+    assert.equal(page.visible('favoriteModal'), true);
+    assert.equal(page.location.href, original);
+    const rows = page.window.document.getElementById('favoriteModalBody').children[0].children;
     assert.equal(rows.length, 2);
     assert.equal(rows[0].querySelector('[data-member-name]').textContent, '👍 나');
     assert.equal(rows[0].querySelector('[data-member-index]'), null);
     assert.equal(rows[0].querySelector('[data-action]'), null);
     assert.equal(rows[1].querySelector('[data-member-name]').textContent, '❤️ 작성자');
     assert.equal(rows[1].querySelector('[data-action]').dataset.following, 'true');
-});
-
-test('restores likes on a fresh load of the home page and closes with Back', async () => {
-    const page = createPage('/board/main?tab=all#recent');
-    const original = page.location.href;
-    await page.favorite.open(8);
-    assert.equal(page.location.href, original);
-    assert.equal(page.visible('favoriteModal'), true);
 
     const restored = createPage(page.location.href, page.history.state);
     assert.equal(restored.visible('favoriteModal'), true);

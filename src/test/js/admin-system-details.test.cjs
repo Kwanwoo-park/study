@@ -81,7 +81,7 @@ test('hidden process views cancel requests and late replies cannot restart polli
     assert.equal(app.elements['system-details'].hidden, true);
 });
 
-test('disk card navigates folders and pages with bounded requests', async () => {
+test('disk navigation resets paging and keeps roots selectable after a read failure', async () => {
     const roots = [
         {id: 'project', label: '실행 프로젝트'},
         {id: 'filesystem', label: '파일시스템 루트 (/)'},
@@ -89,6 +89,7 @@ test('disk card navigates folders and pages with bounded requests', async () => 
     ];
     const app = setup(url => {
         const query = new URL(url, 'https://example.test').searchParams;
+        if (query.get('root') === 'filesystem' && query.get('path')) return null;
         return {disk: {roots, root: query.get('root'),
             path: query.get('path'), page: Number(query.get('page')), pageSize: 100,
             totalCount: query.get('path') ? 1 : 101,
@@ -117,31 +118,10 @@ test('disk card navigates folders and pages with bounded requests', async () => 
 
     app.elements['system-details-content'].children[0].children[1].trigger('click');
     await tick();
+    assert.match(app.elements['system-details-content'].children[0].textContent, /불러오지 못했습니다/);
     const filesystemSelector = app.elements['system-details-controls'].children[0];
     filesystemSelector.value = 'optional';
     filesystemSelector.trigger('change');
     await tick();
     assert.match(app.calls[6], /root=optional&path=&page=0$/);
-});
-
-test('disk roots remain selectable when a folder cannot be listed', async () => {
-    const roots = [{id: 'project', label: '실행 프로젝트'}, {id: 'filesystem', label: '파일시스템 루트 (/)'}];
-    const app = setup(url => {
-        const query = new URL(url, 'https://example.test').searchParams;
-        if (query.get('path') === 'unavailable') return null;
-        return {disk: {roots, root: query.get('root'), path: '', page: 0, pageSize: 100, totalCount: 1,
-            entries: [{name: 'unavailable', directory: true, sizeBytes: 0, modifiedAt: null}]}};
-    });
-    app.context.openSystemDetails('disk');
-    await tick();
-    app.elements['system-details-content'].children[0].children[1].trigger('click');
-    await tick();
-    assert.match(app.elements['system-details-content'].children[0].textContent, /불러오지 못했습니다/);
-
-    const selector = app.elements['system-details-controls'].children[0];
-    selector.value = 'filesystem';
-    selector.trigger('change');
-    await tick();
-    assert.match(app.calls[2], /root=filesystem&path=&page=0$/);
-    assert.equal(app.elements['system-details-controls'].children[0].value, 'filesystem');
 });

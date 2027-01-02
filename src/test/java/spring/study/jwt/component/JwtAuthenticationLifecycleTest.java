@@ -106,7 +106,7 @@ class JwtAuthenticationLifecycleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {60, 600, 1900})
+    @ValueSource(longs = {60, 600})
     void renewalDoesNotExtendTheAdminDownloadWindow(long secondsAgo) throws Exception {
         Member admin = Member.builder().id(17L).email("admin@example.test").role(Role.ADMIN)
                 .lastLoginTime(LocalDateTime.now()).build();

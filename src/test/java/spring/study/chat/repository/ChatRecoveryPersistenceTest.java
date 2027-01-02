@@ -108,8 +108,9 @@ class ChatRecoveryPersistenceTest {
         assertThat(MobileChatRoomResponse.from(room, List.of(), 0).name()).isEqualTo("1대1 대화");
         assertThat(roomService.adminRooms()).extracting(AdminChatRoom::name).containsExactly("1대1 대화");
         roomMembers.save(peer, room);
-        assertThat(roomMembers.details(room, viewer).name()).isEqualTo(peer.getName());
-        assertThat(roomMembers.details(room, viewer).direct()).isTrue();
+        var restored = roomMembers.details(room, viewer);
+        assertThat(restored.name()).isEqualTo(peer.getName());
+        assertThat(restored.direct()).isTrue();
     }
 
     @Test

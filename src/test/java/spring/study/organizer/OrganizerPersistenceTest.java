@@ -75,13 +75,6 @@ class OrganizerPersistenceTest {
     @MockitoBean BoardService boards;
 
     @Test
-    void emptyLedgerIsConsistent() {
-        ledger.check();
-        assertThat(ledger.latest().count()).isZero();
-        assertThat(ledger.latest().checked()).isZero();
-    }
-
-    @Test
     void ledgerNetsReversalsAndFeesAndNeverChangesBalances() {
         Member owner = member("ledger");
         Account debit = Account.builder().account("10101234").member(owner).name("출금")
@@ -100,8 +93,10 @@ class OrganizerPersistenceTest {
                 .transactionTime(ServiceTime.now()).build());
         em.flush();
         ledger.check();
-        assertThat(ledger.latest().checked()).isEqualTo(2);
-        assertThat(ledger.latest().differences()).singleElement().satisfies(row -> {
+        var audit = ledger.latest();
+        assertThat(audit.checked()).isEqualTo(2);
+        assertThat(audit.count()).isOne();
+        assertThat(audit.differences()).singleElement().satisfies(row -> {
             assertThat(row.lastDigits()).isEqualTo("5678");
             assertThat(row.balance()).isOne();
             assertThat(row.ledger()).isZero();

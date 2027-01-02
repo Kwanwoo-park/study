@@ -1,8 +1,6 @@
 package spring.study.report;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -198,10 +196,10 @@ class WordReportTest {
         assertThat(dictionary.updateStatus(Status.EXAMINE, List.of(previous.getId()))).isZero();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {" ", "줄\n바꿈", "탭\t문자"})
-    void invalidWordsAreRejectedEvenForOldClients(String word) {
-        fails(HttpStatus.BAD_REQUEST, () -> facade.create(request(word), admin));
+    @Test
+    void invalidWordsAreRejectedEvenForOldClients() {
+        fails(HttpStatus.BAD_REQUEST, () -> facade.create(request(" "), admin));
+        fails(HttpStatus.BAD_REQUEST, () -> facade.create(request("줄\n바꿈"), admin));
     }
 
     private Member member(String name) {

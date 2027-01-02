@@ -3,7 +3,6 @@ package spring.study.playground.component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import spring.study.common.component.ModerationPolicy;
 import spring.study.common.entity.CommonVisibility;
 import spring.study.member.entity.Member;
@@ -15,6 +14,7 @@ import spring.study.playground.service.RooftopHistoryService;
 import spring.study.report.facade.ReportApiFacade;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -22,15 +22,20 @@ import static org.mockito.Mockito.*;
 class RooftopRoomTest {
     final RooftopRoom room = new RooftopRoom(mock(RooftopJournal.class));
 
-    @ParameterizedTest
-    @ValueSource(strings = {"wave", "clap", "sit", "dance"})
-    void sharedGesturesExpireAndDoNotChangeSeatOwnership(String action) {
-        room.enter("guest", 1, "방문자", AvatarProfile.DEFAULT);
-        room.gesture("guest", action, 1000);
-        RooftopRoom.Pose pose = room.tick(1100).players().get(0);
-        assertThat(pose.gesture()).isEqualTo(action);
-        assertThat(pose.seated()).isFalse();
-        assertThat(room.tick(5000).players().get(0).gesture()).isNull();
+    @Test
+    void sharedGesturesExpireIndependentlyAndDoNotChangeSeatOwnership() {
+        List<String> gestures = List.of("wave", "clap", "sit", "dance");
+        for (int i = 0; i < gestures.size(); i++) {
+            String guest = "guest-" + i;
+            room.enter(guest, i + 1, guest, AvatarProfile.DEFAULT);
+            room.gesture(guest, gestures.get(i), 1000);
+        }
+        var players = room.tick(1100).players();
+        assertThat(players).extracting(RooftopRoom.Pose::gesture).containsExactlyElementsOf(gestures);
+        assertThat(players).noneMatch(RooftopRoom.Pose::seated);
+        assertThat(room.tick(3000).players()).extracting(RooftopRoom.Pose::gesture)
+                .containsExactly(null, "clap", "sit", "dance");
+        assertThat(room.tick(5000).players()).allMatch(player -> player.gesture() == null);
     }
 
     @Test

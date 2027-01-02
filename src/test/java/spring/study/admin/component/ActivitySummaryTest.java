@@ -2,8 +2,6 @@ package spring.study.admin.component;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -34,32 +32,19 @@ class ActivitySummaryTest {
         stats.afterCompletion(request, new MockHttpServletResponse(), this, null);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"/board/main", "/api/board/load"})
-    void boardPageAndRequestsUseTheSameBoardMetric(String pattern) {
-        complete(1L, pattern);
-        assertThat(stats.snapshot()).singleElement().satisfies(day ->
-                assertThat(day.usage()).isEqualTo(Map.of("board", 100L)));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"/api/studio/maintenance", "/api/studio/token"})
-    void pollingAndTokenRequestsDoNotCreateVisits(String pattern) {
-        complete(1L, pattern);
-        complete(1L, pattern);
-        assertThat(stats.snapshot()).isEmpty();
-    }
-
     @Test
-    void pollingFromTheBoardPageDoesNotInflateStudioUsage() {
-        complete(2L, "/board/main");
+    void pageAndApiVisitsShareUsageMetricsWithoutCountingBackgroundRequests() {
+        complete(1L, "/api/studio/maintenance");
+        complete(1L, "/api/studio/token");
+        assertThat(stats.snapshot()).isEmpty();
+
+        complete(1L, "/board/main");
         complete(2L, "/api/board/load");
-        complete(2L, "/api/studio/maintenance");
         complete(3L, "/studio");
         complete(3L, "/api/studio/month/{month}");
         assertThat(stats.snapshot()).singleElement().satisfies(day -> {
-            assertThat(day.members()).isEqualTo(2);
-            assertThat(day.usage()).isEqualTo(Map.of("board", 50L, "studio", 50L));
+            assertThat(day.members()).isEqualTo(3);
+            assertThat(day.usage()).isEqualTo(Map.of("board", 67L, "studio", 33L));
         });
     }
 
@@ -73,8 +58,9 @@ class ActivitySummaryTest {
         stats.visit(today, 1, "board");
         stats.visit(today, 3, "todo");
         stats.visit(today, 4, "todo");
-        assertThat(stats.snapshot()).hasSize(2);
-        ActivitySummary.Day row = stats.snapshot().get(0);
+        List<ActivitySummary.Day> days = stats.snapshot();
+        assertThat(days).hasSize(2);
+        ActivitySummary.Day row = days.get(0);
         assertThat(row.members()).isEqualTo(3);
         assertThat(row.returning()).isOne();
         assertThat(row.returnPercent()).isEqualTo(50);

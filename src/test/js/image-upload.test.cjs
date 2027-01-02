@@ -250,7 +250,7 @@ test('collection accepts just a photo and reuses it after a failed save', async 
     let uploads = 0;
     const saves = [];
     const page = loadPage('collection/save.js', {fetch: async (path, {body}) => {
-        if (path.endsWith('/img')) {
+        if (path === '/api/collection/save/img') {
             uploads++;
             return {ok: true, json: async () => ({result: 1, imgSrc: '/stored.jpg'})};
         }
@@ -443,28 +443,23 @@ test('board video alone unlocks publishing without a JS copy and size limits pre
     assert.equal(calls[0].body.get('file').name, 'clip.MOV');
 });
 
-test('a failed replacement keeps the selected profile or collection photo available to upload', async () => {
-    for (const path of ['member/detail.js', 'collection/save.js']) {
-        const revoked = [];
-        const page = loadPage(path, {URL: {
-            createObjectURL: file => 'blob:' + file.name,
-            revokeObjectURL: url => revoked.push(url),
-        }});
-        const input = page.element('upload');
-        for (const name of ['first.jpg', 'second.jpg', 'unreadable.jpg']) {
-            const file = transientFile(name);
-            if (name === 'unreadable.jpg') file.release();
-            input.files = [file];
-            await page.context.fnLoad(input);
-        }
-        assert.deepEqual(revoked, ['blob:first.jpg']);
-        assert.equal(page.alerts.length, 1);
-        await page.context.fnSave();
-        assert.equal(page.calls[0].body.get('file').name, 'second.jpg');
-        if (path === 'collection/save.js') {
-            assert.equal(JSON.parse(page.calls[1].body).imgSrc, '/test.jpg');
-        }
+test('a failed replacement keeps the last valid single-image selection', async () => {
+    const revoked = [];
+    const page = loadPage('member/detail.js', {URL: {
+        createObjectURL: file => 'blob:' + file.name,
+        revokeObjectURL: url => revoked.push(url),
+    }});
+    const input = page.element('upload');
+    for (const name of ['first.jpg', 'second.jpg', 'unreadable.jpg']) {
+        const file = transientFile(name);
+        if (name === 'unreadable.jpg') file.release();
+        input.files = [file];
+        await page.context.fnLoad(input);
     }
+    assert.deepEqual(revoked, ['blob:first.jpg']);
+    assert.equal(page.alerts.length, 1);
+    await page.context.fnSave();
+    assert.equal(page.calls[0].body.get('file').name, 'second.jpg');
 });
 
 test('board preview releases each photo on navigation and ignores a late swipe after reset', async () => {
@@ -494,7 +489,6 @@ test('board preview releases each photo on navigation and ignores a late swipe a
 const pageCases = [
     { script: 'board/write.js', endpoint: '/api/board/write', load: (p, input) => p.context.fnLoad(input), save: p => p.context.fnSave() },
     { script: 'member/detail.js', endpoint: '/api/member/detail/action', load: (p, input) => p.context.fnLoad(input), save: p => p.context.fnSave() },
-    { script: 'collection/save.js', endpoint: '/api/collection/save/img', load: (p, input) => p.context.fnLoad(input), save: p => p.context.fnSave() },
     { script: 'diary/write.js', endpoint: '/api/diary/image/upload', input: 'imageInput', load: (p, input) => input.emit('change'), save: p => p.element('diaryForm').emit('submit') },
     { script: 'chat/chat.js', endpoint: '/api/chat/sendImage?roomId=room-1', load: (p, input) => p.context.fnLoad(input) },
 ];

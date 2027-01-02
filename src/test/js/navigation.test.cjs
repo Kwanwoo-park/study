@@ -36,10 +36,21 @@ function environment() {
 }
 
 test('application scripts parse', () => {
+    const modules = [];
     for (const file of globSync('**/*.{js,mjs}', {cwd: scripts, exclude: ['lib/**']})) {
-        if (file.endsWith('.mjs')) execFileSync(process.execPath, ['--check', join(scripts, file)]);
+        if (file.endsWith('.mjs')) modules.push(file);
         else new vm.Script(source(file), {filename: file});
     }
+
+    // Parse all modules without executing them or launching Node for every file.
+    execFileSync(process.execPath, ['--experimental-vm-modules', '--disable-warning=ExperimentalWarning', '-e', `
+        const {SourceTextModule} = require('node:vm');
+        const {readFileSync} = require('node:fs');
+        for (const file of process.argv.slice(1)) {
+            try { new SourceTextModule(readFileSync(file, 'utf8'), {identifier: file}); }
+            catch (error) { throw new Error(file, {cause: error}); }
+        }
+    `, ...modules], {cwd: scripts});
 });
 
 test('password login only resumes a destination on the same site', () => {

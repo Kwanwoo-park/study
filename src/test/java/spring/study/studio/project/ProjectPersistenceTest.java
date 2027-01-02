@@ -401,8 +401,9 @@ class ProjectPersistenceTest {
         assertThat(profiles.preview(me,input,false).board()).isNull();
         assertThat(profiles.preview(me,input,true).board().title()).isEqualTo("팔로워 글");
         me.changeVisibility(spring.study.common.entity.CommonVisibility.PRIVATE);
-        assertThat(profiles.preview(me,input,false).hidden()).isTrue();
-        assertThat(profiles.preview(me,input,false).intro()).isEmpty();
+        var hidden = profiles.preview(me, input, false);
+        assertThat(hidden.hidden()).isTrue();
+        assertThat(hidden.intro()).isEmpty();
         assertThat(profiles.preview(me,input,true).intro()).isEqualTo("저장 전");
         assertThat(profiles.view(me,null).revision()).isEqualTo(-1);
     }

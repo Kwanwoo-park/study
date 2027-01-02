@@ -6,8 +6,6 @@ import spring.study.common.time.ServiceTime;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
@@ -114,19 +112,26 @@ class TodoPersistenceTest {
         assertThat(service.findById(id, owner).startDate()).isNull();
     }
 
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', textBlock = """
-            /api/todo        | {"content":"누락","startDate":"2028-03-01"}
-            /api/todo        | {"content":"역순","startDate":"2028-03-01","dueDate":"2028-02-29"}
-            /api/todo/series | {"content":"반복","startDate":"2028-03-01","dueDate":"2028-03-02","frequency":"DAILY"}
-            /api/todo/series | {"content":"주기 누락","dueDate":"2027-01-03"}
-            /api/todo/series | {"content":"날짜 누락","frequency":"DAILY"}
-            """)
-    void invalidPeriodOrSeriesDoesNotCreateATask(String path, String payload) throws Exception {
+    @Test
+    void invalidPeriodsAndRecurrencesLeaveTheTaskListEmpty() throws Exception {
         when(auth.getLoginMember()).thenReturn(owner);
-        todoApi().perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload))
-                .andExpect(status().isBadRequest());
+        MockMvc mvc = todoApi();
+        rejectTask(mvc, "/api/todo", """
+                {"content":"역순","startDate":"2028-03-01","dueDate":"2028-02-29"}""");
+        rejectTask(mvc, "/api/todo", """
+                {"content":"누락","startDate":"2028-03-01"}""");
+        rejectTask(mvc, "/api/todo/series", """
+                {"content":"반복","startDate":"2028-03-01","dueDate":"2028-03-02","frequency":"DAILY"}""");
+        rejectTask(mvc, "/api/todo/series", """
+                {"content":"주기 누락","dueDate":"2027-01-03"}""");
+        rejectTask(mvc, "/api/todo/series", """
+                {"content":"날짜 누락","frequency":"DAILY"}""");
         assertThat(service.findByMember(owner, null, 0, 10)).isEmpty();
+    }
+
+    private void rejectTask(MockMvc mvc, String path, String payload) throws Exception {
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

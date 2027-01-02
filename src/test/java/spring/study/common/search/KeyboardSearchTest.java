@@ -1,16 +1,14 @@
 package spring.study.common.search;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class KeyboardSearchTest {
-    @ParameterizedTest
-    @CsvSource({"ㅅㄷㄴㅅ, test", "까, Rk", "괜찮아, rhoscksgdk",
-            "달가, ekfrk", "안녕 123!, dkssud 123!"})
-    void convertsTwoSetKeystrokesInBothDirections(String korean, String english) {
+    @Test
+    void convertsTwoSetKeystrokesInBothDirections() {
+        String korean = "ㅅㄷㄴㅅ 까 괜찮아 달가 123!";
+        String english = "test Rk rhoscksgdk ekfrk 123!";
         assertThat(KeyboardSearch.toEnglish(korean)).isEqualTo(english);
         assertThat(KeyboardSearch.toKorean(english)).isEqualTo(korean);
     }

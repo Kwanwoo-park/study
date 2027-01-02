@@ -220,7 +220,7 @@ test('project links accept only local board addresses or positive safe ids', asy
     assert.deepEqual(saved,[{kind:'BOARD',sourceId:7}]);
 });
 
-test('one period opens on each covered day and appears once in week and month overviews', async () => {
+test('a period appears once in each overview and restoring the calendar refreshes the selected day', async () => {
     const period = {kind:'할 일', title:'자료 준비', link:'/todo?task=7', startDate:'2028-02-27', endDate:'2028-03-02'};
     const dates = ['2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02'];
     const page = workspace('#month', '?date=2028-03-01', url => ({
@@ -242,6 +242,12 @@ test('one period opens on each covered day and appears once in week and month ov
     assert.equal(links().length, 1);
     assert.deepEqual(page.requests.slice(-2), ['/api/studio/month/2028-02', '/api/studio/month/2028-03']);
     await page.go('#month');
+    const reads = page.requests.length;
+    page.context.pageshow({persisted: false});
+    assert.equal(page.requests.length, reads);
+    page.context.pageshow({persisted: true});
+    await settle();
+    assert.deepEqual(page.requests.slice(reads), ['/api/studio/month/2028-03']);
     assert.equal(page.root.all().find(e => e['aria-pressed'] === 'true').dataset.day, '2028-03-02');
 });
 
@@ -348,23 +354,6 @@ test('a failed organizer read keeps archive navigation available for a retry', a
     assert.equal(attempts, 2);
 });
 
-test('restoring the calendar refreshes its data and preserves the selected date', async () => {
-    const page = workspace('#month', '?date=2028-02-26', url => ({month:url.slice(-7), entries:[]}));
-    await settle();
-    page.context.pageshow({persisted:false});
-    assert.equal(page.requests.length, 1);
-    page.context.pageshow({persisted:true});
-    await settle();
-    assert.deepEqual(page.requests, Array(2).fill('/api/studio/month/2028-02'));
-    assert.equal(page.root.all().find(e => e['aria-pressed'] === 'true').dataset.day, '2028-02-26');
-});
-
-test('an admin opening a legacy trace goes directly to the console without loading studio data', () => {
-    const page = workspace('#ops', '?trace=example-id&embedded=1', assert.fail, true);
-    assert.equal(page.location.redirect, '/admin/operations?trace=example-id');
-    assert.deepEqual(page.requests, []);
-});
-
 test('monthly review opens before the calendar and keeps its record links in the month view only', async () => {
     const page = workspace('#month', '?date=2028-02-26&review=1', url => ({month: url.slice(-7), entries: []}));
     await settle();
@@ -378,10 +367,15 @@ test('monthly review opens before the calendar and keeps its record links in the
     assert.equal(page.selected(), '#week');
 });
 
-test('old workspace URLs resolve to the integrated pages without an extra history entry', () => {
-    for (const [tab, target] of Object.entries({tasks:'/todo',focus:'/todo#focus',collection:'/collection',reports:'/bug-report#history'})) {
-        const page = workspace('#' + tab, '', () => assert.fail('unexpected request'));
+test('legacy workspace links redirect without loading studio data', () => {
+    for (const [tab, target, query = '', admin = false] of [
+        ['#tasks', '/todo'], ['#focus', '/todo#focus'], ['#collection', '/collection'],
+        ['#reports', '/bug-report#history'],
+        ['#ops', '/admin/operations?trace=example-id', '?trace=example-id&embedded=1', true],
+    ]) {
+        const page = workspace(tab, query, assert.fail, admin);
         assert.equal(page.location.redirect, target);
+        assert.deepEqual(page.requests, []);
     }
 });
 
@@ -745,19 +739,6 @@ test('a template checkout uses the chosen account only after confirmation and un
     assert.match(page.root.textContent,/구매한 버전.*본문.*내 프로젝트로 복제/);
 });
 
-test('store history links a purchased edition after a seller stops listing it', async()=>{
-    const page=workspace('#store','',url=>{
-        if (url==='/api/studio/templates/store?page=0&q=') return [];
-        assert.equal(url,'/api/studio/templates/orders?page=0&sales=false');
-        return [{title:'구매본',key:exampleCode,transactionId:12,boughtAt:'2026-12-24T09:42:00',price:2500}];
-    });
-    await settle();
-    assert.equal(page.current(), '#projects');
-    await click(page.root, '구매 내역');
-    assert.ok(page.root.all().some(n=>n.href==='#templates/'+exampleCode));
-    assert.match(page.root.textContent,/거래번호 12/);
-});
-
 test('challenge invite needs an explicit join and today check uses a single day-independent PUT', async()=>{
     let joined=false, checked=false;
     const actions=[];
@@ -978,13 +959,18 @@ test('project checklist changes only the clicked line and sends the item revisio
     assert.deepEqual(changes,[{description:'- [ ] 하나\n```\n- [ ] 코드\n```\n- [x] 하나',itemRevision:3}]);
 });
 
-test('refund notifications open the right order list and history after completion',async()=>{
+test('purchase history links only unrefunded editions and keeps the refund decision available', async()=>{
     const page=workspace('#store','?orders=purchases',url=>{
         if(url.endsWith('/orders/12/refund'))return [{action:'DECLINE',reason:'추가 확인 필요',happenedAt:'2026-12-24T13:30:00'}];
         assert.equal(url,'/api/studio/templates/orders?page=0&sales=false');
-        return [{transactionId:12,refundId:13,title:'템플릿',boughtAt:'2026-12-24T09:00:00',price:500}];
+        return [
+            {transactionId:12,refundId:13,key:'refunded',title:'환불본',boughtAt:'2026-12-24T09:00:00',price:500},
+            {transactionId:14,key:exampleCode,title:'구매본',boughtAt:'2026-12-24T09:42:00',price:2500},
+        ];
     });
     await settle();
+    const links = page.root.all().map(n => n.href).filter(href => href?.startsWith('#templates/'));
+    assert.deepEqual(links, ['#templates/' + exampleCode]);
     await click(page.root, '환불 처리 이력');
     assert.match(page.body.textContent,/거절.*추가 확인 필요/);
 });

@@ -22,24 +22,6 @@ function setup(fetch, confirm = () => true) {
     return {root, find: test => walk(root).find(test)};
 }
 
-test('work review filters only the displayed queue and links to the right incident group', async () => {
-    let requests = 0;
-    const {root, find} = setup(async () => { requests++; return Response.json(data); });
-    await tick();
-    const state = find(node => node.attributes['aria-label'] === '작업 상태');
-    state.value = 'failed';
-    state.onchange();
-    assert.doesNotMatch(root.textContent, /other-task/);
-    assert.match(root.textContent, /failed-task/);
-    const kind = find(node => node.attributes['aria-label'] === '작업 유형');
-    kind.value = 'TODO';
-    kind.onchange();
-    assert.match(root.textContent, /조건에 맞는 작업이 없습니다/);
-    assert.match(root.textContent, /최장 지연1시간 0분작업 실패1건반복 장애1그룹데이터 이상1개 항목/);
-    assert.ok(find(node => node.attributes.href === '/admin/system/incidents?status=5xx'));
-    assert.equal(requests, 1);
-});
-
 test('long queues page locally and selecting the failure summary resets the queue filters', async () => {
     const waiting = Array.from({length:12}, (_, i) => ({...data.waiting[0], id:'queue-' + i, failed:i === 11}));
     let reads = 0;
@@ -51,6 +33,11 @@ test('long queues page locally and selecting the failure summary resets the queu
     find(n => n.textContent === '작업 실패1건').trigger('click');
     assert.doesNotMatch(root.textContent, /queue-10/);
     assert.match(root.textContent, /queue-11/);
+    const kind = find(node => node.attributes['aria-label'] === '작업 유형');
+    kind.value = 'TODO';
+    kind.onchange();
+    assert.match(root.textContent, /조건에 맞는 작업이 없습니다/);
+    assert.ok(find(node => node.attributes.href === '/admin/system/incidents?status=5xx'));
     assert.equal(reads, 1);
 });
 

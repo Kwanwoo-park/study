@@ -23,21 +23,20 @@ class SystemResourceMonitorTest {
     @Test
     void keepsRecentSamplesAndReportsLatest() {
         SystemResourceMonitor monitor = new SystemResourceMonitor();
-        Map<String, Object> first = monitor.status();
-        assertThat(monitor.status().get("resourceHistory")).isEqualTo(first.get("resourceHistory"));
+        Map<String, Object> status = monitor.status();
+        assertThat(monitor.status().get("resourceHistory")).isEqualTo(status.get("resourceHistory"));
 
-        JsonNode body = new ObjectMapper().valueToTree(first);
+        JsonNode body = new ObjectMapper().valueToTree(status);
         JsonNode jvm = body.required("jvm");
         long committed = jvm.required("heapCommittedBytes").longValue();
         assertThat(committed).isBetween(jvm.required("heapUsedBytes").longValue(), jvm.required("heapMaxBytes").longValue());
         assertThat(body.required("disk").required("totalBytes").longValue()).isNotNegative();
         assertThat(body.required("memory").required("basis").asText()).isIn("free", "available");
 
-        Map<String, Object> status = monitor.status();
         List<?> history = (List<?>) status.get("resourceHistory");
         assertThat(history).hasSize(1);
         assertThat(status.get("recentHistory")).isEqualTo(history);
-        SystemResourceSample latest = (SystemResourceSample) history.get(history.size() - 1);
+        SystemResourceSample latest = (SystemResourceSample) history.get(0);
         assertThat(status.get("sampledAt")).isEqualTo(latest.sampledAt());
         assertThat(((SystemResourceMonitor.Cpu) status.get("cpu")).systemPercent()).isEqualTo(latest.cpuPercent());
         assertThat(((SystemResourceMonitor.Cpu) status.get("cpu")).processPercent()).isEqualTo(latest.processPercent());

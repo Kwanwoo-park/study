@@ -536,8 +536,9 @@ class StudioPersistenceTest {
             assertThat(entry.actor()).isEqualTo(me.getId());
             assertThat(entry.label()).isEqualTo("PUT /api/studio/admin/flags/{name} name=club enabled=true");
         });
-        assertThat(ops.audience().mau()).isEqualTo(2);
-        assertThat(ops.audience().dau()).isEqualTo(2);
+        var audience = ops.audience();
+        assertThat(audience.mau()).isEqualTo(2);
+        assertThat(audience.dau()).isEqualTo(2);
     }
 
     @Test void deletedPostLeavesTheDueQueueWhenPermanentlyRemoved() {

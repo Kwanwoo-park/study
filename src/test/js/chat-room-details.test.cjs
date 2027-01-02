@@ -31,6 +31,7 @@ async function openRoom(reply) {
     const window = new EventTarget();
     window.location = {origin: 'https://example.test'};
     window.openChatImageModal = (sources, index) => previews.push({sources: Array.from(sources), index});
+    window.closeChatImageModal = () => { previews.length = 0; };
     getElementById('room').value = 'room-a';
     Object.assign(window, {
         document: {body: new Element(), getElementById, createElement: () => new Element(), addEventListener() {}},
@@ -115,9 +116,11 @@ test('closing the details panel while refreshing still updates the room header',
     assert.equal(element('names').hidden, true);
 });
 
-test('paginates images without duplicates and opens the shared swipe preview', async () => {
+test('paged images open without duplicates and are cleared with members on access denial', async () => {
+    let denied = false;
     const older = {id: 20, messageId: 'older', imgSrc: 'https://example.test/older.png'};
     const {element, click, previews} = await openRoom(path => {
+        if (denied) return {status: 403};
         if (path.endsWith('/details')) return {body: details};
         if (path.includes('cursor=24')) return {body: {images: [photo, older], nextCursor: null}};
         return {body: {images: [photo], nextCursor: 24}};
@@ -127,18 +130,12 @@ test('paginates images without duplicates and opens the shared swipe preview', a
     assert.equal(element('more').hidden, true);
     element('images').children[1].click();
     assert.deepEqual(previews, [{sources: [photo.imgSrc, older.imgSrc], index: 1}]);
-});
-
-test('access denial clears previously loaded participants and photos', async () => {
-    let denied = false;
-    const {element, click} = await openRoom(path => denied ? {status: 403}
-        : {body: path.endsWith('/details') ? details : {images: [photo]}});
     assert.equal(element('members').children.length, 2);
-    assert.equal(element('images').children.length, 1);
     denied = true;
     await click('refresh');
     assert.equal(element('members').children.length, 0);
     assert.equal(element('images').children.length, 0);
+    assert.deepEqual(previews, []);
     assert.ok(element('members-status').textContent);
 });
 

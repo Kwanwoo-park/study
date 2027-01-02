@@ -13,16 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class AccountInterestServiceTest {
     @Test
-    void installmentsEarnFivePercentPerYear() {
-        LocalDateTime openedAt = LocalDateTime.of(2025, 1, 1, 0, 0);
-        Account account = interestAccount("savings", 1_000_000L, AccountType.INSTALLMENT_SAVINGS, openedAt);
-
-        long interest = won(account.interestAt(openedAt.plusYears(1)));
-
-        assertEquals(50_000L, interest);
-    }
-
-    @Test
     void timeDepositEarnsThreePointFivePercentPerYear() {
         LocalDateTime openedAt = LocalDateTime.of(2025, 1, 1, 0, 0);
         Account account = interestAccount("deposit", 1_000_000L, AccountType.TIME_DEPOSIT, openedAt);
@@ -38,6 +28,7 @@ class AccountInterestServiceTest {
         Account account = interestAccount("savings", 1_000_000L, AccountType.INSTALLMENT_SAVINGS, openedAt);
         LocalDateTime secondDepositAt = openedAt.plusDays(182);
 
+        assertEquals(50_000L, won(account.interestAt(openedAt.plusYears(1))));
         account.accrueInterestUntil(secondDepositAt);
         account.addAmount(1_000_000L);
 

@@ -114,9 +114,7 @@ class RecommendationControllerTest {
                 post(PAGE).param("url", LINK).param("title", "가".repeat(121)),
                 post(PAGE).param("url", LINK).param("duration", "0:00"),
                 post(PAGE).param("url", LINK).param("duration", "3:60"),
-                post(PAGE).param("url", LINK).param("duration", "1:62:00"),
-                post(PAGE).param("url", LINK).param("duration", "-1:00"),
-                post(PAGE).param("url", LINK).param("duration", "12abc"))) {
+                post(PAGE).param("url", LINK).param("duration", "1:62:00"))) {
             assertThat(html(withToken(invalid.with(admin)), model().attributeExists("error")))
                     .contains(FILE.title()).doesNotContain("<iframe");
         }

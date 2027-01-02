@@ -67,12 +67,18 @@ class LinkMetadataTest {
                 .isEqualTo(new LinkMetadata(title, description, null));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", "#cover", "data:image/png;base64,AAAA", "file:///cover.png",
-            "https://user@example.org/image", "https://[broken", "https://cdn.example.org/%zz"})
-    void rejectsUnusableImagesWithoutInventingMissingText(String image) throws IOException {
-        assertThat(parse("<meta property='og:image' content='" + image + "'>"))
-                .isEqualTo(new LinkMetadata("", "", null));
+    @Test
+    void rejectsAllUnusableImageCandidatesWithoutInventingMissingText() throws IOException {
+        String html = """
+                <meta property="og:image" content="">
+                <meta property="og:image" content="#cover">
+                <meta property="og:image" content="data:image/png;base64,AAAA">
+                <meta property="og:image" content="file:///cover.png">
+                <meta property="og:image" content="https://user@example.org/image">
+                <meta property="og:image" content="https://[broken">
+                <meta property="og:image" content="https://cdn.example.org/%zz">
+                """;
+        assertThat(parse(html)).isEqualTo(new LinkMetadata("", "", null));
     }
 
     @Test
