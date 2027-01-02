@@ -12,7 +12,10 @@ import java.time.LocalDateTime;
 import spring.study.common.time.ServiceTime;
 import java.util.*;
 import static spring.study.board.entity.Board.CONTENT_LIMIT;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 @Component
 @RequiredArgsConstructor

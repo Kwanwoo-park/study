@@ -23,7 +23,9 @@ import java.util.List;
 import java.util.Objects;
 
 import static spring.study.payment.PaymentTransfer.*;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
 
 @Service
 @RequiredArgsConstructor
@@ -115,11 +117,11 @@ public class SupportApiFacade {
     }
 
     public List<Entry> history(Member me, boolean received, int page) {
-        require(page >= 0 && page < Integer.MAX_VALUE / 20, "페이지 번호를 확인해 주세요.");
+        int offset = PaymentPage.offset(page);
         String filter = received ? "s.recipient = :me" : "s.sender = :me";
         return em.createQuery("from SupportPayment s join fetch s.sender join fetch s.recipient join fetch s.payment "
                         + "where " + filter + " order by s.id desc", SupportPayment.class)
-                .setParameter("me", me).setFirstResult(page * 20).setMaxResults(21).getResultList().stream()
+                .setParameter("me", me).setFirstResult(offset).setMaxResults(PaymentPage.FETCH_SIZE).getResultList().stream()
                 .map(s -> new Entry(s.id, (received ? s.sender : s.recipient).getName(),
                         s.payment.getAmount(), s.message, s.payment.getTransactionTime())).toList();
     }

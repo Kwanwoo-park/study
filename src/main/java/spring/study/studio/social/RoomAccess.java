@@ -15,8 +15,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static spring.study.studio.Checks.allowed;
-import static spring.study.studio.Checks.found;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
 import static spring.study.studio.MemberMark.Kind.ROOM_PIN;
 
 @Component
@@ -142,7 +143,7 @@ public class RoomAccess {
     }
 
     public List<Resource> resources(Member viewer, String code, int page) {
-        spring.study.studio.Checks.require(page >= 0 && page < 10000, "페이지를 확인해 주세요.");
+        require(page >= 0 && page < 10000, "페이지를 확인해 주세요.");
         ChatRoom room = room(viewer, code);
         return visibleMessages(viewer, "select m.id, m.message " + VISIBLE_TEXT + """
                 and m.room = :room and (lower(m.message) like '%https://%' or lower(m.message) like '%http://%'
@@ -154,7 +155,7 @@ public class RoomAccess {
     public record Saved(String room, String id, String text, String folder) {}
 
     public List<Saved> saved(Member viewer, String query, int page) {
-        spring.study.studio.Checks.require(page>=0 && page<10000 && query.length()<=120,"검색 범위를 확인해 주세요.");
+        require(page >= 0 && page < 10000 && query.length() <= 120, "검색 범위를 확인해 주세요.");
         return visibleMessages(viewer,"select m.room.roomId, m.id, m.message, p.label from message m join MemberMark p on p.target=m.id " + VISIBLE_FILTER + """
                 and p.kind=CHAT_SAVE and p.owner=:viewer
                 and exists (select c.room.id from ChatRoomMember c where c.room=m.room and c.member=:viewer)

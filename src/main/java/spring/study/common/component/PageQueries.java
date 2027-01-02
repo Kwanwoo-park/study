@@ -10,8 +10,25 @@ import java.util.function.Function;
 public final class PageQueries {
     private PageQueries() {}
 
+    public static boolean validOffset(int page, int size) {
+        return page >= 0 && size > 0 && page <= Integer.MAX_VALUE / size;
+    }
+
+    /** Fixed-size catalogs clamp large page numbers instead of restarting at the first page. */
+    public static PageRequest clamped(int page, int size) {
+        return PageRequest.of(Math.max(0, Math.min(page, Integer.MAX_VALUE / size)), size);
+    }
+
+    public static int boundedSize(int size, int maximum) {
+        return Math.min(Math.max(size, 1), maximum);
+    }
+
+    public static PageRequest bounded(int page, int size, int maximum, Sort sort) {
+        return PageRequest.of(Math.max(page, 0), boundedSize(size, maximum), sort);
+    }
+
     public static PageRequest newestFirst(int page, int size, String timestamp) {
-        int index = page < 0 || page > Integer.MAX_VALUE / size ? 0 : page;
+        int index = validOffset(page, size) ? page : 0;
         return PageRequest.of(index, size, Sort.by(Sort.Direction.DESC, timestamp, "id"));
     }
 

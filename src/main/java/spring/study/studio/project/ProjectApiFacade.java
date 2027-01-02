@@ -25,7 +25,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 import static spring.study.studio.project.TemplateLibrary.checkRevision;
 
 @Service
@@ -93,7 +96,7 @@ public class ProjectApiFacade {
         private static Card shared(ProjectItem item, Member me, boolean removable) {
             RoomCollaboration.Task task = RoomCollaboration.Task.of(item.roomTask, me);
             return new Card(item.id, task.id(), task.body(), task.state(), task.due(), task.assignee(),
-                    task.editable(), removable || task.removable(), task.revision(), item.revision,
+                    task.editable(), removable, task.revision(), item.revision,
                     item.description, task.assigneeId());
         }
     }
@@ -128,7 +131,7 @@ public class ProjectApiFacade {
         List<Card> cards = new ArrayList<>();
         List<Link> links = new ArrayList<>();
         for (ProjectItem item : items(project)) {
-            boolean removable = manager || item.author.getId().equals(me.getId());
+            boolean removable = item.canUnlink(me);
             if (item.todo != null) {
                 cards.add(Card.personal(item, me));
             } else if (item.roomTask != null) {
@@ -257,7 +260,7 @@ public class ProjectApiFacade {
     }
 
     public void move(Member me, long id, long itemId, Move move) {
-        require(move.state != null && Set.of("OPEN", "DOING", "DONE").contains(move.state), "진행 상태를 확인해 주세요.");
+        require(RoomTask.validState(move.state), "진행 상태를 확인해 주세요.");
         WorkProject project = access(me, id, true);
         ProjectItem item = item(project, itemId);
         if (item.todo != null) {
@@ -343,8 +346,7 @@ public class ProjectApiFacade {
     public void unlink(Member me, long id, long itemId) {
         WorkProject p = access(me, id, true);
         ProjectItem i = item(p, itemId);
-        allowed(p.managedBy(me) || i.author.getId().equals(me.getId())
-                || (i.roomTask != null && RoomCollaboration.Task.of(i.roomTask, me).removable()));
+        allowed(i.canUnlink(me));
         String kind = i.memo != null ? "메모" : i.board != null ? "게시글" : "할 일";
         em.remove(i);
         log(p, me, kind + " 연결 해제");
@@ -379,7 +381,7 @@ public class ProjectApiFacade {
     public void cardDescription(Member me, long id, long itemId, CardEdit input) {
         WorkProject p = access(me,id,true);
         ProjectItem i = item(p,itemId);
-        allowed(i.todo != null || i.roomTask != null && RoomCollaboration.Task.of(i.roomTask,me).editable());
+        allowed(i.canEditDescription(me));
         checkRevision(i.revision, input.itemRevision);
         require(input.description != null && input.description.length() <= 4000, "카드 설명은 4,000자까지 입력해 주세요.");
         i.description = input.description;

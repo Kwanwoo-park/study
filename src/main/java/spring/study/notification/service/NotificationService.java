@@ -13,6 +13,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import spring.study.chat.entity.ChatRoomMember;
+import spring.study.common.component.PageQueries;
 import spring.study.member.entity.Member;
 import spring.study.notification.entity.Group;
 import spring.study.notification.entity.Notification;
@@ -256,7 +257,7 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public Page<NotificationItem> findInbox(Member member, Group group, int page, int size) {
-        int limit = Math.min(Math.max(size, 1), 100);
+        int limit = PageQueries.boundedSize(size, 100);
         if (page > Integer.MAX_VALUE / limit)
             throw new IllegalArgumentException("알림 조회 커서를 확인해주세요");
         return notificationRepository.findInbox(member, group, PageRequest.of(Math.max(page, 0), limit));

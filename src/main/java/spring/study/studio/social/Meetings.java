@@ -17,7 +17,9 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
 
 @Service
 @RequiredArgsConstructor

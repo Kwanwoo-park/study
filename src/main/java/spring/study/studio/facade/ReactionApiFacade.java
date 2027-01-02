@@ -13,7 +13,7 @@ import spring.study.member.entity.Member;
 import spring.study.studio.social.MemberInteractions;
 import spring.study.studio.social.RoomAccess;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
 
 @Service
 @RequiredArgsConstructor

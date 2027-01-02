@@ -119,6 +119,10 @@ public class ChatRoom implements Serializable {
         return participant.getRole() == Role.ADMIN || participant.getId().equals(hostId) || participant.getId().equals(deputyId);
     }
 
+    public boolean canDelegate(Member participant) {
+        return groupName() != null && (participant.getRole() == Role.ADMIN || participant.getId().equals(hostId));
+    }
+
     public boolean canRename(Member participant) {
         return !directChat() && (participant.getId().equals(hostId) || participant.getId().equals(deputyId));
     }

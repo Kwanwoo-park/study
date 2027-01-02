@@ -12,6 +12,7 @@ import spring.study.board.dto.BoardRequestDto;
 import spring.study.board.dto.BoardSearchCard;
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.service.BoardService;
+import spring.study.common.component.PageQueries;
 import spring.study.common.service.JwtManager;
 import spring.study.common.web.MemberNavigation;
 import spring.study.member.entity.Member;
@@ -47,7 +48,7 @@ public class BoardViewFacade {
     }
 
     public void searchResults(Model model, Member viewer, String query, boolean savedOnly, BoardSearchGroup group, int page) {
-        int index = group != null && page >= 0 && page <= Integer.MAX_VALUE / 10 ? page : 0;
+        int index = group != null && PageQueries.validOffset(page, BoardService.SEARCH_PAGE_SIZE) ? page : 0;
         model.addAttribute("group", group);
         model.addAttribute("page", index);
         if (query.isEmpty() && !savedOnly) {

@@ -12,7 +12,7 @@ import spring.study.studio.video.VideoNotes;
 import spring.study.studio.video.VideoReference;
 import spring.study.todo.service.TodoService;
 
-import static spring.study.studio.Checks.text;
+import static spring.study.common.web.RequestChecks.text;
 
 @Service
 @RequiredArgsConstructor

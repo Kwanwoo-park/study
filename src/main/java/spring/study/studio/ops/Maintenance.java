@@ -8,7 +8,8 @@ import org.springframework.stereotype.Service;
 import spring.study.common.time.ServiceTime;
 import java.time.*;
 import java.util.List;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 @Service
 @RequiredArgsConstructor

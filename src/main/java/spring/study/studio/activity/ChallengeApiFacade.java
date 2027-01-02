@@ -16,7 +16,10 @@ import spring.study.studio.social.RoomAccess;
 import java.time.LocalDate;
 import java.util.*;
 
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 @Service
 @Transactional

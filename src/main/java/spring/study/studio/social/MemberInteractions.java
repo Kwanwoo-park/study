@@ -11,7 +11,8 @@ import spring.study.studio.Marks;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
 import static spring.study.studio.MemberMark.Kind.*;
 
 @Service

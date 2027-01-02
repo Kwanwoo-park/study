@@ -4,6 +4,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import spring.study.activity.Activity;
 import spring.study.activity.Activity.Kind;
 
+import spring.study.common.component.PageQueries;
 import spring.study.common.time.ServiceTime;
 
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,7 @@ public class TodoService {
         Sort sort = Sort.by(Sort.Direction.DESC, "registerTime", "id");
         if (Boolean.TRUE.equals(completed)) sort = Sort.by(Sort.Direction.DESC, "completedAt", "id");
 
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE), sort);
+        PageRequest pageable = PageQueries.bounded(page, size, MAX_PAGE_SIZE, sort);
         Page<Todo> todos;
         if (completed == null) todos = todoRepository.findByMember(member, pageable);
         else todos = todoRepository.findByMemberAndCompleted(member, completed, pageable);
@@ -58,7 +59,7 @@ public class TodoService {
     public Page<TodoResponseDto> findByDueDate(Member member, TodoDueFilter due, int page, int size) {
         requireMember(member);
         LocalDate today = ServiceTime.today();
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
+        PageRequest pageable = PageQueries.bounded(page, size, MAX_PAGE_SIZE,
                 Sort.by("dueDate", "id"));
         Page<Todo> todos = switch (due) {
             case OVERDUE -> todoRepository.findByMemberAndCompletedFalseAndDueDateBefore(member, today, pageable);

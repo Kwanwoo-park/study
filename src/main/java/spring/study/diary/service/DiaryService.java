@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import spring.study.activity.Activity;
 import spring.study.activity.Activity.Kind;
+import spring.study.common.component.PageQueries;
 import spring.study.common.search.KeyboardSearch;
 import spring.study.diary.dto.DiaryListResponseDto;
 import spring.study.diary.dto.DiaryRequestDto;
@@ -59,7 +60,7 @@ public class DiaryService {
         if (member == null || member.getId() == null) {
             throw new AccessDeniedException("로그인이 필요합니다");
         }
-        if (page < 0 || size <= 0 || page > Integer.MAX_VALUE / size) {
+        if (!PageQueries.validOffset(page, size)) {
             throw new IllegalArgumentException("페이지와 조회 개수를 확인해 주세요");
         }
 

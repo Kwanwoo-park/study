@@ -16,7 +16,7 @@ import spring.study.notification.service.NotificationService;
 import java.math.BigDecimal;
 import java.util.Locale;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
 
 @Component
 @RequiredArgsConstructor

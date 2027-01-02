@@ -3,7 +3,7 @@ package spring.study.studio.video;
 import spring.study.recommendation.dto.VideoDuration;
 import spring.study.recommendation.dto.VideoItem;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
 
 public record VideoReference(String title, String url) {
     static VideoReference at(VideoItem item, int seconds) {

@@ -122,9 +122,12 @@ class ProjectPersistenceTest {
         ProjectApiFacade.Details view = projects.detail(other, id);
         assertThat(view.people()).hasSize(2);
         ProjectApiFacade.Card card = view.cards().get(0);
+        assertThat(card.editable()).isTrue();
+        assertThat(card.removable()).isFalse();
         em.clear();
         projects.move(other, id, card.id(), new ProjectApiFacade.Move("DOING","OPEN",card.revision()));
         assertThat(tasks.detail(me, "planning").tasks().get(0).state()).isEqualTo("DOING");
+        assertThatThrownBy(() -> projects.unlink(other, id, card.id())).isInstanceOf(ResponseStatusException.class);
         em.createQuery("delete from ChatRoomMember c where c.member=:me").setParameter("me",me).executeUpdate();
         assertThat(projects.list(me)).isEmpty();
         assertThatThrownBy(() -> projects.detail(me,id)).isInstanceOf(ResponseStatusException.class);
@@ -156,6 +159,9 @@ class ProjectPersistenceTest {
         projects.attach(other, id, new ProjectApiFacade.Attach("TASK",list.get(0).id()));
         ProjectApiFacade.Card card = projects.detail(other,id).cards().get(0);
         assertThat(card.editable()).isFalse();
+        assertThat(card.removable()).isTrue();
+        assertThatThrownBy(() -> projects.cardDescription(other, id, card.id(),
+                new ProjectApiFacade.CardEdit("수정", card.itemRevision()))).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> projects.move(other, id, card.id(), new ProjectApiFacade.Move("DONE","OPEN",card.revision())))
                 .isInstanceOf(ResponseStatusException.class);
     }

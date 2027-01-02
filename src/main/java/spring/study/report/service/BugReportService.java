@@ -2,9 +2,9 @@ package spring.study.report.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import spring.study.common.component.PageQueries;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.BugReportItem;
 import spring.study.report.entity.BugProgress;
@@ -43,7 +43,6 @@ public class BugReportService {
 
     @Transactional(readOnly = true)
     public Page<BugReportItem> list(int page) {
-        int index = Math.max(0, Math.min(page, Integer.MAX_VALUE / PAGE_SIZE));
-        return reports.newest(PageRequest.of(index, PAGE_SIZE));
+        return reports.newest(PageQueries.clamped(page, PAGE_SIZE));
     }
 }

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
 
 @Service
 @RequiredArgsConstructor

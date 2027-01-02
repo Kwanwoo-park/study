@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
 
 @Service
 @RequiredArgsConstructor

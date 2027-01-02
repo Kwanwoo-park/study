@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import spring.study.common.component.PageQueries;
 import spring.study.member.entity.Member;
 import spring.study.report.dto.PendingReportSummary;
 import spring.study.report.dto.ReportProcessRequestDto;
@@ -216,9 +217,6 @@ public class ReportService {
     }
 
     private PageRequest createPageRequest(int page, int size) {
-        int safePage = Math.max(page, 0);
-        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-
-        return PageRequest.of(safePage, safeSize, Sort.by("registerTime").descending());
+        return PageQueries.bounded(page, size, MAX_PAGE_SIZE, Sort.by("registerTime").descending());
     }
 }

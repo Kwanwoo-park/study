@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 import static spring.study.studio.MemberMark.Kind.ROOM_PIN;
 
 @Service
@@ -54,7 +57,7 @@ public class RoomCollaboration {
                 "from RoomTask t join fetch t.assignee where t.room = :room order by t.done, t.id desc", RoomTask.class)
                 .setParameter("room", room).getResultList().stream().map(task -> Task.of(task, viewer)).toList();
         return new Details(room.getAnnouncement(), room.canManage(viewer), access.people(room), tasks, access.pins(viewer, room),
-                room.getHostId(), room.getDeputyId(), room.groupName()!=null && (viewer.getRole()==spring.study.member.entity.Role.ADMIN || viewer.getId().equals(room.getHostId())));
+                room.getHostId(), room.getDeputyId(), room.canDelegate(viewer));
     }
 
     public void save(Member me,String message,String folder) {
@@ -88,7 +91,7 @@ public class RoomCollaboration {
 
     public Optional<ChatRoom> delegate(Member me, String code, String role, Long id) {
         ChatRoom room = access.lock(me, code);
-        allowed(room.groupName()!=null && (me.getRole()==spring.study.member.entity.Role.ADMIN || me.getId().equals(room.getHostId())));
+        allowed(room.canDelegate(me));
         require("HOST".equals(role) || "DEPUTY".equals(role), "역할을 확인해 주세요.");
         if (id != null) access.assignee(room, id);
         Long previous = "HOST".equals(role) ? room.getHostId() : room.getDeputyId();
@@ -149,7 +152,7 @@ public class RoomCollaboration {
         allowed(task.canEdit(me));
         if (edit.revision()!=task.revision) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "다른 참여자가 변경했습니다. 다시 열어 주세요.");
-        require(edit.state()!=null && java.util.Set.of("OPEN","DOING","DONE").contains(edit.state()),"상태를 선택해 주세요.");
+        require(RoomTask.validState(edit.state()), "상태를 선택해 주세요.");
         boolean changed = !task.assignee.getId().equals(edit.assignee());
         if (changed) {
             allowed(task.canRemove(me));

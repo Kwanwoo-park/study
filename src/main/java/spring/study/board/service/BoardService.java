@@ -37,6 +37,8 @@ import java.util.function.Function;
 @RequiredArgsConstructor
 @Service
 public class BoardService {
+    public static final int SEARCH_PAGE_SIZE = 10;
+
     private final BoardRepository boardRepository;
     private final BoardPurchases purchases;
     private final ApplicationEventPublisher events;
@@ -84,7 +86,7 @@ public class BoardService {
     @Transactional(readOnly = true)
     public List<BoardSearchCard> searchCards(Member viewer, String keyword, boolean savedOnly, BoardSearchGroup selected, int page) {
         KeyboardSearch.LikePatterns patterns = KeyboardSearch.containsPatterns(keyword);
-        PageRequest pageable = PageRequest.of(page, 10);
+        PageRequest pageable = PageRequest.of(page, SEARCH_PAGE_SIZE);
         List<BoardSearchCard> cards = new ArrayList<>();
         for (BoardSearchGroup group : BoardSearchGroup.values()) {
             if (selected != null && selected != group) continue;

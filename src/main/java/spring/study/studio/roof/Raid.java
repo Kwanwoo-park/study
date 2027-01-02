@@ -2,7 +2,8 @@ package spring.study.studio.roof;
 
 import org.springframework.stereotype.Component;
 import java.util.*;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 /** One public encounter per live rooftop. Each participant acts at most once per round. */
 @Component

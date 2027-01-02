@@ -6,7 +6,7 @@ import spring.study.organizer.OrganizerJobs;
 import spring.study.studio.facade.CollaborationFacade;
 import spring.study.studio.social.PostScheduler;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
 
 @RestController
 @RequestMapping("/api/studio/admin/review")

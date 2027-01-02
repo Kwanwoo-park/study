@@ -31,6 +31,10 @@ public class RoomTask {
 
     public String body() { return body; }
 
+    public static boolean validState(String state) {
+        return "OPEN".equals(state) || "DOING".equals(state) || "DONE".equals(state);
+    }
+
     public String state() { return done ? "DONE" : inProgress ? "DOING" : "OPEN"; }
 
     void state(String state) {
@@ -40,11 +44,11 @@ public class RoomTask {
         if (!done) completedAt = null;
     }
 
-    boolean canRemove(Member participant) {
+    public boolean canRemove(Member participant) {
         return owner.getId().equals(participant.getId()) || room.canManage(participant);
     }
 
-    boolean canEdit(Member participant) {
+    public boolean canEdit(Member participant) {
         return assignee.getId().equals(participant.getId()) || canRemove(participant);
     }
 }

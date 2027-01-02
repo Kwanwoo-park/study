@@ -12,7 +12,7 @@ import org.springframework.web.servlet.*;
 import org.springframework.web.servlet.config.annotation.*;
 import spring.study.member.entity.*;
 import java.util.*;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.require;
 
 @Component
 @RequiredArgsConstructor

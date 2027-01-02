@@ -37,7 +37,7 @@ public class PaymentController {
     }
 
     private ResponseEntity<?> page(List<?> items) {
-        return ApiResponses.ok(Map.of("items", items.subList(0, Math.min(items.size(), 20)), "more", items.size() > 20));
+        return ApiResponses.ok(PaymentPage.fields(items));
     }
 
     @GetMapping("/api/payments/options")

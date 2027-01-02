@@ -13,6 +13,7 @@ import spring.study.appeal.dto.AppealResponseDto;
 import spring.study.appeal.entity.Appeal;
 import spring.study.appeal.entity.AppealStatus;
 import spring.study.appeal.repository.AppealRepository;
+import spring.study.common.component.PageQueries;
 import spring.study.member.entity.Member;
 import spring.study.sanction.entity.MemberSanction;
 
@@ -45,11 +46,7 @@ public class AppealService {
 
     @Transactional(readOnly = true)
     public Page<AppealResponseDto> findAll(AppealStatus status, int page, int size) {
-        PageRequest pageable = PageRequest.of(
-                Math.max(page, 0),
-                Math.min(Math.max(size, 1), 100),
-                Sort.by(Sort.Order.desc("registerTime"), Sort.Order.desc("id"))
-        );
+        PageRequest pageable = PageQueries.bounded(page, size, 100, Sort.by(Sort.Direction.DESC, "registerTime", "id"));
 
         Page<Appeal> appeals = status == null ? appealRepository.findAll(pageable) : appealRepository.findByStatus(status, pageable);
         return appeals.map(AppealResponseDto::new);

@@ -2,6 +2,7 @@ package spring.study.member.facade;
 
 import spring.study.board.dto.BoardSearchGroup;
 import spring.study.board.service.BoardService;
+import spring.study.common.component.PageQueries;
 import spring.study.common.service.VisibilityAccessPolicy;
 import spring.study.common.web.ApiResponses;
 import spring.study.follow.service.FollowService;
@@ -49,7 +50,7 @@ public class MobileReadApiFacade {
     }
 
     public ResponseEntity<?> matches(Member viewer, String query, boolean savedOnly, BoardSearchGroup group, int page) {
-        if (query.length() > 255 || (query.isEmpty() && !savedOnly) || page < 0 || page > Integer.MAX_VALUE / 10) {
+        if (query.length() > 255 || (query.isEmpty() && !savedOnly) || !PageQueries.validOffset(page, BoardService.SEARCH_PAGE_SIZE)) {
             return ResponseEntity.badRequest().build();
         }
         List<Map<String, Object>> cards = boards.searchCards(viewer, query, savedOnly, group, group == null ? 0 : page).stream()

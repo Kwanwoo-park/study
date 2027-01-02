@@ -8,7 +8,10 @@ import spring.study.memo.dto.MemoResponseDto;
 import spring.study.memo.entity.Memo;
 import spring.study.studio.Marks;
 import java.util.*;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 import static spring.study.studio.MemberMark.Kind.MEMO_FOLDER;
 
 @org.springframework.stereotype.Service

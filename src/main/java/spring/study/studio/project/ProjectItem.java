@@ -61,6 +61,15 @@ public class ProjectItem {
         this.author = author;
     }
 
+    boolean canUnlink(Member member) {
+        return project.managedBy(member) || author.getId().equals(member.getId())
+                || (roomTask != null && roomTask.canRemove(member));
+    }
+
+    boolean canEditDescription(Member member) {
+        return todo != null || (roomTask != null && roomTask.canEdit(member));
+    }
+
     String taskState() {
         if (todo == null) return roomTask.state();
         return todo.isCompleted() ? "DONE" : doing ? "DOING" : "OPEN";

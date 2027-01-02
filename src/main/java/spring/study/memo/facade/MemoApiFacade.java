@@ -14,6 +14,7 @@ import spring.study.common.exception.BusinessStateException;
 import spring.study.common.exception.ResourceNotFoundException;
 import spring.study.common.web.ApiResponses;
 import spring.study.common.web.ApiResponses.Payload;
+import spring.study.common.web.RequestChecks;
 import spring.study.memo.dto.MemoContentRequestDto;
 import spring.study.memo.dto.MemoDraft;
 import spring.study.memo.dto.MemoPageDto;
@@ -139,7 +140,7 @@ public class MemoApiFacade {
 
     @Transactional
     public ResponseEntity<Payload<MemoSaveStatusDto>> saveShared(Member editor, long id, MemoContentRequestDto request) {
-        spring.study.studio.Checks.require(request.version() != null, "최신 메모를 다시 열어 주세요.");
+        RequestChecks.require(request.version() != null, "최신 메모를 다시 열어 주세요.");
         Memo note = sharedNotes.lockForEdit(editor, id);
         DraftEdit edit = writeDraft(id, request, note.getOwner());
         sharedNotes.recordChange(note, editor, edit.before().memo(), edit.after().memo());

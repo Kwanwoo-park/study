@@ -10,7 +10,8 @@ import spring.study.recommendation.entity.RecommendedVideo;
 import spring.study.studio.Marks;
 import spring.study.studio.MemberMark;
 import java.util.*;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
 import static spring.study.studio.MemberMark.Kind.VIDEO_NOTE;
 
 @Service

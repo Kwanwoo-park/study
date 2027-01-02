@@ -13,6 +13,7 @@ import spring.study.chat.component.ChatMessageUpdates;
 import spring.study.chat.service.ChatMessageService;
 import spring.study.comment.service.CommentService;
 import spring.study.common.web.ApiResponses;
+import spring.study.common.web.RequestChecks;
 import spring.study.forbidden.service.ForbiddenService;
 import spring.study.member.entity.Member;
 import spring.study.member.entity.Role;
@@ -225,7 +226,7 @@ public class ReportApiFacade {
             return switch (report.getTargetType()) {
                 case FORBIDDEN_WORD -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "금칙어 신청에는 회원 제재를 적용할 수 없습니다");
                 case MEMBER -> reportedMember(report.getTargetId());
-                case TEMPLATE -> spring.study.studio.Checks.found(em.createQuery(
+                case TEMPLATE -> RequestChecks.found(em.createQuery(
                         "select t.owner from PlanTemplate t where t.id=:id", Member.class)
                         .setParameter("id",Long.valueOf(report.getTargetId().split(":",2)[0])).getSingleResultOrNull());
                 case BOARD -> boardService.findById(Long.valueOf(report.getTargetId())).getMember();

@@ -305,9 +305,13 @@ class StudioPersistenceTest {
         assertThat(updated.state()).isEqualTo("DOING");
         assertThat(updated.revision()).isGreaterThan(task.revision());
         community.delegate(me,"collab",new CommunityActions.Delegation("DEPUTY",other.getId()));
-        assertThat(community.detail(other,"collab").host()).isTrue();
+        var deputy = community.detail(other, "collab");
+        assertThat(deputy.host()).isTrue();
+        assertThat(deputy.canDelegate()).isFalse();
         community.delegate(me,"collab",new CommunityActions.Delegation("HOST",other.getId()));
-        assertThat(community.detail(other,"collab").deputyId()).isNull();
+        var host = community.detail(other, "collab");
+        assertThat(host.deputyId()).isNull();
+        assertThat(host.canDelegate()).isTrue();
         assertThatThrownBy(()->community.edit(me,task.id(),new TaskChange("old",me.getId(),null,"DONE",task.revision())))
                 .isInstanceOf(ResponseStatusException.class);
     }

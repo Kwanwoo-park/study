@@ -11,7 +11,7 @@ import spring.study.studio.work.WorkspaceService;
 import java.time.YearMonth;
 import java.util.List;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
 
 @Service
 @RequiredArgsConstructor

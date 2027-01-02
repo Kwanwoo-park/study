@@ -21,7 +21,9 @@ import java.util.Objects;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
 
 @Service
 @RequiredArgsConstructor

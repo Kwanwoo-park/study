@@ -8,7 +8,10 @@ import spring.study.recommendation.dto.VideoItem;
 import spring.study.recommendation.dto.VideoLink;
 import spring.study.recommendation.entity.RecommendedVideo;
 import java.util.*;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 @org.springframework.stereotype.Service
 @RequiredArgsConstructor

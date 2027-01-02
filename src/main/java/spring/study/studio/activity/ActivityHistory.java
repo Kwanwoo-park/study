@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import spring.study.common.time.ServiceTime;
+import spring.study.common.web.RequestChecks;
 import spring.study.member.entity.Member;
 
 import java.time.LocalDate;
@@ -84,14 +85,14 @@ public class ActivityHistory {
     public record Event(String type, String title, String url) {}
 
     private static void validateFilter(String filter) {
-        spring.study.studio.Checks.require(Set.of("checks", "tasks", "posts", "focus", "all").contains(filter),
+        RequestChecks.require(Set.of("checks", "tasks", "posts", "focus", "all").contains(filter),
                 "활동 종류를 확인해 주세요.");
     }
 
     public List<Event> details(Member me, LocalDate date, String filter) {
         validateFilter(filter);
         LocalDate today = ServiceTime.today();
-        spring.study.studio.Checks.require(!date.isAfter(today) && date.isAfter(today.minusDays(365)), "날짜를 확인해 주세요.");
+        RequestChecks.require(!date.isAfter(today) && date.isAfter(today.minusDays(365)), "날짜를 확인해 주세요.");
         ArrayList<Event> result = new ArrayList<>();
         if (filter.equals("all") || filter.equals("checks")) {
             for (String row : em.createQuery("""

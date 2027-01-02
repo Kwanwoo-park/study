@@ -12,7 +12,8 @@ import spring.study.member.entity.Member;
 import java.util.List;
 import java.util.UUID;
 
-import static spring.study.studio.Checks.require;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 @RestController
 @RequestMapping("/api/studio/templates")
@@ -96,7 +97,7 @@ public class TemplateController {
     @PutMapping("/orders/{id}/review")
     public void review(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateStoreApiFacade.Feedback input) {
         if (input.rating() != 0)
-            require(moderation.validate(spring.study.studio.Checks.text(input.text(), 400), me) == 0, "리뷰를 확인해 주세요.");
+            require(moderation.validate(text(input.text(), 400), me) == 0, "리뷰를 확인해 주세요.");
         store.review(me, id, input);
     }
 
@@ -114,7 +115,7 @@ public class TemplateController {
     public void publish(@AuthenticationPrincipal Member me, @PathVariable long id, @RequestBody TemplateStoreApiFacade.Sale input) {
         TemplateLibrary.Document doc = templates.own(me, id);
         TemplateLibrary.checkRevision(doc.revision(), input.revision());
-        String preview = spring.study.studio.Checks.text(input.preview(), 120);
+        String preview = text(input.preview(), 120);
         require(moderation.validate(doc.title() + "\n" + preview + "\n" + doc.body(), me) == 0, "판매할 내용을 확인해 주세요.");
         store.publish(me, id, input);
     }

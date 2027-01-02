@@ -236,6 +236,17 @@ class SocialPaymentTest {
     }
 
     @Test
+    void historiesUseTheExtraRowOnlyToSignalMoreResults() {
+        var entries = java.util.stream.IntStream.rangeClosed(1, 21).boxed().toList();
+        var firstPage = entries.subList(0, 20);
+        assertThat(PaymentPage.fields(firstPage)).containsEntry("more", false);
+        assertThat(PaymentPage.fields(entries)).containsEntry("items", firstPage).containsEntry("more", true);
+        assertThat(PaymentPage.offset(1)).isEqualTo(firstPage.size());
+        assertThatThrownBy(() -> support.history(owner, true, -1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> splits.list(payer, null, Integer.MAX_VALUE)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     void failedNotificationRollsBackMoneyReceiptAndPaymentStatus() {
         support.configure(owner, payout.getAccount());
         long bill = splits.create(owner, bill(List.of(payer.getId(), second.getId())));

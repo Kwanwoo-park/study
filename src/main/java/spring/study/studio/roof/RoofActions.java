@@ -12,7 +12,10 @@ import spring.study.studio.Marks;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 import static spring.study.studio.MemberMark.Kind.ROOF_INVITE;
 
 @org.springframework.stereotype.Service

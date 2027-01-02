@@ -20,7 +20,10 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 import static spring.study.payment.PaymentTransfer.*;
-import static spring.study.studio.Checks.*;
+import static spring.study.common.web.RequestChecks.allowed;
+import static spring.study.common.web.RequestChecks.found;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 @Service
 @RequiredArgsConstructor
@@ -116,7 +119,7 @@ public class SplitBillApiFacade {
 
     // Restrict the list before pagination. Room membership alone does not give access to a bill.
     public List<Bill> list(Member me, String room, int page) {
-        require(page >= 0 && page < Integer.MAX_VALUE / 20, "페이지 번호를 확인해 주세요.");
+        int offset = PaymentPage.offset(page);
         if (room != null) rooms.room(me, room);
         List<Long> ids = em.createQuery("""
                 select b.id from SplitBill b where (:room is null or b.room.roomId=:room)
@@ -124,7 +127,7 @@ public class SplitBillApiFacade {
                 and (b.owner=:me or exists (select s.id from SplitShare s where s.bill=b and s.member=:me))
                 order by b.id desc
                 """, Long.class).setParameter("room", room).setParameter("me", me)
-                .setFirstResult(page * 20).setMaxResults(21).getResultList();
+                .setFirstResult(offset).setMaxResults(PaymentPage.FETCH_SIZE).getResultList();
         if (ids.isEmpty()) return List.of();
         return em.createQuery("""
                 select b from SplitBill b join fetch b.room join fetch b.owner

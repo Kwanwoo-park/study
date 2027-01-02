@@ -38,8 +38,7 @@ public class RecommendationService {
     }
 
     private PageRequest pageRequest(int page) {
-        int index = Math.max(0, Math.min(page, Integer.MAX_VALUE / PAGE_SIZE));
-        return PageRequest.of(index, PAGE_SIZE);
+        return PageQueries.clamped(page, PAGE_SIZE);
     }
 
     public java.util.List<Integer> savedIds(long memberId, java.util.List<Integer> ids) {

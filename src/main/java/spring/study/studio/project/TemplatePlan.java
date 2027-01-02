@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static spring.study.studio.Checks.require;
-import static spring.study.studio.Checks.text;
+import static spring.study.common.web.RequestChecks.require;
+import static spring.study.common.web.RequestChecks.text;
 
 /** Checkboxes outside fenced code become independent, unchecked tasks on import. */
 record TemplatePlan(String notes, List<Step> steps) {
