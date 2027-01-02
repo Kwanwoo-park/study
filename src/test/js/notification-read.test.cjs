@@ -283,7 +283,7 @@ test('stream retries are bounded and a manual retry reopens the feed', async () 
 function inbox(responses) {
     const app = setup();
     const {context} = app;
-    const controls = new Map();
+    const controls = new Map([['notification-banner', app.banner]]);
     const requests = [];
     function element(id) {
         if (!controls.has(id)) controls.set(id, {
@@ -293,7 +293,7 @@ function inbox(responses) {
     }
     context.document.querySelector = element;
     context.document.querySelectorAll = () => [];
-    context.document.getElementById = element;
+    context.document.getElementById = id => /^notification-\d+$/.test(id) ? controls.get(id) : element(id);
     context.URLSearchParams = URLSearchParams;
     context.fetch = async (url, options) => {
         requests.push({url, options});
@@ -306,6 +306,98 @@ function inbox(responses) {
 const limitedHistory = seconds => new Response(null, {status: 429, headers: {'Retry-After': String(seconds)}});
 const historyPage = () => Response.json({result: 10, asOf: '2026-12-27T11:00:00', nextBeforeTime: '2026-12-27T10:00:00',
     nextBeforeId: 42, hasMore: false, list: [], unreadCounts: []});
+
+test('initial history includes newer arrivals once without replaying cached alerts or stale revisions', async () => {
+    const initial = {id: 1, notiGroup: 'FOLLOW', readStatus: 'UNREAD', updateTime: '2026-12-27T11:00:00'};
+    const live = {...initial, id: 2, updateTime: '2026-12-27T11:00:00.000001'};
+    const {context, element} = inbox([Response.json({result: 10, asOf: initial.updateTime, hasMore: false,
+        list: [initial], unreadCounts: [{group: 'FOLLOW', count: 1}]})]);
+    const cards = [];
+    context.fnDrawNotification = item => cards.push(item);
+    const loading = context.loadNotification();
+    context.fnUpdateInbox({...initial, id: 99});
+    context.fnUpdateInbox({...live, message: 'earlier'});
+    context.fnUpdateInbox({...live, message: 'latest', updateTime: '2026-12-27T11:00:01'});
+    await loading;
+    assert.deepEqual(cards.map(item => item.id), [2, 1]);
+    assert.equal(cards[0].message, 'latest');
+    assert.equal(element('follow').textContent, '팔로우(2)');
+});
+
+test('a partial page adds only live IDs newer than the count returned for that group', async () => {
+    const asOf = '2026-12-27T11:00:00';
+    const event = {notiGroup: 'FOLLOW', readStatus: 'UNREAD', updateTime: asOf};
+    const list = Array.from({length: 30}, (_, index) => ({...event, id: index + 1}));
+    const {context, element} = inbox([Response.json({result: 10, asOf, hasMore: true, list,
+        unreadCounts: [{group: 'FOLLOW', count: 101, latestTime: '2026-12-27T11:00:01'}]})]);
+    context.fnDrawNotification = () => {};
+    const loading = context.loadNotification();
+    context.fnUpdateInbox({...event, id: 101, updateTime: '2026-12-27T11:00:01'});
+    context.fnUpdateInbox({...event, id: 102, updateTime: '2026-12-27T11:00:02'});
+    await loading;
+    assert.equal(element('follow').textContent, '팔로우(102)');
+});
+
+test('changing the filter merges newer revisions by ID without double counting or mixing groups', async () => {
+    const row = {id: 1, notiGroup: 'CHAT', readStatus: 'UNREAD', updateTime: '2026-12-27T11:01:00'};
+    const {context, element} = inbox([historyPage(), Response.json({result: 10, asOf: row.updateTime, hasMore: false,
+        list: [row], unreadCounts: [{group: 'CHAT', count: 2}, {group: 'FOLLOW', count: 1}]})]);
+    const cards = [];
+    context.fnDrawNotification = item => cards.push(item);
+    await context.loadNotification();
+    const loading = context.fnClick('CHAT');
+    context.fnUpdateInbox({...row, message: 'newer', updateTime: '2026-12-27T11:01:01'});
+    context.fnUpdateInbox({...row, id: 2, updateTime: '2026-12-27T11:01:02'});
+    context.fnUpdateInbox({...row, id: 3, notiGroup: 'FOLLOW', updateTime: '2026-12-27T11:01:03'});
+    await loading;
+    assert.deepEqual(cards.map(item => item.id), [2, 1]);
+    assert.equal(cards[1].message, 'newer');
+    assert.equal(element('chat').textContent, '채팅(2)');
+    assert.equal(element('follow').textContent, '팔로우(1)');
+});
+
+test('retry after a throttled first load keeps only live arrivals that are still unread and not deleted', async () => {
+    const live = {notiGroup: 'FOLLOW', readStatus: 'UNREAD', updateTime: '2026-12-27T11:00:01'};
+    const {context, element} = inbox([limitedHistory(20), Response.json({result: 0}), historyPage()]);
+    const cards = [];
+    context.fnDrawNotification = item => cards.push(item.id);
+    context.confirm = () => true;
+    const loading = context.loadNotification();
+    context.fnUpdateInbox({...live, id: 1});
+    context.fnUpdateInbox({...live, id: 2});
+    await loading;
+    context.fnHandleReadEvent({notificationId: 1, readBefore: live.updateTime});
+    await context.fnDeleteNotification(2, {});
+    const retry = context.fnLoadMoreNotifications();
+    context.fnUpdateInbox({...live, id: 3});
+    await retry;
+    assert.deepEqual(cards, [3]);
+    assert.equal(element('follow').textContent, '팔로우(1)');
+});
+
+test('an old unread alert is shown immediately and its original cursor survives a read before expanding the period', async () => {
+    const old = {id: 19, notiGroup: 'FOLLOW', readStatus: 'UNREAD', updateTime: '2026-10-12T10:00:00'};
+    const day = Response.json({result: 10, asOf: '2026-12-27T11:00:00', hasMore: false, list: [old],
+        nextBeforeTime: old.updateTime, nextBeforeId: old.id, nextBeforeStatus: 'UNREAD', unreadCounts: [{group: 'FOLLOW', count: 1}]});
+    const {context, requests, element} = inbox([day, historyPage(), historyPage()]);
+    const cards = [];
+    context.fnDrawNotification = item => cards.push(item);
+    await context.loadNotification();
+    assert.deepEqual(cards.map(item => item.id), [19]);
+    assert.match(element('notification-range').textContent, /미확인/);
+    const card = element('notification-19');
+    card.classList = {add() {}};
+    card.querySelector = selector => selector === '.mark-as-read-button' ? {} : null;
+    context.fnMarkInboxItemRead(19);
+    assert.equal(cards[0].readStatus, 'READ');
+    await context.fnLoadMoreNotifications();
+    const params = new URLSearchParams(requests[1].url.split('?')[1]);
+    assert.equal(params.get('period'), 'WEEK');
+    assert.equal(params.get('beforeStatus'), 'UNREAD');
+    assert.equal(params.get('beforeTime'), old.updateTime);
+    await context.fnClick('CHAT');
+    assert.equal(requests[2].url, '/api/notification/history?period=DAY&group=CHAT');
+});
 
 test('cached events outside the current history page do not inflate group counts or bypass pagination', async () => {
     const notifications = Array.from({length: 100}, (_, i) => ({

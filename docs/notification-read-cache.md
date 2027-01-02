@@ -15,7 +15,7 @@
 - Individual reads, read-all, chat-room reads, and call notification closure register a read watermark in the existing DB transaction.
 - Only `afterCommit` updates the current server's SSE cache and publishes the watermark to Redis channel `notification-read-events`. Rollback leaves both unchanged.
 - Every application instance subscribes to this channel. Its cached notifications and connected browser tabs receive the same read scope.
-- The SSE connection replays cached events from local memory. The browser handles notifications immediately and batches unread-count refreshes over 500 ms. Changes during an outstanding refresh trigger one follow-up. The history response already includes unread totals for all groups, so replayed events at or before `asOf` do not add unread cards or increment those totals again.
+- The browser merges events newer than `asOf` into the first response by ID, including arrivals during an initial load or filter change. Older SSE replays cannot bypass pagination. Each group's `latestTime` marks the newest event in its count so the browser need not count it twice. Unread badge refreshes are batched over 500 ms.
 
 ## Ordering and scope
 

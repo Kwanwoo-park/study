@@ -44,6 +44,7 @@ function inboxQuery(period) {
     if (inboxCursor.nextBeforeTime) {
         params.set('beforeTime', inboxCursor.nextBeforeTime);
         params.set('beforeId', inboxCursor.nextBeforeId);
+        if (inboxCursor.nextBeforeStatus) params.set('beforeStatus', inboxCursor.nextBeforeStatus);
     }
     return params;
 }
@@ -52,14 +53,53 @@ function resetUnreadCounts() {
     for (const group of Object.keys(inboxGroupButtons)) unreadByGroup[group] = 0;
 }
 
-function appendInboxItem(original) {
-    const key = String(original.id);
-    if (deletedInboxIds.has(key)) return;
-    const item = fnApplyReadWatermarks(original);
-    const previous = inboxItemsById.get(key);
-    if (previous && fnNotificationRevision(previous) > fnNotificationRevision(item)) return;
-    inboxItemsById.set(key, item);
-    fnDrawNotification(item);
+function matchesInboxGroup(item) {
+    return !notificationGroup || item.notiGroup === notificationGroup;
+}
+
+function mergeInboxArrivals(list, asOf, unreadCounts) {
+    const cutoff = fnRevisionKey(asOf);
+    const counted = new Map(unreadCounts.map(({group, latestTime}) => [group, fnRevisionKey(latestTime)]));
+    const pageIds = new Set(list.map(item => String(item.id)));
+    const arrivals = [];
+    for (const [key, item] of inboxItemsById) {
+        const revision = fnNotificationRevision(item);
+        if (item.readStatus !== 'UNREAD' || revision <= cutoff || deletedInboxIds.has(key)) continue;
+        const group = item.notiGroup;
+        // A grouped revision replaces an existing alert. Only add IDs beyond the aggregate's watermark.
+        if (!pageIds.has(key) && (!counted.has(group) || (counted.get(group) && revision > counted.get(group)))) {
+            unreadByGroup[group] = (unreadByGroup[group] || 0) + 1;
+        }
+        if (!inboxCursor.asOf) arrivals.push(item);
+    }
+    if (!arrivals.length) return list;
+    arrivals.sort((a, b) => fnNotificationRevision(b).localeCompare(fnNotificationRevision(a)) || b.id - a.id);
+    return arrivals.concat(list);
+}
+
+function applyInboxPage({asOf, nextBeforeTime, nextBeforeId, nextBeforeStatus, hasMore, unreadCounts, list}) {
+    resetUnreadCounts();
+    for (const {group, count} of unreadCounts) unreadByGroup[group] = count;
+    const rows = mergeInboxArrivals(list, asOf, unreadCounts);
+    inboxCursor = {asOf, nextBeforeTime, nextBeforeId, nextBeforeStatus, hasMore};
+
+    const observed = {};
+    for (const original of rows) {
+        const key = String(original.id);
+        if (deletedInboxIds.has(key)) continue;
+        const item = fnApplyReadWatermarks(original);
+        const previous = inboxItemsById.get(key);
+        if (previous && fnNotificationRevision(previous) > fnNotificationRevision(item)) continue;
+        inboxItemsById.set(key, item);
+        if (item.readStatus === 'UNREAD') {
+            // A live arrival may already be included in the server's group count.
+            const group = item.notiGroup;
+            observed[group] = (observed[group] || 0) + 1;
+            unreadByGroup[group] = Math.max(unreadByGroup[group] || 0, observed[group]);
+        }
+        if (matchesInboxGroup(item)) fnDrawNotification(item);
+    }
+    fnRenderUnreadCounts();
 }
 
 async function loadNotification() {
@@ -69,7 +109,8 @@ async function loadNotification() {
 
     const period = notificationPeriods[inboxPeriodIndex];
     const groupLabel = inboxGroupButtons[notificationGroup]?.label;
-    notificationRange.textContent = groupLabel ? `${period.label} · ${groupLabel} 알림` : `${period.label} 알림`;
+    const range = period.value === 'ALL' ? '전체 알림' : `${period.label} 알림 · 이전 미확인 알림 포함`;
+    notificationRange.textContent = groupLabel ? `${groupLabel} · ${range}` : range;
     try {
         const response = await fetchRead(`/api/notification/history?${inboxQuery(period)}`);
         if (response.status === 429) {
@@ -81,12 +122,7 @@ async function loadNotification() {
         const data = await response.json();
         if (!response.ok || data.result < 0) throw new Error('알림 조회 실패');
 
-        const {asOf, nextBeforeTime, nextBeforeId, hasMore} = data;
-        inboxCursor = {asOf, nextBeforeTime, nextBeforeId, hasMore};
-        resetUnreadCounts();
-        data.unreadCounts.forEach(item => unreadByGroup[item.group] = item.count);
-        fnRenderUnreadCounts();
-        data.list.forEach(appendInboxItem);
+        applyInboxPage(data);
     } catch {
         notificationError.textContent = '알림을 불러오지 못했습니다. 다시 시도해주세요.';
     } finally {
@@ -300,7 +336,7 @@ async function fnDeleteNotification(id, button) {
         fnMarkInboxItemRead(id);
         deletedInboxIds.add(String(id));
         inboxItemsById.delete(String(id));
-        document.getElementById(`notification-${id}`).remove();
+        document.getElementById(`notification-${id}`)?.remove();
         fnQueueUnreadDot();
         fnUpdateInboxControls();
     } catch (error) {
@@ -345,11 +381,12 @@ function fnUpdateInbox(notification) {
     // History already counts the whole inbox, including cached events outside this page.
     if (inboxCursor.asOf && revision && revision <= fnRevisionKey(inboxCursor.asOf)) return;
     inboxItemsById.set(key, notification);
+    if (!inboxCursor.asOf) return;
     if ((!previous || previous.readStatus === 'READ') && unreadByGroup[notification.notiGroup] != null) {
         unreadByGroup[notification.notiGroup]++;
         fnRenderUnreadCounts();
     }
-    if (inboxCursor.asOf && (!notificationGroup || notificationGroup === notification.notiGroup)) {
+    if (matchesInboxGroup(notification)) {
         fnDrawNotification(notification, true);
         fnUpdateInboxControls();
     }
