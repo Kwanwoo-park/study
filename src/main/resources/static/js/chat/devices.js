@@ -10,7 +10,7 @@
         const response = await StudyClient.request('/api/chat/client/devices', {
             method: 'PUT', cache: 'no-store', redirect: 'error',
             headers: {'X-Chat-Platform': 'WEB'},
-            jsonBody: {os: '브라우저', ...settings}
+            jsonBody: {os: '브라우저', version: window.StudyVersion?.version, ...settings}
         });
         if (!response.ok) throw new Error('기기 설정을 확인할 수 없어요. 다시 시도해 주세요.');
         const devices = await response.json();

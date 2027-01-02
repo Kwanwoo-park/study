@@ -212,6 +212,7 @@ function connect() {
     endpoint.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const connection = new WebSocket(endpoint);
     socket = connection;
+    connection.onopen = () => { if (socket === connection) window.StudyVersion?.check(); };
     connection.onmessage = event => { if (socket === connection) receive(JSON.parse(event.data)); };
     connection.onclose = event => {
         if (socket !== connection) return;

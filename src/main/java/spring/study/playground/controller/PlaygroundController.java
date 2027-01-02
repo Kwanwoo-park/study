@@ -22,12 +22,12 @@ public class PlaygroundController {
 
     @GetMapping({"/alley", "/alley/"})
     public ResponseEntity<Resource> alley() throws IOException {
-        // This standalone game embeds its own scripts, styles and audio and needs no network access.
+        // The hosted bundle checks for updates on this origin. Game assets remain inline.
         return ResponseEntity.ok()
                 .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                 .cacheControl(CacheControl.noCache().cachePrivate())
                 .lastModified(ALLEY.lastModified())
-                .header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                .header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
                 .body(ALLEY);
     }
 

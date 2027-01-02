@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/access :: page('가입 이메일 인증', ~{::main}, ~{::script}, ~{})}">
 <body>
-<main class="container">
+<main class="container" data-refresh-url="/member/register/verify">
     <h1 th:text="${pageTitle}"></h1>
     <p class="alert alert-danger" role="alert" th:if="${verificationError}" th:text="${verificationError}"></p>
 

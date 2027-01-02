@@ -59,7 +59,7 @@ JDK 17, Node.js 22.13 이상을 사용합니다. Java 테스트는 H2, JS 테스
 
 Node 경로를 직접 지정하려면 `-PnodeExecutable=/절대경로/node`를 추가합니다.
 
-‘골목 끝’의 원본은 [src/main/games/alley](../src/main/games/alley)에 있습니다. `./gradlew bundleAlley`를 실행하면 스타일, 스크립트, WAV 효과음이 포함된 `build/generated/alley/alley.html`이 생성됩니다. 오프라인 실행에는 이 파일을 사용합니다. 서버 빌드에서는 `processResources`가 같은 작업을 실행해 `/alley`에 제공할 파일을 포함합니다.
+‘골목 끝’의 원본은 [src/main/games/alley](../src/main/games/alley)에 있습니다. `./gradlew bundleAlley`를 실행하면 스타일, 스크립트, WAV 효과음이 포함된 `build/generated/alley/alley.html`이 생성됩니다. 오프라인 실행에는 이 파일을 사용합니다. 서버 빌드의 `processResources`는 `/alley`에 제공하는 사본에만 공통 버전 확인 스크립트를 추가합니다.
 
 채팅 복구만 확인하려면 `./gradlew test --tests '*ChatSendFacadeTest' --tests '*ChatRecoveryPersistenceTest'`와 `node --test src/test/js/chat-send-recovery.test.cjs`를 실행합니다. 재시도가 새 메시지·알림 생성을 요청하지 않는 것과 재접속 시 시각·ID 순서를 검사합니다. 이 결과는 실제 Kafka 중단·재기동 시험이나 운영 전달 지연 측정치를 대신하지 않습니다.
 

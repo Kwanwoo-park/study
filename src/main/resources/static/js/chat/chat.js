@@ -169,6 +169,7 @@ function connectChatSocket() {
 }
 
 function onConnected() {
+    window.StudyVersion?.check();
     const reconnecting = hasConnected;
     const lastSeenId = latestMessage?.id;
     hasConnected = true;

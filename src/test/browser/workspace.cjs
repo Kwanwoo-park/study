@@ -75,14 +75,21 @@ function fixtures() {
     const meeting={id:81, title:'표적 모임', at:'2026-12-24T15:00', notes:'요약 작성', revision:0, replies:[]};
     const room={members:[{id:1,name:'민수'}],tasks:[{id:9,body:'내 배정',assignee:'민수',state:'OPEN',editable:true}],pins:[]};
     window.fetch=async (url,options={})=>{
+        const target = new URL(url, location.href);
+        if (target.origin !== location.origin) throw Error('unexpected external request');
+        url = target.pathname + target.search;
+        const headers = new Headers(options.headers);
+        if (headers.get('X-Study-Client-Version') !== '99') throw Error('missing screen version');
         const body=options.body && JSON.parse(options.body);
-        const reply=value=>Response.json(value);
+        const reply=value=>Response.json(value, {headers:{'X-Study-Version':'99'}});
         if(url.startsWith('/api/studio/month/') && url!=='/api/studio/month/2028-02')
             return reply({month:url.slice(-7),entries:[],completed:0,posts:0,diaries:0,minutes:0});
         switch(url) {
+            case '/js/core/version.js':return new Response(null,{headers:{'X-Study-Version':'99'}});
+            case '/api/member/csrf':return reply({token:'write'});
             case '/api/memos/csrf':return reply({headerName:'X-XSRF-TOKEN',token:'memo'});
             case '/api/memos':
-                if(options.headers['X-XSRF-TOKEN']!=='memo') throw Error('memo token');
+                if(headers.get('X-XSRF-TOKEN')!=='memo') throw Error('memo token');
                 if(copy && copy.creationKey!==body.creationKey) throw Error('duplicate copy');
                 copy=body;return reply({id:4});
             case '/api/studio/token':return reply({token:'test'});
@@ -96,7 +103,9 @@ function fixtures() {
             case '/api/studio/notes':return reply([{id:3,role:'OWNER',title:'연구',grants}]);
             case '/api/studio/notes/3/share':
                 if('content' in body) throw Error('draft leaked');
-                grants=body.role==='REMOVE'?[]:[body];return reply({});
+                if(headers.get('X-Study-CSRF')!=='write') throw Error('write token');
+                grants=body.role==='REMOVE'?[]:[body];
+                return Response.json({}, {headers:{'X-Study-Version':'100','X-Study-Refresh':'1'}});
             case '/api/studio/notes/3':
                 if(!body) return reply({title:'연구',content:version===1?'기존':'서버 수정본',version});
                 if(body.version===1) {version++;return new Response('{}',{status:409});}
@@ -160,6 +169,13 @@ function fixtures() {
                 draft.value='나의 초안';
                 document.querySelector('input[type=email]').value='person@example.test';
                 await click('적용');await click('해제');
+                check(document.querySelectorAll('#study-update-notice').length===1,'one update notice while editing');
+                const later = document.querySelector('#study-update-notice button:last-child');
+                const bounds = later.getBoundingClientRect();
+                const hit = document.elementFromPoint(bounds.left + bounds.width/2, bounds.top + bounds.height/2);
+                check(hit === later, 'update notice is interactive in a modal dialog');
+                hit.click();
+                check(!document.querySelector('#study-update-notice'), 'update notice dismissed');
                 check(draft.isConnected && draft.value==='나의 초안' && !saved,'sharing changed draft');
                 await click('변경사항 저장');
                 check(document.body.innerText.includes('서버 수정본') && draft.value==='나의 초안','conflict');
@@ -195,7 +211,8 @@ function fixtureServer() {
     const page = markup => '<!doctype html><meta charset="utf-8"><body><script>('
         + fixtures.toString() + ')()</script>' + markup;
     const scripts = html => html.match(/<script\b[^>]*\bsrc="\/js\/[^"]+"[^>]*><\/script>/g).join('\n');
-    const core = read('templates/fragments/common.html').match(/th:fragment="clientScripts">([\s\S]*?)<\/th:block>/)[1];
+    const core = read('templates/fragments/common.html').match(/th:fragment="clientScripts">([\s\S]*?)<\/th:block>/)[1]
+        .replaceAll('@studyVersion@','99');
     const studio = page('<main id="workspace"></main>' + scripts(core) + scripts(read('templates/studio/index.html')));
     const chat = page(scripts(core) + '<style>' + read('static/css/chat/chat.css') + '</style>'
         + '<ul class="list-group-flush"></ul><button id="chat-reply-cancel"></button><script>' + chatLinks.toString() + '</script>'

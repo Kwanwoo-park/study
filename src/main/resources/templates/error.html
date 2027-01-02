@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <th:block th:replace="~{fragments/common :: pageHead('요청을 처리할 수 없습니다')}"></th:block>
+  <link rel="stylesheet" href="/css/error/404.css">
+</head>
+<body>
+  <script th:replace="~{fragments/common :: themeScript}"></script>
+  <main class="not-found-page" data-refresh-url="/board/main">
+    <section class="not-found-card" aria-labelledby="error-title">
+      <div class="not-found-code" aria-hidden="true" th:text="${status}"></div>
+      <h1 id="error-title">요청을 처리할 수 없습니다</h1>
+      <p class="not-found-message">주소와 접근 권한을 확인하고 다시 시도해 주세요.</p>
+      <a class="btn btn-primary not-found-home" href="/board/main">홈으로 이동</a>
+    </section>
+  </main>
+</body>
+</html>

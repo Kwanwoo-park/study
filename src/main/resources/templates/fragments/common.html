@@ -14,13 +14,14 @@
 </header>
 
 <th:block th:fragment="clientScripts">
+  <script src="/js/core/version.js?v=@studyVersion@" data-version="@studyVersion@"></script>
+  <script src="/js/common/web-write.js?v=20261225-approval"></script>
   <script src="/js/core/client.js?v=20261230-refactor"></script>
   <script src="/js/core/ui.js?v=20261230-board-media"></script>
 </th:block>
 <th:block th:fragment="commonStyles">
-  <script src="/js/common/web-write.js?v=20261225-approval"></script>
-  <link rel="stylesheet" href="/css/common/common.css?v=20261230-records">
-  <link rel="stylesheet" href="/css/common/navigation.css?v=20261230-records">
+  <link rel="stylesheet" href="/css/common/common.css?v=20270102-review">
+  <link rel="stylesheet" href="/css/common/navigation.css?v=20270102-review">
   <link rel="icon" type="image/svg+xml" href="/img/study/mark.svg">
   <th:block th:replace="~{fragments/common :: clientScripts}"></th:block>
 </th:block>
@@ -41,14 +42,14 @@
 <script th:fragment="themeScript" src="/js/common/theme.js?v=20261217-theme"></script>
 <th:block th:fragment="notificationTitle">
   <script src="/js/common/read.js?v=20261230-components"></script>
-  <script src="/js/common/common.js?v=20261230-records" data-title-only></script>
+  <script src="/js/common/common.js?v=20270102-review" data-title-only></script>
   <script defer src="/js/chat/devices.js?v=20261230-modules"></script>
 </th:block>
 <th:block th:fragment="commonScript">
   <script src="/js/common/read.js?v=20261230-components"></script>
   <script src="/js/common/ringtone.js?v=20261216"></script>
   <script src="/js/common/call-alerts.js?v=20261230-components"></script>
-  <script src="/js/common/common.js?v=20261230-records"></script>
+  <script src="/js/common/common.js?v=20270102-review"></script>
   <script defer src="/js/chat/devices.js?v=20261230-modules"></script>
 </th:block>
 

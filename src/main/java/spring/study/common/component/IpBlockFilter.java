@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.InvalidMediaTypeException;
@@ -19,6 +20,7 @@ import org.springframework.web.util.HtmlUtils;
 import spring.study.admin.service.IpBlockService;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
@@ -26,6 +28,7 @@ import java.util.Map;
 @Order(IpBlockFilter.ORDER)
 @RequiredArgsConstructor
 public class IpBlockFilter extends OncePerRequestFilter {
+    private static final String BLOCKED_PAGE = loadBlockedPage();
     static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 25;
     public static final String BLOCKED = IpBlockFilter.class.getName() + ".blocked";
     private final IpBlockClientAddress clientAddress;
@@ -75,18 +78,15 @@ public class IpBlockFilter extends OncePerRequestFilter {
 
         prepareResponse(response, HttpServletResponse.SC_FORBIDDEN, MediaType.TEXT_HTML_VALUE);
         String message = HtmlUtils.htmlEscape(text.message());
-        response.getWriter().write("""
-                <!DOCTYPE html>
-                <html lang="%s">
-                <head>
-                    <meta charset="UTF-8">
-                    <meta name="viewport" content="width=device-width, initial-scale=1">
-                    <meta name="color-scheme" content="light dark">
-                    <title>%s</title>
-                </head>
-                <body><main><h1 dir="auto">%s</h1></main></body>
-                </html>
-                """.formatted(text.language(), message, message));
+        response.getWriter().write(BLOCKED_PAGE.replace("@language@", text.language()).replace("@message@", message));
+    }
+
+    private static String loadBlockedPage() {
+        try {
+            return new ClassPathResource("http/blocked.html").getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private boolean requestsHtml(HttpServletRequest request) {

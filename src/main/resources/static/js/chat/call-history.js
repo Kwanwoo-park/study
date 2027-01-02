@@ -1,5 +1,5 @@
 (() => {
-    const version = 'web-20261229';
+    const version = window.StudyVersion?.version ?? 'dev';
     const get = id => document.getElementById(id);
     const section = get('call-history');
     const scope = get('call-scope');

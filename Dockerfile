@@ -2,6 +2,7 @@ FROM bellsoft/liberica-openjdk-alpine:17 AS builder
 WORKDIR /app
 COPY . .
 ARG GIT_COMMIT
+ARG STUDY_RELEASE_VERSION
 RUN chmod +x gradlew && ./gradlew bootJar -PbuildCommit="$GIT_COMMIT"
 
 FROM eclipse-temurin:17-jre-jammy

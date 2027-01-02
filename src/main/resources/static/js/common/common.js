@@ -221,6 +221,7 @@ function startNotificationFeed() {
         stream.addEventListener('notification', feedListener(fnReceiveNotification, 'SSE 메시지 처리 오류:'));
         stream.onopen = () => {
             if (closed) return;
+            window.StudyVersion?.check();
             if (state) state.hidden = true;
             if (failures) fnQueueUnreadDot();
             failures = 0;

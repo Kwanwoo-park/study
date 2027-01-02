@@ -136,10 +136,6 @@ def bundleAlley = tasks.register('bundleAlley') {
     }
 }
 
-tasks.named('processResources') {
-    from(bundleAlley) { into 'games' }
-}
-
 def suppliedCommit = providers.gradleProperty('buildCommit').orElse(providers.environmentVariable('GIT_COMMIT')).orElse('')
 def buildRevision = providers.provider {
     if (suppliedCommit.get() ==~ /[a-f0-9]{40,64}/ && !file('.git').exists()) return [commit: suppliedCommit.get(), dirty: false]
@@ -159,6 +155,41 @@ def buildRevision = providers.provider {
 	if (!(commit ==~ /[a-f0-9]{40,64}/)) return [commit: '', dirty: false]
 	String changes = readGit(['status', '--porcelain', '--untracked-files=normal'])
 	return [commit: commit, dirty: changes == null || !changes.isEmpty()]
+}
+
+// A release number belongs to the artifact, not an individual JVM or browser tab.
+def releaseFile = layout.buildDirectory.file('generated/release/study-version.txt')
+def releaseMetadata = tasks.register('releaseMetadata') {
+    def override = providers.environmentVariable('STUDY_RELEASE_VERSION').orElse('')
+    inputs.property('release', override)
+    inputs.property('commit', buildRevision.map { it.commit })
+    inputs.files(fileTree('src/main'), 'build.gradle').withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(releaseFile)
+    doLast {
+        String number = override.get() ?: System.currentTimeMillis().toString()
+        if (!(number ==~ /[1-9][0-9]{0,14}/)) {
+            throw new GradleException('STUDY_RELEASE_VERSION must be a positive integer of up to 15 digits')
+        }
+        releaseFile.get().asFile.setText(number, 'UTF-8')
+    }
+}
+
+tasks.named('processResources') {
+    filteringCharset = 'UTF-8'
+    from(releaseMetadata)
+    filesMatching(['templates/fragments/common.html', 'static/video-player.html']) {
+        filter { line -> line.contains('@studyVersion@') ? line.replace('@studyVersion@', releaseFile.get().asFile.getText('UTF-8')) : line }
+    }
+    // The game is self-contained and blocked clients cannot load external scripts.
+    // Inline only in the server copies, leaving the offline game export intact.
+    def versionScript = file('src/main/resources/static/js/core/version.js')
+    def inlineVersion = { line ->
+        if (line != '</head>') return line
+        def number = releaseFile.get().asFile.getText('UTF-8')
+        return "<script data-version=\"${number}\">\n${versionScript.getText('UTF-8')}\n</script>\n</head>"
+    }
+    filesMatching('http/blocked.html') { filter(inlineVersion) }
+    from(bundleAlley) { into 'games'; filter(inlineVersion) }
 }
 
 def deploymentMetadata = tasks.register('deploymentMetadata') {

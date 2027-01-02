@@ -57,7 +57,8 @@ class IpBlockFilterTest {
 
         assertThat(response.getContentType()).startsWith("text/html");
         assertThat(response.getHeader(HttpHeaders.CONTENT_LANGUAGE)).isEqualTo("ko");
-        assertThat(response.getContentAsString()).contains("<html lang=\"ko\">", "해킹이 의심되어 차단합니다");
+        assertThat(response.getContentAsString()).contains("<html lang=\"ko\">", "해킹이 의심되어 차단합니다")
+                .containsOnlyOnce("<script data-version=").doesNotContain("<script src=");
     }
 
     @Test
