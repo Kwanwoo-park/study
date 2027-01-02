@@ -41,6 +41,7 @@
     <label>화면 밝기<input aria-label="화면 밝기" id="light" type="range" min="65" max="160" step="5"><output></output></label>
     <label>시점 감도<input aria-label="시점 감도" id="speed" type="range" min="35" max="210" step="5"><output></output></label>
     <label>화면 흔들림<input aria-label="화면 흔들림" id="shake" type="range" min="0" max="100" step="10"><output></output></label>
+    <label id="vibrationOption" hidden>진동<button id="vibration" aria-label="진동" aria-pressed="true" data-cmd="vibration">켜짐</button></label>
     <label>그래픽 품질<button id="quality" data-cmd="quality"></button></label>
     <div class="row"><button data-cmd="back">돌아가기</button><button data-cmd="defaults">초기화</button></div>
   </section>
@@ -59,7 +60,7 @@
       <p>둘러보기<span>화면 오른쪽 밀기</span></p>
       <p>행동 · 뒤돌기<span>오른쪽 버튼</span></p>
     </div>
-    <div class="note">시선 중앙의 작은 점을 대상에 맞추세요.<br>공포 연출과 갑작스러운 소리가 포함되어 있습니다.</div>
+    <div class="note">화살표 방향으로 시선을 돌려 중앙의 점을 ◇에 맞추세요.<br>원이 찰 때까지 그대로 바라보세요.<br>갑작스러운 소리와 공포 연출이 있습니다.</div>
     <div class="row"><button data-cmd="back">돌아가기</button></div>
   </section>
   <section hidden id="finish">
@@ -79,7 +80,15 @@
 <div id="hud" hidden>
   <div id="aim"></div>
   <div id="goal"></div>
-  <div id="target" hidden><i></i></div>
+  <div id="target" hidden aria-hidden="true"><i></i></div>
+  <div id="direction" hidden aria-hidden="true">
+    <svg viewBox="0 0 28 24"><path d="M3 12h20M14 3l10 9-10 9"/><path d="M22 21V10a7 7 0 0 0-14 0v9m-6-6 6 7 6-7"/></svg>
+  </div>
+  <div id="focusRing" hidden aria-hidden="true">
+    <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18"/>
+      <circle id="focusArc" cx="22" cy="22" r="18" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    </svg>
+  </div>
   <div id="action"></div>
   <div id="meter" hidden><i></i></div>
   <div id="caption"></div>
